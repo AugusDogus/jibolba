@@ -1,0 +1,722 @@
+// The flea state of the roam mode: the avatar aims the Jibolba flea, throws it, steers it in the air and lets it bite its target.
+#include "game/functions.h"
+#include "game/dinky_hud.h"
+#include "game/avatar.h"
+#include "game/avatar_modes.h"
+#include "game/camera.h"
+#include "game/engine.h"
+#include "game/events.h"
+#include "game/floater.h"
+#include "game/level.h"
+#include "game/script.h"
+#include "game/sound.h"
+#include "game/water.h"
+#include "game/world.h"
+#include "game/inline/helpers.h"
+#include "game/inline/avatar_helpers.h"
+
+// AvatarRoamFlea::step
+enum FleaStep {
+    FLEA_AIM = 0,
+    FLEA_CANCEL = 1,            // until the animation of putting it away ends
+    FLEA_THROW = 2,             // until the script of the flea sends FLEA_EVENT_THROWN
+    FLEA_LAUNCH = 3,
+    FLEA_LAUNCHED = 4,
+    FLEA_FLY = 5,               // steered with the stick
+    FLEA_HIT_TARGET = 6,
+    FLEA_ON_TARGET = 7,
+    FLEA_BITE = 8,
+    FLEA_LET_GO = 9,
+    FLEA_SPLAT = 10,
+    FLEA_EXPLODED = 11,
+    FLEA_FALL_OFF = 12,
+    FLEA_ENDING = 13,
+    FLEA_EXPLODE = 14,
+    FLEA_EATEN = 15,
+    FLEA_DONE = 16
+};
+
+// Event numbers of the flea (descriptive names).
+enum FleaEvent {
+    FLEA_EVENT_DONE = 0x00E,
+    FLEA_EVENT_LAUNCHED = 0x0B2,    // to all actors, data: the flea
+    FLEA_EVENT_THROWN = 0x0B3,
+    FLEA_EVENT_HIT = 0x0B4,
+    FLEA_EVENT_MISSED = 0x0B5,
+    FLEA_EVENT_ON_TARGET = 0x0B6,   // to the target
+    FLEA_EVENT_REFUSED = 0x0B7,     // the answer of a target that does not carry the flea
+    FLEA_EVENT_BITE = 0x0B8,        // to the target
+    FLEA_EVENT_LET_GO = 0x0B9,      // to the target
+    FLEA_EVENT_TIME_UP = 0x0BA,     // to the target
+    FLEA_EVENT_FALL = 0x0BB,        // to the flea
+    FLEA_EVENT_SPLAT = 0x0BC,       // to the flea
+    FLEA_EVENT_EATEN = 0x0BD
+};
+
+// Animations
+enum {
+    ANIM_AVATAR_FLEA_AIM = 0x5D00,
+    ANIM_AVATAR_FLEA_THROW = 0x5E00,
+    ANIM_AVATAR_FLEA_CANCEL = 0x5F00,
+    ANIM_FLEA_AIM = 0x100,
+    ANIM_FLEA_THROW = 0x200,
+    ANIM_FLEA_CANCEL = 0x400
+};
+
+// Hint numbers
+enum {
+    HINT_FLEA_THROW = 0x15,
+    HINT_FLEA_PUT_AWAY = 0x16,
+    HINT_FLEA_STEER = 0x17,
+    HINT_FLEA_BITE = 0x18,
+    HINT_FLEA_BITE_OR_SLEEP = 0x19
+};
+
+const float kFleaSpeed = 5.0f;
+
+extern "C" {
+Vec3f kFleaAimEye(-0.35f, 0.7f, 0.0f);  // the eye while aiming, in the space of the avatar
+Vec3f kFleaStart(-0.35f, 0.7f, 0.25f);  // where the flea starts, in the space of the avatar
+Vec3f kFleaScale(0.2f, 0.2f, 0.2f);     // scale of the flea
+extern Vec3f kZeroVector;              // (0, 0, 0)
+extern Vec3f kUpVector;              // (0, 1, 0)
+F32 gFlickFadeTime = 5.0f;              // seconds in which a flick of the stick fades out
+
+}
+
+static inline CMover* Flea(AvatarRoamFlea* self) { return (CMover*)self->flea; }
+static inline EventHandler* Receiver(CActor* actor) { return (CSimple*)actor; }
+static inline void SendEvent(int id, CActor* sender, CActor* to)
+{
+    CEventDispatcher__Send(&gEvents, EVENT_TO_ACTORS | id, 0, sender, Receiver(to));
+}
+// A macro, because an inline function changes Think, Cancel and ThrowOrBite.
+#define ShowHint(hint, seconds) HintTable__Show(&gGame->hints, hint, seconds, 0)
+// Takes back one showing of a hint.
+static inline void Uncount(HintTable& table, int hint)
+{
+    if (table.hints[hint].count) table.hints[hint].count--;
+}
+static inline GeneralCamera* AimCamera(CAvatar* avatar) { return (GeneralCamera*)CameraStack__Find(&avatar->camera->stack, kGeneralCam); }
+static inline int InGuise(AvatarInventory* inventory)
+{
+    int r = 1;
+    if (inventory->guise == AVATAR_ITEM_NONE) r = 0;
+    return r;
+}
+static inline void SetHandler(AvatarInputMap& map, int input, int phase, Functor* handler) { map.handlers[input][phase] = handler; }
+static inline Vec3f ScaleBy(Vec3f& v, float s) { v.x *= s; v.y *= s; v.z *= s; return v; }
+static inline void KillReticle(AvatarRoamFlea* self)
+{
+    if (self->reticle) {
+        ParticleEmitter__Kill(self->reticle);
+        self->reticle = 0;
+    }
+}
+static inline void KillTrail(AvatarRoamFlea* self)
+{
+    if (self->effect) {
+        ParticleEmitter__Kill(self->effect);
+        self->effect = 0;
+    }
+}
+
+// Starts to aim: the avatar turns to where the camera looks, the camera goes over its shoulder.
+void AvatarRoamFlea::Begin()
+{
+    step = FLEA_AIM;
+    distance = 0.0f;
+    lean = 0.0f;
+    if (!flea) {
+        Cancel();
+        return;
+    }
+    CAvatar__SetInputMap(avatar, &inputs);
+    SetHandler(inputs, AVATAR_INPUT_X, AVATAR_INPUT_PRESSED, 0);
+    SetHandler(inputs, AVATAR_INPUT_X, AVATAR_INPUT_RELEASED, 0);
+    HintTable__Clear(&gGame->hints);
+    ShowHint(HINT_FLEA_THROW, 3.0f);
+    hintTime = gTime.prevTime + 15.0f;
+    nextHint = 0;
+    hints = 0;
+    float yaw = Atan2(-avatar->camera->rot.m[6], -avatar->camera->rot.m[8]);
+    Vec3f& dir = startDirection;
+    float s = sinf(yaw);
+    float c = cosf(yaw);
+    dir.Set(s, 0.0f, c);
+    avatar->vel.Zero();
+    avatar->angVel.Zero();
+    CAvatar__StartAnimation(avatar, ANIM_AVATAR_FLEA_AIM, 0, 0, 0, 1);
+    mode->yawMode = AVATAR_YAW_NO_RATE;
+    avatar->yaw = yaw;
+    avatar->rot.SetRotY(avatar->yaw);
+    flea->pos = avatar->CActor::pos;
+    CSimple__SetAngleX((CSimple*)(CActor*)flea, 0.0f);
+    CSimple__SetAngleY((CSimple*)(CActor*)flea, yaw);
+    CSimple__SetAngleZ((CSimple*)(CActor*)flea, 0.0f);
+    flea->vel.Zero();
+    Flea(this)->gravity = 0.0f;
+    CSimple__SetScale((CSimple*)(CActor*)flea, &kFleaScale);
+    CActor__StartAnimation(flea, ANIM_FLEA_AIM, 0, 0, 0);
+    SendEvent(EVENT_GO, avatar, flea);
+    avatar->camera->SetMode(kGeneralCam);
+    GeneralCamera* view = AimCamera(avatar);
+    savedUp = GeneralCamera__GetUp(view);
+    Mtx33 rot;
+    rot.SetRotY(yaw);
+    Vec3f eye = avatar->CActor::pos + kFleaAimEye * rot;
+    GeneralCamera__SetEye(view, eye - startDirection * 0.625f);
+    GeneralCamera__SetDir(view, startDirection);
+    GeneralCamera__SetUp(view, kUpVector);
+    reticle = ParticleEmitter__Create("Reticle", &aimPoint, 0, 0, 0, 0, 0, 0, -1);
+    aimPoint = GeneralCamera__GetEye(view) + GeneralCamera__GetDir(view) * 4.0f;
+    startYaw = yaw;
+    startPitch = 0.0f;
+    aimYaw = yaw;
+    aimPitch = 0.0f;
+    shownPitch = 0.0f;
+    shownYaw = yaw;
+    roll = 0.0f;
+    rollTarget = 0.0f;
+    rollRate = Rad(5.0f);
+    effect = 0;
+    stickCursor = 0;
+    memset(stickTimes, 0, sizeof(stickTimes));
+    memset(stickX, 0, sizeof(stickX));
+    memset(stickY, 0, sizeof(stickY));
+    flickX.value = 0.0f;
+    flickX.rate = 0.0f;
+    flickY.value = 0.0f;
+    flickY.rate = 0.0f;
+}
+
+// Gives the view back to the follow camera, unless a cutscene has it.
+void AvatarRoamFlea::End()
+{
+    GeneralCamera__SetUp(AimCamera(avatar), savedUp);
+    if (avatar->camera->stack.CurrentId() == kGeneralCam && !gGame->cutscenePlayer->IsRunning())
+        avatar->camera->SetMode(kFollowCam);
+    CutscenePlayer__UseFollowCamera(gGame->cutscenePlayer);
+    SendEvent(EVENT_STOP, avatar, flea);
+    ShowHint(HINT_NONE, 0.0f);
+    MotionBlur__Reset(&gMotionBlur);
+    KillReticle(this);
+    KillTrail(this);
+}
+
+// Runs the steps. In the Flea Flyer game the flea sits in the hand of the chosen character, whose size is changed by AdjustModelMatrix.
+void AvatarRoamFlea::Think()
+{
+    AvatarRoamFlea__UpdateIgnite(this);
+    if (Level() == LEVEL_D_FLEA && gDinkyScores[0] == -1.0f) Cancel();
+    if (step <= FLEA_THROW) {
+        ts_Actor* ts = flea->ts;
+        if (ts->scriptFlags & 2) ts->players[0].frame = avatar->ts->players[0].frame;
+        flea->pos = avatar->CActor::pos;
+        if (Level() == LEVEL_D_FLEA) {
+            Vec3f offset;
+            offset.Zero();
+            Vec3f side = avatar->rot.Row(0);
+            switch (gGame->characters[0]) {
+            case CHARACTER_LOK:
+                offset = side * -0.03f;
+                SetY(offset, -0.01f);
+                break;
+            case CHARACTER_JB:
+                offset = side * -0.01f;
+                SetY(offset, -0.03f);
+                break;
+            case CHARACTER_JIBOLBA:
+                ScaleBy(offset, 0.0f);
+                SetY(offset, -0.01f);
+                break;
+            case CHARACTER_FLORA:
+                offset = side * 0.01f;
+                SetY(offset, -0.01f);
+                break;
+            case CHARACTER_FAUNA:
+                ScaleBy(offset, 0.0f);
+                SetY(offset, -0.01f);
+                break;
+            case CHARACTER_DEADJUJU:
+                offset = side * -0.11f;
+                SetY(offset, 0.04f);
+                break;
+            case CHARACTER_TLALOC:
+                {
+                    Vec3f none;
+                    none.Zero();
+                    offset = none;
+                }
+                SetY(offset, 0.015f);
+                break;
+            }
+            flea->pos += offset;
+        }
+        CSimple__SetAngleY((CSimple*)flea, avatar->yaw);
+    }
+    switch (step) {
+    case FLEA_AIM:
+        // The throw hint and the one for putting the flea away take turns. Repeating the first one does not count against its limit.
+        if (gTime.prevTime > hintTime) {
+            if (nextHint) {
+                ShowHint(HINT_FLEA_PUT_AWAY, 3.0f);
+            } else {
+                Uncount(gGame->hints, HINT_FLEA_THROW);
+                ShowHint(HINT_FLEA_THROW, 3.0f);
+                const char* lines[2] = { "JIB_840", "JIB_850" };
+                if (++hints <= 4) VoiceOverDB__Play(&gVoiceOver, lines[hints & 1], 2);
+            }
+            nextHint = nextHint == 1 ? 0 : 1;
+            hintTime = gTime.prevTime + 10.0f;
+        }
+        break;
+    case FLEA_LAUNCH: {
+        step = FLEA_LAUNCHED;
+        Mtx33 rot;
+        rot.SetRotY(aimYaw);
+        flea->pos = avatar->CActor::pos + kFleaStart * rot;
+        Vec3f v = GeneralCamera__GetDir(AimCamera(avatar));
+        v.Normalize();
+        direction = v;
+        v *= kFleaSpeed;
+        flea->vel = v;
+        CSimple__RotateToFaceTarget(Flea(this), &(flea->pos + direction).Ref(), 0.1f, 0.0f);
+        CEventDispatcher__SendToAll(&gEvents, EVENT_TO_ACTORS | FLEA_EVENT_LAUNCHED, flea, 0);
+        break;
+    }
+    case FLEA_LAUNCHED:
+        if (gTime.prevTime > timer) {
+            step = FLEA_FLY;
+            distance = 0.0f;
+            MotionBlur__AddTimed(&gMotionBlur, kBlur_Turbo, 9999.0f, 1.0f);
+        }
+        break;
+    case FLEA_HIT_TARGET:
+        accepted = 1;       // FLEA_EVENT_REFUSED clears it
+        SendEvent(FLEA_EVENT_ON_TARGET, flea, target);
+        if (accepted) {
+            step = FLEA_ON_TARGET;
+            timer = gTime.prevTime + 3.0f;
+            if (Level() == LEVEL_D_FLEA) {
+                ThrowOrBite();
+            } else if (target->ts->scriptFlags & 0x1000000) {
+                ShowHint(HINT_FLEA_BITE_OR_SLEEP, 0.0f);
+                SetHandler(inputs, AVATAR_INPUT_X, AVATAR_INPUT_PRESSED, &onLetGo);
+            } else {
+                ShowHint(HINT_FLEA_BITE, 0.0f);
+            }
+            CSimple__ScaleToTarget((CSimple*)flea, &kZeroVector, 0.25f, 0.0f, 0);
+        } else {
+            step = FLEA_FALL_OFF;
+        }
+        break;
+    case FLEA_ON_TARGET:
+        if (gTime.prevTime > timer) {
+            SendEvent(FLEA_EVENT_TIME_UP, flea, target);
+            CSimple__ScaleToTarget((CSimple*)flea, &kFleaScale, 0.25f, 0.0f, 0);
+            step = FLEA_FALL_OFF;
+        }
+        break;
+    case FLEA_BITE:
+    case FLEA_LET_GO:
+        if (gTime.prevTime > timer) {
+            CSimple__ScaleToTarget((CSimple*)flea, &kFleaScale, 0.25f, 0.0f, 0);
+            step = FLEA_DONE;
+            SendEvent(FLEA_EVENT_DONE, avatar, flea);
+            mode->StartStandard();
+        }
+        break;
+    case FLEA_FALL_OFF:
+        step = FLEA_ENDING;
+        timer = gTime.prevTime + 0.5f;
+        flea->vel = direction * -0.5f;
+        flea->vel.y = 0.5f;
+        SendEvent(FLEA_EVENT_FALL, avatar, flea);
+        break;
+    case FLEA_SPLAT:
+    case FLEA_EXPLODED:
+    case FLEA_ENDING:
+    case FLEA_EATEN:
+        if (gTime.prevTime > timer) {
+            step = FLEA_DONE;
+            SendEvent(FLEA_EVENT_DONE, avatar, flea);
+            mode->StartStandard();
+        }
+        break;
+    case FLEA_EXPLODE:
+        if (gTime.prevTime > timer) {
+            AvatarRoamFlea__Explode(this);
+            step = FLEA_ENDING;
+            timer = gTime.prevTime + 0.25f;
+        }
+        break;
+    case FLEA_CANCEL:
+        if ((S16)ts_GetCurrentScript(avatar->ts, TS_THREAD_ANIM) != ANIM_AVATAR_FLEA_CANCEL) {
+            step = FLEA_DONE;
+            mode->StartStandard();
+        }
+        break;
+    }
+}
+
+// Keeps the flea on its target, ends the flight in water and places the camera behind the flying flea.
+void AvatarRoamFlea::AfterSteps()
+{
+    if (step == FLEA_AIM && LenSq(avatar->vel) > 0.1f * 0.1f) Cancel();
+    if (step == FLEA_ON_TARGET) flea->pos = target->pos + grip * target->rot;
+    if (step == FLEA_FLY) {
+        Segment line;
+        WaterHit hit;
+        line.a = flea->pos;
+        line.b = flea->pos;
+        AddY(line.a, 5.0f);
+        if ((Water__CastSegment(gWater, &line, &hit, 0) || Water__CastSegmentPools(gSplashes, &line, &hit.pos, 0) != -1) && hit.pos.y > flea->pos.y) {
+            ParticleEffect__Spawn("SplashSm", &hit.pos, 0, 0, 0, 0.0f, 1.0f, 0, 1.0f, 1.0f, 0, -1, 0, 0);
+            Sfx__Play3D("water_exit", flea, 0.5f, 0.0f, 0);
+            step = FLEA_ENDING;
+            timer = gTime.prevTime + 0.5f;
+            flea->vel *= 0.25f;
+        }
+    }
+    if (avatar->camera->stack.CurrentId() == kGeneralCam) {
+        switch (step) {
+        case FLEA_FLY:
+        case FLEA_HIT_TARGET:
+        case FLEA_ON_TARGET:
+        case FLEA_BITE:
+        case FLEA_LET_GO:
+        case FLEA_EXPLODED: {
+            KillReticle(this);
+            if (distance == 0.0f) distance = (avatar->camera->pos - flea->pos).Length();
+            switch (step) {
+            case FLEA_FLY:
+                distance -= gTime.dt;
+                if (distance < 0.75f) distance = 0.75f;
+                break;
+            case FLEA_BITE:
+            case FLEA_LET_GO:
+                distance += gTime.dt * 20.0f;
+                if (distance > 4.0f) distance = 4.0f;
+                break;
+            case FLEA_HIT_TARGET:
+            case FLEA_ON_TARGET:
+                distance += gTime.dt * 20.0f;
+                if (distance > 2.0f) distance = 2.0f;
+                break;
+            case FLEA_EXPLODED:
+                distance += gTime.dt * 20.0f;
+                if (distance > 3.0f) distance = 3.0f;
+                break;
+            }
+            GeneralCamera* view = AimCamera(avatar);
+            GeneralCamera__SetEye(view, flea->pos - direction * distance);
+            float turn = rollRate * gTime.dt;
+            if (roll < rollTarget) {
+                roll += turn;
+                if (roll > rollTarget) roll = rollTarget;
+            } else if (roll > rollTarget) {
+                roll -= turn;
+                if (roll < rollTarget) roll = rollTarget;
+            }
+            Mat33 rot;
+            rot.SetRotY(Yaw(direction));
+            rot.RotateZ(roll);
+            GeneralCamera__SetUp(view, kUpVector * rot);
+            break;
+        }
+        }
+    }
+    if (avatar->camera->stack.CurrentId() == kGeneralCam) {
+        GeneralCamera* view = AimCamera(avatar);
+        aimPoint = GeneralCamera__GetEye(view) + GeneralCamera__GetDir(view) * 4.0f;
+    }
+}
+
+// Z: puts the flea away without throwing it. Also called when the avatar cannot go on aiming.
+void AvatarRoamFlea::Cancel()
+{
+    if (step != FLEA_AIM) return;
+    step = FLEA_CANCEL;
+    if (!InGuise(avatar->inventory)) {
+        CAvatar__StartAnimation(avatar, ANIM_AVATAR_FLEA_CANCEL, 0, 0, 0, 1);
+        CActor__StartAnimation(flea, ANIM_FLEA_CANCEL, 0, 0, 0);
+    }
+    ShowHint(HINT_NONE, 0.0f);
+    KillReticle(this);
+    avatar->camera->SetMode(kFollowCam);
+    FollowCamera__Reset(&gWorld->followCameras[avatar->playerIndex]);
+}
+
+// A: throws the flea, or lets it bite the target it sits on.
+void AvatarRoamFlea::ThrowOrBite()
+{
+    if (step == FLEA_AIM) {
+        step = FLEA_THROW;
+        timer = gTime.prevTime + 0.5f;
+        CAvatar__StartAnimation(avatar, ANIM_AVATAR_FLEA_THROW, 0, 0, 0, 1);
+        CActor__StartAnimation(flea, ANIM_FLEA_THROW, 0, 0, 0);
+        ShowHint(HINT_NONE, 0.0f);
+        ShowHint(HINT_FLEA_STEER, 3.0f);
+    }
+    if (step == FLEA_ON_TARGET) {
+        SendEvent(FLEA_EVENT_BITE, flea, target);
+        Sfx__Play3DAtPos("flea_bite", &flea->pos, 0);
+        step = FLEA_BITE;
+        timer = gTime.prevTime + 1.0f;
+        ShowHint(HINT_NONE, 0.0f);
+    }
+}
+
+// X: puts the target to sleep and lets go of it without a bite.
+void AvatarRoamFlea::LetGo()
+{
+    if (step != FLEA_ON_TARGET) return;
+    SendEvent(FLEA_EVENT_LET_GO, flea, target);
+    step = FLEA_LET_GO;
+    timer = gTime.prevTime + 2.0f;
+    ShowHint(HINT_NONE, 0.0f);
+}
+
+// Keeps the shown angle at most 5 degrees behind the wanted one. Within that it moves away from the wanted angle by step, not
+// towards it, which looks like a mistake of the original. d is a local that both uses share.
+#define FOLLOW_ANGLE(d, shown, wanted, step)                                    \
+    {                                                                           \
+        d = WrapPi(shown - wanted);                                             \
+        if (d > 0.0f) {                                                         \
+            shown = WrapPi(shown + step);                                       \
+            d = WrapPi(shown - wanted);                                         \
+            if (d < 0.0f) shown = wanted;                                       \
+            else if (d > Rad(5.0f)) shown = WrapPi(wanted + Rad(5.0f));         \
+        } else if (d < 0.0f) {                                                  \
+            shown = WrapPi(shown - step);                                       \
+            d = WrapPi(shown - wanted);                                         \
+            if (d > 0.0f) shown = wanted;                                       \
+            else if (d < -Rad(5.0f)) shown = WrapPi(wanted - Rad(5.0f));        \
+        }                                                                       \
+    }
+
+// The stick aims, and steers the flying flea more slowly. The angles are limited to 60 degrees up and down.
+void AvatarRoamFlea::OnStick(float x, float y)
+{
+    rollTarget = 0.0f;
+    if (this->step == FLEA_FLY) {
+        rollTarget = -x * Rad(10.0f);
+        stickTimes[stickCursor] = gTime.prevTime;
+        stickX[stickCursor] = x;
+        stickY[stickCursor] = y;
+        stickCursor++;
+        if (stickCursor > 63) stickCursor = 0;
+        float lean = (x + 1.0f) * 0.5f;
+        float step = gTime.dt * 4.0f;
+        if (lean < this->lean) {
+            this->lean -= step;
+            this->lean = Max(this->lean, lean);
+        } else if (lean > this->lean) {
+            this->lean += step;
+            this->lean = Min(this->lean, lean);
+        }
+        CActor__SetFrameFraction(flea, 1, this->lean);
+        AvatarRoamFlea__HoldFlick(this, &x, &flickX.value, &flickX.rate, stickX);
+        AvatarRoamFlea__HoldFlick(this, &y, &flickY.value, &flickY.rate, stickY);
+    }
+    if (Avatar__AreInputAxesNearZero(x, y)) return;
+    if (this->step != FLEA_AIM && this->step != FLEA_FLY) return;
+    float speed;
+    if (this->step == FLEA_FLY) speed = Rad(10.0f);
+    else speed = Rad(120.0f);
+    aimYaw += speed * -x * gTime.dt;
+    aimPitch += speed * -y * gTime.dt;
+    aimPitch = Max(aimPitch, Rad(-60.0f));
+    aimPitch = Min(aimPitch, Rad(60.0f));
+    Vec3f dir;
+    if (this->step != FLEA_FLY) {
+        shownYaw = aimYaw;
+        shownPitch = aimPitch;
+    } else {
+        float step = Rad(2.0f) * gTime.dt;
+        float d;
+        FOLLOW_ANGLE(d, shownYaw, aimYaw, step);
+        FOLLOW_ANGLE(d, shownPitch, aimPitch, step);
+    }
+    dir.Set(sinf(shownYaw), sinf(shownPitch), cosf(shownYaw));
+    GeneralCamera* view = AimCamera(avatar);
+    GeneralCamera__SetDir(view, dir);
+    if (this->step == FLEA_AIM) {
+        mode->yawMode = AVATAR_YAW_NO_RATE;
+        avatar->yaw = aimYaw;
+        avatar->rot.SetRotY(avatar->yaw);
+        Mtx33 rot;
+        rot.SetRotY(aimYaw);
+        Vec3f shoulder = avatar->CActor::pos + kFleaAimEye * rot;
+        GeneralCamera__SetEye(view, shoulder - dir * 0.625f);
+    }
+    if (this->step == FLEA_FLY) {
+        dir.Set(sinf(aimYaw), sinf(aimPitch), cosf(aimYaw));
+        dir.Normalize();
+        direction = dir;
+        dir *= kFleaSpeed;
+        flea->vel = dir;
+        CSimple__RotateToFaceTarget(Flea(this), &(flea->pos + direction).Ref(), 0.1f, 0.0f);
+    }
+}
+
+// At power level 8 a flea that was not thrown yet catches fire when the shift button is held. That costs 400 juju, and the flea explodes
+// where it hits.
+extern "C" void AvatarRoamFlea__UpdateIgnite(AvatarRoamFlea* self)
+{
+    if (self->avatar->powerLevel < 8) return;
+    if (self->effect) self->anchor = CActor__GetBoneStartPos(self->flea, self->bone);
+    if (self->step > FLEA_CANCEL || self->effect) return;
+    if (!CAvatar__IsShiftHeld(self->avatar)) return;
+    float cost = 400.0f;
+    if (AvatarInventory__GetAmount(self->avatar->inventory, AVATAR_ITEM_JUJU) < cost) return;
+    AvatarInventory__PayJuju(self->avatar->inventory, 0, cost);
+    self->anchor = CActor__GetBoneStartPos(self->flea, self->bone);
+    ParticleEffect__Spawn("JujuFleaIgnite", &self->anchor, 0, 0, 0, 0.0f, 1.0f, 0, 1.0f, 1.0f, 0, -1, 0, 0);
+    self->effect = ParticleEmitter__Create("JujuFleaTrail", &self->anchor, &self->flea->vel, 0, 0, 0, 0, 0, -1);
+    Sfx__Play3D("thwark_xpld", self->flea, 0.5f, 20.0f, 0);
+}
+
+// The burning flea explodes: a blast with a radius of 3.
+extern "C" void AvatarRoamFlea__Explode(AvatarRoamFlea* self)
+{
+    KillTrail(self);
+    SendEvent(EVENT_STOP, self->avatar, self->flea);
+    ParticleEffect__Spawn("JujuFleaHit", &self->anchor, 0, 0, 0, 0.0f, 1.0f, 0, 1.0f, 1.0f, 0, -1, 0, 0);
+    Sfx__Play3D("thwark_xpld", self->flea, 0.75f, 0.0f, 0);
+    BlastEvent blast;
+    blast.kind = 0;
+    blast.pos = self->flea->pos;
+    blast.innerRadius = 1.0f;
+    blast.radius = 3.0f;
+    blast.power = 1.0f;
+    blast.knockUp = 0;
+    CEventDispatcher__SendToAll(&gEvents, EVENT_TO_AVATARS | EVENT_TO_ACTORS | EVENT_TO_LEVEL | EVENT_BLAST, &blast, self->flea);
+}
+
+// A short flick of the stick goes on after the release. The strongest value of the last half second with the sign of the newest
+// one replaces the input and fades to zero in gFlickFadeTime seconds. Moving the stick again ends it.
+extern "C" void AvatarRoamFlea__HoldFlick(AvatarRoamFlea* self, F32* input, F32* value, F32* rate, F32* history)
+{
+    if (Abs(*input) >= 0.0001f) {
+        *value = 0.0f;
+        return;
+    }
+    if (*value == 0.0f) {
+        float now = gTime.prevTime;
+        int i = self->stickCursor - 1;
+        do {
+            i--;
+            if (i < 0) i = 63;
+            float v = history[i];
+            if (Abs(v) >= 0.0001f) {
+                if (*value != 0.0f) {
+                    if (v * *value < 0.0f) i = self->stickCursor;
+                    else if (Abs(v) > Abs(*value)) *value = v;
+                } else {
+                    *value = v;
+                }
+            }
+        } while (i != self->stickCursor && now - self->stickTimes[i] < 0.5f);
+        *rate = -*value / gFlickFadeTime;
+    }
+    *input = *value;
+    if (*value != 0.0f) {
+        *value += *rate * gTime.dt;
+        if (*value * *rate >= 0.0f) {
+            *value = 0.0f;
+            memset(history, 0, sizeof(self->stickX));
+        }
+    }
+}
+
+// Events from the script of the flea and from what it hits.
+void AvatarRoamFlea::HandleEvent(int id, void* data, CActor* sender)
+{
+    switch ((unsigned)(U16)id) {
+    case FLEA_EVENT_THROWN:
+        step = FLEA_LAUNCH;
+        break;
+    case FLEA_EVENT_MISSED:
+        step = FLEA_ENDING;
+        timer = gTime.prevTime + 0.5f;
+        flea->vel *= 0.25f;
+        SendEvent(FLEA_EVENT_FALL, avatar, flea);
+        if (effect) {
+            timer = gTime.prevTime + 0.25f;
+            step = FLEA_EXPLODE;
+        }
+        break;
+    case FLEA_EVENT_HIT:
+        flea->vel.Zero();
+        rollRate = Rad(20.0f);
+        ShowHint(HINT_NONE, 0.0f);
+        MotionBlur__Reset(&gMotionBlur);
+        if (effect) {
+            AvatarRoamFlea__Explode(this);
+            timer = gTime.prevTime + 1.0f;
+            step = FLEA_EXPLODED;
+        } else {
+            target = (CActor*)ts_GetVarInt(flea->ts, TS_THREAD_AI, "pBiteTarget");
+            if (target) {
+                step = FLEA_HIT_TARGET;
+                MotionBlur__Reset(&gMotionBlur);
+                Mtx33 toLocal = target->rot;
+                toLocal.Invert();
+                Vec3f offset = flea->pos - target->pos;
+                grip = offset * toLocal;
+            } else {
+                step = FLEA_SPLAT;
+                timer = gTime.prevTime + 1.0f;
+                flea->vel.Zero();
+                SendEvent(FLEA_EVENT_SPLAT, avatar, flea);
+                CSimple__ClearRotateToAngle((CSimple*)flea);
+                float x = ScriptGetVariableFloat(flea->ts, TS_THREAD_AI, "fSplatXAngle");
+                float y = ScriptGetVariableFloat(flea->ts, TS_THREAD_AI, "fSplatYAngle");
+                CSimple__RotateToXAngle((CSimple*)flea, x, 0.0f, 0.0f);
+                CSimple__RotateToYAngle((CSimple*)flea, y, 0.0f, 0.0f);
+            }
+        }
+        break;
+    case FLEA_EVENT_REFUSED:
+        accepted = 0;
+        break;
+    case FLEA_EVENT_EATEN:
+        step = FLEA_EATEN;
+        flea->vel.Zero();
+        SendEvent(EVENT_STOP, avatar, flea);
+        MotionBlur__Reset(&gMotionBlur);
+        timer = gTime.prevTime + 1.0f;
+        break;
+    }
+}
+
+// Scales the model of the character that is chosen in the Flea Flyer game.
+void AvatarRoamFlea::AdjustModelMatrix()
+{
+    if (Level() != LEVEL_D_FLEA) return;
+    switch (gGame->characters[0]) {
+    case CHARACTER_LOK:
+        avatar->ts->mtx.PreScale(0.8f);
+        break;
+    case CHARACTER_JB:
+        avatar->ts->mtx.PreScale(1.2f);
+        break;
+    case CHARACTER_JIBOLBA:
+        avatar->ts->mtx.PreScale(1.1f);
+        break;
+    case CHARACTER_FLORA:
+        avatar->ts->mtx.PreScale(1.1f);
+        break;
+    case CHARACTER_FAUNA:
+        avatar->ts->mtx.PreScale(1.1f);
+        break;
+    case CHARACTER_DEADJUJU:
+        avatar->ts->mtx.PreScale(0.6f);
+        break;
+    case CHARACTER_TLALOC:
+        avatar->ts->mtx.PreScale(0.8f);
+        break;
+    }
+}

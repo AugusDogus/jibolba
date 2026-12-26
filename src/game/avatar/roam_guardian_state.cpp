@@ -1,0 +1,295 @@
+// AvatarRoamGuardian, the state of the avatar in the guardian guise: it moves sideways under the attached camera,
+// catches the fireballs that hit it, and throws them.
+#include "game/functions.h"
+#include "game/avatar.h"
+#include "game/avatar_modes.h"
+#include "game/camera.h"
+#include "game/light.h"
+#include "game/menu.h"
+#include "game/world.h"
+#include "math/geom.h"
+#include "game/inline/avatar_helpers.h"
+#include "game/weapons.h"
+
+// Animations of the avatar. The low byte is the variant.
+enum {
+    ANIM_CATCH_READY = 0x5B01,              // the only part in which a fireball is caught
+    ANIM_CATCH_END = 0x5B02,
+    ANIM_CATCH_END_HOLDING = 0x5B03,
+    ANIM_THROW_RELEASE = 0x6A01
+};
+
+static inline int GuardianAnimation(CAvatar* avatar) { return ts_GetCurrentScript((ts_Actor*)avatar->ts, 0); }
+
+// B or X released, also called when the time of the catch is over: ends the catch.
+void AvatarRoamGuardian::EndCatch()
+{
+    int animation = GuardianAnimation(avatar);
+    catching = 0;
+    if ((animation & ANIM_CLASS_MASK) == ANIM_CATCH) {
+        if (holding) CAvatar__StartAnimation(avatar, ANIM_CATCH_END_HOLDING, 1, 1, 0, 1);
+        else CAvatar__StartAnimation(avatar, ANIM_CATCH_END, 1, 1, 0, 1);
+    }
+}
+
+static inline void SetToes(AvatarModeRoam* mode, int left, int right)
+{
+    mode->toesLeftBone = left;
+    mode->toesRightBone = right;
+}
+
+void AvatarRoamGuardian::Begin()
+{
+    savedFootBones[1] = avatar->rightFootBone;
+    savedFootBones[0] = avatar->leftFootBone;
+    CActor__FindBoneId(avatar, "footLeft", &avatar->leftFootBone);
+    CActor__FindBoneId(avatar, "footRight", &avatar->rightFootBone);
+    savedToeBones[0] = mode->toesLeftBone;
+    savedToeBones[1] = mode->toesRightBone;
+    SetToes(mode, avatar->leftFootBone, avatar->rightFootBone);
+    AvatarRoamTuning__SetForm(&mode->tuning, &mode->tuning.Guardian);
+    AvatarRoamTuning__SetAir(&mode->tuning, &mode->tuning.StandardAir);
+    CAvatar__SetInputMap(avatar, &inputs);
+    CActor__SetAnimScriptVarInt((CAvatar*)avatar, "underControl", 1, 0);
+    CAvatar__StartAnimation(avatar, AVATAR_ANIM_STAND, 1, 1, 0, 1);
+    {
+        LazyValueBase* control = avatar->control;
+        S32 on;
+        on = 1;
+        control->Set(&on);
+    }
+    CCameraMgr* camera = avatar->camera;
+    CameraStack* stack = &camera->stack;
+    savedCameraMode = stack->cur->GetType();
+    camera->SetMode(kAttachedCam);
+    AttachedCamera* attached = (AttachedCamera*)CameraStack__Find(&camera->stack, kAttachedCam);
+    AttachedCamera__SetOffset(attached, &Vec3f(0.0f, 3.5f, -4.0f).Ref());
+    HintTable__Show(&gGame->hints, 0, 0.0f, 0);
+    savedWeapon = avatar->heldWeapon;
+    avatar->heldWeapon = AVATAR_HOLDS_NOTHING;
+    leftBlocked = 0;
+    rightBlocked = 0;
+    catching = 0;
+    holding = 0;
+    throwing = 0;
+    fireEmitter = 0;
+    fireSound = 0;
+    light = 0;
+}
+
+void AvatarRoamGuardian::BeginStep()
+{
+    gWorld->hud->ShowHealth(0);
+    AvatarModeRoam__BeginStep(mode);
+}
+
+void AvatarRoamGuardian::AfterSteps()
+{
+    AvatarModeRoam__AfterSteps(mode);
+    if (fireEmitter) AvatarRoamGuardian__UpdateFireball(this);
+}
+
+static inline void SetShotDirection(AvatarWeapons* weapons, Vec3f direction) { weapons->shotDirection = direction; }
+
+// Throws the fireball straight ahead when the animation gets to that point, and ends a catch after its time.
+void AvatarRoamGuardian::EndStep(F32 dt)
+{
+    if (holding && throwing && (S16)GuardianAnimation(avatar) == ANIM_THROW_RELEASE) {
+        WeaponInventory__Add(&avatar->weapons.inventory, fireball);
+        SelectWeapon(&avatar->weapons, fireball, hand);
+        avatar->weapons.scale = 5.0f;
+        SetShotDirection(&avatar->weapons, avatar->rot.Fwd());
+        avatar->weapons.hasTarget = 0;
+        AvatarWeapons__Show(&avatar->weapons, 0);
+        AvatarWeapons__Launch(&avatar->weapons);
+        AvatarRoamGuardian__DropFireball(this);
+    }
+    if (catching) {
+        Approach(catchTime, 0.0f, dt);
+        if (__builtin_fabsf(catchTime) < 1e-7f) EndCatch();
+    }
+}
+
+void AvatarRoamGuardian::End()
+{
+    AvatarRoamGuardian__DropFireball(this);
+    avatar->rightFootBone = savedFootBones[1];
+    avatar->leftFootBone = savedFootBones[0];
+    SetToes(mode, savedToeBones[0], savedToeBones[1]);
+    avatar->heldWeapon = AVATAR_HOLDS_THWARK;
+    CCameraMgr* camera = avatar->camera;
+    camera->SetMode(savedCameraMode);
+    if (savedCameraMode == kFollowCam) FollowCamera__Reset((FollowCamera*)(Camera*)camera->stack.cur);
+}
+
+// Drops the fireball: ends its particles, sound and light.
+void AvatarRoamGuardian__DropFireball(AvatarRoamGuardian* self)
+{
+    self->holding = 0;
+    self->throwing = 0;
+    if (self->fireEmitter) {
+        ParticleEmitter__Kill(self->fireEmitter);
+        self->fireEmitter = 0;
+    }
+    self->fireball = -1;
+    self->avatar->heldWeapon = AVATAR_HOLDS_NOTHING;
+    if (self->fireSound) {
+        if (Sound__IsHandlePlaying(self->fireSound)) Sound__StopHandle((S32*)&self->fireSound);
+        Sound__ReleaseHandle((S32*)&self->fireSound);
+        self->fireSound = 0;
+    }
+    if (self->light) {
+        LightMgr__RemoveDynamicLight(&gLightMgr, (Light*)self->light);
+        if (self->light) delete self->light;
+        self->light = 0;
+    }
+}
+
+// The stick: moves sideways only, and not to a side that is blocked.
+void AvatarRoamGuardian::OnStick(F32 x, F32 y)
+{
+    if (leftBlocked) {
+        if (x < 0.0f) x = 0.0f;
+    } else if (rightBlocked) {
+        if (x > 0.0f) x = 0.0f;
+    }
+    Vec3f stick(x, 0.0f, 0.0f);
+    float heading = Avatar__GetInputAngleRadians(stick.x, 0.0f);
+    float speed = stick.Length();
+    speed *= AvatarRoamTuning__GetMaxSpeed(&mode->tuning, mode->surface, mode->onGround);
+    mode->SetSpeed(AVATAR_SPEED_RELATIVE, speed, heading);
+}
+
+// Four events block and open the two sides for the stick.
+void AvatarRoamGuardian::HandleEvent(int id, void* data, CActor* sender)
+{
+    switch ((unsigned)(U16)id) {
+    case 0x111: rightBlocked = 1; break;
+    case 0x131: rightBlocked = 0; break;
+    case 0x110: leftBlocked = 1; break;
+    case 0x130: leftBlocked = 0; break;
+    }
+}
+
+// A shot of weapon type `kind` hits the avatar. Returns 1 when that is all there is to do. A fireball that comes at the
+// right moment of a catch is held, B first, then C and D; most other hits make the avatar drop what it holds.
+int AvatarRoamGuardian::OnHit(int pos, int dir, int kind, int a, float speed, float damage, U32* flags)
+{
+    switch (kind) {
+    case kWeaponShot57:
+    case kWeaponShot59:
+        catching = 0;
+        AvatarRoamGuardian__DropFireball(this);
+        return 0;
+    case kWeaponShot58:
+        // Its damage is negative in the weapon table, so this hurts.
+        CAvatar__AdjustHealth(avatar, damage);
+        return 1;
+    case kWeaponFireballA:
+    case kWeaponFireball5A:
+        if (AvatarRoamGuardian__CanCatch(this) == 0) break;
+        *flags = *flags | 1;
+        Sfx__Play3DDefault("guardian_catch", avatar, 0);
+        if (holding == 0) {
+            fireEmitter = ParticleEmitter__Create("FF_FireballB", &firePos, &avatar->vel, 0, 0, 0, 0, 0, -1);
+            unk_188 = 4.0f;
+            fireball = kWeaponFireballB;
+            holding = 1;
+            hand = kPartHandRight;
+            avatar->heldWeapon = AVATAR_HOLDS_FIREBALL_B;
+            AvatarRoamGuardian__CreateLight(this);
+        } else if (fireball == kWeaponFireballB) {
+            AvatarRoamGuardian__DropFireball(this);
+            fireEmitter = ParticleEmitter__Create("FF_FireballC", &firePos, &avatar->vel, 0, 0, 0, 0, 0, -1);
+            fireball = kWeaponFireballC;
+            holding = 1;
+            hand = kPartHandRight;
+            avatar->heldWeapon = AVATAR_HOLDS_FIREBALL_C;
+            AvatarRoamGuardian__CreateLight(this);
+        } else if (fireball == kWeaponFireballC) {
+            AvatarRoamGuardian__DropFireball(this);
+            fireEmitter = ParticleEmitter__Create("FF_FireballD", &firePos, &avatar->vel, 0, 0, 0, 0, 0, -1);
+            fireball = kWeaponFireballD;
+            holding = 1;
+            hand = kPartHandRight;
+            avatar->heldWeapon = AVATAR_HOLDS_FIREBALL_D;
+            Sfx__Play3DDefault("guardian_orange_loop", avatar, &fireSound);
+            AvatarRoamGuardian__CreateLight(this);
+        }
+        EndCatch();
+        return 1;
+    default:
+        break;
+    }
+    AvatarRoamGuardian__DropFireball(this);
+    return 0;
+}
+
+extern "C" {
+// Can a fireball be caught now?
+int AvatarRoamGuardian__CanCatch(AvatarRoamGuardian* self)
+{
+    S16 animation = GuardianAnimation(self->avatar);
+    if (self->catching && (animation & ANIM_CLASS_MASK) == ANIM_CATCH)
+        return (U8)animation == (ANIM_CATCH_READY & 0xFF);
+    return 0;
+}
+
+// Makes the light of the fireball, in its colour.
+void AvatarRoamGuardian__CreateLight(AvatarRoamGuardian* self)
+{
+    Light* light = (Light*)::operator new(sizeof(Light));
+    memset(light, 0, sizeof(Light));
+    ColorF color;
+    Vec3f pos = self->avatar->CActor::pos;
+    switch (self->fireball) {
+    case kWeaponFireballB:
+    case kWeaponFireball5B: color.Set(0.59f, 0.92f, 0.99f, 1.0f); break;
+    case kWeaponFireballC: color.Set(0.93f, 0.39f, 0.97f, 1.0f); break;
+    case kWeaponFireballD: color.Set(1.0f, 0.65f, 0.18f, 1.0f); break;
+    default: color.Set(1.0f, 1.0f, 1.0f, 1.0f); break;
+    }
+    light->color = color;
+    light->type = kLight_Point;
+    light->SetPos(pos);
+    light->SetAttenuation(0.0f, 0.0f, 0.5f);
+    LightMgr__AddDynamicLight(&gLightMgr, light);
+    self->light = light;
+    light->flags |= kLight_On;
+}
+
+// Moves the particles and the light with the bone that holds the fireball.
+void AvatarRoamGuardian__UpdateFireball(AvatarRoamGuardian* self)
+{
+    switch (self->hand) {
+    case kPartJaw: {
+        CAvatar* avatar = self->avatar;
+        self->firePos = CActor__GetBonePos(avatar, CActor__GetBoneIdByName(avatar, "jaw"));
+        break;
+    }
+    case kPartHandRight: {
+        CAvatar* avatar = self->avatar;
+        self->firePos = CActor__GetBonePos(avatar, CActor__GetBoneIdByName(avatar, "handright"));
+        break;
+    }
+    }
+    if (self->light) self->light->pos = self->firePos;
+}
+}
+
+int AvatarRoamGuardian::GetSaveSize() { return 16; }
+
+// Only two values are written, although the size is that of four.
+int AvatarRoamGuardian::Save(void* data, int save)
+{
+    Vec2f* values = (Vec2f*)data;
+    if (save) {
+        values->x = unk_150;
+        values->y = unk_154;
+    } else {
+        Begin();
+        unk_150 = values->x;
+        unk_154 = values->y;
+    }
+    return AvatarRoamGuardian::GetSaveSize();
+}

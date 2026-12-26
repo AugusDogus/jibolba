@@ -1,0 +1,536 @@
+// CRope: a rope to climb and swing on. Its attach node can be tied to a second point; the rope then hangs as a catenary.
+#include "game/functions.h"
+#include "game/camera.h"
+#include "game/chain.h"
+#include "game/engine.h"
+#include "game/events.h"
+#include "game/files.h"
+#include "game/path.h"
+#include "game/scene.h"
+#include "game/rope.h"
+#include "game/script.h"
+#include "game/world.h"
+
+extern "C" {
+extern Vec3f kZeroVector;              // zero
+}
+
+CRope::CRope() : CSimple(*kClass_Rope)
+{
+    Colliders& shapes = hits;
+    shapes.capacity = 20;
+    shapes.items = hitItems;
+    shapes.count = 0;
+    attachPositions = 0;
+    showBounds = 0;
+    unk_640 = 0;
+    unk_644 = 0;
+    ownedPath = 0;
+}
+
+CRope::~CRope()
+{
+    if (attachPositions) delete[] attachPositions;
+    delete ownedPath;
+}
+
+static inline char* Setting(const char* name) { return Attr__ReadString(&gAttrReader, name, name); }
+
+// Reads the settings of the section rope_info: options, the point or instance that the attach node is tied to and the one that
+// the rope swings to. Then sets up the chain "Rope".
+int CRope::Setup()
+{
+    if (!CSimple::Setup()) return 0;
+    pushHint = kHintImpotent;
+    attachState = kRopeReleased;
+    attachFlags = 0;
+    slippery = 0;
+    pump = 1;
+    autoSwinger = 0;
+    swingStart = 0;
+    grabable = 1;
+    swingSide = 1.0f;
+    swingTime = 0.0f;
+    hasSwingTarget = 0;
+    Vec3f attachPoint;
+    Vec3f target;
+    if (hasAttributes) {
+        PropertyStream__OnRead(&gAttrReader);
+        AttribReader_BeginSection(&gAttrReader, "rope_info");
+        { int on = 0; char* s = Setting("rope_slippery"); if (s && strcasecmp(s, "False")) on = 1; slippery = on; }
+        { char* s = Setting("rope_pump"); int on = 0; if (!s || !strcasecmp(s, "True")) on = 1; pump = on; }
+        {
+            char* attach = Setting("rope_attach");
+            if (attach && !strcasecmp(attach, "True")) {
+                char* type = Setting("attach_type");
+                char* name = Setting("attach_name");
+                if (type && *type && name && *name) {
+                    if (!strcasecmp(type, "point")) {
+                        Vec3f* point = &NamedPoint__FindByName(&gDataPath, name, 0)->pos;
+                        if (point) { attachPoint = *point; attachFlags = kRopeAttached; }
+                    } else if (!strcasecmp(type, "instance")) {
+                        Instance* instance = LoadContext__FindInstanceByName(&gDataPath, name, 0, 1);
+                        if (instance) { attachPoint = instance->mtx.Pos(); attachFlags = kRopeAttached; }
+                    }
+                }
+                attachNode = Attr__ReadInt(&gAttrReader, "attach_node", "attach_node");
+                if (attachNode == kNoIntSetting) attachNode = 0;
+                {
+                    char* s = Setting("attach_event");
+                    if (s && *s) {
+                        attachFlags |= kRopeSendEvent;
+                        attachEvent = EventNameRegistry__ResolveId(&gEventNames, s);
+                    }
+                }
+                { char* s = Setting("rope_leave_scene_reset"); if (!s || !strcasecmp(s, "True")) attachFlags |= kRopeLeaveSceneReset; }
+                {
+                    char* s = Setting("rope_timed_reset");
+                    if (s && !strcasecmp(s, "True")) {
+                        attachFlags |= kRopeTimedReset;
+                        resetTime = Attr__ReadFloat(&gAttrReader, "rope_reset_time", "rope_reset_time");
+                        if (resetTime == kNoSetting) resetTime = 0.0f;
+                    }
+                }
+                { char* s = Setting("rope_allow_release"); if (!s || !strcasecmp(s, "True")) attachFlags |= kRopeAllowRelease; }
+            }
+        }
+        {
+            char* s = Setting("rope_target");
+            if (s && !strcasecmp(s, "True")) {
+                char* type = Setting("rope_target_type");
+                char* name = Setting("rope_target_name");
+                if (type && *type && name && *name) {
+                    if (!strcasecmp(type, "point")) {
+                        Vec3f* point = &NamedPoint__FindByName(&gDataPath, name, 0)->pos;
+                        if (point) { target = *point; hasSwingTarget = 1; }
+                    } else if (!strcasecmp(type, "instance")) {
+                        Instance* instance = LoadContext__FindInstanceByName(&gDataPath, name, 0, 0);
+                        if (instance) { target = instance->mtx.Pos(); hasSwingTarget = 1; }
+                    }
+                }
+            }
+        }
+        { int on = 0; char* s = Setting("rope_autoSwinger"); if (s && strcasecmp(s, "False")) on = 1; autoSwinger = on; }
+        if (autoSwinger) {
+            float strength = Attr__ReadFloat(&gAttrReader, "rope_autoSwingStrength", "rope_autoSwingStrength");
+            if (strength != kNoSetting) autoSwingStrength = strength;
+        }
+    }
+    category |= kLayer02000000;
+    category |= kLayer00200000;
+    includeMask = kLayerStaticBoxes.Plus(kLayerActors);
+    ZeroVec(vel);
+    ZeroVec(angVel);
+    int first = 0;                      // a variable: with a literal the code comes out in another order
+    BoneChain__BindNumberedBones(&chain, ts, "Rope", (Mtx44*)first);
+    chain.SetIterationRate(450.0f);
+    chain.SetGlobalDamping(1.0f);
+    chain.gravity.Set(0.0f, -9.81f, 0.0f);
+    chain.SetControlMask(first, kChainMaskPinned);
+    chain.SetMass(0, 1.0f);
+    for (int i = 1; i < chain.Count(); i++) {
+        chain.SetControlMask(i, kChainMaskGravity | kChainMaskWind);
+        chain.SetMass(i, 1.0f);
+        chain.SetDragCoefficient(i, 0.1f);
+    }
+    if (attachFlags & kRopeAttached) {
+        if (attachNode <= 0 || attachNode >= chain.Count()) attachFlags = 0;
+        else CRope__LayOutAttached(this, &attachPoint);
+    }
+    if (hasSwingTarget) {
+        target -= chain.Pos(0);
+        targetHeading = Atan2N(target.x, target.z);
+    }
+    CRope__UpdateBox(this);
+    CSimple__SetSurfaceTypeByName(this, "rope", 0);
+    motion = kRopeMoving;
+    return 1;
+}
+
+static inline const Vec3f& Lo(const BoneChain& chain) { return chain.bounds.lo; }
+static inline const Vec3f& Hi(const BoneChain& chain) { return chain.bounds.hi; }
+
+extern "C" {
+// Puts the box of the actor around the chain, with a margin of 0.5.
+void CRope__UpdateBox(CRope* self)
+{
+    self->obbCenter = (Lo(self->chain) + Hi(self->chain)) * 0.5f;
+    ObbShape& shape = self->box;
+    shape.box.hi.Set(0.5f, 0.5f, 0.5f);
+    shape.box.hi += self->chain.bounds.hi - self->obbCenter;
+    shape.box.lo = -shape.box.hi;
+    shape.radius = shape.box.hi.Length();
+}
+
+// Link of the rope that is nearest to a point, 0 if it is farther away than the radius. Also gives the nearest point and its
+// place on the link.
+int CRope__FindLinkNear(CRope* self, const Vec3f* point, Vec3f* nearest, F32* fraction, float radius)
+{
+    S32 link;
+    float distSq = BoneChain__FindNearestPoint(&self->chain, point, nearest, &link, fraction);
+    if (distSq > radius * radius) return 0;
+    return link;
+}
+
+// Bends the rope to a point, searching from a link on. Returns the link, or -1 if the point is out of reach.
+int CRope__BendTo(CRope* self, const Vec3f* point, int startLink) { return DynamicBoneChain__BendToPoint(&self->chain, (Vec3f*)point, startLink, 1); }
+
+// Unties the attach node if the settings allow it.
+void CRope__ReleaseAttach(CRope* self)
+{
+    if ((self->attachFlags & (kRopeAttached | kRopeAllowRelease)) == (kRopeAttached | kRopeAllowRelease)) {
+        self->chain.SetControlMask(self->attachNode, kChainMaskGravity | kChainMaskWind);
+        self->attachState = kRopeReleased;
+    }
+    self->motion = kRopeMoving;
+}
+
+static inline EventHandler* Handler(EventHandler& handler) { return &handler; }
+
+// The avatar let go of an attached rope: sends the attach event and starts the wait for the reset. The rope itself gets the
+// event before and after the others, with 0 and 1 as data, if it has an AI script.
+void CRope__OnReleased(CRope* self)
+{
+    if (self->attachFlags & kRopeAttached) {
+        if (self->attachFlags & kRopeSendEvent) {
+            if (self->ts->threads[TS_THREAD_AI])
+                CEventDispatcher__Send(&gEvents, self->attachEvent, 0, self, Handler(*self));
+            CEventDispatcher__Send(&gEvents, self->attachEvent, self, self, 0);
+            if (self->ts->threads[TS_THREAD_AI])
+                CEventDispatcher__Send(&gEvents, self->attachEvent, (void*)1, self, Handler(*self));
+        }
+        if (self->attachFlags & kRopeLeaveSceneReset) {
+            self->attachState = kRopeWaitLeaveScene;
+        } else if (self->attachFlags & kRopeTimedReset) {
+            self->attachState = kRopeWaitTime;
+            self->resetTimeLeft = self->resetTime;
+        }
+    }
+}
+
+// Gives the attach node, its place when it is tied, and the state. Returns 0 for a rope without a second point.
+int CRope__GetAttachment(CRope* self, S32* node, Vec3f* pos, S32* state)
+{
+    if (self->attachFlags & kRopeAttached) {
+        *node = self->attachNode;
+        *pos = self->attachPositions[self->attachNode];
+        *state = self->attachState;
+        return 1;
+    }
+    return 0;
+}
+
+// Ties the attach node to its place again.
+void CRope__SetFixedAttach(CRope* self)
+{
+    if ((self->attachFlags & kRopeAttached) && self->attachState != kRopeFixed) {
+        self->chain.SetControlPos(self->attachNode, self->attachPositions[self->attachNode]);
+        self->chain.SetControlMask(self->attachNode, kChainMaskPinned);
+        self->attachState = kRopeFixed;
+        self->motion = kRopeMoving;
+    }
+}
+
+// Ties the attach node to a new place.
+void CRope__AttachTo(CRope* self, const Vec3f* point)
+{
+    if (self->attachFlags & kRopeAttached) {
+        self->chain.SetControlPos(self->attachNode, self->attachPositions[self->attachNode]);
+        self->chain.SetControlMask(self->attachNode, kChainMaskPinned);
+        self->attachState = kRopeFixed;
+        self->motion = kRopeMoving;
+        CRope__LayOutAttached(self, point);
+    }
+}
+
+// Lets the attach node follow a position, which has to stay valid.
+void CRope__SetMovingAttach(CRope* self, Vec3f* position)
+{
+    if (self->attachFlags & kRopeAttached) {
+        self->heldPosition = position;
+        self->chain.SetControlMask(self->attachNode, kChainMaskPinned);
+        self->attachState = kRopeHeld;
+    }
+}
+
+static inline float Cosh(float x) { return (expf(x) + expf(-x)) * 0.5f; }
+static inline float Sinh(float x) { return (expf(x) - expf(-x)) * 0.5f; }
+static inline float Asinh(float x) { return logf(x + sqrtf(x * x + 1.0f)); }
+
+// Works out where the nodes are when the attach node is tied to a point, and moves the rope there: a catenary from the first node
+// to the point, the rest hanging straight down. If the rope is too short, only the attach node moves.
+void CRope__LayOutAttached(CRope* self, const Vec3f* point)
+{
+    int i;
+    float length = 0.0f;
+    for (i = 1; i <= self->attachNode; i++) length += self->chain.RestLength(i);
+    Vec3f d = *point - self->chain.Pos(0);
+    RopeCatenaryFunction catenary;
+    float span = LenXZ(d);
+    F32 scale = 1.0f;
+    if (!RopeCatenaryFunction__Setup(&catenary, length, span, Y(d)) || !MathUtil__FindRootSecant(&catenary, &scale, 0.01f, 0.005f, 100)) {
+        if (!self->attachPositions) self->attachPositions = new Vec3f[self->chain.Count()];
+        for (i = 0; i < self->chain.Count(); i++) self->attachPositions[i] = self->chain.Pos(i);
+        self->attachPositions[self->attachNode] = *point;
+        CRope__ResetAttach(self);
+        return;
+    }
+    // Horizontal direction.
+    if (!IsZero(span, 1.0f)) {
+        float inv = 1.0f / span;
+        d.x *= inv;
+        SetZ(d, Z(d) * inv);
+    } else {
+        d.x = 0.0f;
+        SetZ(d, 0.0f);
+    }
+    float start = span * 0.5f / scale - catenary.shift;
+    float startHeight = scale * Cosh(start);
+    float startLength = scale * Sinh(start);
+    if (!self->attachPositions) self->attachPositions = new Vec3f[self->chain.Count()];
+    self->attachPositions[0] = self->chain.Pos(0);
+    length = 0.0f;
+    for (i = 1; i < self->attachNode; i++) {
+        length += self->chain.RestLength(i);
+        float u = Asinh((length - startLength) / scale);
+        self->attachPositions[i].y = Y(self->attachPositions[0]) + scale * Cosh(u) - startHeight;
+        float along = scale * (u + start);
+        self->attachPositions[i].x = X(self->attachPositions[0]) + along * d.x;
+        self->attachPositions[i].z = Z(self->attachPositions[0]) + along * Z(d);
+    }
+    self->attachPositions[self->attachNode] = *point;
+    length = 0.0f;
+    for (i = self->attachNode + 1; i < self->chain.Count(); i++) {
+        length += self->chain.RestLength(i);
+        self->attachPositions[i].Set(point->x, point->y - length, point->z);
+    }
+    CRope__ResetAttach(self);
+}
+
+// The linker dropped the function here, only its constants are left. The body is a guess, but for the name of the
+// effect: a beam at the attach point.
+void CRope__Dropped(CRope* self, const Vec3f* direction)
+{
+    ParticleEffect__Spawn("Beam attach", &self->attachPositions[self->attachNode], direction, 0, 0, 0.0f, 0.25f, 0, 4.0f, 1.0f, 0, -1, 0, 0);
+}
+
+// Ties the attach node to its place again and moves all nodes at once.
+void CRope__ResetAttach(CRope* self)
+{
+    if (self->attachFlags & kRopeAttached) {
+        self->chain.SetControlPos(self->attachNode, self->attachPositions[self->attachNode]);
+        self->chain.SetControlMask(self->attachNode, kChainMaskPinned);
+        DynamicBoneChain__SetPositions(&self->chain, self->attachPositions, 10);
+        self->attachState = kRopeFixed;
+        self->motion = kRopeMoving;
+    }
+}
+}
+
+static inline void StopForces(RopeChain& chain)
+{
+    for (int i = 0; i < chain.count; i++) chain.nodes[i].force.Set(0.0f, 0.0f, 0.0f);
+    if (chain.nextChain) DynamicBoneChain__ClearForces(chain.nextChain);
+}
+
+// Finds out whether the rope still moves, pushes one that swings by itself, and ties the attach node again when the time has
+// come.
+void CRope::PreUpdate()
+{
+    if (ts->threads[TS_THREAD_AI]) ts_Advance(ts, TS_THREAD_AI, (U16)(int)(gTime.dt * (float)kScriptTicksPerSecond + 0.5f));
+    if (!CProtagonist__IsUnattached(this) || attachState == kRopeHeld) {
+        motion = kRopeMoving;
+    } else if (motion != kRopeResting && motion != kRopeSwinging) {
+        if (autoSwinger) {
+            motion = kRopeSwinging;
+            swingStart = 1;
+        } else {
+            int i;
+            for (i = 1; i < chain.Count(); i++) {
+                Vec3f v = chain.Vel(i);
+                if (LenSqXZ(v) > 0.01f) {
+                    motion = kRopeMoving;
+                    break;
+                }
+            }
+            if (i >= chain.Count()) {
+                if (motion == kRopeMoving) {
+                    settleTime = gTime.prevTime;
+                    motion = kRopeSettling;
+                } else if (gTime.prevTime - settleTime > 1.0f) {
+                    motion = kRopeResting;
+                }
+            }
+        }
+    }
+    if (autoSwinger && motion == kRopeResting) {
+        if (gActorLod->ComputeLevel(chain.links[0].pos) <= 2) motion = kRopeSwinging;
+    }
+    if (motion == kRopeSwinging) {
+        // The push changes its side when the end of the rope has nearly stopped.
+        swingTime += gTime.dt;
+        if (swingStart || swingTime > 1.0f) {
+            Vec3f v = chain.Vel(chain.Count() - 1);
+            float speedSq = LenSqXZ(v);
+            if (swingStart || speedSq < 0.05f) {
+                swingSide = -swingSide;
+                swingTime = 0.0f;
+                StopForces(chain);
+                for (int i = 0; i < chain.Count(); i++) chain.SetVel(i, kZeroVector);
+                swingStart = 0;
+            }
+        }
+        float yaw = targetHeading;
+        Vec3f push, force;
+        push.Set(0.0f, 0.0f, autoSwingStrength * swingSide);
+        Mtx33 turn;
+        turn.SetRotY(yaw);
+        force = push * turn;
+        for (int i = chain.Count() / 2; i < chain.Count(); i++) chain.SetForce(i, force);
+    }
+    if (attachFlags & kRopeLeaveSceneReset) {
+        if (attachState == kRopeWaitLeaveScene && ts->info->drawnFrame != gSceneMgr.frame) {
+            if (attachFlags & kRopeTimedReset) {
+                attachState = kRopeWaitTime;
+                resetTimeLeft = resetTime;
+            } else {
+                CRope__ResetAttach(this);
+            }
+        } else if (attachState == kRopeWaitTime && ts->info->drawnFrame == gSceneMgr.frame) {
+            attachState = kRopeWaitLeaveScene;
+        }
+    }
+    if (forceFirstFrame || motion != kRopeResting || gActorLod->ComputeLevel(chain.links[0].pos) <= 2)
+        includeMask = kLayerStaticBoxes.Plus(kLayer1FBFFFFF);
+    else
+        includeMask = kLayerNone;
+}
+
+void CRope::BeginStep()
+{
+    if (motion != kRopeResting) DynamicBoneChain__BeginStep(&chain);
+}
+
+void CRope::Move(F32 dt)
+{
+    hits.count = 0;
+    if (motion != kRopeResting) {
+        if (attachState == kRopeHeld) chain.SetControlPos(attachNode, *heldPosition);
+        DynamicBoneChain__Integrate(&chain, dt, 0);
+        CRope__UpdateBox(this);
+    }
+}
+
+void CRope::EndStep(F32 dt)
+{
+    if (attachState == kRopeWaitTime) {
+        float end = 0.0f;
+        float left = resetTimeLeft - dt;
+        resetTimeLeft = left;
+        if (!(left > end)) CRope__ResetAttach(this);
+    }
+    if (motion != kRopeResting) {
+        RopeChain& rope = chain;
+        Colliders& shapes = hits;
+        DynamicBoneChain__SatisfyConstraints(&rope, &shapes, 0);
+        if (rope.nextChain) DynamicBoneChain__CollideAllWithBoxes(rope.nextChain, &shapes);
+        DynamicBoneChain__ApplyResults(&rope);
+    }
+}
+
+void CRope::PostUpdate()
+{
+    if (motion != kRopeResting) {
+        CSimple::PostUpdate();
+        Skeleton__UpdateTransforms(ts->skeleton);
+    }
+}
+
+void CRope::UpdateModel()
+{
+    if (showBounds) DebugDraw__Box(chain.bounds.hi, chain.bounds.lo, 0, 0, 2);
+    if (motion != kRopeResting) {
+        CActor::UpdateModel();
+        ts->center = obbCenter;
+        ts->box.lo = chain.bounds.lo;
+        ts->box.hi = chain.bounds.hi;
+    }
+}
+
+// Keeps the shapes that touch the rope; the chain collides with them at the end of the step. An avatar on the rope is left out.
+void CRope::OnTouched(CActor* other, Contact* contact)
+{
+    if (!IsType(other, kClass_Protagonist)) {
+        if (motion == kRopeResting) return;
+    } else {
+        if (((CProtagonist*)other)->GetPushHint(this) & kHintImpotent) return;
+    }
+    motion = kRopeMoving;
+    Colliders& shapes = hits;
+    if (!contact) return;
+    if (this == contact->a) {
+        Touch* touch = contact->touches;
+        if (touch) do {
+            int n = shapes.count;
+            if (n >= shapes.capacity) break;
+            shapes.items[n] = touch->b;
+            shapes.count = n + 1;
+            touch = touch->next;
+        } while (touch);
+    } else if (this == contact->b) {
+        Touch* touch = contact->touches;
+        if (touch) do {
+            int n = shapes.count;
+            if (n >= shapes.capacity) break;
+            shapes.items[n] = touch->a;
+            shapes.count = n + 1;
+            touch = touch->next;
+        } while (touch);
+    }
+}
+
+RopeCatenaryFunction::RopeCatenaryFunction()
+{
+    length = 0.0f;
+    halfSpan = 0.0f;
+    shift = 0.0f;
+}
+
+static inline float ATanh(float x)
+{
+    float rest = 1.0f - x * x;
+    if (rest <= 0.0f) return kInfinity;
+    float root = sqrtf(rest);
+    float sum = x + 1.0f;
+    if (IsZero(root, sum)) return kInfinity;
+    return logf(sum / root);
+}
+
+extern "C" {
+// A rope of a length between two ends with a horizontal distance and a difference in height. Returns 0 if the rope is too short
+// for the height.
+int RopeCatenaryFunction__Setup(RopeCatenaryFunction* self, float length, float span, float height)
+{
+    if (length <= Abs(height) || span < 0.0f) return 0;
+    self->length = length;
+    self->halfSpan = span * 0.5f;
+    self->shift = ATanh(height / length);
+    return 1;
+}
+}
+
+int RopeCatenaryFunction::Eval(float x, F32* y)
+{
+    if (IsZero(x, halfSpan)) return 0;
+    float half = halfSpan / x;
+    float end = half + shift;
+    float endLength = Sinh(end);
+    float start = half - shift;
+    float startLength = expf(start) - expf(-start);
+    *y = x * (startLength * 0.5f + endLength) - length;
+    return 1;
+}
+
+const char* CRope::GetTypeName() { return "Rope"; }
+
+void CRope::AppendInstanceName(char* text) {}

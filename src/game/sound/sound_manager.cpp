@@ -1,0 +1,340 @@
+// The sound manager ("Audio"): music and dialog queues, volumes, banks, sound groups with their aliases, and players.
+#include "game/functions.h"
+#include "game/sound.h"
+#include "math/geom.h"
+#include "game/inline/placement_new.h"
+
+CSoundMgr* gSound = 0;
+
+// The word has no known meaning; the manager sets it in its pools.
+template <class T> static inline void SetPoolWord(NodePool<T>* pool, int value) { pool->unk_0C = value; }
+
+CSoundMgr::CSoundMgr() : groups(8, 4), aliases(8, 4), pool2D(4, 8), pool3D(8, 16), aliasPool(4, 8)
+{
+    groups.r->owns = 1;
+    aliases.r->owns = 1;
+    SetPoolWord(&pool2D, 1);
+    SetPoolWord(&pool3D, 1);
+    SetPoolWord(&aliasPool, 1);
+    paused = 0;
+    StreamQueue__SetPath(&music, "music");
+    StreamQueue__SetPath(&dialog, "dialog");
+}
+
+CSoundMgr::~CSoundMgr() { Audio__Shutdown(this); }
+
+extern "C" {
+// Creates the driver; 0 if that fails. arg goes to SoundDriver::Initialize.
+int Audio__InitializeDriver(CSoundMgr* self, int arg) {
+    self->driver = SoundDriver__Create(arg, self->path);
+    if (self->driver == 0) return 0;
+    VoiceHandle__CreatePool();
+    self->music.Initialize(self->driver);
+    self->dialog.Initialize(self->driver);
+    return 1;
+}
+
+void Audio__Shutdown(CSoundMgr* self) {
+    Audio__StopAll(self, 0);
+    self->dialog.Shutdown();
+    self->music.Shutdown();
+    VoiceHandle__DestroyPool();
+    if (self->driver) self->driver->Shutdown();
+    self->driver = 0;
+}
+
+// Pauses the dialog, all sound groups and, if asked, the music.
+void Audio__Pause(CSoundMgr* self, int withMusic) {
+    self->paused = 1;
+    if (withMusic) StreamQueue__SetPaused(&self->music, 1);
+    StreamQueue__SetPaused(&self->dialog, 1);
+    for (int i = 0; i < self->groups.Count(); i++) SoundGroup__Pause(self->groups.At(i));
+}
+
+// Undoes Audio__Pause.
+void Audio__Resume(CSoundMgr* self, int withMusic) {
+    if (self->paused) {
+        self->paused = 0;
+        for (int i = 0; i < self->groups.Count(); i++) SoundGroup__Resume(self->groups.At(i));
+        StreamQueue__SetPaused(&self->dialog, 0);
+        if (withMusic) StreamQueue__SetPaused(&self->music, 0);
+    }
+}
+
+// Stops the streams and all voices and deletes the players that were ending.
+// Unless keepGroups is set, all players, aliases, groups and banks go as well.
+void Audio__StopAll(CSoundMgr* self, int keepGroups) {
+    StreamQueue__FadeOut(&self->music, 0.0f);
+    StreamQueue__Kill(&self->music);
+    StreamQueue__FadeOut(&self->dialog, 0.0f);
+    StreamQueue__Kill(&self->dialog);
+    SfxPlayer* next;
+    for (SfxPlayer* player = self->players.head; player; player = next) {
+        next = player->next;
+        if (SfxPlayer__IsFinishing(player) || SfxPlayer__IsDone(player)) self->players.Delete(player);
+        else SfxPlayer__StopAllVoices(player);
+    }
+    if (!keepGroups) {
+        for (SfxPlayer* player = self->players.head; player; player = self->players.head) self->players.Delete(player);
+        int i;
+        for (i = 0; i < self->aliases.Count(); i++) self->aliasPool.Free(self->aliases.At(i));
+        self->aliases.Clear();
+        for (i = 0; i < self->groups.Count(); i++) Audio__RecycleSoundGroup(self, self->groups.At(i));
+        self->groups.Clear();
+        if (self->driver) self->driver->UnloadAllBanks();
+        VoiceHandle__ResetPool();
+    }
+    if (self->driver) {
+        self->driver->SetReverbEnvironment(1, 0.0f);
+        if (self->driver) self->driver->Update();
+    }
+}
+
+int Audio__SetMasterSfxVolume(CSoundMgr* self, float volume) {
+    SoundDriver__SetMasterVolume(Clamp(volume, 0.0f, 1.0f));
+    return 1;
+}
+
+// The master volume of the sound effects.
+float Audio__GetMasterSfxVolume(CSoundMgr* self) { return SoundDriver__GetMasterVolume(); }
+
+int Audio__SetMasterMusicVolume(CSoundMgr* self, float volume) {
+    return StreamQueue__SetVolume(&self->music, Clamp(volume, 0.0f, 1.0f));
+}
+
+// The master volume of the music.
+float Audio__GetMasterMusicVolume(CSoundMgr* self) { return self->music.volume; }
+
+int Audio__SetMasterDialogVolume(CSoundMgr* self, float volume) {
+    if (volume != Audio__GetMasterDialogVolume(self))
+        DebugPrintf("Master dialog volume changed from %3.2f to %3.2f\n", Audio__GetMasterDialogVolume(self), volume);
+    return StreamQueue__SetVolume(&self->dialog, Clamp(volume, 0.0f, 1.0f));
+}
+
+// The master volume of the dialog.
+float Audio__GetMasterDialogVolume(CSoundMgr* self) { return self->dialog.volume; }
+
+// 0: mono, 1: stereo, from the setting of the console.
+int Audio__GetOutputMode(CSoundMgr* self) { return self->driver->GetOutputMode(); }
+
+void Audio__SetOutputMode(CSoundMgr* self, int mode) { self->driver->SetOutputMode(mode); }
+
+// Adds a listener with this view.
+int Audio__PushListener(CSoundMgr* self, Mtx44* view) {
+    int result;
+    if (self->driver) result = self->driver->PushListener(view);
+    else result = 0;
+    return result;
+}
+
+int Audio__PopAllListeners(CSoundMgr* self) {
+    int result;
+    if (self->driver) result = self->driver->PopAllListeners();
+    else result = 0;
+    return result;
+}
+
+// Makes a bank of the file image in a database chunk (type 0x302); 0 if that fails. The size is not used.
+int Audio__LoadBankFromImage(CSoundMgr* self, SoundBankFile* file, DatabaseChunk* chunk, SoundBank** bank, int* size) {
+    int result;
+    if (self->driver) result = SoundDriver__LoadBankFromImage(self->driver, file, chunk, bank);
+    else result = 0;
+    return result;
+}
+
+SoundBank* Audio__LoadBank(CSoundMgr* self, const char* name) {
+    SoundBank* bank;
+    if (self->driver) bank = self->driver->LoadBank(name);
+    else bank = 0;
+    return bank;
+}
+
+int Audio__UnloadBank(CSoundMgr* self, SoundBank* bank) {
+    int result;
+    if (self->driver) result = self->driver->UnloadBank(bank);
+    else result = 1;
+    return result;
+}
+
+// Creates a 2D group, unless a group or alias has this name; 0 without memory. reclaim is a VoiceReclaimPolicy.
+int Audio__CreateSoundGroup2D(CSoundMgr* self, const char* name, int maxChannels, int reclaim) {
+    if (Audio__FindSoundGroup(self, name)) return 1;
+    SoundGroup2D* node = self->pool2D.Alloc();
+    if (!node) return 0;
+    SoundGroup* group = new (node) SoundGroup2D(name, self->driver, maxChannels, VoiceReclaim__Get(reclaim));
+    self->groups.Add(group);
+    DebugPrintf("2D Group %s created using %d channels. %d of %d channels used. %s\n", name, maxChannels, Audio__GetAllocatedChannels(self),
+                Audio__GetMaxChannels(self),
+                Audio__GetAllocatedChannels(self) > Audio__GetMaxChannels(self) ? "WARNING channels overallocated!!!!" : "");
+    return 1;
+}
+
+// The same for a 3D group.
+int Audio__CreateSoundGroup3D(CSoundMgr* self, const char* name, int maxChannels, int reclaim) {
+    if (Audio__FindSoundGroup(self, name)) return 1;
+    SoundGroup3D* node = self->pool3D.Alloc();
+    if (!node) return 0;
+    SoundGroup* group = new (node) SoundGroup3D(name, self->driver, maxChannels, VoiceReclaim__Get(reclaim));
+    self->groups.Add(group);
+    DebugPrintf("3D Group %s created using %d channels. %d of %d channels used. %s\n", name, maxChannels, Audio__GetAllocatedChannels(self),
+                Audio__GetMaxChannels(self),
+                Audio__GetAllocatedChannels(self) > Audio__GetMaxChannels(self) ? "WARNING channels overallocated!!!!" : "");
+    return 1;
+}
+
+// Gives a group a second name; 0 if there is no such group.
+int Audio__CreateSoundGroupAlias(CSoundMgr* self, const char* name, const char* groupName) {
+    if (Audio__FindSoundGroupAlias(self, name)) return 1;
+    SoundGroup* group = Audio__FindSoundGroup(self, groupName);
+    SoundGroupAlias* node;
+    if (!group || !(node = self->aliasPool.Alloc())) return 0;
+    SoundGroupAlias* alias = new (node) SoundGroupAlias(name, group);
+    self->aliases.Add(alias);
+    return 1;
+}
+
+// Removes the alias or, if there is none, the group with this name; 0 if neither exists.
+int Audio__DestroySoundGroup(CSoundMgr* self, const char* name) {
+    int i;
+    for (i = 0; i < self->aliases.Count(); i++) {
+        if (!strcasecmp(SoundGroupAlias__GetName(self->aliases.At(i)), name)) {
+            self->aliasPool.Free(self->aliases.At(i));
+            self->aliases.Delete(i);
+            return 1;
+        }
+    }
+    for (i = 0; i < self->groups.Count(); i++) {
+        if (!strcasecmp(SoundGroup__GetName(self->groups.At(i)), name)) {
+            Audio__RecycleSoundGroup(self, self->groups.At(i));
+            self->groups.Delete(i);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int Audio__GetMaxChannels(CSoundMgr* self) {
+    int result;
+    if (self->driver) result = self->driver->GetMaxChannels();
+    else result = 0;
+    return result;
+}
+
+// The number of channels that all groups together may use.
+int Audio__GetAllocatedChannels(CSoundMgr* self) {
+    int sum = 0;
+    for (int i = 0; i < self->groups.Count(); i++) sum += SoundGroup__GetMaxChannels(self->groups.At(i));
+    return sum;
+}
+
+Sfx2DPlayer* Audio__CreateSfx2DPlayer(CSoundMgr* self, const char* name, const char* groupName) {
+    if (!self->driver) return 0;
+    SoundGroup* group = Audio__FindSoundGroup(self, groupName);
+    if (!group) return 0;
+    Sfx2DPlayer* player = new Sfx2DPlayer(name, self->driver, group);
+    if (!player) return 0;
+    self->players.AddTail(player);
+    return player;
+}
+
+// Creates a Sfx3DPlayer.
+Sfx3DPlayer* Audio__CreateSfx3DPlayer(CSoundMgr* self, const char* name, const char* groupName) {
+    if (!self->driver) return 0;
+    SoundGroup* group = Audio__FindSoundGroup(self, groupName);
+    if (!group) return 0;
+    Sfx3DPlayer* player = new Sfx3DPlayer(name, self->driver, group);
+    if (!player) return 0;
+    self->players.AddTail(player);
+    return player;
+}
+
+// Creates an ActorSfxPlayer.
+ActorSfxPlayer* Audio__CreateActorSfxPlayer(CSoundMgr* self, const char* name, const char* groupName) {
+    if (!self->driver) return 0;
+    SoundGroup* group = Audio__FindSoundGroup(self, groupName);
+    if (!group) return 0;
+    ActorSfxPlayer* player = new ActorSfxPlayer(name, self->driver, group);
+    if (!player) return 0;
+    self->players.AddTail(player);
+    return player;
+}
+
+SfxEnvPlayer* Audio__CreateSfxEnvPlayer(CSoundMgr* self, const char* name, const char* groupName) {
+    if (!self->driver) return 0;
+    SoundGroup* group = Audio__FindSoundGroup(self, groupName);
+    if (!group) return 0;
+    SfxEnvPlayer* player = new SfxEnvPlayer(name, self->driver, group);
+    if (!player) return 0;
+    self->players.AddTail(player);
+    return player;
+}
+
+// The player with this name, or 0.
+SfxPlayer* Audio__FindSfxPlayer(CSoundMgr* self, const char* name) {
+    for (SfxPlayer* player = self->players.head; player; player = player->next) {
+        if (!strcasecmp(SfxPlayer__GetName(player), name)) return player;
+    }
+    return 0;
+}
+
+// Deletes a player, or lets it end with its last voice that is not looped if finishVoices is set.
+int Audio__DestroySfxPlayer(CSoundMgr* self, SfxPlayer* player, int finishVoices) {
+    if (!player) return 0;
+    if (finishVoices == 0) self->players.Delete(player);
+    else player->Finish();
+    return 1;
+}
+
+// Once per frame: driver, streams, players (those that are done are deleted) and groups.
+void Audio__Update(CSoundMgr* self) {
+    if (self->driver) {
+        self->driver->Update();
+        self->music.Update();
+        self->dialog.Update();
+        SfxPlayer* next;
+        for (SfxPlayer* player = self->players.head; player; player = next) {
+            next = player->next;
+            player->Update();
+            if (SfxPlayer__IsDone(player)) self->players.Delete(player);
+        }
+        int count = self->groups.Count();
+        for (int i = 0; i < count; i++) SoundGroup__Update(self->groups.Get(i));
+    }
+}
+
+void Audio__SuspendForMovie(CSoundMgr* self) {
+    if (self->driver) self->driver->SuspendForMovie();
+}
+
+void Audio__ResumeAfterMovie(CSoundMgr* self) {
+    if (self->driver) self->driver->ResumeAfterMovie();
+}
+
+// The group with this name or alias, or 0.
+SoundGroup* Audio__FindSoundGroup(CSoundMgr* self, const char* name) {
+    int i;
+    for (i = 0; i < self->groups.Count(); i++) {
+        if (!strcasecmp(SoundGroup__GetName(self->groups.Get(i)), name)) return self->groups.Get(i);
+    }
+    for (i = 0; i < self->aliases.Count(); i++) {
+        if (!strcasecmp(SoundGroupAlias__GetName(self->aliases.Get(i)), name)) return SoundGroupAlias__GetGroup(self->aliases.Get(i));
+    }
+    return 0;
+}
+
+// The alias with this name, or 0.
+SoundGroupAlias* Audio__FindSoundGroupAlias(CSoundMgr* self, const char* name) {
+    for (int i = 0; i < self->aliases.Count(); i++) {
+        if (strcasecmp(SoundGroupAlias__GetName(self->aliases.At(i)), name) == 0) return self->aliases.At(i);
+    }
+    return 0;
+}
+
+// Destroys a group and gives it back to its pool.
+void Audio__RecycleSoundGroup(CSoundMgr* self, SoundGroup* group) {
+    if (group) {
+        if (group->GetKind() == kSound2D) self->pool2D.Free((SoundGroup2D*)group);
+        else self->pool3D.Free((SoundGroup3D*)group);
+    }
+}
+}

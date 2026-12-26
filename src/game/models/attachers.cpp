@@ -1,0 +1,462 @@
+// Attachers: models, particle emitters, winds and actors that are kept at a place on a bone of another actor.
+#include "game/functions.h"
+#include "game/actor.h"
+#include "game/collision.h"
+#include "game/light.h"
+#include "game/lodbounds.h"
+#include "game/model.h"
+#include "game/script.h"
+#include "game/inline/collision_pairs.h"
+
+static inline void SetRecords(AttacherMgr& mgr, Attacher* records) { mgr.records = records; }
+
+// Instance::UpdateBounds with the distance passed on as a double, which Attacher__AttachActorToBone needs.
+static inline Model* Lod(Instance* inst, double distance)
+{
+    if (!(inst->flags & kInstanceLods)) return inst->model;
+    if (!(distance >= inst->lods->distance[0])) return inst->lods->models[0];
+    if (!((float)distance >= inst->lods->distance[1])) return inst->lods->models[1];
+    return inst->lods->models[2];
+}
+static inline void UpdateBounds(Instance* inst, float distance)
+{
+    if (inst->state & kInstanceEffect) {
+        inst->effect->UpdateBounds(inst);
+    } else {
+        Model* model = Lod(inst, distance);
+        if (model) {
+            inst->center = inst->mtx.Transform(model->center);
+            inst->box.lo = inst->center - inst->radius;
+            inst->box.hi = inst->center + inst->radius;
+        }
+    }
+}
+
+// RayShape with a constructor that sets no limits and no flags.
+struct LocalRay : CollisionShape {
+    Vec3f start;
+    Vec3f dir;
+    U32 flags;
+    F32 t0, t1;
+    F32 t;
+    GP(CollisionPair) hit;
+    S32 active;
+
+    Vec3f& Start() { return start; }
+    Vec3f& Dir() { return dir; }
+    void SetRange(U32 k) { flags = (flags & ~kRayRangeMask) | (k & kRayRangeMask); }
+    void SetSides(U32 k) { flags = (flags & ~kRaySideMask) | (k & kRaySideMask); }
+    void SetMode(U32 k) { flags = (flags & ~kRayModeMask) | (k & kRayModeMask); }
+    void Set(const Vec3f& s, const Vec3f& d) { start = s; dir = d; }
+    LocalRay()
+    {
+        type = kShapeRay;
+        Start().Set(0.0f, 0.0f, 0.0f);
+        Dir().Set(1.0f, 0.0f, 0.0f);
+        flags = 0;
+        active = 0;
+    }
+};
+SIZE_CHECK(LocalRay, sizeof(RayShape));
+
+static Color unusedRed = { 255, 0, 0, 255 };
+
+extern "C" {
+AttacherMgr gAttacherMgr;
+
+// Sets up the manager with room for count attachers.
+int AttacherMgr__Initialize(int count)
+{
+    memset(&gAttacherMgr, 0, sizeof(AttacherMgr));
+    if (!count) return 1;
+    AttacherMgr* mgr = &gAttacherMgr;
+    mgr->count = count;
+    SetRecords(gAttacherMgr, (Attacher*)MemAlloc(count * sizeof(Attacher), 8));
+    SList__Init(&mgr->free, 4);
+    SList__LinkArray(&mgr->free, mgr->records, mgr->count, sizeof(Attacher));
+    SList__Init(&mgr->used, 4);
+    Attacher* a = gAttacherMgr.records;
+    for (int i = 0; i < gAttacherMgr.count; i++, a++) {
+        a->id = 0;
+        a->flags = 0;
+    }
+    return 1;
+}
+
+// Frees all attachers and clears the ids of the free ones.
+void AttacherMgr__Reset()
+{
+    Attacher__FreeAll();
+    for (Attacher* a = gAttacherMgr.free.head; a; a = a->next) a->id = 0;
+}
+
+// Frees all attachers and the memory of the manager.
+void AttacherMgr__Shutdown()
+{
+    Attacher__FreeAll();
+    AttacherMgr* mgr = &gAttacherMgr;
+    if (mgr->records) MemFree(mgr->records);
+    memset(mgr, 0, sizeof(AttacherMgr));
+}
+
+// Takes an attacher from the free list and gives it a new id; 0 if there is none left.
+Attacher* Attacher__Alloc()
+{
+    AttacherMgr* mgr = &gAttacherMgr;
+    if (!mgr->free.head) return 0;
+    Attacher* self = (Attacher*)SList__PopFront(&mgr->free);
+    self->idParts.index = self - mgr->records;
+    self->idParts.serial = mgr->serial++;
+    if (self->id == 0) self->idParts.serial = mgr->serial++;    // 0 means no attacher
+    SList__PushFront(&mgr->used, self);
+    self->flags = 0;
+    return self;
+}
+
+void Attacher__FreeAllForOwner(CActor* owner)
+{
+    Attacher* next = gAttacherMgr.used.head;
+    while (next) {
+        Attacher* a = next;
+        next = next->next;
+        if (a->owner == owner) Attacher__Free(a);
+    }
+}
+
+// Enables or disables everything that is attached to the actor.
+void Attacher__SetEnabledForOwner(CActor* owner, int enable)
+{
+    for (Attacher* a = gAttacherMgr.used.head; a; a = a->next)
+        if (a->owner == owner) Attacher__SetEnabled(a->id, enable);
+}
+
+// Frees all attachers.
+void Attacher__FreeAll()
+{
+    while (gAttacherMgr.used.head) Attacher__Free(gAttacherMgr.used.head);
+}
+
+// Moves everything that is attached along with its bone, once per frame, and frees the attachers whose time is over.
+void Attacher__UpdateAll()
+{
+    if (!gAttacherMgr.used.head) return;
+    float dt = gTime.dt;
+    Attacher* next = gAttacherMgr.used.head;
+    while (next) {
+        Attacher* a = next;
+        next = next->next;
+        if (a->life != 0.0f) {
+            a->life -= dt;
+            if (a->life <= 0.0f) {
+                Attacher__Free(a);
+                continue;
+            }
+        }
+        if (a->flags & kAttacherDisabled) continue;
+        Mtx44 local;
+        Mtx44 world;
+        world.Mul(a->bone->world, a->owner->ts->mtx);
+        a->pos = world.Transform(a->local);
+        if (a->flags & kAttacherDirection) {
+            a->dir = world.Fwd();
+            a->dir.Normalize();
+            a->dir *= a->dirLength;
+        }
+        Mat33 rot;
+        Vec3f angles;
+        switch (a->flags & kAttacherKindMask) {
+        case kAttacherInstance:
+            local.SetEulerZXY(a->angles);
+            local.PostTranslate(a->local);
+            a->instance->inst.mtx = local * world;
+            a->instance->inst.UpdateBounds();
+            break;
+        case kAttacherActor:
+            rot.Set(world);
+            if (a->flags & kAttacherEuler) {
+                Matrix3__ToEulerAngles(&rot, &angles);
+                angles.Set(WrapPi(angles.x), WrapPi(angles.y), WrapPi(angles.z));
+                a->actor->rot.SetRotX(angles.x);
+                a->actor->rot.RotateY(angles.y);
+                a->actor->rot.RotateZ(angles.z);
+            } else {
+                a->actor->rot.Assign(rot);
+            }
+            a->actor->pos = CActor__GetBoneStartPos(a->owner, a->bone->b.id);
+            if (a->flags & kAttacherNotify) {
+                a->actor->UpdateInstanceMatrix();
+                a->actor->OnMoved();
+            }
+            break;
+        }
+    }
+}
+
+// Attaches a model where the segment start, start + dir hits the actor. Returns the id of the attacher, 0 if it misses.
+// life is in seconds here and below, 0 for ever.
+U32 Attacher__AttachModelAtHit(Model* model, CProtagonist* actor, const Vec3f* start, const Vec3f* dir, float life)
+{
+    Attacher* self = Attacher__Alloc();
+    if (!self) return 0;
+    if (!Attacher__PlaceAtHit(actor, start, dir, self) || !(self->instance = (PooledInstance*)InstancePool__Alloc(self))) {
+        Attacher__Free(self);
+        return 0;
+    }
+    self->instance->inst.model = model;
+    self->instance->inst.radius = model->radius;
+    self->instance->inst.mtx.SetIdentity();
+    self->instance->inst.mtx.SetTranslate(self->pos);
+    self->instance->inst.UpdateBounds();
+    SceneMgr__AttachInstance(&self->instance->inst, 0, 0);
+    self->owner = actor;
+    self->flags = kAttacherInstance;
+    self->life = life;
+    return self->id;
+}
+
+// Attaches a model to a bone, at the fraction t of its length and turned by angles. A lit model takes the light mask of the actor.
+U32 Attacher__AttachModelToBone(Model* model, CActor* actor, Bone* bone, float t, const Vec3f* angles, float life)
+{
+    Attacher* self = Attacher__Alloc();
+    if (!self) return 0;
+    if (!Attacher__PlaceOnBone(actor, bone, t, self) || !(self->instance = (PooledInstance*)InstancePool__Alloc(self))) {
+        Attacher__Free(self);
+        return 0;
+    }
+    self->instance->inst.model = model;
+    self->instance->inst.radius = model->radius;
+    self->instance->inst.mtx.SetTranslate(self->pos);
+    if (self->instance->inst.model->flags & kModelLit) self->instance->inst.lightMask = actor->ts->lightMask;
+    else self->instance->inst.lightMask = 0x10 | kLightMask_Lit;
+    self->instance->inst.lights = new LightSet;
+    self->instance->inst.UpdateBounds();
+    SceneMgr__AttachInstance(&self->instance->inst, 0, 0);
+    self->owner = actor;
+    self->flags = kAttacherInstance;
+    self->life = life;
+    self->angles = *angles;
+    return self->id;
+}
+
+// Attaches a particle effect where the segment start, start + dir hits the actor.
+U32 Attacher__AttachEmitterAtHit(const char* effect, CProtagonist* actor, const Vec3f* start, const Vec3f* dir, float life)
+{
+    Attacher* self = Attacher__Alloc();
+    if (!self) return 0;
+    if (Attacher__PlaceAtHit(actor, start, dir, self)) {
+        self->emitter = ParticleEmitter__Create(effect, &self->pos, &actor->vel, 0, 0, 0, 0, 0, -1);
+        if (self->emitter) {
+            self->owner = actor;
+            self->flags = kAttacherEmitter;
+            self->life = life;
+            return self->id;
+        }
+    }
+    Attacher__Free(self);
+    return 0;
+}
+
+// Attaches a particle effect to a bone, at the fraction t of the way from its start to its end.
+U32 Attacher__AttachEmitterToBone(const char* effect, CActor* actor, Bone* bone, float life, float t)
+{
+    Attacher* self = Attacher__Alloc();
+    if (self) {
+        Vec3f start = CActor__GetBoneStartPos(actor, bone->b.id);
+        Vec3f end = CActor__GetBonePos(actor, bone->b.id);
+        self->pos = start + (end - start) * t;
+        self->bone = bone;
+        Mtx44 inverse;
+        inverse.Mul(bone->world, actor->ts->mtx);
+        inverse.Invert();
+        self->local = inverse.Transform(self->pos);
+        self->emitter = ParticleEmitter__Create(effect, &self->pos, &actor->vel, 0, 0, 0, 0, 0, -1);
+        if (self->emitter) {
+            self->owner = actor;
+            self->flags = kAttacherEmitter;
+            self->life = life;
+            return self->id;
+        }
+        Attacher__Free(self);
+    }
+    return 0;
+}
+
+// Dropped by the linker of the original, which kept its constants. The code is a guess: something must have attached winds to
+// bones, as no other code sets kAttacherWind.
+U32 Attacher__Dropped4(U32 wind, CActor* actor, Bone* bone)
+{
+    Attacher* self = Attacher__Alloc();
+    if (!self) return 0;
+    Mtx44 inverse;
+    inverse.Mul(bone->world, actor->ts->mtx);
+    inverse.Invert();
+    self->local = inverse.Transform(self->pos);
+    self->wind = wind;
+    self->flags = kAttacherWind;
+    return self->id;
+}
+
+// Attaches another actor to a bone, at the fraction t of the way from its start to its end; the next Attacher__UpdateAll moves it to
+// the start.
+// notify: update the attached actor each time it is moved.
+U32 Attacher__AttachActorToBone(CActor* attached, CActor* actor, Bone* bone, int notify, float life, float t)
+{
+    Attacher* self;
+    if (!attached || !(self = Attacher__Alloc())) return 0;
+    Vec3f start = CActor__GetBoneStartPos(actor, bone->b.id);
+    Vec3f end = CActor__GetBonePos(actor, bone->b.id);
+    self->pos = start + (end - start) * t;
+    self->bone = bone;
+    Mtx44 inverse;
+    inverse.Mul(bone->world, actor->ts->mtx);
+    inverse.Invert();
+    self->local = inverse.Transform(self->pos);
+    self->actor = attached;
+    attached->pos = self->pos;
+    UpdateBounds(self->actor->ts, 0.0f);
+    self->flags = kAttacherActor;
+    if (notify) self->flags = kAttacherActor | kAttacherNotify;
+    self->owner = actor;
+    self->life = life;
+    return self->id;
+}
+
+// Places an attacher where the segment start, start + dir hits the volumes of the actor, on the bone of the volume.
+// Returns 0 if it hits none.
+int Attacher__PlaceAtHit(CProtagonist* actor, const Vec3f* start, const Vec3f* dir, Attacher* self)
+{
+    CollisionVolumeSet* volumes = actor->volumes;
+    if (!volumes) return 0;
+    if (!actor->useVolumes) CProtagonist__UpdateVolumes(actor);
+    RayObbPair hit;
+    gAttacherMgr.rayStart = *start;
+    gAttacherMgr.rayDir = *dir;
+    LocalRay ray;
+    ray.SetSides(kRayHitBoth);
+    ray.SetRange(kRaySegment);
+    ray.t0 = 0.0f;
+    ray.Set(*start, *dir);
+    ray.SetMode(kRayAll);
+    ray.SetRange(kRayFromT0);
+    ray.SetMode(kRayNearest);
+    ray.t1 = 1.0f;
+    int i = CollisionVolumeSet__CastRay(volumes, (RayShape*)&ray, &hit);
+    if (i < 0) return 0;
+    self->pos = hit.pos;            // never set: CollisionVolumeSet__CastRay does not copy it
+    self->bone = (Bone*)CProtagonist__GetVolumeBone(actor, i);
+    Mtx44 inverse;
+    inverse.Mul(self->bone->world, actor->ts->mtx);
+    if (!inverse.Invert()) {}       // the original tests the result without using it
+    self->local = inverse.Transform(self->pos);
+    return 1;
+}
+
+// Places an attacher on a bone, at the fraction t of its length.
+int Attacher__PlaceOnBone(CActor* actor, Bone* bone, float t, Attacher* self)
+{
+    self->bone = bone;
+    BoneDef* def = bone->def;
+    Vec3f along = def->end - def->start;
+    self->local = def->start + along * t;
+    Mtx44 world;
+    world.Mul(bone->world, actor->ts->mtx);
+    self->pos = world.Transform(self->local);
+    return 1;
+}
+
+// Dropped by the linker of the original, which kept its constants. The code is a guess.
+float Attacher__Dropped1(float t)
+{
+    t += 0.05f;
+    return t > 1.0f ? 1.0f : t;
+}
+
+// Frees the attacher with an id and what it holds.
+void Attacher__FreeById(U32 id)
+{
+    Attacher* self = &gAttacherMgr.records[id >> 16];
+    if (self->id == id) Attacher__Free(self);
+}
+
+// Frees an attacher and what it holds; an attached actor stays.
+void Attacher__Free(Attacher* self)
+{
+    switch (self->flags & kAttacherKindMask) {
+    case kAttacherInstance:
+        SceneMgr__DetachInstance(&self->instance->inst, 0);
+        delete self->instance->inst.lights;
+        InstancePool__Free(self->instance);
+        self->instance = 0;
+        break;
+    case kAttacherEmitter:
+        ParticleEmitter__Kill(self->emitter);
+        self->emitter = 0;
+        break;
+    case kAttacherWind:
+        WindMgr__FreeByHandle(self->wind);
+        self->wind = 0;
+        break;
+    }
+    self->id = 0;
+    self->flags = 0;
+    SList__Remove(&gAttacherMgr.used, self);
+    SList__PushFront(&gAttacherMgr.free, self);
+}
+
+// Enables or disables an attacher: shows or hides the model, starts or stops the emitter or the wind.
+void Attacher__SetEnabled(U32 id, int enable)
+{
+    Attacher* self = &gAttacherMgr.records[id >> 16];
+    if (self->id != id) return;
+    if (enable == !(self->flags & kAttacherDisabled)) return;
+    if (enable) self->flags &= ~kAttacherDisabled;
+    else self->flags |= kAttacherDisabled;
+    switch (self->flags & kAttacherKindMask) {
+    case kAttacherInstance:
+        if (enable) RenderInstance__Show(&self->instance->inst);
+        else RenderInstance__Hide(&self->instance->inst);
+        break;
+    case kAttacherEmitter:
+        if (enable) {
+            Mtx44 world;
+            world.Mul(self->bone->world, self->owner->ts->mtx);
+            self->pos = world.Transform(self->local);
+            Emitter__Activate(self->emitter);
+        } else {
+            Emitter__Deactivate(self->emitter);
+        }
+        break;
+    case kAttacherWind:
+        WindMgr__SetEnabledByHandle(self->wind, enable);
+        break;
+    }
+}
+
+// These were dropped by the linker of the original, which kept their constants. The code is a guess.
+void Attacher__Dropped2(Attacher* self)
+{
+    Mtx44 world;
+    world.Mul(self->bone->world, self->owner->ts->mtx);
+    self->pos = world.Transform(self->local);
+}
+void Attacher__Dropped3(Attacher* self) { self->local.Zero(); }
+
+// The id of the emitter (or the object) that an attacher holds, 0 if the attacher is gone.
+U32 Attacher__GetEmitter(U32 id)
+{
+    Attacher* self = &gAttacherMgr.records[id >> 16];
+    if (self->id != id) return 0;
+    return self->emitter;
+}
+
+// Lets an attached actor take its rotation from the angles of the bone.
+void Attacher__UseEulerRotation(U32 id)
+{
+    Attacher* self = &gAttacherMgr.records[id >> 16];
+    if (self->id != id) return;
+    U16 flags = self->flags;
+    if ((flags & kAttacherKindMask) != kAttacherActor) return;
+    self->flags = flags | kAttacherEuler;
+}
+
+}

@@ -1,0 +1,412 @@
+// Script natives of the last levels: target list of the final fight, the spirit eagle, the attacks of Tlaloc, and small
+// queries about the avatar and its weapons.
+#include "game/functions.h"
+#include "game/actor.h"
+#include "game/array.h"
+#include "game/avatar.h"
+#include "game/avatar_modes.h"
+#include "game/camera.h"
+#include "game/engine.h"
+#include "game/entity.h"
+#include "game/events.h"
+#include "game/floater.h"
+#include "game/level.h"
+#include "game/missile.h"
+#include "game/path.h"
+#include "game/script.h"
+#include "game/simple.h"
+#include "game/sound.h"
+#include "game/weapons.h"
+#include "game/world.h"
+
+// Entry of the list that the script of the final fight keeps. Only the script knows what the numbers mean.
+struct TgaiEntry {
+    S32 a, b, c;
+    F32 x, y, z;
+};
+typedef Array<TgaiEntry> TgaiList;
+
+extern "C" {
+S32 gFinalFightRunning = 0;            // the final fight runs, set by Tlaloc__FinalFightParams
+}
+
+static inline void SetCarrierDelta(CSimple* actor, const Vec3f& delta) { actor->carrierDelta = delta; }
+static inline float Sq(float r) { return r * r; }
+static inline float Half(float a) { return a * 0.5f; }
+static inline float Radians(float deg) { return kDegToRad * deg; }
+// PathFollower::HasPath with the test the other way round.
+static inline int HasPath(const PathFollower& follower) {
+    int has = 0;
+    if (follower.path != 0) has = 1;
+    return has;
+}
+static inline void FollowPoints(CFloater* floater, Vec3f* points, int count) {
+    PathFollower& follower = *floater;
+    PathFollower__SetPathFromPoints(&follower, points, count, 0);
+    floater->followingPath = HasPath(follower);
+}
+static inline void SetPathSpeed(CFloater* floater, float speed) {
+    floater->moveSpeed = speed;
+    floater->SetSpeed(speed);
+    floater->SetTargetSpeed(speed);
+}
+
+extern "C" {
+// Pushes a new list.
+void Final__TGAIListCreate(ts_Actor* ts, int thread) {
+    ts_PushInt(ts, thread, (int)new TgaiList(32, 8));
+}
+
+// Arguments: list, then the three integers and the three floats of the new entry.
+void Final__TGAIListAdd(ts_Actor* ts, int thread) {
+    TgaiList* list = (TgaiList*)ts_PopInt(ts, thread);
+    int a = ts_PopInt(ts, thread);
+    int b = ts_PopInt(ts, thread);
+    int c = ts_PopInt(ts, thread);
+    float x = ts_PopFloat(ts, thread);
+    float y = ts_PopFloat(ts, thread);
+    float z = ts_PopFloat(ts, thread);
+    TgaiEntry entry;
+    entry.a = a;
+    entry.b = b;
+    entry.c = c;
+    entry.x = x;
+    entry.y = y;
+    entry.z = z;
+    list->Add(entry);
+}
+
+// Arguments: list, index, which wraps around at both ends. Pushes the six values of the entry.
+void Final__TGAIListGet(ts_Actor* ts, int thread) {
+    TgaiList* list = (TgaiList*)ts_PopInt(ts, thread);
+    TgaiEntry& entry = list->At(ts_PopInt(ts, thread));
+    ts_PushInt(ts, thread, entry.a);
+    ts_PushInt(ts, thread, entry.b);
+    ts_PushInt(ts, thread, entry.c);
+    ts_PushFloat(ts, thread, entry.x);
+    ts_PushFloat(ts, thread, entry.y);
+    ts_PushFloat(ts, thread, entry.z);
+}
+
+void Final__TGAIListDestroy(ts_Actor* ts, int thread) {
+    TgaiList* list = (TgaiList*)ts_PopInt(ts, thread);
+    if (list) {
+        list->Clear();
+        delete list;
+    }
+}
+
+// Pushes the number of the weapon that the avatar holds, 0x5B to 0x5D, or -1.
+void Final__AvatarGetHeldWeapon(ts_Actor* ts, int thread) {
+    int weapon;
+    switch (gWorld->GetPlayer(0)->heldWeapon) {
+    case 3: weapon = 0x5B; break;
+    case 4: weapon = 0x5C; break;
+    case 5: weapon = 0x5D; break;
+    default: weapon = -1; break;
+    }
+    ts_PushInt(ts, thread, weapon);
+}
+
+void Missile__GetWeaponID(ts_Actor* ts, int thread) {
+    CMissile* missile = (CMissile*)ts_PopActor(ts, thread, 0);
+    ts_PushInt(ts, thread, missile->weapon->def->type);
+}
+
+// The next missile does not hit this actor: it counts as its owner.
+void Missile__OverrideNextIgnoreActor(ts_Actor* ts, int thread) {
+    gNextMissileOwner = ts_PopActor(ts, thread, 0);
+}
+
+// Arguments: actor, name of the string variable that receives the name of its model. Never frees the variable name.
+void Simple__GetModelName(ts_Actor* ts, int thread) {
+    CSimple* actor = (CSimple*)ts_PopActor(ts, thread, 0);
+    int owned = 0;
+    char* variable = ts_PopString(ts, thread, &owned);
+    U8 flags = ts->threads[TS_THREAD_AI]->flags;
+    ts->threads[TS_THREAD_AI]->flags |= TS_STARTED;
+    Script__SetStringVariable(ts, TS_THREAD_AI, variable, actor->modelName);
+    ts->threads[TS_THREAD_AI]->flags = flags;
+}
+
+// Raises the follow camera of the first player to a height of 5. The default height is saved in a copy of the
+// trampoline state, where it is lost (a bug).
+void Avatar__SetTrampBounceCamera() {
+    CAvatar* avatar = gWorld->GetPlayer(0);
+    avatar->tripFlags |= 2;
+    FollowCamera* camera = (FollowCamera*)CameraStack__Find(&avatar->camera->stack, kFollowCam);
+    AvatarRoamTrampoline trampoline(((AvatarModeRoam*)avatar->modes[AVATAR_MODE_ROAM])->trampoline);
+    trampoline.savedCameraHeight = camera->defaultHeight;
+    FollowCamera__SetHeight(camera, 0, 5.0f);
+}
+
+// Moves the second point of the eagle's path to 0.2 above its target when the target has moved.
+// Pushes 2 when the eagle has come to that point, 1 when it is less than 0.37 seconds away, else 0.
+void Eagle__AdjustPath(ts_Actor* ts, int thread) {
+    Vec3f up;
+    Vec3f* u = &up;
+    CActor* target = ts_PopActor(ts, thread, 0);
+    CFloater& self = *(CFloater*)ts->actorInfo.actor;
+    PathFollower& follower = self;
+    BezierPath* path = (BezierPath*)follower.path;
+    Vec3f* point = &path->points[1];
+    up.x = 0.0f;
+    u->z = 0.0f;
+    u->y = 1.0f;
+    Vec3f aim;
+    CEnemy__GetAimPoint((CEnemy*)target, &aim);
+    Vec3f d = *point - aim;
+    if (d.Length() > 0.001f) {
+        *point = aim + *u * 0.2f;
+        SplinePath__BuildSegments(path);
+        BezierPath__MeasureSegments(path);
+    }
+    int result = 0;
+    float distance = follower.distance;
+    float length = path->segments[0].length;
+    if (distance + 0.1f > length) result = 2;
+    else if (__builtin_fabsf(length - distance) < follower.speed * 0.37037036f) result = 1;
+    ts_PushInt(ts, thread, result);
+}
+
+// Attaches an actor to a bone of the eagle by its aim point. Arguments: actor, name of the bone.
+void Eagle__DirectionalAttachActor(ts_Actor* ts, int thread) {
+    CSimple* actor = (CSimple*)ts_PopActor(ts, thread, 0);
+    CActor* self = ts->actorInfo.actor;
+    int owned;
+    char* boneName = ts_PopString(ts, thread, &owned);
+    U8 bone;
+    CActor__FindBoneId(self, boneName, &bone);
+    Vec3f aim;
+    CEnemy__GetAimPoint((CEnemy*)actor, &aim);
+    SetCarrierDelta(actor, actor->pos - aim);
+    CSimple__SetCarrier(actor, self, bone, 1.0f);
+    if (owned && boneName) delete[] boneName;
+}
+
+// Sends a spirit eagle at the enemy before the camera, up to 30 away in a cone of 80 by 50 degrees, or at a point 20
+// ahead of the avatar if there is none. The eagle comes from a random side and flies off on the other one.
+void Eagle__Create() {
+    CAvatar* avatar = gWorld->GetPlayer(0);
+    TargetSearch query;
+    query.position = avatar->pos;
+    query.keepTarget = 1;
+    query.target = 0;
+    query.range = 30.0f;
+    query.bestDistanceSq = Sq(30.0f);
+    query.keepDistanceSq = Sq(30.0f);
+    query.heading = Atan2(-gCameraMgr->rot.m[6], -gCameraMgr->rot.m[8]);
+    query.pitch = 0.0f;
+    query.headingCone = Half(Radians(80.0f));
+    query.pitchCone = Half(Radians(50.0f));
+    Vec3f start;
+    Vec3f aim;
+    Vec3f end;
+    CEventDispatcher__SendToAll(&gEvents, EVENT_TO_ACTORS | EVENT_FIND_PREY, &query, 0);
+    CActor* target = query.target;
+    if (target) {
+        CEnemy__GetAimPoint((CEnemy*)target, &aim);
+    } else {
+        float yaw = Atan2(-gCameraMgr->rot.m[6], -gCameraMgr->rot.m[8]);
+        Mtx33 heading;
+        heading.SetRotY(yaw);
+        Vec3f ahead;
+        ZeroVec(ahead);
+        SetZ(ahead, 1.0f);
+        aim = avatar->pos + ahead * heading * 20.0f;
+        aim.y = Y(avatar->pos) + 4.0f;
+    }
+    Vec3f unused = aim - avatar->pos;
+    Vec3f up;
+    ZeroVec(up);
+    SetY(up, 1.0f);
+    Vec3f side;
+    ZeroVec(side);
+    SetZ(side, 1.0f);
+    float angle = RandRange(&gRandom.seed, 0.0f, kTwoPi);
+    Mtx33 turn;
+    turn.SetRotY(angle);
+    side = side * turn;
+    if (target) {
+        start = aim + side * 20.0f + up * 6.0f;
+        end = aim + -side * 15.0f + up * 4.0f;
+    } else {
+        start = aim + side * 20.0f + up * 6.0f / 2.0f;
+        end = aim + -side * 15.0f;
+    }
+    CFloater* eagle = (CFloater*)Simple__CreateFromType("SpiritEagle", "SpiritEagle", "", "environ\\spiriteagle\\spiriteagle.adb", start, 0.0f, -1);
+    CSimple__SetAlpha(eagle, 0.0f);
+    CSimple__AlphaToTarget(eagle, 0.7f, 1.5f, 0);
+    eagle->excludeMask.v = kLayerAll.v;
+    CSimple__RotateToFaceTarget(eagle, &aim, 0.0f, 0.0f);
+    CSimple__RunAIScript(eagle);
+    Sfx__Play3D("eagle_screach", eagle, 1.0f, 0.0f, 0);
+    if (target) CEventDispatcher__SendTo(&gEvents, EVENT_TO_ACTORS | EVENT_EAGLE_ATTACK, 0, eagle, target);
+    // The path goes through points 0, 3 and 6; the others are the handles of the curves between them.
+    Vec3f path[7];
+    memset(path, 0, sizeof(path));
+    path[0] = start;
+    path[1] = side * -5.0f + start;
+    path[2] = side * 10.0f + aim;
+    path[3] = aim + up * 0.2f;
+    path[4] = side * -3.75f + aim;
+    path[5] = side * 7.5f + end;
+    path[6] = end;
+    FollowPoints(eagle, path, 7);
+    SetPathSpeed(eagle, 20.0f);
+    ts_SetVarInt(eagle->ts, TS_THREAD_AI, "pTarget", (int)target);
+}
+
+// Pushes 0 if the check is asked for (second argument) and the actor is saved with its state, else 1.
+void Eagle__RestoreSelfAndTarget(ts_Actor* ts, int thread) {
+    CActor* actor = ts_PopActor(ts, thread, 0);
+    int check = ts_PopInt(ts, thread) != 0;
+    int restore = 1;
+    if (check) {
+        U32 saved = actor->saveKey & SAVE_GAME_STATE;
+        restore = saved == 0;
+    }
+    ts_PushInt(ts, thread, restore);
+}
+
+void Avatar__StopSpiritAttack() {
+    CAvatar* avatar = gWorld->GetPlayer(0);
+    switch (gGame->guise) {
+    case SPIRIT_NONE: break;
+    case SPIRIT_DRAGON: CAvatar__StopDragonAttack(avatar); break;
+    case SPIRIT_PIRANHA: CAvatar__StopPiranhaAttack(avatar); break;
+    case SPIRIT_EAGLE: CAvatar__StopEagleAttack(avatar); break;
+    }
+}
+
+// Arguments: actor, alpha, seconds to get there, whether the actor is removed then.
+void Simple__OtherSimpleAlphaToTarget(ts_Actor* ts, int thread) {
+    CActor* actor = ts_PopActor(ts, thread, 0);
+    float alpha = ts_PopFloat(ts, thread);
+    float seconds = ts_PopFloat(ts, thread);
+    int die = ts_PopInt(ts, thread) != 0;
+    CSimple__AlphaToTarget((CSimple*)actor, alpha, seconds, die);
+}
+
+void FakeCredits__Roll() {
+    ScrollingBanner__Start(&gWorld->banner);
+}
+
+// Fires a missile straight up from a point, at 13 units per second. Arguments: fighter that owns it, position.
+void Tlaloc__FireGroundLightning(ts_Actor* ts, int thread) {
+    Vec3f pos;
+    Mtx33 rot;
+    Vec3f spin;
+    Vec3f velocity;
+    Vec3f* v = &velocity;
+    CActor* fighter = ts_PopActor(ts, thread, 0);
+    CActor* target = 0;
+    float x = ts_PopFloat(ts, thread);
+    float y = ts_PopFloat(ts, thread);
+    float z = ts_PopFloat(ts, thread);
+    rot.SetIdentity();
+    spin.x = 0.0f;
+    spin.y = 0.0f;
+    spin.z = 0.0f;
+    v->x = 0.0f;
+    v->y = 13.0f;
+    v->z = 0.0f;
+    CFighter__AddWeapon((CFighter*)fighter, kWeaponGroundLightning);
+    Weapon* weapon = CFighter__SelectWeapon((CFighter*)fighter, kWeaponGroundLightning);
+    WeaponDef* def = weapon->def;
+    pos.Set(x, y, z);
+    CMissile* missile = ProjectileWeaponDef__FireMissile((ProjectileWeaponDef*)def, &rot, &pos, v, spin, fighter, weapon, 0, (int)target);
+    if (missile) {
+        missile->target = target;
+        SetMass(missile, 0.1f);
+    }
+}
+
+// Blast with a radius of 20 around an actor, and a camera shake.
+void Tlaloc__GroundPound(ts_Actor* ts, int thread) {
+    CActor* actor = ts_PopActor(ts, thread, 0);
+    BlastEvent blast;
+    blast.kind = 2;
+    blast.weapon = kWeaponGroundPound;
+    blast.pos = actor->pos;
+    blast.innerRadius = 10.0f;
+    float radius = 20.0f;
+    blast.radius = radius;
+    blast.power = 0.5f;
+    CEventDispatcher__SendToAll(&gEvents, EVENT_TO_LEVEL | EVENT_TO_ACTORS | EVENT_TO_AVATARS | EVENT_BLAST, &blast, actor);
+    CCameraMgr__ShakeFrom(0.6f, 0.25f, radius, 3.0f, 15.0f, gCameraMgr, actor->pos);
+}
+
+// Pushes whether the avatar carries the dream shaker: in the levels from the moon juju to the fortress, and in the
+// last one until the final fight.
+void Avatar__IsDreamShaker(ts_Actor* ts, int thread) {
+    int has;
+    switch (gWorld->setup->level) {
+    case LEVEL_ST2MJINT:
+    case LEVEL_ANMLTMPL:
+    case LEVEL_ST2RAA:
+    case LEVEL_ST2RWA:
+    case LEVEL_ST2RAB:
+    case LEVEL_ST2RWB:
+    case LEVEL_ST2RWC:
+    case LEVEL_ANMLPZZL:
+    case LEVEL_ST2RR3:
+    case LEVEL_DRMFORT:
+    case LEVEL_HOLOJON:
+        has = 1;
+        break;
+    case LEVEL_FINAL:
+        has = gFinalFightRunning == 0;
+        break;
+    default:
+        has = 0;
+        break;
+    }
+    ts_PushInt(ts, thread, has);
+}
+
+void Tlaloc__FinalFightParams(ts_Actor* ts, int thread) {
+    gFinalFightRunning = ts_PopInt(ts, thread) != 0;
+}
+
+// Lets an avatar that lies on the ground stand up.
+void Avatar__ExitProne(ts_Actor* ts, int thread) {
+    CAvatar* avatar = (CAvatar*)ts_PopActor(ts, thread, 0);
+    if (avatar->mode == AVATAR_MODE_ROAM) {
+        AvatarMode** modes = avatar->modes;
+        if (AvatarModeRoam__GetStateId((AvatarModeRoam*)modes[AVATAR_MODE_ROAM]) == AVATAR_ROAM_WALL_SPLAT) ((AvatarModeRoam*)modes[AVATAR_MODE_ROAM])->StartStandard();
+    }
+}
+
+// Arguments: avatar, attack. Attack 0 needs a power level above 6, attack 1 one above 3. Both need an inventory that
+// passes AvatarInventory__WantsPower, and the script flag 0x40000, which is set when the juju for the attack has been taken.
+void IsJujuAttackAvailable(ts_Actor* ts, int thread) {
+    CAvatar* avatar = (CAvatar*)ts_PopActor(ts, thread, 0);
+    int available;
+    switch (ts_PopInt(ts, thread)) {
+    case 0:
+        if (avatar->powerLevel <= 6) goto no;
+        break;
+    case 1:
+        if (avatar->powerLevel <= 3) goto no;
+        break;
+    default:
+        goto no;
+    }
+    if (AvatarInventory__WantsPower(avatar->inventory) == 0) goto no;
+    available = 1;
+    if (!(avatar->ts->scriptFlags & 0x40000)) {
+    no:
+        available = 0;
+    }
+    ts_PushInt(ts, thread, available);
+}
+
+// Does nothing in the Dinky games.
+void Avatar__PlayVoiceOver(ts_Actor* ts, int thread) {
+    int owned;
+    char* name = ts_PopString(ts, thread, &owned);
+    if (!(gLevels[gWorld->setup->level].flags & LEVEL_DINKY_GAME)) VoiceOverDB__Play(&gVoiceOver, name, 0);
+    if (owned && name) delete[] name;
+}
+}

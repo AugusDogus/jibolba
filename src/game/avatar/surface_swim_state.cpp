@@ -1,0 +1,356 @@
+// Swimming at the surface: the settings of the three forms, the handlers for the stick and the buttons, the choice between
+// stroke, kick and glide, the jump, and the splashes.
+#include "math/plain_calls.h"
+#include "game/functions.h"
+#include "game/avatar.h"
+#include "game/avatar_modes.h"
+#include "game/camera.h"
+#include "game/events.h"
+#include "game/pickups.h"
+#include "game/script.h"
+#include "game/water.h"
+#include "game/inline/avatar_helpers.h"
+
+enum { SWIM_JUMP = 3 };                                 // SwimCommand at the surface, where a dive is not possible
+
+// Flags in AvatarSwimSurface::propulsion, 0 for a glide. Both are set for a kick that speeds the swimmer up.
+enum {
+    PROPEL_STROKE = 0x1,
+    PROPEL_KICK = 0x2
+};
+
+enum {
+    ANIM_SWIM_SURFACE = 0x600,
+    ANIM_ID_SURFACE_STROKE = 0x3E80013
+};
+enum { MAX_RIPPLES = 10 };                                  // no splash in a pool that has as many
+
+AvatarSwimSurface::AvatarSwimSurface(CAvatar* avatar, AvatarModeSwim* mode)
+    : AvatarSwimState(avatar, mode),
+      animalForm(avatar, &inputs),
+      onStick(this, &AvatarSwimSurface::OnStick),
+      onStartJump(this, &AvatarSwimSurface::StartJump),
+      onStartDive(this, &AvatarSwimSurface::StartDive),
+      onTryPickUp(this, &AvatarSwimSurface::TryPickUp),
+      onUnusedHandlerA(this, &AvatarSwimSurface::UnusedHandlerA),
+      onUnusedHandlerB(this, &AvatarSwimSurface::UnusedHandlerB)
+{
+    tuning = &swim;
+    AvatarRegisterScriptMethod(this->avatar, onCompleteSurfaceStroke.Set(this, &AvatarSwimSurface::CompleteSurfaceStroke),
+                               "CompleteSurfaceStroke", 0);
+    AvatarRegisterScriptMethod(this->avatar, onCompleteJump.Set(this, &AvatarSwimSurface::CompleteJump), "CompleteJump", 0);
+}
+
+// Installs the handlers and registers the settings. strokeTime is the length of a stroke in seconds.
+void AvatarSwimSurface::Init()
+{
+    AvatarInputMap* map = &inputs;
+    map->stick = &onStick;
+    map->handlers[AVATAR_INPUT_A][AVATAR_INPUT_PRESSED] = &onStartJump;
+    map->handlers[AVATAR_INPUT_B][AVATAR_INPUT_PRESSED] = &onTryPickUp;
+#define SETTING(member, name, notify, def, min, max) AvatarConfig__RegisterFloatSetting(&avatar->tuning, &member, name, def, min, max, notify)
+    SETTING(swim.NoThrustThreshold, "SwimSurfaceNoThrustThreshold", 0, 0.1f, 0.0f, 1.0f);
+    SETTING(swim.StrokeSpeed, "SwimSurfaceStrokeSpeed", 1, 3.0f, 0.0f, 10.0f);
+    SETTING(swim.KickSpeed, "SwimSurfaceKickSpeed", 1, 2.0f, 0.0f, 10.0f);
+    SETTING(swim.JumpDeltaSpeed, "SwimJumpDeltaSpeed", 1, 5.0f, 0.0f, 30.0f);
+    float quarterTurn = kHalfPI;
+    SETTING(swim.JumpAngle, "SwimJumpAngle", 1, 1.0f, 0.0f, quarterTurn);
+    SETTING(swim.MinPropulsionTime, "SwimMinPropulsionTime", 0, 0.5f, 0.0f, 5.0f);
+    SETTING(swim.MaxPropulsionTime, "SwimMaxPropulsionTime", 0, 3.0f, 0.0f, 5.0f);
+    SETTING(swim.PropulsionThresholdBuffer, "SwimPropulsionThresholdBuffer", 0, 0.5f, 0.0f, 10.0f);
+    SETTING(swim.StillSpriteEmitFrequency, "SwimStillSpriteEmitFrequency", 0, 0.4f, 0.0f, 2.0f);
+    SETTING(swim.StillSpriteEmitFreqRandomness, "SwimStillSpriteEmitFreqRandomness", 0, 0.0f, 0.0f, 2.0f);
+    SETTING(swim.MoveSpriteEmitFrequency, "SwimMoveSpriteEmitFrequency", 0, 0.16f, 0.0f, 2.0f);
+    SETTING(swim.MoveSpriteEmitFreqRandomness, "SwimMoveSpriteEmitFreqRandomness", 0, 0.0f, 0.0f, 2.0f);
+    SETTING(swim.SpriteEmitSpeedThreshold, "SwimSpriteEmitSpeedThreshold", 0, 2.0f, 0.0f, 10.0f);
+    SETTING(juju.NoThrustThreshold, "JujuSwimSurfaceNoThrustThreshold", 0, 0.1f, 0.0f, 1.0f);
+    SETTING(juju.StrokeSpeed, "JujuSwimSurfaceStrokeSpeed", 1, 3.0f, 0.0f, 10.0f);
+    SETTING(juju.KickSpeed, "JujuSwimSurfaceKickSpeed", 1, 2.0f, 0.0f, 10.0f);
+    SETTING(juju.JumpDeltaSpeed, "JujuSwimJumpDeltaSpeed", 1, 5.0f, 0.0f, 30.0f);
+    SETTING(juju.JumpAngle, "JujuSwimJumpAngle", 1, 1.0f, 0.0f, quarterTurn);
+    SETTING(juju.MinPropulsionTime, "JujuSwimMinPropulsionTime", 0, 0.5f, 0.0f, 5.0f);
+    SETTING(juju.MaxPropulsionTime, "JujuSwimMaxPropulsionTime", 0, 3.0f, 0.0f, 5.0f);
+    SETTING(juju.PropulsionThresholdBuffer, "JujuSwimPropulsionThresholdBuffer", 0, 0.5f, 0.0f, 10.0f);
+    SETTING(juju.StillSpriteEmitFrequency, "JujuSwimStillSpriteEmitFrequency", 0, 0.4f, 0.0f, 2.0f);
+    SETTING(juju.StillSpriteEmitFreqRandomness, "JujuSwimStillSpriteEmitFreqRandomness", 0, 0.0f, 0.0f, 2.0f);
+    SETTING(juju.MoveSpriteEmitFrequency, "JujuSwimMoveSpriteEmitFrequency", 0, 0.16f, 0.0f, 2.0f);
+    SETTING(juju.MoveSpriteEmitFreqRandomness, "JujuSwimMoveSpriteEmitFreqRandomness", 0, 0.0f, 0.0f, 2.0f);
+    SETTING(juju.SpriteEmitSpeedThreshold, "JujuSwimSpriteEmitSpeedThreshold", 0, 2.0f, 0.0f, 10.0f);
+    SETTING(frog.NoThrustThreshold, "FrogSwimSurfaceNoThrustThreshold", 0, 0.1f, 0.0f, 1.0f);
+    SETTING(frog.StrokeSpeed, "FrogSwimSurfaceStrokeSpeed", 1, 3.0f, 0.0f, 10.0f);
+    SETTING(frog.KickSpeed, "FrogSwimSurfaceKickSpeed", 1, 2.0f, 0.0f, 10.0f);
+    SETTING(frog.JumpDeltaSpeed, "FrogSwimJumpDeltaSpeed", 1, 5.0f, 0.0f, 30.0f);
+    SETTING(frog.JumpAngle, "FrogSwimJumpAngle", 1, 1.0f, 0.0f, quarterTurn);
+    SETTING(frog.MinPropulsionTime, "FrogSwimMinPropulsionTime", 0, 0.5f, 0.0f, 5.0f);
+    SETTING(frog.MaxPropulsionTime, "FrogSwimMaxPropulsionTime", 0, 3.0f, 0.0f, 5.0f);
+    SETTING(frog.PropulsionThresholdBuffer, "FrogSwimPropulsionThresholdBuffer", 0, 0.5f, 0.0f, 10.0f);
+    SETTING(frog.StillSpriteEmitFrequency, "FrogSwimStillSpriteEmitFrequency", 0, 0.4f, 0.0f, 2.0f);
+    SETTING(frog.StillSpriteEmitFreqRandomness, "FrogSwimStillSpriteEmitFreqRandomness", 0, 0.0f, 0.0f, 2.0f);
+    SETTING(frog.MoveSpriteEmitFrequency, "FrogSwimMoveSpriteEmitFrequency", 0, 0.16f, 0.0f, 2.0f);
+    SETTING(frog.MoveSpriteEmitFreqRandomness, "FrogSwimMoveSpriteEmitFreqRandomness", 0, 0.0f, 0.0f, 2.0f);
+    SETTING(frog.SpriteEmitSpeedThreshold, "FrogSwimSpriteEmitSpeedThreshold", 0, 2.0f, 0.0f, 10.0f);
+#undef SETTING
+    Animation* stroke = AnimationTable__GetById(avatar->ts->animations, ANIM_ID_SURFACE_STROKE);
+    strokeTime = (float)Animation__GetLength(stroke) * (1.0f / kScriptTicksPerSecond);
+}
+
+// strokeAcceleration holds the stroke speed against the drag, strokeDecay is the share of a speed difference that is
+// left after one stroke.
+void AvatarSwimSurface::TuningChanged()
+{
+    AvatarSurfaceSwimTuning* t = tuning;
+    strokeAcceleration = mode->forwardDrag * t->StrokeSpeed;
+    float up = tuning->JumpDeltaSpeed * sinf(t->JumpAngle);
+    float cosine = cosf(tuning->JumpAngle);
+    jumpVelocity.Set(0.0f, up, tuning->JumpDeltaSpeed * cosine);
+    strokeDecay = expf(-strokeTime * mode->forwardDrag);
+}
+
+static inline bool HasJuju_SurfaceSwimState(AvatarInventory* inventory, float amount) { return AvatarInventory__GetAmount(inventory, AVATAR_ITEM_JUJU) >= amount; }
+
+// Selects the settings of the form: with juju power, as a frog, or the normal ones. The set is copied over `swim`, where
+// `tuning` always points, so the normal values are lost after the first change of the form.
+void AvatarSwimSurface::Think()
+{
+    AvatarModeSwim__TrackWaterLevel(mode);
+    if (AvatarInventory__WantsPower(avatar->inventory) != 0 && HasJuju_SurfaceSwimState(avatar->inventory, avatar->tuning.jujuMoveCostPerSecond)) {
+        AvatarModeSwim* m = mode;
+        AvatarSwimTuning__SetDepths(&m->tuning, &m->tuning.juju);
+        *tuning = juju;
+    } else if (avatar->inventory->guise == AVATAR_ITEM_FROG) {
+        AvatarModeSwim* m = mode;
+        AvatarSwimTuning__SetDepths(&m->tuning, &m->tuning.frog);
+        *tuning = frog;
+    } else {
+        AvatarSwimTuning* t = &mode->tuning;
+        AvatarSwimTuning__SetDepths(t, &t->swim);
+        *tuning = swim;
+    }
+    TuningChanged();
+}
+
+// Starts with the forward speed that the avatar has.
+void AvatarSwimSurface::Begin()
+{
+    AvatarSwimTuning__SetLimits(&mode->tuning, &mode->tuning.swimLimits);
+    mode->TuningChanged();
+    CAvatar__SetInputMap(avatar, &inputs);
+    jumping = 0;
+    propulsion = 0;
+    propulsionTime = 0.0f;
+    speed = Z(MulRows(avatar->vel, avatar->rot));
+    F32 x;
+    F32 y;
+    CAvatar__GetStick(avatar, &x, &y);
+    OnStick(x, y);
+    mode->wantedPitch = 0.0f;
+    CAvatar__StartAnimation(avatar, ANIM_SWIM_SURFACE, 1, 1, 0, 1);
+    AvatarSwimSurface__ResetSplashTimer(this);
+}
+
+void AvatarSwimSurface::Step(F32 dt) { AvatarModeSwim__Step(mode, dt); }
+
+// The estimated speed goes toward the speed of the current stroke or kick, or toward 0. Swimming with juju power costs
+// juju in proportion to it.
+void AvatarSwimSurface::EndStep(F32 dt)
+{
+    float k = mode->forwardDrag * dt;
+    U32 kind = propulsion;
+    if (kind & PROPEL_KICK) speed = (k * tuning->KickSpeed + speed) / (k + 1.0f);
+    else if (kind & PROPEL_STROKE) speed = (k * tuning->StrokeSpeed + speed) / (k + 1.0f);
+    else speed = speed / (k + 1.0f);
+    propulsionTime = propulsionTime - dt;
+    splashTime = splashTime - dt;
+    AvatarModeSwim__EndStep(mode, dt);
+    if (AvatarInventory__WantsPower(avatar->inventory)) {
+        CAvatar* a = avatar;
+        AvatarInventory__PayJuju(a->inventory, 0, a->tuning.jujuMoveCostPerSecond * dt * (speed / tuning->StrokeSpeed));
+    }
+}
+
+static inline void SetHeading(AvatarModeSwim* mode, float heading)
+{
+    mode->yawInput = heading;
+    mode->yawIsTarget = 1;
+}
+static inline void SetTurnRate(AvatarModeSwim* mode, float rate)
+{
+    mode->yawIsTarget = 0;
+    mode->yawInput = rate;
+}
+static inline void Turn(AvatarModeSwim* mode, float x) { SetTurnRate(mode, -x * mode->tuning.limits->MaxTurnRate); }
+static inline void StopTurning(AvatarModeSwim* mode)
+{
+    mode->yawInput = 0.0f;
+    mode->yawIsTarget = 0;
+}
+
+// The stick. With most cameras its direction is the heading to swim to, as seen by the camera, and its deflection the speed.
+// With the user camera x turns the swimmer; with the cameras that are not listed x turns and y is the speed. A new stroke,
+// kick or glide is chosen when its time is over or the wanted speed has left the range of the current one.
+void AvatarSwimSurface::OnStick(float x, float y)
+{
+    CCameraMgr* camera = avatar->camera;
+    int type = kUnknownCam;
+    if (!Avatar__AreInputAxesNearZero(x, y) && camera) type = camera->stack.CurrentId();
+    float drive;
+    if (jumping) {
+        StopTurning(mode);
+        drive = 0.0f;
+    } else if (type == kBanjoCam || type == kSpectatorCam || type == kLinkCam || type == kFollowCam || type == kFixedCam ||
+               type == kUserCam) {
+        if (type != kFollowCam && type != kUserCam) {
+            float heading = Atan2(-camera->rot.m[6], -camera->rot.m[8]);
+            SetHeading(mode, WrapPi(heading + Avatar__GetInputAngleRadians(x, y)));
+        } else if (type == kUserCam) {
+            if (Abs(x) < 0.0001f) x = 0.0f;
+            Turn(mode, x);
+        } else {
+            float heading = FollowCamera__GetHeadingRadians((FollowCamera*)(Camera*)camera->stack.cur);
+            SetHeading(mode, WrapPi(heading + Avatar__GetInputAngleRadians(x, y)));
+        }
+        float deflection = Avatar__GetInputLength(x, y);
+        if (deflection < tuning->NoThrustThreshold) drive = 0.0f;
+        else drive = (deflection - tuning->NoThrustThreshold) / (1.0f - tuning->NoThrustThreshold);
+    } else {
+        if (Abs(x) < 0.0001f) x = 0.0f;
+        Turn(mode, x);
+        drive = y;
+    }
+    mode->thrust.Set(0.0f, 0.0f, drive * strokeAcceleration);
+    wantedSpeed = drive * tuning->StrokeSpeed;
+    if (propulsion != PROPEL_STROKE &&
+        (propulsionTime <= 0.0f || wantedSpeed < minWantedSpeed || wantedSpeed > maxWantedSpeed))
+        AvatarSwimSurface__ChoosePropulsion(this);
+}
+
+// Event at the end of a stroke.
+void AvatarSwimSurface::CompleteSurfaceStroke(int thread) { AvatarSwimSurface__ChoosePropulsion(this); }
+
+// The A button: starts the jump out of the water. The stick is ignored until CompleteJump.
+void AvatarSwimSurface::StartJump()
+{
+    CActor__SetAnimScriptVarInt(avatar, "swimCommand", SWIM_JUMP, 0);
+    jumping = 1;
+}
+
+// Event of the jump animation: the avatar gets the speed of the jump.
+void AvatarSwimSurface::CompleteJump(int thread)
+{
+    avatar->vel += jumpVelocity * avatar->rot;
+    jumping = 0;
+    AvatarSwimSurface__ChoosePropulsion(this);
+}
+
+// Starts a dive. No button is bound to it.
+void AvatarSwimSurface::StartDive() { mode->diveStarted = 1; }
+
+// The B button: with empty hands, picks up an object in front of the swimmer, within 1.5 units and 90 degrees to each side.
+void AvatarSwimSurface::TryPickUp()
+{
+    CAvatar* avatar = this->avatar;
+    if (avatar->inventory->handItem) return;
+    if (!CAvatar__FindTarget(avatar, kClass_Pickup, -1, &avatar->nearestPickup, 1.5f, Rad(90.0f), 0, 1.0f)) return;
+    avatar = this->avatar;
+    if (((CPickup*)(CActor*)avatar->nearestPickup)->info->flags & kPickupTakenByButton)
+        AvatarInteractState__Start(&avatar->interactMode.state, AVATAR_INTERACT_PICK_UP);
+}
+
+void AvatarSwimSurface::UnusedHandlerA() {}
+void AvatarSwimSurface::UnusedHandlerB() {}
+
+// Chooses what to do next to get from the estimated speed (speed) to the wanted one (wantedSpeed). To speed up it strokes, or
+// kicks if a kick of a random time (propulsionTime) is enough. To slow down it glides, or kicks if a glide would lose too much.
+// Between the two results chance decides. The choice holds for wanted speeds from minWantedSpeed to maxWantedSpeed.
+void AvatarSwimSurface__ChoosePropulsion(AvatarSwimSurface* self)
+{
+    if (self->wantedSpeed > self->speed) {
+        self->minWantedSpeed = self->speed - self->tuning->PropulsionThresholdBuffer;
+        self->maxWantedSpeed = self->tuning->StrokeSpeed;
+        if (self->wantedSpeed < self->tuning->KickSpeed) {
+            float afterStroke = (self->speed - self->tuning->StrokeSpeed) * self->strokeDecay + self->tuning->StrokeSpeed;
+            if (self->wantedSpeed < afterStroke) {
+                float r = sqrtf(Rand__FloatInclusive(&gRandom.seed));
+                self->propulsionTime =
+                    (self->tuning->MaxPropulsionTime - self->tuning->MinPropulsionTime) * r + self->tuning->MinPropulsionTime;
+                float left = expf(-self->propulsionTime * self->mode->forwardDrag);
+                float afterKick = (self->speed - self->tuning->KickSpeed) * left + self->tuning->KickSpeed;
+                if (self->wantedSpeed <= afterKick || self->wantedSpeed < RandRange(&gRandom.seed, afterKick, afterStroke)) {
+                    self->maxWantedSpeed = afterStroke;
+                    self->propulsion = PROPEL_KICK | PROPEL_STROKE;
+                } else {
+                    self->propulsion = PROPEL_STROKE;
+                }
+            } else {
+                self->propulsion = PROPEL_STROKE;
+            }
+        } else {
+            self->propulsion = PROPEL_STROKE;
+        }
+        self->maxWantedSpeed += self->tuning->PropulsionThresholdBuffer;
+    } else {
+        self->minWantedSpeed = 0.0f;
+        self->maxWantedSpeed = self->speed + self->tuning->PropulsionThresholdBuffer;
+        float r = sqrtf(Rand__FloatInclusive(&gRandom.seed));
+        self->propulsionTime =
+            (self->tuning->MaxPropulsionTime - self->tuning->MinPropulsionTime) * r + self->tuning->MinPropulsionTime;
+        if (self->wantedSpeed > self->tuning->KickSpeed) {
+            float left = expf(-self->propulsionTime * self->mode->forwardDrag);
+            float afterGlide = self->speed * left;
+            if (self->wantedSpeed > afterGlide) {
+                float afterKick = (self->speed - self->tuning->KickSpeed) * left + self->tuning->KickSpeed;
+                if (self->wantedSpeed >= afterKick || self->wantedSpeed > RandRange(&gRandom.seed, afterGlide, afterKick)) {
+                    self->minWantedSpeed = afterGlide;
+                    self->propulsion = PROPEL_KICK;
+                } else {
+                    self->propulsion = 0;
+                }
+            } else {
+                self->propulsion = 0;
+            }
+        } else {
+            self->propulsion = 0;
+        }
+        self->minWantedSpeed -= self->tuning->PropulsionThresholdBuffer;
+    }
+    if (!self->jumping) {
+        if (self->propulsion & PROPEL_KICK) CActor__SetAnimScriptVarInt(self->avatar, "swimCommand", SWIM_KICK, 0);
+        else if (self->propulsion & PROPEL_STROKE) CActor__SetAnimScriptVarInt(self->avatar, "swimCommand", SWIM_STROKE, 0);
+        else CActor__SetAnimScriptVarInt(self->avatar, "swimCommand", SWIM_GLIDE, 0);
+    }
+}
+
+// Runs the item use of the animal forms and makes a splash each time splashTime has run out.
+void AvatarSwimSurface::AfterSteps()
+{
+    AvatarAnimalForm__AfterSteps(&animalForm, 1.0f);
+    if (splashTime > 0.0f) return;
+    S32 pool;
+    avatar->waterPool->Get(&pool);
+    if (pool != -1) {
+        Vec3f vel = avatar->vel;
+        if (gSplashes->pools.At(pool)->ripples.Count() < MAX_RIPPLES) Water__SpawnSplash(gSplashes, 0, pool, &avatar->pos, &vel);
+    }
+    AvatarSwimSurface__ResetSplashTimer(this);
+}
+
+// Sets the time to the next splash, by the speed and with a random part.
+extern "C" void AvatarSwimSurface__ResetSplashTimer(AvatarSwimSurface* self)
+{
+    float speed = self->avatar->vel.Length();
+    AvatarSurfaceSwimTuning* t = self->tuning;
+    float random;
+    float time;
+    if (speed > t->SpriteEmitSpeedThreshold) {
+        float range = t->MoveSpriteEmitFreqRandomness;
+        random = RandRange(&gRandom.seed, -range, range);
+        time = self->tuning->MoveSpriteEmitFrequency;
+    } else {
+        float range = t->StillSpriteEmitFreqRandomness;
+        random = RandRange(&gRandom.seed, -range, range);
+        time = self->tuning->StillSpriteEmitFrequency;
+    }
+    self->splashTime = time + random;
+}
+
+#include "math/plain_calls_end.h"

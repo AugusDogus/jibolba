@@ -1,0 +1,796 @@
+// The update of CSimple: turning, scaling and fading in time, its bounding box, its carrier, its events and its shadow.
+#include "game/functions.h"
+#include "game/camera.h"
+#include "game/effect.h"
+#include "game/engine.h"
+#include "game/lodbounds.h"
+#include "game/query.h"
+#include "game/script.h"
+#include "game/simple.h"
+#include "game/surface_types.h"
+#include "game/weapons.h"
+#include "game/world.h"
+
+enum { kNoMaterial = 0xFFFF };
+static inline int IsNonZero(const Vec3f& v)
+{
+    int r = 0;
+    if (v.x != 0.0f || v.y != 0.0f || v.z != 0.0f) r = 1;
+    return r;
+}
+static inline float LargestSide(const Vec3f& v) { return Max(v.x, v.y, v.z); }
+static inline void Copy(Vec3f& d, const Vec3f& s) { d = s; }
+static inline void CopyBox(ObbShape& shape, const Aabb& box)
+{
+    Copy(shape.box.lo, box.lo);
+    Copy(shape.box.hi, box.hi);
+    shape.radius = shape.box.hi.Length();
+}
+
+extern "C" {
+// Changes the alpha to the target in the given time; die: the actor is removed when it gets there.
+void CSimple__AlphaToTarget(CSimple* self, float target, float seconds, int die)
+{
+    ts_Actor* ts = self->ts;
+    if (ts->alpha == target) return;
+    self->targetAlpha = target;
+    self->alphaRate = (target - ts->alpha) / seconds;
+    self->dieAtTargetAlpha = die;
+}
+
+// Advances scale, alpha and rotation from their values at the start of the step.
+void CSimple__AdvanceTransform(CSimple* self, float dt)
+{
+    if (!self->envActive) return;
+    self->scale = self->oldScale;
+    if (self->scaling) {
+        self->scaleDelay = self->oldScaleDelay;
+        if (self->scaleDelayed) {
+            if (self->scaleDelay.x > 0.0f) {
+                self->scaleDelay.x = self->scaleDelay.x - dt;
+                if (self->scaleDelay.x < 0.0f) self->scaleDelay.x = 0.0f;
+            }
+            if (Y(self->scaleDelay) > 0.0f) {
+                SetY(self->scaleDelay, Y(self->scaleDelay) - dt);
+                if (Y(self->scaleDelay) < 0.0f) SetY(self->scaleDelay, 0.0f);
+            }
+            if (Z(self->scaleDelay) > 0.0f) {
+                SetZ(self->scaleDelay, Z(self->scaleDelay) - dt);
+                if (Z(self->scaleDelay) < 0.0f) SetZ(self->scaleDelay, 0.0f);
+            }
+        }
+        if (self->scaleRate.x != 0.0f && self->scaleDelay.x == 0.0f) {
+            self->scale.x += self->scaleRate.x * dt;
+            if (self->HasReached(self->targetScale.x, self->oldScale.x, self->scale.x)) self->scale.x = self->targetScale.x;
+        }
+        if (Y(self->scaleRate) != 0.0f && Y(self->scaleDelay) == 0.0f) {
+            SetY(self->scale, Y(self->scaleRate) * dt + Y(self->scale));
+            if (self->HasReached(Y(self->targetScale), Y(self->oldScale), Y(self->scale))) SetY(self->scale, Y(self->targetScale));
+        }
+        if (Z(self->scaleRate) != 0.0f && Z(self->scaleDelay) == 0.0f) {
+            SetZ(self->scale, Z(self->scaleRate) * dt + Z(self->scale));
+            if (self->HasReached(Z(self->targetScale), Z(self->oldScale), Z(self->scale))) SetZ(self->scale, Z(self->targetScale));
+        }
+        int scaled = 0;
+        if (self->scale.x != 1.0f || Y(self->scale) != 1.0f || Z(self->scale) != 1.0f) scaled = 1;
+        self->scaled = scaled;
+        int flat = 0;
+        if (self->scale.x == 0.0f || Y(self->scale) == 0.0f || Z(self->scale) == 0.0f) flat = 1;
+        self->flat = flat;
+        self->Hide(flat);
+    }
+    self->ts->alpha = self->oldAlpha;
+    if (self->alphaRate != 0.0f) {
+        self->ts->alpha += self->alphaRate * dt;
+        if ((self->targetAlpha <= self->oldAlpha && self->targetAlpha >= self->ts->alpha) ||
+            (self->targetAlpha >= self->oldAlpha && self->targetAlpha <= self->ts->alpha))
+            self->ts->alpha = self->targetAlpha;
+    }
+    int turn = 0;
+    if (!self->IsRotationDriven()) turn = self->carrier == 0;
+    if (turn) {
+        turn = 0;
+        if (self->angVel.x != 0.0f || Y(self->angVel) != 0.0f || Z(self->angVel) != 0.0f) turn = 1;
+        Vec3f angVel = self->angVel;
+        self->rotateDelay = self->oldRotateDelay;
+        if (turn && self->rotateDelayed) {
+            if (self->rotateDelay.x > 0.0f) {
+                self->rotateDelay.x = self->rotateDelay.x - dt;
+                if (self->rotateDelay.x < 0.0f) self->rotateDelay.x = 0.0f;
+                else angVel.x = 0.0f;
+            }
+            if (Y(self->rotateDelay) > 0.0f) {
+                SetY(self->rotateDelay, Y(self->rotateDelay) - dt);
+                if (Y(self->rotateDelay) < 0.0f) SetY(self->rotateDelay, 0.0f);
+                else SetY(angVel, 0.0f);
+            }
+            if (Z(self->rotateDelay) > 0.0f) {
+                SetZ(self->rotateDelay, Z(self->rotateDelay) - dt);
+                if (Z(self->rotateDelay) < 0.0f) SetZ(self->rotateDelay, 0.0f);
+                else SetZ(angVel, 0.0f);
+            }
+            turn = 0;
+            if (angVel.x != 0.0f || Y(angVel) != 0.0f || Z(angVel) != 0.0f) turn = 1;
+        }
+        if (turn) {
+            self->angles = self->oldAngles + angVel * dt;
+            self->turned = 1;
+            float x = WrapPi(self->angles.x);
+            float y = WrapPi(Y(self->angles));
+            float z = WrapPi(Z(self->angles));
+            self->angles.Set(x, y, z);
+            if (self->rotatingToX && CSimple__AngleReached(self, self->targetAngles.x, self->oldAngles.x, self->angles.x))
+                self->angles.x = self->targetAngles.x;
+            if (self->rotatingToY && CSimple__AngleReached(self, Y(self->targetAngles), Y(self->oldAngles), Y(self->angles)))
+                SetY(self->angles, Y(self->targetAngles));
+            if (self->rotatingToZ && CSimple__AngleReached(self, Z(self->targetAngles), Z(self->oldAngles), Z(self->angles)))
+                SetZ(self->angles, Z(self->targetAngles));
+        } else {
+            self->angles = self->oldAngles;
+        }
+        // Turns with what it stands on.
+        if (!self->rotatingToY && self->support) {
+            CActor* support = CProtagonist__GetParent(self);
+            if (support == self->support) {
+                float yaw;
+                if (IsType(support, kClass_Simple)) yaw = ((CSimple*)support)->angles.y - self->supportYaw;
+                else yaw = self->supportYaw * dt;
+                if (yaw != 0.0f) {
+                    SetY(self->angles, WrapPi(Y(self->angles) + yaw));
+                    self->turned = 1;
+                }
+            }
+        }
+        if (self->turned) {
+            self->rot.SetRotX(self->angles.x);
+            self->rot.RotateZ(Z(self->angles));
+            self->rot.RotateY(Y(self->angles));
+        } else {
+            self->rot.Assign(self->oldRot);
+        }
+    }
+    if (self->carrier && self->alignToCarrier != 0.0f) {
+        self->carrierYaw *= Max(1.0f - dt / self->alignToCarrier, 0.0f);
+        self->alignToCarrier -= dt;
+        self->alignToCarrier = Max(self->alignToCarrier, 0.0f);
+    }
+}
+
+// The linker dropped the function here, only its constants are left. The body is a guess: the unit vector to a point.
+void CSimple__Dropped9(CSimple* self, const Vec3f* to, Vec3f* out)
+{
+    *out = *to - self->pos;
+    *out *= 1.0f / out->Length();
+}
+
+// Unit vector from a point to the actor.
+void CSimple__GetVectorAwayFrom(CSimple* self, const Vec3f* from, Vec3f* out)
+{
+    Vec3f d = self->pos - *from;
+    *out = d;
+    float length = out->Length();
+    *out *= 1.0f / length;
+}
+
+float CSimple__GetDistanceSquaredTo(CSimple* self, const Vec3f* point) { return DistSq(*point, self->pos); }
+}
+
+void CSimple::ProtagonistOn(CActor* who)
+{
+    if (!protagonistOn) {
+        int event = gEventProtagonistOn;
+        protagonistOn = who;
+        if (event) CEventDispatcher__SendTo(&gEvents, event, 0, who, this);
+    }
+}
+
+void CSimple::ProtagonistOff(CActor* who)
+{
+    int event = gEventProtagonistOff;
+    protagonistOn = 0;
+    if (event) CEventDispatcher__SendTo(&gEvents, event, 0, who, this);
+}
+
+static inline void WakeUp(CSimple* self)
+{
+    if (!self->envActiveLocked) {
+        self->envActive = 1;
+        CSimple__UpdateCollisionMask(self);
+    }
+}
+
+// Wakes up when it stands on an actor that is awake.
+void CSimple::UpdateEnvActive()
+{
+    CActor* support = CProtagonist__GetParent(this);
+    if (support) {
+        if (!IsType(support, kClass_Simple)) WakeUp(this);
+        else if (((CSimple*)support)->envActive) WakeUp(this);
+    }
+}
+
+// Tells the AI script about the hit, if there is one, then the attacker.
+int CSimple::HitByWeapon(CActor* by, Weapon* weapon, Vec3f* point, Vec3f* normal, F32 a, F32 b, char* xf, S32* result, int surface)
+{
+    if (ts->threads[TS_THREAD_AI]) {
+        WeaponHitEvent hit;
+        hit.weapon = weapon;
+        hit.result = result;
+        hit.actor = this;
+        hit.model = ts->model;
+        hit.point = point;
+        hit.vel = (Vec3f*)xf;
+        hit.normal = normal;
+        EventHandler& handler = *this;
+        CEventDispatcher__Send(&gEvents, gEventWeaponHit, &hit, by, &handler);
+    }
+    CEventDispatcher__SendTo(&gEvents, gEventHitLanded, 0, this, by);
+    return 1;
+}
+
+extern "C" {
+// Reads the data of the event of a weapon hit; null pointers are left out.
+void Simple__GetWeaponHitInfo(WeaponHitEvent* hit, Weapon** weapon, S32** result, CSimple** actor, Vec3f* point, Vec3f* normal,
+    Vec3f* velOut, Model** model)
+{
+    Vec3f* vel = velOut;
+    if (weapon) *weapon = hit->weapon;
+    if (result) *result = hit->result;
+    if (actor) *actor = hit->actor;
+    if (model) *model = hit->model;
+    if (point) *point = *hit->point;
+    if (vel) *vel = *hit->vel;
+    if (normal) *normal = *hit->normal;
+}
+
+// Sets the surface type by name, "Default" for an empty one. Returns the name of the type that was found. Without any only
+// the kinetic types are good.
+char* CSimple__SetSurfaceTypeByName(CSimple* self, const char* name, int any)
+{
+    static char typeName[0x40];
+    if (strlen(name) != 0) strncpy(typeName, name, sizeof(typeName));
+    else strcpy(typeName, "Default");
+    typeName[sizeof(typeName) - 1] = 0;
+    if (any) self->surfaceType = EnumTable__ResolveName(gSurfaces, typeName, -1, sizeof(typeName));
+    else self->surfaceType = SurfaceType__ResolveKineticName(gSurfaces, typeName, -1, sizeof(typeName));
+    return typeName;
+}
+
+// The linker dropped the function here, only its constants are left. The body is a guess: where to aim to hit a
+// target that keeps its velocity. It has a static object of 12 bytes that is constructed at the first call.
+const Vec3f* CSimple__Dropped10(CSimple* self, const CActor* target, float speed)
+{
+    static Vec3f aim(0.0f, 1.0f, 0.0f);
+    Vec3f d = target->pos - self->pos;
+    if (speed < 2.0f) speed = 2.0f;
+    float a = LenSq(target->vel) - speed * speed;
+    float b = Dot(d, target->vel) + Dot(d, target->vel);
+    float root = b * b + -4.0f * a * LenSq(d);
+    float t = 1e6f;
+    if (root >= 0.0f) t = (-b - sqrtf(root)) / (a + a);
+    aim = target->pos + target->vel * t;
+    return &aim;
+}
+
+#include "math/plain_calls.h"
+// Updates the bounding sphere and box of the instance.
+void CSimple__UpdateInstanceBounds(CSimple* self)
+{
+    float box = LenSq(self->box.box.hi);
+    float radius = self->boundingRadius * LargestSide(self->scale);
+    self->ts->radius = sqrtf(Max(box, radius * radius));
+    self->ts->UpdateBounds();
+}
+#include "math/plain_calls_end.h"
+
+// The linker dropped the function here, only the vtable of its query is left. The body is a guess: whether something is in the volumes.
+int CSimple__Dropped11(CSimple* self)
+{
+    CQueryObbChildList query(kClass_QueryObb[0]);
+    query.volumes = self->GetVolumes();
+    query.Ignore(self);
+    return CastQuery(&query) != 0;
+}
+
+static inline void SetProduct(Vec3f& d, const Vec3f& a, const Vec3f& b) { d.Set(a.x * b.x, a.y * b.y, a.z * b.z); }
+
+static inline void SetScaledBox(ObbShape& shape, const Aabb& box)
+{
+    { Vec3f a, b, c; }      // not used, but they have a place on the stack
+    CopyBox(shape, box);
+}
+
+// Makes the bounding box for the current scale.
+void CSimple__UpdateObb(CSimple* self)
+{
+    Aabb box;
+    SetProduct(box.hi, self->obbHalfSize, self->scale);
+    box.lo = -box.hi;
+    SetScaledBox(self->box, box);
+    self->obbCenterLocal = self->obbCenterUnscaled * Mat33(self->scale);
+    self->UpdateObbCenter();
+    CSimple__UpdateInstanceBounds(self);
+}
+
+// Moves the model relative to the actor; local: the offset turns with the actor.
+void CSimple__SetModelOffset(CSimple* self, const Vec3f* offset, int local)
+{
+    int shifted = 0;
+    self->modelOffset = *offset;
+    self->shiftIsLocal = local;
+    if (offset->x != 0.0f || offset->y != 0.0f || offset->z != 0.0f) shifted = 1;
+    self->shifted = shifted;
+}
+
+// Whether the target angle lies between two angles that are less than half a turn apart, also across pi.
+int CSimple__AngleReached(CSimple*, float target, float from, float now)
+{
+    if (Abs(from - now) > kPI) {
+        if (from < 0.0f) {
+            if (target < 0.0f) now = now - kTwoPI;
+            else from = from + kTwoPI;
+        } else {
+            if (target < 0.0f) from = from - kTwoPI;
+            else now = now + kTwoPI;
+        }
+    }
+    return (target >= from && target <= now) || (target >= now && target <= from);
+}
+
+static inline const CollisionVolume& At(const CollisionVolumeSet* volumes, int i) { return volumes->volumes[i]; }
+
+// Makes the bounding box from the volumes on the bones. exact: from the corners of the volumes, not from their spheres.
+void CSimple__UpdateObbFromVolumes(CSimple* self, int force, int exact)
+{
+    CollisionVolumeSet* volumes = self->volumes;
+    if (!volumes) return;
+    if (!self->useVolumes && !force) return;
+    Aabb box;
+    AABB__SetEmpty(&box);
+    if (exact) {
+        for (unsigned i = 0; i < (U32)volumes->count; i++) {
+            const CollisionVolume* volume = &volumes->volumes[i];
+            Vec3f p[8];
+            const ObbShape& shape = volume->box;
+            const Aabb& b = shape.box;
+            p[0] = b.Lo();
+            p[1] = b.Lo(); p[1].z = b.Hi().z;
+            p[2] = b.Lo(); p[2].y = b.Hi().y;
+            p[3] = b.Hi(); p[3].x = b.Lo().x;
+            p[4] = b.Lo(); p[4].x = b.Hi().x;
+            p[5] = b.Hi(); p[5].y = b.Lo().y;
+            p[6] = b.Hi(); p[6].z = b.Lo().z;
+            p[7] = b.Hi();
+            Mtx44 m;
+            BoneDef* def = ((Bone*)CProtagonist__GetVolumeBone(self, i))->def;
+            m.Mul(def->bind, ((Bone*)CProtagonist__GetVolumeBone(self, i))->world);
+            for (int k = 0; k < 8; k++) p[k] = m.Transform(p[k] + *CProtagonist__GetVolumeCenter(self, i));
+            AABB__AddPoints(&box, p, 8);
+        }
+    } else {
+        for (unsigned i = 0; i < (U32)volumes->count; i++) {
+            float r = At(volumes, i).box.radius;
+            Mtx44 m;
+            BoneDef* def = ((Bone*)CProtagonist__GetVolumeBone(self, i))->def;
+            m.Mul(def->bind, ((Bone*)CProtagonist__GetVolumeBone(self, i))->world);
+            Vec3f center = m.Transform(*CProtagonist__GetVolumeCenter(self, i));
+            Vec3f extent(r, r, r);
+            Vec3f lo = center - extent;
+            Vec3f hi = center + extent;
+            AABB__AddPoint(&box, &lo);
+            AABB__AddPoint(&box, &hi);
+        }
+    }
+    Vec3f half = (box.hi - box.lo) * 0.5f;
+    self->obbCenterLocal = box.lo + half;
+    self->obbCenterUnscaled = self->obbCenterLocal;
+    box.lo = -half;
+    box.hi = half;
+    CopyBox(self->box, box);
+    self->UpdateObbCenter();
+    self->ts->radius = LargestSide(box.hi);
+    self->ts->radius *= 2.0f;
+    self->ts->UpdateBounds();
+}
+
+// Attaches the actor to a bone of the carrier, or detaches it when that is 0. blend is the place between the two ends of the bone.
+void CSimple__SetCarrier(CSimple* self, CActor* carrier, U8 bone, float blend)
+{
+    if (carrier) {
+        self->carrierBone = bone;
+        self->carrierBoneBlend = blend;
+        self->carrier = carrier;
+        Vec3f a;
+        a = carrier->rot.Fwd();
+        float theirs = Yaw(a);
+        Vec3f b;
+        b = self->rot.Fwd();
+        float mine = Yaw(b);
+        self->carrierYaw = WrapPi(mine - theirs);
+        self->alignToCarrier = 0.0f;
+        CProtagonist__AttachTo(self, (CProtagonist*)carrier);
+        if (self->shadow) GroundShadowMgr__FadeShadow(gShadows, self->shadow, 0.0f, 1.0f);
+    } else {
+        if (self->carrier && !IsType(self->carrier, kClass_Simple)) {
+            Matrix3__ToEulerAngles(&self->rot, &self->angles);
+            float x = WrapPi(X(self->angles));
+            float y = WrapPi(Y(self->angles));
+            float z = WrapPi(Z(self->angles));
+            Self(self->angles).Set(x, y, z);
+        }
+        self->carrier = 0;
+        CProtagonist__AttachTo(self, 0);
+        if (self->shadow) GroundShadowMgr__FadeShadow(gShadows, self->shadow, 1.0f, 0.5f);
+    }
+    CSimple__UpdateCollisionMask(self);
+}
+}
+
+// Applies the scale and the offset of the model to the matrix of the instance.
+void CSimple::AdjustInstanceMatrix()
+{
+    if (scaled) ts->mtx.PreScale(scale);
+    if (shifted) {
+        Vec3f p;
+        p = ts->mtx.Pos();
+        if (shiftIsLocal) {
+            // v * rot written out: the operator gives other code here.
+            const Vec3f& v = modelOffset;
+            const F32* m = rot.m;
+            p += Vec3f(v.x * m[0] + v.y * m[3] + v.z * m[6], v.x * m[1] + v.y * m[4] + v.z * m[7], v.x * m[2] + v.y * m[5] + v.z * m[8]);
+        } else {
+            p += modelOffset;
+        }
+        ts->mtx.SetPos(p);
+    }
+}
+
+// Starts the fade out if one is wanted; 1 when the actor can be removed at once.
+int CSimple::CanRemove()
+{
+    int removeNow;
+    if (!fadeOutBeforeRemoval) {
+        removeNow = 1;
+    } else {
+        CSimple__AlphaToTarget(this, 0.0f, fadeOutTime, 1);
+        fadeOutBeforeRemoval = 0;
+        removeNow = 0;
+    }
+    return removeNow;
+}
+
+// Wakes the actor up or puts it to sleep by its level of detail, and runs the AI script while it is awake.
+void CSimple::PreUpdate()
+{
+    currentLOD = gActorLod->ComputeLevel(pos);
+    int awake = 0;
+    if (forceFirstFrame != 0 || currentLOD <= activeLOD || deathDelay > 0.0f) awake = 1;
+    if (!envActiveLocked) {
+        envActive = awake;
+        CSimple__UpdateCollisionMask(this);
+    }
+    if (!envActive && !envActiveLocked) UpdateEnvActive();
+    if (!alwaysOnStage && onActiveList != envActive) {
+        if (envActive) {
+            Cast__QueueWake(gActorMgr, this);
+            onActiveList = 1;
+        } else {
+            Cast__QueueSleep(gActorMgr, this);
+            onActiveList = 0;
+        }
+    }
+    if (envActive) {
+        if (ts->threads[TS_THREAD_AI])
+            ts_Advance(ts, TS_THREAD_AI, (U16)(gTime.dt * (float)kScriptTicksPerSecond + 0.5f));
+        touched = 0;
+    }
+}
+
+// Remembers the values from which the step starts, and the place on what it stands on.
+void CSimple::BeginStep()
+{
+    if (envActive) {
+        oldRot.Assign(rot);
+        oldAngles = angles;
+        oldRotateDelay = rotateDelay;
+        oldScale = scale;
+        oldScaleDelay = scaleDelay;
+        oldAlpha = ts->alpha;
+        if (support) {
+            posOnSupport = support->rot * (pos - support->Pos());
+            supportYaw = IsType(support, kClass_Simple) ? ((CSimple*)(CActor*)support)->angles.y : support->angVel.y;
+        }
+    }
+}
+
+void CSimple::Move(F32 dt)
+{
+    if (envActive) {
+        CSimple__AdvanceTransform(this, dt);
+        UpdateObbCenter();
+    }
+}
+
+void CSimple::EndStep(F32 dt)
+{
+    if (envActive) turned = 0;
+}
+
+// Material of what the ray hit, kNoMaterial if there is none.
+static inline U16 GetHitMaterial(const RayShape* ray, PooledListChunk* list)
+{
+    if (ray->KeepsHit()) {
+        const CollisionPair* pair = ray->hit;
+        switch (pair->kind) {
+        case kPairRayMesh:
+            return ((const RayMeshPair*)pair)->Best()->triangle->material;
+        case kPairRayObb:
+            if (IsType(RayHit::FindContact(list, *ray)->b, kClass_Static))
+                return ((StaticBox*)(ObbShape*)((const RayObbPair*)pair)->box)->material;
+            break;
+        }
+    }
+    return kNoMaterial;
+}
+
+// Ends the turns, scalings and fades that got to their target, and reads the colour of the ground for the light.
+void CSimple::PostUpdate()
+{
+    if (!envActive) return;
+    if (rotatingToX && Abs(angles.x - targetAngles.x) < 0.0001f) {
+        rotatingToX = 0;
+        angVel.x = 0.0f;
+    }
+    if (rotatingToY && Abs(angles.y - targetAngles.y) < 0.0001f) {
+        rotatingToY = 0;
+        angVel.y = 0.0f;
+    }
+    if (rotatingToZ && Abs(angles.z - targetAngles.z) < 0.0001f) {
+        rotatingToZ = 0;
+        angVel.z = 0.0f;
+    }
+    if (rotateDelayed) rotateDelayed = IsNonZero(rotateDelay);
+    if (scaling) {
+        CSimple__UpdateObb(this);
+        if (scaleRate.x != 0.0f && Abs(scale.x - targetScale.x) < 0.0001f) {
+            scaleRate.x = 0.0f;
+            if (dieAtTargetScale[0]) CActor__MarkForDeath(this, 0.0f);
+        }
+        if (Y(scaleRate) != 0.0f && Abs(scale.y - targetScale.y) < 0.0001f) {
+            ::SetY(scaleRate, 0.0f);
+            if (dieAtTargetScale[1]) CActor__MarkForDeath(this, 0.0f);
+        }
+        if (Z(scaleRate) != 0.0f && Abs(scale.z - targetScale.z) < 0.0001f) {
+            ::SetZ(scaleRate, 0.0f);
+            if (dieAtTargetScale[2]) CActor__MarkForDeath(this, 0.0f);
+        }
+        int scales = 0;
+        if (scaleRate.x != 0.0f || Y(scaleRate) != 0.0f || Z(scaleRate) != 0.0f) scales = 1;
+        scaling = scales;
+        int delayed = 0;
+        const Vec3f& delay = scaleDelay;
+        if (delay.x != 0.0f || delay.y != 0.0f || delay.z != 0.0f) delayed = 1;
+        scaleDelayed = delayed;
+    }
+    if (alphaRate != 0.0f && Abs(ts->alpha - targetAlpha) < 0.0001f) {
+        alphaRate = 0.0f;
+        if (dieAtTargetAlpha) CActor__MarkForDeath(this, 0.0f);
+    }
+    if (light.source == kLightFloor || light.source == kLightFloorOnce) {
+        CQueryXZ query;
+        query.includeMask = kLayerWorld;
+        const RayShape* ray = &query.ray;
+        query.Above(pos, 1.0f);
+        PooledListChunk* list = CastQuery(&query);
+        if (list) {
+            CActor__SetFloorLightColor(this, GetHitMaterial(ray, list));
+            if (light.source == kLightFloorOnce) CActor__SetLightSource(this, kLightFloorRead);
+        } else {
+            CActor__SetFloorLightColor(this, kNoMaterial);
+        }
+    }
+    CActor__PostUpdate(this);      // CActor::PostUpdate
+    if (frameEvent >= 0) HandleEvent(frameEvent, 0, this);
+}
+
+// Affine matrix times rotation.
+static inline Mtx44 operator*(const Mtx44& a, const Mtx33& b)
+{
+    PORT_TEMP0(Mtx44, r);
+    float x0 = a.m[0][0], y0 = a.m[0][1], z0 = a.m[0][2];
+    r.m[0][0] = x0 * b.m[0] + y0 * b.m[3] + z0 * b.m[6];
+    r.m[0][1] = x0 * b.m[1] + y0 * b.m[4] + z0 * b.m[7];
+    r.m[0][2] = x0 * b.m[2] + y0 * b.m[5] + z0 * b.m[8];
+    r.m[0][3] = 0.0f;
+    float x1 = a.m[1][0], y1 = a.m[1][1], z1 = a.m[1][2];
+    r.m[1][0] = x1 * b.m[0] + y1 * b.m[3] + z1 * b.m[6];
+    r.m[1][1] = x1 * b.m[1] + y1 * b.m[4] + z1 * b.m[7];
+    r.m[1][2] = x1 * b.m[2] + y1 * b.m[5] + z1 * b.m[8];
+    r.m[1][3] = 0.0f;
+    float x2 = a.m[2][0], y2 = a.m[2][1], z2 = a.m[2][2];
+    r.m[2][0] = x2 * b.m[0] + y2 * b.m[3] + z2 * b.m[6];
+    r.m[2][1] = x2 * b.m[1] + y2 * b.m[4] + z2 * b.m[7];
+    r.m[2][2] = x2 * b.m[2] + y2 * b.m[5] + z2 * b.m[8];
+    r.m[2][3] = 0.0f;
+    float x3 = a.m[3][0], y3 = a.m[3][1], z3 = a.m[3][2];
+    r.m[3][0] = x3 * b.m[0] + y3 * b.m[3] + z3 * b.m[6];
+    r.m[3][1] = x3 * b.m[1] + y3 * b.m[4] + z3 * b.m[7];
+    r.m[3][2] = x3 * b.m[2] + y3 * b.m[5] + z3 * b.m[8];
+    r.m[3][3] = 1.0f;
+    return r;
+}
+// Rotations that are applied before the matrix.
+static inline void PreRotateX(Mtx44& m, float a) { PORT_TEMP0(Mtx44, r); r.Ref().SetRotX(a); m.Mul(r, m); }
+static inline void PreRotateY(Mtx44& m, float a) { PORT_TEMP0(Mtx44, r); r.Ref().SetRotY(a); m.Mul(r, m); }
+static inline void PreRotateZ(Mtx44& m, float a) { PORT_TEMP0(Mtx44, r); r.Ref().SetRotZ(a); m.Mul(r, m); }
+
+// Moves the actor with the bone of its carrier, then the model and what is attached to it.
+void CSimple::UpdateModel()
+{
+    if (!envActive) return;
+    if (carrier) {
+        Mtx33& r = rot;
+        r.Assign(carrier->rot);
+        r.RotateY(carrierYaw);
+        Vec3f delta = carrierDelta * rot;
+        Vec3f at;
+        if (carrierBoneBlend == 0.0f) at = CActor__GetBoneStartPos(carrier, carrierBone);
+        else if (carrierBoneBlend == 1.0f) at = CActor__GetBonePos(carrier, carrierBone);
+        else at = CActor__GetBoneStartPos(carrier, carrierBone) + carrierBoneBlend * (CActor__GetBonePos(carrier, carrierBone) - CActor__GetBoneStartPos(carrier, carrierBone));
+        pos = at + delta;
+        if (carrierOrientToBone) {
+            PORT_TEMP0(Mtx44, bone);
+            Bone__GetModelMatrix((Bone*)CActor__GetBoneById(carrier, carrierBone), &bone);
+            PORT_TEMP0(Mtx44, m);
+            m = bone * carrier->rot;
+            const Vec3f& a = carrierBoneAngles;
+            PreRotateX(m, a.x);
+            PreRotateZ(m, a.z);
+            PreRotateY(m, a.y);
+            rot.SetRow(0, m.Row(0));
+            rot.SetRow(1, m.Row(1));
+            rot.SetRow(2, m.Row(2));
+        }
+        UpdateInstanceMatrix();
+        if (IsType(carrier, kClass_Simple)) {
+            angles = ((CSimple*)(CActor*)carrier)->angles;
+            AddY(angles, carrierYaw);
+        }
+    }
+    CProtagonist__Animate(this, forceFirstFrame);
+    CSimple__UpdateObbFromVolumes(this, 0, 0);
+    forceFirstFrame = 0;
+}
+
+static inline CActor* AsProtagonist(CActor* actor) { return IsType(actor, kClass_Protagonist) ? actor : 0; }
+
+// Reports a collision, with the normal of the terrain or up.
+void CSimple::OnTouched(CActor* other, Contact* contact)
+{
+    CActor* protagonist = AsProtagonist(other);
+    Vec3f at = pos;
+    Vec3f normal(0.0f, 1.0f, 0.0f);
+    if (contact->touches && contact->touches->pair->kind == kPairObbMesh) {
+        normal = *ObbMeshPair__GetNormalSum((ObbMeshPair*)(CollisionPair*)contact->touches->pair);
+        if (!Normalize(normal)) normal.Set(0.0f, 1.0f, 0.0f);
+    }
+    CSimple__SendTouchEvents(this, &at, &normal, 0, protagonist);
+    touched = 1;
+}
+
+extern "C" {
+// Sends the events of a collision to the actor itself and to the other one, if there is one.
+void CSimple__SendTouchEvents(CSimple* self, Vec3f* pos, Vec3f* normal, int surface, CActor* other)
+{
+    TouchEvent touch;
+    touch.pos = pos;
+    touch.normal = normal;
+    touch.surface = surface;
+    EventHandler& handler = *self;
+    CEventDispatcher__Send(&gEvents, gEventTouched, &touch, other, &handler);
+    if (other) CEventDispatcher__SendTo(&gEvents, gEventTouchedBy, &touch, self, other);
+}
+
+// Sets the layers that the actor collides with.
+void CSimple__UpdateCollisionMask(CSimple* self)
+{
+    int use = self->GetCollisionUse();
+    Flags layers;
+    layers.v = 0;
+    if (use & kUseCollisionLayers) layers = self->collisionLayers;
+    if (use & kUseLayerWorld) layers |= kLayerWorld;
+    if (use & kUseLayerQueries) layers |= kLayerQueries;
+    if (self->alwaysOnStage) layers |= kLayerQueries;
+    layers |= self->collisionLayers.Only(kLayer00400000);
+    self->includeMask = layers;
+}
+}
+
+static inline int IsCarried(const CSimple* self)
+{
+    int r = 1;
+    if (!self->carrier) r = 0;
+    return r;
+}
+
+// No collision while it is asleep or carried.
+int CSimple::GetCollisionUse()
+{
+    int use = collisionParticipating;
+    if (use != -1) return use;
+    if (!envActive) return 0;
+    if (IsCarried(this)) return 0;
+    return kUseCollisionLayers | kUseLayerQueries;
+}
+
+// Forgets the ignored actor when that is removed, then calls the entry point of the AI script for events.
+void CSimple::HandleEvent(int id, void* data, CActor* sender)
+{
+    int removed = gEventActorRemoved;
+    if (removed && (id & gEventNumberMask) == removed) {
+        CActor* ignored = ignoredActor;
+        if (ignored && sender == ignored) {
+            ignoreInterface = 0;
+            ignoreActor = 0;
+            ignoredActor = 0;
+        }
+    }
+    if (ts->threads[TS_THREAD_AI]) {
+        int label = eventLabel;
+        if (label >= 0) AnimScript__CallActorLabel((ts_Actor*)ts, label, id, (int)data, (int)sender);
+    }
+}
+
+extern "C" {
+// Stops all rotation.
+void CSimple__ClearRotateToAngle(CSimple* self)
+{
+    self->rotatingToX = 0;
+    self->rotatingToY = 0;
+    self->rotatingToZ = 0;
+    ZeroVec(self->angVel);
+    ZeroVec(self->rotateDelay);
+    self->rotateDelayed = 0;
+}
+
+void CSimple__AddShadow(CSimple* self, float width, float depth)
+{
+    self->shadow = GroundShadowMgr__CreateTurningShadow(gShadows, 0, &self->pos, &self->rot, width, depth, &self->ts->alpha, 0, 0, 1.0f, 10.0f, 20.0f, 0.5f, 0.05f);
+    GroundShadowMgr__SetShadowFadeStart(gShadows, self->shadow, 0.8f);
+}
+
+void CSimple__HideShadow(CSimple* self, int hide)
+{
+    GroundShadow* shadow = self->shadow;
+    if (shadow) {
+        if (hide) GroundShadowMgr__HideShadow(gShadows, shadow);
+        else GroundShadowMgr__ShowShadow(gShadows, shadow);
+    }
+}
+
+void CSimple__SetShadowAlpha(CSimple* self, float alpha)
+{
+    GroundShadow* shadow = self->shadow;
+    if (shadow) GroundShadowMgr__SetShadowStrength(gShadows, shadow, alpha);
+}
+
+void CSimple__DestroyShadow(CSimple* self)
+{
+    if (self->shadow) {
+        if (gShadows) {
+            GroundShadowMgr__DeleteShadow(gShadows, &self->shadow);
+            self->shadow = 0;
+        }
+    }
+}
+}
+
+const char* CSimple::GetTypeName() { return "Simple"; }
+
+// Appends the name in parentheses.
+void CSimple::AppendInstanceName(char* text)
+{
+    strcat(text, "(");
+    strcat(text, name);
+    strcat(text, ")");
+}

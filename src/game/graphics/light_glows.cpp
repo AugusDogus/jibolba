@@ -1,0 +1,300 @@
+// Light glows: screen sprites around the lamps of a level and around moving lights, hidden when something is in front of them.
+#include "game/functions.h"
+#include "game/effect.h"
+#include "game/files.h"
+#include "game/gfx.h"
+#include "game/light.h"
+#include "game/inline/level_object.h"
+#include "game/pool.h"
+#include "game/query.h"
+
+enum {
+    kMaxShownGlows = 10,            // LightGlowSet::sprites
+    kGlowGroup = 0x45,              // EffectHandle::group
+    kGlowPriority = 0x8000,
+};
+
+// A glow in the level file.
+struct LightGlowRecord {
+    Vec3f pos, dir;
+    Color color;
+    F32 size;
+    S16 flags;                      // LightGlowFlag
+    S16 texture;                    // index in the texture set; the last glow gives it for all
+};
+SIZE_CHECK(LightGlowRecord, 0x24);
+
+// Texture coordinates of the corners of a quad.
+static Vec2f kLightGlowTexCoords[4] = { Vec2f(0.0f, 0.0f), Vec2f(1.0f, 0.0f), Vec2f(1.0f, 1.0f), Vec2f(0.0f, 1.0f) };
+
+LightGlowSet::LightGlowSet()
+{
+    textureSet = 0;
+    memory = 0;
+    glows = 0;
+    count = 0;
+}
+
+LightGlowSet::~LightGlowSet()
+{
+    if (textureSet) EffectHandle__ReleaseGroup(kGlowGroup);
+    if (memory) MemFree(memory);
+    if (glows) {
+        delete[] glows;
+        glows = 0;
+    }
+    LightGlowSet__DeleteMovingGlows(this);
+}
+
+// Loads the textures of the glows, 0 if that fails.
+extern "C" int LightGlowSet__LoadTextures(LightGlowSet* self, const char* database)
+{
+    if (!database) return 0;
+    self->textureSet = (S32)dblLoad(database, 0, 0);
+    if (!self->textureSet) return 0;
+    return 1;
+}
+
+// Reads the glows of the level and creates the sprites. Sprite i takes its flags from glow i, also when there are fewer than
+// ten glows, although it shows any glow that is in sight.
+extern "C" int LightGlowSet__Load(LightGlowSet* self, DatabaseFile* database, int texture)
+{
+    DatabaseTable* table = (DatabaseTable*)dblFindSection(kChunkLightGlows, "1000", database, 0);
+    if (table) {
+        self->count = table->count;
+        self->glows = new LightGlow[table->count];
+        unsigned i;
+        for (i = 0; i < table->count; i++) {
+            LightGlowRecord* record = (LightGlowRecord*)dblGetItem(table, i);
+            if (record) {
+                self->glows[i].pos = record->pos;
+                self->glows[i].dir = record->dir;
+                self->glows[i].flags = record->flags;
+                self->glows[i].size = record->size;
+                self->glows[i].color.r = record->color.r;
+                self->glows[i].color.g = record->color.g;
+                self->glows[i].color.b = record->color.b;
+                self->glows[i].color.a = record->color.a;
+                texture = record->texture;
+            }
+        }
+        EffectHandle__SelectTextureSet(self->textureSet);
+        for (i = 0; i < kMaxShownGlows; i++) GlowSprite__Create(&self->sprites[i], texture, self->glows[i].flags);
+    }
+    return 1;
+}
+
+// Deletes a moving glow.
+extern "C" void LightGlowSet__DeleteMovingGlow(LightGlowSet* self, MovingLightGlow* glow)
+{
+    if (glow) {
+        GlowSprite__Release(&glow->sprite);
+        IgnoreList* ignore = glow->ignore;
+        if (ignore) PoolDelete(ignore);
+        self->moving.Remove(glow);
+        delete glow;
+    }
+}
+
+// Deletes all moving glows.
+extern "C" void LightGlowSet__DeleteMovingGlows(LightGlowSet* self)
+{
+    MovingLightGlow* glow;
+    while ((glow = self->moving.head) != 0) LightGlowSet__DeleteMovingGlow(self, glow);
+}
+
+// Updates the sprites of all glows for this view.
+void LightGlowSet::Draw(const Mtx44& view)
+{
+    if (!textureSet) return;
+    if (!count && !moving.head) return;
+    Mtx44 viewProjection(view.TimesFull(gProjection));
+    Vec3f offset;
+    offset = view.Pos();
+    Vec3f camera(view.Unrotate(offset));
+    Negate(camera);
+    Vec3f forward;
+    forward = view.Col2();
+    Negate(forward);
+    Vec3f eye(camera);
+    if (count) {
+        U32 used = 0;
+        for (U32 i = 0; i < count && used < kMaxShownGlows; i++)
+            LightGlowSet__DrawGlow(this, &viewProjection, &camera, &forward, &used, &eye, &glows[i]);
+        for (U32 j = used; j < kMaxShownGlows; j++) EffectHandle__Hide(sprites[j].quad);
+    }
+    for (MovingLightGlow* glow = moving.head; glow; glow = glow->next) {
+        if (!LightGlowSet__DrawMovingGlow(this, &viewProjection, &camera, &forward, &eye, glow)) EffectHandle__Hide(glow->sprite.quad);
+    }
+}
+
+static inline Vec4f TransformFull(const Vec3f& v, const Mtx44& m)
+{
+    return Vec4f(v.x * m.m[0][0] + v.y * m.m[1][0] + v.z * m.m[2][0] + m.m[3][0],
+                 v.x * m.m[0][1] + v.y * m.m[1][1] + v.z * m.m[2][1] + m.m[3][1],
+                 v.x * m.m[0][2] + v.y * m.m[1][2] + v.z * m.m[2][2] + m.m[3][2],
+                 v.x * m.m[0][3] + v.y * m.m[1][3] + v.z * m.m[2][3] + m.m[3][3]);
+}
+// Place on the screen (0 to 1) and distance of a point; false when it is outside the view.
+static inline bool Project(const Vec3f& p, const Mtx44& viewProjection, Vec2f& screen, float& distance)
+{
+    Vec4f c;
+    c = TransformFull(p, viewProjection);
+    if (c.z < 0.0f || c.z > c.w || c.x < -c.w || c.x > c.w || c.y < -c.w || !(c.y <= c.w)) return false;
+    float inv = 1.0f / c.w;
+    screen.x = c.x * inv * 0.5f + 0.5f;
+    screen.y = c.y * inv * -0.5f + 0.5f;
+    distance = c.w;
+    return true;
+}
+
+static inline void SetSegment(RayShape& ray, const Vec3f& a, const Vec3f& b)
+{
+    ray.Start() = a;
+    ray.Dir() = b - a;
+}
+
+// Shows a glow of the level with the next free sprite if it is in sight. `camera` is not used, it is the same point as `eye`.
+extern "C" void LightGlowSet__DrawGlow(LightGlowSet* self, const Mtx44* viewProjection, const Vec3f* camera, const Vec3f* forward, U32* used,
+                            const Vec3f* eye, LightGlow* glow)
+{
+    Vec2f screen;
+    float distance;
+    if (!Project(glow->pos, *viewProjection, screen, distance)) return;
+    if (distance > gProjectionFar * 0.6f) return;
+    float size = glow->size;
+    if (glow->flags & kLightGlow_FrontOnly) {
+        float facing = Dot(glow->dir, *forward);
+        if (facing > 0.0f) return;
+        size *= -facing;
+    }
+    size *= 1.0f - (distance - gProjectionNear) * gProjectionInvRange;
+    if (size < 0.01f) return;
+    float least = glow->size * 0.2f;
+    if (!(size >= least)) size = least;
+    float angle;
+    if (glow->flags & kLightGlow_Turned) angle = Atan2N(screen.y - 0.5f, screen.x - 0.5f);
+    else angle = 0.0f;
+    CQueryLine query;
+    SetSegment(query.GetRay(), *eye, glow->pos);
+    query.GetRay().t1 = 0.98f;
+    query.GetRay().SetMode(kRayAny);
+    if (CastQuery(&query)) return;
+    GlowSprite__Show(&self->sprites[(*used)++], screen.x, screen.y, size, gProjectionAspect, angle, &glow->color);
+}
+
+// Moves a moving glow and shows it if it is in sight. Returns 1 when it is shown.
+extern "C" int LightGlowSet__DrawMovingGlow(LightGlowSet* self, const Mtx44* viewProjection, const Vec3f* camera, const Vec3f* forward,
+                           const Vec3f* eye, MovingLightGlow* glow)
+{
+    if (glow->driver) glow->driver->Update();
+    if (glow->hidden) return 0;
+    Vec3f pos = LightGlowSet__GetGlowPosition(self, glow);
+    Vec2f screen;
+    float distance;
+    if (!Project(pos, *viewProjection, screen, distance)) return 0;
+    float size = glow->size;
+    if (glow->axis) {
+        float facing = Dot(LightGlowSet__GetGlowDirection(self, glow), *forward);
+        if (facing > 0.0f) return 0;
+        size *= -facing;
+    }
+    if (glow->linearSize) size *= 1.0f - (distance - gProjectionNear) * gProjectionInvRange;
+    else size *= 1.0f / distance;
+    if (size < 0.005f) return 0;
+    if (!glow->linearSize) {
+        float least = glow->size * 0.2f;
+        if (!(size >= least)) size = least;
+    }
+    float angle;
+    if (glow->turned) angle = Atan2N(screen.y - 0.5f, screen.x - 0.5f);
+    else angle = 0.0f;
+    CQueryLine query;
+    query.SetIgnored(glow->ignore, 0);
+    if (!glow->allLayers) query.excludeMask = kLayer1FBFFFFF;
+    SetSegment(query.GetRay(), *eye, pos);
+    query.GetRay().t1 = 0.98f;
+    query.GetRay().SetMode(kRayAny);
+    if (CastQuery(&query)) return 0;
+    GlowSprite__Show(&glow->sprite, screen.x, screen.y, size, gProjectionAspect, angle, &glow->color);
+    return 1;
+}
+
+// Dropped by the linker of the original, which kept its constants. The code is a guess.
+extern "C" float LightGlowSet__Dropped1(const Mtx44* viewProjection, const Vec3f* point)
+{
+    Vec2f screen;
+    float distance;
+    if (!Project(*point, *viewProjection, screen, distance)) return distance;
+    return 0.98f;
+}
+
+// The five functions of a glow sprite: constructor, destructor, creation,
+// release and showing.
+GlowSprite::GlowSprite() { quad = 0; }
+
+GlowSprite::~GlowSprite() { GlowSprite__Release(this); }
+
+struct GlowQuad {
+    Vec3f corners[4];
+    Vec2f texCoords[4];
+};
+
+// Creates the sprite without a size and hides it. `flags` are those of the glow.
+extern "C" void GlowSprite__Create(GlowSprite* sprite, int texture, unsigned flags)
+{
+    Color color;
+    color.r = 255; color.g = 255; color.b = 255; color.a = 255;
+    GlowQuad quad;
+    for (int i = 0; i < 4; i++) {
+        quad.corners[i].Zero();
+        quad.texCoords[i] = kLightGlowTexCoords[i];
+    }
+    int quadFlags = flags & kLightGlow_Additive ? kQuadAdditive | kQuadOneColor : kQuadTint | kQuadOneColor;
+    sprite->quad = EffectHandle__Create(texture, kGlowGroup, kGlowPriority, quadFlags, quad.corners, quad.texCoords, &color, -1);
+    EffectHandle__Hide(sprite->quad);
+}
+
+extern "C" void GlowSprite__Release(GlowSprite* sprite)
+{
+    if (sprite->quad) {
+        EffectHandle__Release(sprite->quad);
+        sprite->quad = 0;
+    }
+}
+
+// Shows the sprite with its middle at (x, y) of the screen. The height is size * aspect. The texture is turned by `angle`
+// (radians) about its middle; the quad is not.
+extern "C" void GlowSprite__Show(GlowSprite* sprite, float x, float y, float size, float aspect, float angle, Color* color)
+{
+    EffectHandle__Show(sprite->quad);
+    Vec3f corners[4];
+    Vec2f half;
+    half.x = size * 0.5f;
+    half.y = 0.5f * size * aspect;
+    corners[0].Set(x - half.x, y - half.y, 0.0f);
+    corners[1].Set(x + half.x, y - half.y, 0.0f);
+    corners[2].Set(x + half.x, y + half.y, 0.0f);
+    corners[3].Set(x - half.x, y + half.y, 0.0f);
+    Vec2f texCoords[4];
+    Color colors[4];
+    if (angle != 0.0f) {
+        float s = sinf(angle);
+        float c = cosf(angle);
+        float a = s, b = c;
+        s *= 0.5f;
+        c *= 0.5f;
+        float offsetX = s - c, offsetY = -(s + c);
+        for (int i = 0; i < 4; i++) {
+            const Vec2f& t = kLightGlowTexCoords[i];
+            texCoords[i].Set(b * t.x - a * t.y + offsetX + 0.5f, a * t.x + b * t.y + offsetY + 0.5f);
+        }
+        s = 0.0f;   // without effect, but these two keep s and c in other registers than a and b
+        c = 0.0f;
+    }
+    colors[0] = *color;
+    colors[1] = *color;
+    colors[2] = *color;
+    colors[3] = *color;
+    EffectHandle__Update(sprite->quad, kGlowGroup, kGlowPriority, kQuadOneColor, corners, angle != 0.0f ? texCoords : 0, colors);
+}

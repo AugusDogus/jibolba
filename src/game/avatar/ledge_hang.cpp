@@ -1,0 +1,131 @@
+// Hanging on a ledge: the constructors of the mode and its state, and the state that moves the avatar with the actor it hangs on.
+#include "game/functions.h"
+#include "game/avatar.h"
+#include "game/avatar_modes.h"
+#include "game/collision.h"
+#include "game/events.h"
+#include "game/query.h"
+#include "game/simple.h"
+#include "game/surface_types.h"
+#include "math/geom.h"
+#include "game/inline/avatar_helpers.h"
+
+// AvatarLedgeState::flags
+enum LedgeFlags {
+    LEDGE_FALLING = 0x2                             // set by the event LedgeGravity
+};
+
+static inline Vec3f& Position(CActor* actor) { return actor->pos; }
+static inline Vec3f& Velocity(CActor* actor) { return actor->vel; }
+
+AvatarModeLedge::AvatarModeLedge(CAvatar* avatar) : AvatarMode(avatar), hang(avatar, this) {}
+
+AvatarLedgeState::AvatarLedgeState(CAvatar* avatar, AvatarModeLedge* mode)
+    : AvatarState(avatar),
+      onStick(this, &AvatarLedgeState::OnStick),
+      onClimbUp(this, &AvatarLedgeState::ClimbUp),
+      onUnusedHandlerA(this, &AvatarLedgeState::UnusedHandlerA),
+      onUnusedHandlerB(this, &AvatarLedgeState::UnusedHandlerB)
+{
+    this->mode = mode;
+    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_LedgeGravity, "LedgeGravity", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_SetLedgeCriteriaGround, "SetLedgeCriteriaGround", this, 0);
+}
+
+int AvatarLedgeState::UnusedSlotA() {}
+
+void AvatarLedgeState::Init()
+{
+    int none = 0;
+    flags = none;
+    OnInit();
+    AvatarInputMap* map = &inputs;
+    map->stick = &onStick;
+    map->handlers[AVATAR_INPUT_A][AVATAR_INPUT_PRESSED] = &onClimbUp;
+    base = (CActor*)none;
+    hanging = none;
+    noLedgeHangSurface = CSurfaceTable__FindType(gSurfaces, "NoLedgeHang", -1);
+    ledgeHangSurface = CSurfaceTable__FindType(gSurfaces, "LedgeHang", -1);
+}
+
+void AvatarLedgeState::OnInit() {}
+void AvatarLedgeState::UnusedSlotB() {}
+void AvatarLedgeState::TuningChanged() {}
+void AvatarLedgeState::Think() { justGrabbed = 0; }
+void AvatarLedgeState::BeginStep() {}
+
+// Moves with the actor that the ledge belongs to: the avatar is turned around it with its angular velocity and gets the velocity
+// of its place there. After the event LedgeGravity it falls with 2 percent damping of the horizontal velocity, until there is
+// ground less than 0.1 units below the feet.
+void AvatarLedgeState::Step(F32 dt)
+{
+    Vec3f spin, offset, turned, moved, v;
+    Mat33 turn;
+    if (!(Abs(dt) < 0.0000001f) && base) {
+        spin = base->angVel;
+        turn.SetEuler(spin * dt);
+        offset = avatar->CActor::pos - base->Pos();
+        turned = offset * turn;
+        moved = turned - offset;
+        v = base->vel;
+        avatar->vel = moved * (1.0f / dt) + v;
+        avatar->CActor::pos += avatar->vel * dt;
+        Vec3f angles;
+        angles.x = 0.0f;
+        angles.y = 0.0f;
+        angles.z = 0.0f;
+        avatar->yaw += spin.Ref().y * dt;
+        angles.y = avatar->yaw;
+        avatar->rot.SetEuler(angles);
+    } else {
+        ZeroVec(avatar->vel);
+    }
+    if (flags & LEDGE_FALLING) {
+        CQueryLine query;
+        RayHit hit;
+        Vec3f from, to;
+        to = avatar->CActor::pos;
+        from = to;
+        from.y += 0.25f;
+        to.y -= 0.1f;
+        query.Ignore(avatar);
+        query.GetRay().SetSegment(from, to);
+        if (!hit.Fill(query.GetRay(), CastQuery(&query))) {
+            avatar->CActor::pos.x += avatar->vel.x * dt;
+            Position(avatar).z += avatar->vel.z * dt;
+            avatar->vel.x *= 0.98f;
+            Velocity(avatar).z *= 0.98f;
+            Velocity(avatar).y -= avatar->tuning.Gravity * dt;
+            Position(avatar).y += avatar->vel.y * dt;
+        }
+    }
+}
+
+void AvatarLedgeState::EndStep(F32 dt) {}
+void AvatarLedgeState::AfterSteps() {}
+int AvatarLedgeState::ResolveContact(CActor* other, Contact* contact, int arg) { return kContactIgnored; }
+
+// The interface of the actor that the avatar does not collide with (CAvatar::noCollide). That is not the one it hangs on.
+ActorInterface* AvatarLedgeState::GetIgnoredInterface()
+{
+    CActor* actor = CAvatar__GetNoCollideActor(avatar);
+    if (actor) return actor->collision;
+    return 0;
+}
+
+void AvatarLedgeState::Begin()
+{
+    CAvatar__SetInputMap(avatar, &inputs);
+    Attach();
+}
+
+// Takes hold: the actor of the ledge is told that the avatar is on it, with a mass of 1.
+int AvatarLedgeState::Attach()
+{
+    CActor* actor = base;
+    flags = (flags | LEDGE_ATTACHED) & ~LEDGE_FALLING;
+    if (actor && IsType(actor, kClass_Simple)) ((CSimple*)actor)->ProtagonistOnWithMass(avatar, 1.0f);
+}
+
+// Event of the animation: nothing holds the avatar any more.
+extern "C" void LedgeGravity(AvatarLedgeState* self) { self->flags |= LEDGE_FALLING; }

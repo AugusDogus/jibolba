@@ -1,0 +1,195 @@
+// Water pools: wakes behind things that float in a pool, the noise of the surface, ripples and floaters.
+#include "game/functions.h"
+#include "game/collision.h"
+#include "game/water.h"
+#include "game/water_waves.h"
+#include "math/perlin_noise.h"
+
+// A pool shows at most this many ripples.
+enum { kMaxRipples = 10 };
+
+static S32 gWaterUpdateParity = 0;           // changes between 0 and 1 with every update; nothing reads it
+
+static inline ObbShape* ShapeOf(WaterPoolVolume& volume) { return (ObbShape*)&volume; }
+
+// Aabb and ObbShape with an int as result of Contains, which the code needs.
+struct TestBox : Aabb {
+    int Contains(const Vec3f& p) const
+    {
+        int inside = 0;
+        if (!(p.x < Lo().x) && !(p.x > Hi().x) && !(p.y < Lo().y) && !(p.y > Hi().y) && !(p.z < Lo().z) && p.z <= Hi().z) inside = 1;
+        return inside;
+    }
+};
+struct TestObb {
+    S32 type;
+    TestBox box;
+    F32 radius;
+    GP(Mtx33) rot;
+    GP(Vec3f) pos;
+    int Contains(const Vec3f& point) const
+    {
+        Vec3f p = ObbShape::Rows(point - *pos, *rot);
+        return box.Contains(p);
+    }
+};
+SIZE_CHECK(TestObb, sizeof(ObbShape));
+
+static inline void SetXZ(Vec2f& v, const Vec3f& from) { float x = from.x, z = from.z; v.x = x; v.y = z; }
+// RingRef::Delete with the destructor of WaterRipple and the order of branches that this code has.
+static inline void RemoveAt(Array<GP(WaterRipple)>* ripples, int i)
+{
+    if (i >= 0) {
+        if (i < ripples->count) goto found;
+        return;
+    }
+    i = ripples->count - 1;
+found:
+    GP(WaterRipple)* p = ripples->data + i;
+    int next = i + 1;
+    int tail = ripples->count - next;
+    if (tail > 0) memmove(p, p + 1, tail * sizeof(*p));
+    ripples->count--;
+    if (ripples->clearOnFree) memset(ripples->data + ripples->count, 0, sizeof(*p));
+}
+static inline void DeleteAt(RingRef<WaterRipple>& ripples, int i)
+{
+    if (ripples.owns) {
+        GP(WaterRipple)* slot = ripples.Slot(i);
+        if (slot) delete *slot;
+    }
+    RemoveAt(ripples.r, i);
+}
+static inline bool IsSmall(float v, float eps) { return Abs(v) < eps; }
+// One Ref() more than Vec3f::Length: keeps the address of the squares in a register over the loop.
+static inline float Len(const Vec3f& v) { return sqrtf((v * v).Ref().Ref().Sum()); }
+
+extern "C" {
+// Starts a wake point at the world point `pos`; the oldest one makes room.
+void WaterPool__AddWakePoint(WaterPool* self, Vec3f pos, Vec3f vel, float amp)
+{
+    Vec3f p = self->InvWorld().Transform(pos);
+    Vec3f v = self->InvWorld().Rotate(vel);
+    SetXZ(self->wakePoints[self->wakeNext].pos, p);
+    self->wakePoints[self->wakeNext].vel.Set(v.x * self->invCellSizeX, v.z * self->invCellSizeZ);
+    self->wakePoints[self->wakeNext].life = 1.0f;
+    self->wakePoints[self->wakeNext].amp = amp * self->wakeHeight;
+    if (++self->wakeNext == self->wakePointCount) self->wakeNext = 0;
+    self->wakeActive = 1;
+}
+
+// The functions named Dropped stand for functions that retail does not have: its linker dropped what nothing calls, but kept their
+// constants. The constants are retail's, the code is a guess.
+void WaterPool__Dropped2(WaterPool* self, float seconds) { self->wakeFade = 1.0f / seconds; }
+
+// Height that the wakes add at (x, z): the highest one counts. Notes whether any wake point is left.
+float WaterPool__GetWakeHeight(WaterPool* self, float time, float x, float z)
+{
+    if (!self->wakeActive) return 0.0f;
+    Vec2f point(x, z);
+    float height = 0.0f;
+    int found = 0;
+    for (int i = 0; i < self->wakePointCount; i++) {
+        if (self->wakePoints[i].life < 0.0f) continue;
+        found = 1;
+        Vec2f d = self->wakePoints[i].pos - point;
+        float distSq = d.x * d.x + d.y * d.y;
+        if (distSq >= self->wakeRadiusSq) continue;
+        float falloff = (self->wakeRadiusSq - distSq) * (1.0f / self->wakeRadiusSq);
+        float fade = self->wakePoints[i].life;
+        fade *= self->wakeFade + 1.0f;
+        if (fade > 1.0f) fade = 1.0f - (fade - 1.0f);   // fade in, then out
+        height = Max(height, falloff * fade * self->wakePoints[i].amp);
+    }
+    self->wakeActive = found;
+    return height;
+}
+
+// Height that the noise adds at (x, z).
+float WaterPool__GetNoiseHeight(WaterPool* self, float time, float x, float z)
+{
+    const PerlinNoise* noise = &gPerlinNoise;
+    Vec3f* scale = &self->noiseScale;
+    float amp = scale->y;
+    float height = PerlinNoise__Noise2(noise, time * self->noiseFrequency, x * self->noiseScale.x);
+    height *= PerlinNoise__Noise2(noise, time * self->noiseFrequency, z * scale->z + 100.0f);
+    return amp * height;
+}
+
+// Adds a ripple. When the pool is full, the one with the least time left makes room, which can be the new one. A ripple that does not
+// end has 0 there and goes first.
+void WaterPool__AddRipple(WaterPool* self, WaterRipple* ripple)
+{
+    int n = self->ripples.r->count;
+    if (n == kMaxRipples) {
+        float least = ripple->timeLeft;
+        WaterRipple* oldest = ripple;
+        int at;
+        for (int i = 0; i < n; i++) {
+            WaterRipple* other = self->ripples.At(i);
+            if (other->timeLeft < least) {
+                least = other->timeLeft;
+                oldest = other;
+                at = i;
+            }
+        }
+        if (oldest != ripple) {
+            DeleteAt(self->ripples, at);
+        } else {
+            delete ripple;
+            return;
+        }
+    }
+    self->ripples.Add(ripple);
+    WaterRipple__SetPool(ripple, self);
+}
+
+void WaterPool__AddFloater(WaterPool* self, WaterPoolFloater* floater)
+{
+    self->floaters.Add(floater);
+}
+
+// Lets the floaters that are in the box of the pool or touch it disturb it: they push the grids of the surfaces, and those that touch it
+// and are fast enough start two wake points, one on each side.
+void WaterPool__UpdateFloaters(WaterPool* self)
+{
+    int surfaceCount = self->surfaces.r->count;
+    int floaterCount = self->floaters.r->count;
+    if (self->dt == 0.0f || surfaceCount == 0) return;
+    gWaterUpdateParity = gWaterUpdateParity ^ 1;
+    for (int i = 0; i < floaterCount; i++) {
+        WaterPoolFloater* floater = self->floaters.At(i);
+        if (floater->weight == 0.0f) continue;
+        Vec3f pos = floater->GetPos();
+        int inside = ((TestObb*)&self->levelVolume)->Contains(pos);
+        ObbObbPair pair(ShapeOf(self->levelVolume), (ObbShape*)floater->GetShape());
+        int touches = pair.Test();
+        if (!inside && !touches) continue;
+        {
+            Vec3f vel = floater->GetVel();
+            vel.y *= 3.0f;
+            float speed = Clamp(Len(vel) / floater->topSpeed, 0.0f, 1.0f) * floater->weight;
+            pos -= vel * self->physicsTrailAffector;
+            float force = speed * self->physicsForce;
+            if (!IsSmall(force, 1e-7f)) {
+                for (int j = 0; j < surfaceCount; j++) WaterPoolSurface__SetPhysicsHeightAt(self->surfaces.At(j), &pos, force);
+            }
+        }
+        if (self->wakePoints && touches) {
+            Vec3f dir = floater->GetVel();
+            SetY(dir, 0.0f);
+            float speed = Clamp(dir.Length() / floater->topSpeed, 0.0f, 1.0f);
+            if (speed > self->wakeMinSpeed) {
+                pos = floater->GetPos();
+                pos -= dir * self->wakeLag;
+                Vec3f up;
+                Self(up).Set(0.0f, 1.0f, 0.0f);
+                Vec3f side = Cross(dir, up) * speed * self->wakePerpendicularContribution;
+                Vec3f ahead = dir * (1.0f - speed) * self->wakeForwardContribution;
+                WaterPool__AddWakePoint(self, pos, side + ahead, speed);
+                WaterPool__AddWakePoint(self, pos, -side + ahead, speed);
+            }
+        }
+    }
+}
+}

@@ -1,0 +1,173 @@
+// The settings of the avatar from its variable file: size of the body, gravity, juju costs. Also the helpers with which the
+// modes add settings of their own to the file.
+#include "game/functions.h"
+#include "game/avatar.h"
+#include "game/collision.h"
+#include "game/surface_pairs.h"
+#include "game/surface_types.h"
+#include "game/variables.h"
+
+extern "C" {
+S32 gNumAvatarTunings = 0;                    // number of AvatarTuning, they share the tables
+GP(SurfaceTypeTable) gAvatarSurfaceTypes = 0;
+extern GP(AvatarSurfaceTable) gAvatarSurfaceTable;
+extern GP(AvatarSurfaceRecord) gAvatarSurfaceTableRecord;    // its properties, the same as gAvatarSurfaces
+}
+
+// Sent when the console changes a setting with `notify`.
+enum { kSettingChanged = EVENT_TO_AVATARS | EVENT_SETTINGS_CHANGED };
+
+AvatarTuning::AvatarTuning()
+{
+    fileName = 0;
+    avatar = 0;
+    if (!gNumAvatarTunings) {
+        gAvatarSurfaceTypes = new SurfaceTypeTable;
+        NameList__Load(gAvatarSurfaceTypes, "tables\\AvaType.tbl");
+        gAvatarSurfaceTable = new AvatarSurfaceTable;
+        AvatarSurfaceTable__SetTypes(gAvatarSurfaceTable, gAvatarSurfaceTypes, gSurfaces);
+        gAvatarSurfaces = gAvatarSurfaceTableRecord = AvatarSurfaceRecord__ctor((AvatarSurfaceRecord*)operator new(sizeof(AvatarSurfaceRecord)));
+        TableSet__AddRecord((SurfacePairTable*)gAvatarSurfaceTable, (SurfaceRecord*)gAvatarSurfaceTableRecord);
+        TableSet__Load(gAvatarSurfaceTable, "tables\\AvaSurf.tbd");
+        AvatarSurfaceRecord__AfterRead(gAvatarSurfaceTableRecord);
+    }
+    gNumAvatarTunings++;
+}
+
+AvatarTuning::~AvatarTuning()
+{
+    if (fileName) {
+        delete[] fileName;
+        fileName = 0;
+    }
+    if (gNumAvatarTunings == 1) {
+        if (gAvatarSurfaceTypes) NameList__Destroy(gAvatarSurfaceTypes, 3);
+        delete gAvatarSurfaceTable;
+        delete gAvatarSurfaceTableRecord;
+    }
+    if (--gNumAvatarTunings < 0) gNumAvatarTunings = 0;
+}
+
+extern "C" {
+// Names the variable file, in a directory if one is given, and registers all settings with their default, minimum and maximum.
+// The scripts of the avatar can call UpdateCollision after that.
+void AvatarTuning__Register(AvatarTuning* self, const char* name, const char* directory, CAvatar* avatar)
+{
+    char path[128];
+    self->UseCollision = 0;
+    if (name && *name) {
+        self->fileName = new char[strlen(name) + 1];
+        strcpy(self->fileName, name);
+        if (directory && *directory) {
+            strcpy(path, directory);
+            strcat(path, "\\");
+            strcat(path, self->fileName);
+        } else {
+            strcpy(path, self->fileName);
+        }
+        CmdCon__RemoveContext(gConsole, self->fileName);
+        CmdCon__SetContextScriptPath(gConsole, self->fileName, path);
+        VarToggle__Create(gConsole, self->fileName, "UseCollision", &self->UseCollision, -1, 0);
+    }
+    AvatarConfig__RegisterFloatSetting(self, &self->minCollision.halfWidth, "MinCollisionHalfWidth", 0.1f, 0.0f, 2.0f, 1);
+    AvatarConfig__RegisterFloatSetting(self, &self->minCollision.front, "MinCollisionFront", 0.1f, 0.0f, 2.0f, 1);
+    AvatarConfig__RegisterFloatSetting(self, &self->minCollision.back, "MinCollisionBack", -0.1f, -2.0f, 0.0f, 1);
+    AvatarConfig__RegisterFloatSetting(self, &self->minCollision.top, "MinCollisionTop", 0.75f, 0.5f, 2.5f, 1);
+    AvatarConfig__RegisterFloatSetting(self, &self->minCollision.bottom, "MinCollisionBottom", 0.25f, -1.5f, 0.5f, 1);
+    AvatarConfig__RegisterFloatSetting(self, &self->collision.halfWidth, "CollisionHalfWidth", 0.25f, 0.0f, 2.0f, 1);
+    AvatarConfig__RegisterFloatSetting(self, &self->collision.front, "CollisionFront", 0.25f, 0.0f, 2.0f, 1);
+    AvatarConfig__RegisterFloatSetting(self, &self->collision.back, "CollisionBack", -0.25f, -2.0f, 0.0f, 1);
+    AvatarConfig__RegisterFloatSetting(self, &self->collision.top, "CollisionTop", 1.0f, 0.5f, 2.5f, 1);
+    AvatarConfig__RegisterFloatSetting(self, &self->collision.bottom, "CollisionBottom", 0.1f, -1.5f, 0.5f, 1);
+    AvatarConfig__RegisterStringSetting(self, self->CollisionSurface, "CollisionSurface", "", sizeof(self->CollisionSurface), 1);
+    self->collisionSurfaceId = -1;
+    AvatarConfig__RegisterFloatSetting(self, &self->Mass, "Mass", 1000.0f, 0.0f, 5000.0f, 1);
+    AvatarConfig__RegisterFloatSetting(self, &self->Gravity, "Gravity", 9.81f, 0.0f, 40.0f, 1);
+    AvatarConfig__RegisterFloatSetting(self, &self->BlendRatio, "BlendRatio", 0.5f, 0.0f, 1.0f, 1);
+    AvatarConfig__RegisterFloatSetting(self, &self->jujuJumpCost, "jujuJumpCost", 2.0f, 0.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->jujuDoubleJumpCost, "jujuDoubleJumpCost", 2.0f, 0.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->jujuMidAirDashCost, "jujuMidAirDashCost", 2.0f, 0.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->jujuMoveCostPerSecond, "jujuMoveCostPerSecond", 2.0f, 0.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->jujuReplenishAmountPerSecond, "jujuReplenishAmountPerSecond", 2.0f, 0.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->jujuAnimalGuiseCost, "jujuAnimalGuiseCost", 10.0f, 1.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->jujuChargeThwarkSwingCost, "jujuChargeThwarkSwingCost", 2.0f, 0.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->jujuThwarkSwingCost, "jujuThwarkSwingCost", 2.0f, 0.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->jujuChargeThwarkThrowCost, "jujuChargeThwarkThrowCost", 2.0f, 0.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->jujuKungLaoCost, "jujuKungLaoCost", 2.0f, 0.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->jujuBolaThrowCost, "jujuBolaThrowCost", 2.0f, 0.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->jujuRollUppercutCost, "jujuRollUppercutCost", 2.0f, 0.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->jujuJumpRollCost, "jujuJumpRollCost", 2.0f, 0.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->jujuLightningCost, "jujuLightningCost", 2.0f, 0.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->jujuGroundPoundCost, "jujuGroundPoundCost", 2.0f, 0.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->SpiritJaguarAttackCost, "SpiritJaguarAttackCost", 2.0f, 0.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->SpiritPiranhaAttackCost, "SpiritPiranhaAttackCost", 2.0f, 0.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->SpiritDragonAttackCost, "SpiritDragonAttackCost", 2.0f, 0.0f, 1000.0f, 0);
+    AvatarConfig__RegisterFloatSetting(self, &self->SpiritEagleAttackCost, "SpiritEagleAttackCost", 2.0f, 0.0f, 1000.0f, 0);
+    float blend = 0.0f;
+    self->collisionNow.halfWidth = self->collision.halfWidth;
+    self->collisionNow.front = self->collision.front;
+    self->collisionNow.back = self->collision.back;
+    self->collisionNow.top = self->collision.top;
+    self->collisionNow.bottom = self->collision.bottom;
+    self->collisionBlend = blend;
+    self->avatar = avatar;
+    if (avatar) {
+        self->updateCollision.Set(self, &AvatarTuning::UpdateCollision);
+        AvatarRegisterScriptMethod(avatar, &self->updateCollision, "UpdateCollision", 0);
+    }
+}
+
+// Reads the variable file and chooses the boxes. With UseCollision that of the file is used, otherwise collisionNow, which still has the
+// default values.
+void AvatarTuning__Load(AvatarTuning* self)
+{
+    if (self->fileName) {
+        CConsole__ExecVarFile(gConsole, self->fileName);
+        CmdCon__RemoveContext(gConsole, self->fileName);
+    }
+    self->minCollisionNow = self->minCollision;
+    self->minExtents = &self->minCollision;
+    if (self->UseCollision) self->extents = &self->collision;
+    else self->extents = &self->collisionNow;
+    self->surfaceId = &self->collisionSurfaceId;
+}
+
+// The Register functions set the default and, if there is a variable file, add the setting to it. They do not use the minimum and
+// the maximum.
+void AvatarConfig__RegisterFloatSetting(AvatarTuning* self, F32* target, const char* name, float value, float min, float max, int notify)
+{
+    *target = value;
+    if (self->fileName) VarRealUnit__CreateWithUnit(gConsole, self->fileName, name, target, UNIT_REAL, 0, notify ? kSettingChanged : -1, 0);
+}
+
+void AvatarConfig__RegisterIntSetting(AvatarTuning* self, S32* target, const char* name, int value, int min, int max, int notify)
+{
+    *target = value;
+    if (self->fileName) VarInt__CreateSigned(gConsole, self->fileName, name, target, 0, 0, notify ? kSettingChanged : -1, 0);
+}
+
+void AvatarConfig__RegisterStringSetting(AvatarTuning* self, char* target, const char* name, const char* value, int size, int notify)
+{
+    strncpy(target, value, size);
+    if (self->fileName) VarString__Create(gConsole, self->fileName, name, target, size, 0, notify ? kSettingChanged : -1, 0);
+}
+
+// The limits are not used here either.
+void TunableVec3(AvatarTuning* self, Vec3f* target, const char* name, int notify, float x, float y, float z, float minX, float minY,
+    float minZ, float maxX, float maxY, float maxZ)
+{
+    target->x = x;
+    target->y = y;
+    target->z = z;
+    if (self->fileName)
+        VarVector__Create(gConsole, self->fileName, name, target, 0, 0, notify ? kSettingChanged : -1, 0);
+}
+
+// After a change of the settings: chooses the box again and looks up the surface of the body.
+void AvatarTuning__Changed(AvatarTuning* self)
+{
+    if (self->UseCollision) self->extents = &self->collision;
+    else self->extents = &self->collisionNow;
+    self->collisionSurfaceId = SurfaceType__ResolveKineticName(gSurfaces, self->CollisionSurface, self->collisionSurfaceId, sizeof(self->CollisionSurface));
+}
+}

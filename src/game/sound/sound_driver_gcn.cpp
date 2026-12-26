@@ -1,0 +1,144 @@
+// SoundDriverGcn, the sound hardware of the GameCube: creation, start and end, and sample rate. sound_driver_gcn_2.cpp has the rest.
+#include "game/functions.h"
+#include "game/sound.h"
+
+extern "C" {
+void DCStoreRange(void* start, unsigned size);
+}
+
+F32 gSoundOutputRate = 32000.0f;
+SoundDriverGcn* gSoundDriver = 0;
+F32 gMasterVolume = 1.0f;
+F32 gSoundPitchOffset = 0.0f;
+F32 gSoundPanScale = 1.0f;
+
+// AXFX hook: allocates memory for the reverb.
+extern "C" void* SoundDriver__ReverbAlloc(int size)
+{
+    void* block = MemAlloc(size, 32);
+    MemDebugStub(block);
+    return block;
+}
+
+// AXFX hook: frees memory of the reverb.
+extern "C" int SoundDriver__ReverbFree(void* block)
+{
+    return MemFree(block);
+}
+
+// Creates and starts the driver at 32 kHz; 0 on failure. No code reads the path that it keeps.
+extern "C" SoundDriver* SoundDriver__Create(int arg, const char* path)
+{
+    SoundDriver* driver = new SoundDriverGcn;
+    if (driver == 0) return 0;
+    strcpy(driver->path, path);
+    if (!driver->Initialize(arg)) {
+        delete driver;
+        return 0;
+    }
+    if (!driver->SetSampleRate(32000, 1)) {
+        driver->Shutdown();
+        delete driver;
+        return 0;
+    }
+    return driver;
+}
+
+SoundDriverGcn::SoundDriverGcn() : channels(0), usedNodes(0), freeNodes(0)
+{
+    ref = 0;
+    axStream = 0;
+    outputMode = SoundDriverGcn::GetOutputMode();
+}
+
+SoundDriverGcn::~SoundDriverGcn()
+{
+    SoundDriverGcn::Shutdown();
+}
+
+// Callback of the auxiliary bus.
+extern "C" void SoundDriver__ReverbCallback(void* buffers, ReverbEffect* reverb)
+{
+    AXFXReverbStdCallback(buffers, reverb);
+}
+
+// Starts the audio libraries, takes the auxiliary RAM behind the virtual memory and clears its first 0x400 bytes.
+int SoundDriverGcn::Initialize(int unused)
+{
+    gSoundDriver = this;
+    ARQInit();
+    AIInit(0);
+    AXInit();
+    AXSetCompressor(0);
+    MIXInit();
+    AXRegisterCallback(SoundDriver__AxFrameCallback);
+    AXFXSetHooks(SoundDriver__ReverbAlloc, SoundDriver__ReverbFree);
+    CEngine* engine = gEngine;
+    reverbEnvironment = 0;
+    int start = ((int)engine->vmemEnd + 7) & ~7;
+    aramStart = start;
+    aramSilence = start;
+    void* silence = MemAlloc(0x400, 32);
+    memset(silence, 0, 0x400);
+    DCStoreRange(silence, 0x400);
+    ARStartDMA(0, silence, aramSilence, 0x400);
+    while (ARGetDMAStatus()) {}
+    MemFree(silence);
+    int top = aramSilence + 0x400;
+    aramStart = top;
+    aramTop = top;
+    int size = (ARGetSize() + 7) & ~7;
+    aramSize = size;
+    aramEnd = size;
+    SoundDriverRef* cell = new SoundDriverRef;
+    cell->driver = this;
+    ref = cell;
+    if (!cell) return 0;
+    for (int i = 0; i < 64; i++) {
+        nodes[i].voice = 0;
+        freeNodes.AddHead(&nodes[i]);
+    }
+    AISetStreamVolLeft(0);
+    AISetStreamVolRight(0);
+    AISetStreamPlayState(0);
+    DvdStream__SetUnusedValue(0);
+    return 1;
+}
+
+int SoundDriverGcn::Shutdown()
+{
+    SoundDriverRef* cell = ref;
+    if (cell) {
+        delete cell;
+        ref = 0;
+    }
+    return 1;
+}
+
+// Takes 32000 or 48000 Hz.
+int SoundDriverGcn::SetSampleRate(int rate, int unused)
+{
+    switch (rate) {
+    default:
+        return 0;
+    case 32000:
+        gSoundOutputRate = 32000.0f;
+        AISetDSPSampleRate(0);
+        break;
+    case 48000:
+        gSoundOutputRate = 48000.0f;
+        AISetDSPSampleRate(1);
+        break;
+    }
+    int mode = GetOutputMode();
+    outputMode = mode;
+    SetOutputMode(mode);
+    return 1;
+}
+
+// 0: mono, 1: stereo, as set in the console's menu.
+int SoundDriverGcn::GetOutputMode()
+{
+    if (!OSGetSoundMode()) return 0;
+    return 1;
+}

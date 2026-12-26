@@ -1,0 +1,23 @@
+// AvatarRoamBoomDust, carrying and throwing an exploding barrel: constructor, destructor and Init.
+#include "game/functions.h"
+#include "game/avatar_modes.h"
+
+AvatarRoamBoomDust::AvatarRoamBoomDust(CAvatar* avatar, AvatarModeRoam* mode)
+    : AvatarRoamState(avatar, mode), onThrow(this, &AvatarRoamBoomDust::Throw)
+{
+}
+
+AvatarRoamBoomDust::~AvatarRoamBoomDust() {}
+
+// X throws, alone or with the shift key.
+void AvatarRoamBoomDust::Init()
+{
+    AvatarInputMap& map = inputs;
+    map.stick = &onStick;
+    map.handlers[AVATAR_INPUT_X][AVATAR_INPUT_PRESSED] = &onThrow;
+    map.handlers[AVATAR_INPUT_L_X][AVATAR_INPUT_PRESSED] = &onThrow;
+    carried = 0;
+    memset(puffs, 0, sizeof(puffs));
+    puffsActive = 0;
+    fuseSound = 0;
+}

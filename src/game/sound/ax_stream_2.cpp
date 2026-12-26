@@ -1,0 +1,265 @@
+// AxStream, a .dsp file that plays from two ARAM buffers while the disc refills them, and SoundBankGcn, the bank of the GameCube driver.
+#include "game/functions.h"
+#include "game/files.h"
+#include "game/sound.h"
+
+const int kStreamAram = 0xF00000;       // ARAM address of the first buffer
+const int kBufferSize = 0x4000;
+
+extern "C" {
+int DVDGetDriveStatus();
+int DVDConvertPathToEntrynum(const char* path);
+int DVDReadAsyncPrio(DvdFileInfo* file, void* dest, unsigned size, unsigned offset, void (*callback)(int result, DvdFileInfo* file), int priority);
+void DCFlushRange(void* start, unsigned size);
+void DCInvalidateRange(void* start, unsigned size);
+}
+
+int AxStream::Stop(int unused)
+{
+    if (voice) {
+        playing = 0;
+        playWhenReady = 0;
+        AXSetVoiceState(voice, kAxVoiceStop);
+    }
+    return 1;
+}
+
+// Stops the voice but remembers that the stream plays.
+extern "C" void AxStream__StopVoice(AxStream* self)
+{
+    if (self->voice) AXSetVoiceState(self->voice, kAxVoiceStop);
+}
+
+// A disc error halts the voice. It goes on when the disc is back and the interrupted reads are done.
+int AxStream::Update()
+{
+    int discError = DVD__MapStatusToFileError(DVDGetDriveStatus(), kFileFatal);
+    if (discError) {
+        if (!error && playing) {
+            AxStream__StopVoice(this);
+            if (buffers[0].reading) readsPending = readsPending + 1;
+            if (buffers[1].reading) readsPending = readsPending + 1;
+        }
+    } else {
+        if (error && !readsPending && playing) Play();
+    }
+    int active = 0;
+    error = discError;
+    if (playWhenReady || playing) active = 1;
+    return active;
+}
+
+int AxStream::ReturnsOne() { return 1; }
+
+int AxStream::SetVolume(float volume)
+{
+    if (voice) MIXSetInput(voice, MixerInput(volume));
+    return 1;
+}
+
+// Opens the file for one of the buffers; 0 on failure.
+static inline int OpenBuffer(AxStream* self, int i)
+{
+    int entry = self->entry;
+    AxStreamBuffer* b = &self->buffers[i];
+    int aram = kStreamAram + i * kBufferSize;
+    self->buffers[i].open = 0;
+    self->buffers[i].reading = 0;
+    self->buffers[i].uploading = 0;
+    self->buffers[i].ready = 0;
+    self->buffers[i].uploaded = 0;
+    self->buffers[i].silent = 0;
+    self->buffers[i].lastChunk = 0;
+    self->buffers[i].finished = 0;
+    self->buffers[i].data = 0;
+    if (!DVDFastOpen(entry, &b->file)) return 0;
+    self->buffers[i].open = 1;
+    b->file.block.userData = b;
+    self->buffers[i].aram = aram;
+    self->buffers[i].stream = self;
+    self->buffers[i].data = (char*)MemAlloc(kBufferSize, 0x20);
+    if (!self->buffers[i].data) return 0;
+    return 1;
+}
+
+// Opens the file once for each buffer, sets up the voice and starts to read the header. opened is 1 on success.
+// A looped stream is not supported.
+AxStream::AxStream(const char* name, const char* path, int looped) : Stream(name)
+{
+    opened = 0;
+    headerRead = 0;
+    ready = 0;
+    playWhenReady = 0;
+    playing = 0;
+    voice = 0;
+    error = 0;
+    readsPending = 0;
+    memset(&buffers[0], 0, sizeof(AxStreamBuffer));
+    memset(&buffers[1], 0, sizeof(AxStreamBuffer));
+
+    char dvdPath[0x100];
+    Path__ToForwardSlashes(path, dvdPath);
+    entry = DVDConvertPathToEntrynum(dvdPath);
+    if (entry == -1) return;
+    if (!OpenBuffer(this, 0)) return;
+    if (!OpenBuffer(this, 1)) return;
+    voice = AXAcquireVoice(31, AxStream__OnVoiceLost, this);
+    if (!voice) return;
+
+    filePos = 0;
+    fileEnd = buffers[0].file.length;
+    AxStream__ReadChunk(&buffers[0], sizeof(DspAdpcmHeader));
+    // Silent in both auxiliary buses, in the middle and in front.
+    MIXInitChannel(voice, 0, MixerInput(SoundDriver__GetMasterVolume()), kMixSilence, kMixSilence, kMixPanCenter, kMixSurroundPanFront, 0);
+
+    // The voice loops over both buffers. Addresses count nibbles; the first two are the header of the ADPCM frame.
+    AxVoiceAddr addr;
+    addr.loop = 1;
+    addr.format = 0;
+    addr.loopHi = 0x1E0;
+    addr.loopLo = 2;
+    addr.endHi = 0x1E0;
+    addr.endLo = 0xFFFF;
+    addr.curHi = 0x1E0;
+    addr.curLo = 2;
+    AXSetVoiceType(voice, 1);
+    AXSetVoiceAddr(voice, &addr);
+    AXSetVoiceSrcType(voice, 1);
+    AXSetVoiceState(voice, kAxVoiceStop);
+    voicePos = 0;
+    position = -1;
+    opened = 1;
+}
+
+// Reads the next bytes of the file into the buffer, or fills it with silence after the end.
+extern "C" void AxStream__ReadChunk(AxStreamBuffer* buffer, unsigned size)
+{
+    AxStream* stream = buffer->stream;
+    unsigned remaining = stream->fileEnd - stream->filePos;
+    if (remaining == 0) {
+        memset(buffer->data, 0, kBufferSize);
+        DCFlushRange(buffer->data, kBufferSize);
+        DCInvalidateRange(buffer->data, kBufferSize);
+        buffer->ready = 1;
+        buffer->silent = 1;
+        if (buffer->uploaded == 0) AxStream__UploadBuffer(buffer);
+    } else {
+        buffer->chunkSize = size;
+        unsigned count = remaining;
+        if (count > size) count = size;
+        buffer->ready = 0;
+        buffer->readSize = count;
+        buffer->reading = 1;
+        DVDReadAsyncPrio(&buffer->file, buffer->data, (count + 0x1F) & ~0x1F, stream->filePos, AxStream__OnReadComplete, 2);
+        stream->filePos = stream->filePos + buffer->readSize;
+        if (buffer->readSize == remaining) buffer->lastChunk = 1;
+    }
+}
+
+// Sends the buffer to ARAM. The stream stops if the disc was too slow.
+extern "C" void AxStream__UploadBuffer(AxStreamBuffer* buffer)
+{
+    AxStream* stream = buffer->stream;
+    if (buffer == &stream->buffers[0]) {
+        // The voice needs the frame header at the loop start.
+        U8* data = (U8*)buffer->data;
+        PORT_TEMP0(AxVoiceAdpcmLoop, loop);
+        short zero = 0;
+        loop.predScale = *data;
+        loop.yn1 = zero;
+        loop.yn2 = zero;
+        AXSetVoiceAdpcmLoop(stream->voice, &loop);
+    }
+    if (buffer->ready == 0) {
+        stream->Stop(0);
+    } else {
+        buffer->uploading = 1;
+        ARQPostRequest(&buffer->request, buffer, 0, 1, buffer->data, buffer->aram, kBufferSize, AxStream__OnUploadComplete);
+    }
+}
+
+// A read from the disc is done. result is the number of bytes or a negative error, -1 for a fatal one.
+// The first read is the header: it sets up the decoder and starts the reads of both buffers.
+extern "C" void AxStream__OnReadComplete(int result, DvdFileInfo* file)
+{
+    AxStreamBuffer* buffer = (AxStreamBuffer*)file->block.userData;
+    AxStream* stream = buffer->stream;
+    buffer->reading = 0;
+    if (result < 0) {
+        if (result == -1) stream->error = kFileFatal;
+        if (stream->playing) AxStream__StopVoice(stream);
+        return;
+    }
+    if (buffer->readSize < buffer->chunkSize) {
+        memset(buffer->data + buffer->readSize, 0, buffer->chunkSize - buffer->readSize);
+        DCFlushRange(buffer->data, kBufferSize);
+        DCInvalidateRange(buffer->data, kBufferSize);
+    }
+    buffer->ready = 1;
+    if (!stream->headerRead) {
+        AxVoiceAdpcm adpcm;
+        AxVoiceSrc src;
+        memset(&src, 0, sizeof(src));
+        stream->headerRead = 1;
+        stream->header = *(DspAdpcmHeader*)buffer->data;
+        adpcm.coefs = stream->header.coefs;
+        adpcm.gain = stream->header.gain;
+        adpcm.predScale = stream->header.predScale;
+        adpcm.yn1 = stream->header.yn1;
+        adpcm.yn2 = stream->header.yn2;
+        SoundDriverGcn::SetRatio(src, (float)stream->header.sampleRate / gSoundOutputRate);
+        AXSetVoiceAdpcm(stream->voice, &adpcm);
+        AXSetVoiceSrc(stream->voice, &src);
+        AxStream__ReadChunk(&stream->buffers[0], kBufferSize);
+        AxStream__ReadChunk(&stream->buffers[1], kBufferSize);
+    } else {
+        if (!buffer->uploaded) AxStream__UploadBuffer(buffer);
+        if (stream->readsPending > 0) {
+            stream->readsPending--;
+            if (stream->readsPending == 0 && stream->playing) stream->Play();
+        }
+    }
+}
+
+// The voice was taken away by one of a higher priority.
+extern "C" void AxStream__OnVoiceLost(_AXVPB* voice)
+{
+    AxStream* stream = (AxStream*)voice->userContext;
+    stream->playing = 0;
+    stream->voice = 0;
+}
+
+// A buffer has arrived in ARAM: starts a waiting stream once both have, and reads the next part of the file.
+extern "C" void AxStream__OnUploadComplete(AramRequest* request)
+{
+    AxStreamBuffer* buffer = (AxStreamBuffer*)request->owner;
+    AxStream* stream = buffer->stream;
+    if (buffer->uploaded == 0) buffer->uploaded = 1;
+    if (stream->ready == 0) {
+        int ready = 0;
+        if (stream->buffers[0].uploaded && stream->buffers[1].uploaded) ready = 1;
+        stream->ready = ready;
+        if (ready && stream->playWhenReady) stream->Play();
+    }
+    if (buffer->lastChunk) buffer->finished = 1;
+    AxStream__ReadChunk(buffer, kBufferSize);
+    buffer->uploading = 0;
+}
+
+// Copies a path with slashes in place of the backslashes.
+extern "C" void Path__ToForwardSlashes(const char* path, char* out)
+{
+    const U8* in = (const U8*)path;
+    U8 c = *in;
+    while (c) {
+        if (c == '\\') *out = '/';
+        else *out = c;
+        c = *++in;
+        out++;
+    }
+    *out = 0;
+}
+
+SoundBankGcn::SoundBankGcn(SoundDriverGcn* driver) : SoundBank(driver) { aramMark = driver->aramTop; }
+
+SoundBankGcn::~SoundBankGcn() {}

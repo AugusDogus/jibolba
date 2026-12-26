@@ -1,0 +1,215 @@
+// The updraft state of an avatar in the squirrel form: a glide with lift and drag, steered by pitch.
+#include "game/functions.h"
+#include "game/avatar.h"
+#include "game/avatar_modes.h"
+#include "game/engine.h"
+#include "game/level.h"
+#include "game/query.h"
+#include "game/world.h"
+#include "math/geom.h"
+#include "game/inline/avatar_helpers.h"
+#include "game/inline/helpers.h"
+
+// Animations of the avatar.
+enum {
+    ANIM_GLIDE_START = 0x1D00
+};
+
+extern "C" {
+F32 gSquirrelGlideAcceleration;                // forward acceleration of the last step
+S32 gSquirrelUpdraftUnused;                    // no code uses it
+}
+
+AvatarUpdraftSquirrel::AvatarUpdraftSquirrel(CAvatar* avatar, AvatarModeUpdraft* mode)
+    : AvatarUpdraftState(avatar, mode),
+      animalForm(avatar, &inputs),
+      onStick(this, &AvatarUpdraftSquirrel::Stick),
+      onFlapPressed(this, &AvatarUpdraftSquirrel::FlapPressed),
+      onFlapReleased(this, &AvatarUpdraftSquirrel::FlapReleased)
+{
+}
+
+// Registers a setting of the avatar with its default and its range.
+#define SETTING(name, def, min, max, notify) \
+    AvatarConfig__RegisterFloatSetting(&avatar->tuning, &name, #name, def, min, max, notify)
+
+void AvatarUpdraftSquirrel::Init()
+{
+    AvatarInputMap& map = inputs;
+    map.handlers[AVATAR_INPUT_A][AVATAR_INPUT_PRESSED] = &onFlapPressed;
+    map.handlers[AVATAR_INPUT_A][AVATAR_INPUT_RELEASED] = &onFlapReleased;
+    map.stick = &onStick;
+    SETTING(SquirrelUpdraftMaxPitch, 45.0f, 0.0f, 90.0f, 0);
+    SETTING(SquirrelUpdraftUpdraftScale, 0.1f, 0.0f, 1.0f, 0);
+    SETTING(SquirrelUpdraftPitchTimeConstant, 0.05f, 0.0f, 1.0f, 0);
+    SETTING(SquirrelUpdraftMaxTurnRate, 6.0f, 0.0f, 10.0f, 0);
+    SETTING(SquirrelUpdraftVerticalTimeConstant, 0.0f, 0.0f, 2.0f, 0);
+    SETTING(SquirrelUpdraftMinForwardThrust, 5.0f, 0.0f, 10.0f, 0);
+    SETTING(SquirrelUpdraftHorizontalTimeConstant, 0.0f, 0.0f, 2.0f, 0);
+    SETTING(SquirrelUpdraftTurnTimeConstant, 0.0f, 0.0f, 2.0f, 0);
+    SETTING(SquirrelUpdraftInducedDragCoefficient, 3.0f, 0.0f, 10.0f, 1);
+    SETTING(SquirrelUpdraftParasiticDragCoefficient, 0.5f, 0.0f, 1.0f, 1);
+    SETTING(SquirrelUpdraftLiftCoefficient, 0.5f, 0.0f, 1.0f, 1);
+    SETTING(SquirrelUpdraftNeutralPitch, 10.0f, -45.0f, 45.0f, 1);
+    SETTING(SquirrelUpdraftInverseMassKG, 1.0f, 0.1f, 100.0f, 1);
+    SETTING(SquirrelUpdraftMaxAOA, 15.0f, 10.0f, 20.0f, 1);
+    SETTING(SquirrelUpdraftLiftCoefficientSlope, 0.1f, 0.05f, 2.0f, 1);
+    SETTING(SquirrelUpdraftSRho, 1.0f, 0.0f, 10.0f, 1);
+    SETTING(SquirrelUpdraftGravity, 9.8f, 0.0f, 20.0f, 1);
+    SETTING(SquirrelUpdraftLiftMinimum, 2.0f, 0.0f, 10.0f, 1);
+    SETTING(SquirrelUpdraftOutsideOfEnvelopeFactor, 10.0f, 0.0f, 20.0f, 1);
+    SETTING(SquirrelUpdraftMaxDescent, -6.0f, 0.0f, -20.0f, 1);
+    SETTING(SquirrelUpdraftfixAscent, 1.35f, 1.0f, 2.0f, 1);
+}
+
+void AvatarUpdraftSquirrel::TuningChanged() {}
+
+// The A button: flaps, in a weak updraft that starts at the floor.
+void AvatarUpdraftSquirrel::FlapPressed()
+{
+    F32 floor;
+    CActor__SetAnimScriptVarInt(this->avatar, "squirrelFlap", 1, 0);
+    this->avatar->floorHeight->Get(&floor);
+    CAvatar* avatar = this->avatar;
+    CAvatar__SetUpdraft(avatar, SquirrelUpdraftUpdraftScale, floor, 10000.0f, &avatar->CActor::pos);
+}
+
+// The A button is released: ends the updraft, except while the game is paused.
+void AvatarUpdraftSquirrel::FlapReleased()
+{
+    if (gTime.mode != Clock::kPaused) AvatarUpdraftSquirrel__EndUpdraft(this);
+}
+
+// The dinky game Glide Ride has a flight model of its own.
+void AvatarUpdraftSquirrel::Begin()
+{
+    AvatarAnimalForm__Begin(&animalForm, "AnmlBoundSq");
+    CAvatar__SetInputMap(avatar, &inputs);
+    CActor__SetAnimScriptVarInt(avatar, "underControl", 1, 0);
+    CAvatar__StartAnimation(avatar, ANIM_GLIDE_START, 1, 1, 0, 1);
+    S32 control = 1;
+    avatar->control->Set(&control);
+    CActor__SetAnimScriptVarInt(avatar, "onGround", 0, 0);
+    CActor__SetAnimScriptVarInt(avatar, "squirrelFlap", 1, 0);
+    CAvatar__StartAnimation(avatar, ANIM_GLIDE, 0, 0, 0, 1);
+    SetPitch(mode, 0.0f, 0.0f);
+    FreeVelocity(mode);
+    if (Level() == LEVEL_D_GLIDE) {
+        SquirrelUpdraftMaxPitch = 40.0f;
+        SquirrelUpdraftOutsideOfEnvelopeFactor = 0.0f;
+        SquirrelUpdraftLiftCoefficient = 0.12f;
+        SquirrelUpdraftTurnTimeConstant = 0.22f;
+    }
+}
+
+void AvatarUpdraftSquirrel::BeginStep()
+{
+    AvatarModeUpdraft__BeginStep(mode);
+    AvatarAnimalForm__BeginStep(&animalForm);
+}
+
+// Lift coefficient for an angle of attack in degrees. It rises up to SquirrelUpdraftMaxAOA and falls again from there; beyond
+// twice that angle the excess goes to *excess. Below 0 there is no lift, but half the slope in Glide Ride.
+extern "C" float AvatarUpdraftSquirrel__LiftCoefficient(AvatarUpdraftSquirrel* self, F32* excess, float angle)
+{
+    float lift = self->SquirrelUpdraftLiftMinimum;
+    if (angle < 0.0f) {
+        if (Level() == LEVEL_D_GLIDE) lift += self->SquirrelUpdraftLiftCoefficientSlope * angle * 0.5f;
+        else lift = 0.0f;
+        *excess = 0.0f;
+    } else if (angle > 0.0f && angle <= self->SquirrelUpdraftMaxAOA) {
+        lift += self->SquirrelUpdraftLiftCoefficientSlope * angle;
+        *excess = 0.0f;
+    } else if (angle > self->SquirrelUpdraftMaxAOA && angle <= self->SquirrelUpdraftMaxAOA * 2.0f) {
+        lift += self->SquirrelUpdraftLiftCoefficientSlope * 2.0f * self->SquirrelUpdraftMaxAOA
+            + -self->SquirrelUpdraftLiftCoefficientSlope * angle;
+        *excess = 0.0f;
+    } else if (angle > self->SquirrelUpdraftMaxAOA * 2.0f) {
+        *excess = angle - self->SquirrelUpdraftMaxAOA * 2.0f;
+    }
+    return lift;
+}
+
+static inline float Climb(const Vec3f& v) { float y = v.y; return Atan2(y, LenXZ(v)); }
+// Gravity is stronger on the way up.
+static inline float Gravity(AvatarUpdraftSquirrel* self, float velY)
+{
+    float gravity = self->SquirrelUpdraftGravity;
+    float scale = 1.0f;
+    if (velY > 0.0f) scale = self->SquirrelUpdraftfixAscent;
+    return gravity * scale;
+}
+
+// The angle between the pitch and the flight path gives lift and drag, both by the square of the speed. The three values named
+// unused are computed, but have no effect.
+void AvatarUpdraftSquirrel::Step(F32 dt)
+{
+    float pitch = mode->pitch;
+    float unusedSin = sinf(pitch);
+    float unusedCos = cosf(pitch);
+    AvatarUpdraft updraft;              // not used
+    avatar->updraft->Get(&updraft);
+    float speedSq = LenSq(avatar->vel);
+    float unusedSpeed = LenXZ(avatar->vel);
+    float path = -(Climb(avatar->vel) * kRadToDeg);      // degrees, positive on the way down
+    float pathSin = sinf(Rad(path));
+    float pathCos = cosf(Rad(path));
+    float liftFactor = AvatarUpdraftSquirrel__LiftCoefficient(this, &excessAngle, path - pitch * kRadToDeg);
+    float rho = SquirrelUpdraftSRho;
+    float dragFactor = SquirrelUpdraftParasiticDragCoefficient + liftFactor * liftFactor / SquirrelUpdraftInducedDragCoefficient;
+    float lift = liftFactor * rho * speedSq;
+    float drag = dragFactor * speedSq;
+    float step = gTime.dt;
+    float velY = avatar->vel.y;
+    float climb = (SquirrelUpdraftInverseMassKG * (lift * pathCos + drag * pathSin) - Gravity(this, velY)) * step + velY;
+    if (climb < SquirrelUpdraftMaxDescent) climb = SquirrelUpdraftMaxDescent;
+    float forward = lift * pathSin - drag * pathCos;
+    SetClimb(mode, climb, SquirrelUpdraftVerticalTimeConstant);
+    gSquirrelGlideAcceleration = SquirrelUpdraftInverseMassKG * forward;
+    float speed = gSquirrelGlideAcceleration * step + LenXZ(avatar->vel);
+    speed += excessAngle * step * SquirrelUpdraftOutsideOfEnvelopeFactor;
+    if (speed < SquirrelUpdraftMinForwardThrust) speed = SquirrelUpdraftMinForwardThrust;
+    SetSpeed(mode, speed, SquirrelUpdraftHorizontalTimeConstant);
+    AvatarUpdraftState::Step(dt);
+}
+
+// The updraft, and with it the state, ends when the form ends and on ground that is not too steep. The limit compares a cosine
+// with 45 degrees in radians (0.785), so it lies at 38 degrees.
+void AvatarUpdraftSquirrel::AfterSteps()
+{
+    AvatarAnimalForm__AfterSteps(&animalForm, 2.0f);
+    avatar->isOnGround->Get(&onGround);
+    if (onGround) {
+        RayHit hit;
+        avatar->groundHit->Get(&hit);
+        if (hit.surface != 0xFF && hit.normal.y >= Rad(45.0f)) AvatarUpdraftSquirrel__EndUpdraft(this);
+    }
+    if (avatar->inventory->guise != AVATAR_ITEM_SQUIRREL) AvatarUpdraftSquirrel__EndUpdraft(this);
+    CActor__SetAnimScriptVarInt(avatar, "squirrelFlap", 1, 0);
+}
+
+// Ends the updraft.
+extern "C" void AvatarUpdraftSquirrel__EndUpdraft(AvatarUpdraftSquirrel* self)
+{
+    CAvatar* avatar = self->avatar;
+    CAvatar__SetUpdraft(avatar, -1.0f, 100.0f, 1000.0f, &avatar->CActor::pos);
+}
+
+void AvatarUpdraftSquirrel::End()
+{
+    AvatarAnimalForm__End(&animalForm);
+    CAvatar* a = avatar;
+    if (a->inventory->guise == AVATAR_ITEM_SQUIRREL) CActor__SetAnimScriptVarInt(a, "squirrelFlap", 0, 0);
+    AvatarUpdraftSquirrel__EndUpdraft(this);
+}
+
+// The stick. Beyond twice the angle of attack SquirrelUpdraftMaxAOA the nose goes down by itself.
+void AvatarUpdraftSquirrel::Stick(float x, float y)
+{
+    float pitch = Rad(SquirrelUpdraftNeutralPitch) + y * Rad(SquirrelUpdraftMaxPitch)
+        + excessAngle * gTime.dt * SquirrelUpdraftOutsideOfEnvelopeFactor;
+    SetPitch(mode, pitch, SquirrelUpdraftPitchTimeConstant);
+    SetYawRate(mode, -x * SquirrelUpdraftMaxTurnRate, SquirrelUpdraftTurnTimeConstant);
+}
+
+#undef SETTING

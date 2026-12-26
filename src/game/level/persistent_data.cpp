@@ -1,0 +1,209 @@
+// PersistentData: named values that survive a level change and go into the save game, and the warp destinations kept in it.
+#include "math/plain_calls.h"
+#include "game/functions.h"
+#include "game/actor_mgr.h"
+#include "game/actor_types.h"
+#include "game/save.h"
+#include "game/simple.h"
+#include "game/world.h"
+
+enum { MATCH_ENTRY = MATCH_NAME | MATCH_KEY | MATCH_LEVEL };
+
+PersistentData::PersistentData() { PersistentData__Clear(this); }
+
+PersistentData::~PersistentData() {}
+
+extern "C" {
+void PersistentData__Clear(PersistentData* self)
+{
+    self->warp = 0;
+    self->lastWarp = 0;
+    self->count = 0;
+    memset(self->entries, 0, sizeof(self->entries));
+}
+
+// Remembers a warp destination if it is new, and takes the players there.
+void PersistentData__WarpTo(PersistentData* self, int level, const char* key, int value)
+{
+    if ((self->warp = PersistentData__FindFirst(self, "warp", key, level, 0, MATCH_ENTRY)) == 0) {
+        PersistentData__SetValue(&gGame->persistentData, "warp", key, level, value);
+        self->warp = PersistentData__FindFirst(self, "warp", key, level, 0, MATCH_ENTRY);
+    }
+    if (self->warp->level == gWorld->GetLevel()) {
+        CWorld__RespawnPlayer(gWorld, 0);
+    } else {
+        SaveGame__CancelRestore(gGame->saveGame, self->warp->level);
+        CWorld__StartVolumeFade(gWorld, 1, 0.5f);
+        CWorld__ChangeLevel(gWorld, self->warp->level, 0);
+    }
+}
+
+void PersistentData__WarpToEntryPoint(PersistentData* self, int level, const char* key) { PersistentData__WarpTo(self, level, key, WARP_ENTRY_POINT); }
+
+// Place and heading for the avatar at the actor of the warp destination: 3 units in front of a shrine, turned to it.
+// Leaves both alone if the level has no such actor.
+void PersistentData__GetWarpPosition(PersistentData* self, Vec3f* pos, F32* yaw)
+{
+    ActorListNode* node = gActorMgr->all.head;
+    if (!node) return;
+    do {
+        CSimple* actor = (CSimple*)(CActor*)node->actor;
+        node = gActorMgr->all.Next(node);
+        if (IsType(actor, kClass_Simple) && actor->actorType == ACTOR_WARP_SHRINE &&
+            !strcasecmp(self->warp->key, actor->ts->info->name)) {
+            *pos = actor->pos;
+            *yaw = actor->angles.y;
+            if (self->warp->value & WARP_ENTRY_POINT) return;
+            float x = pos->x;
+            pos->x = sinf(*yaw) * 3.0f + x;
+            float z = pos->z;
+            pos->z = cosf(*yaw) * 3.0f + z;
+            *yaw = WrapPiN(*yaw + kPi);
+            return;
+        }
+    } while (node);
+}
+
+// Text for a warp destination: the title of its level, or what to show if there is none. Two buffers take turns.
+char* PersistentData__GetWarpTitle(PersistentData*, PersistentEntry* warp, int isHere)
+{
+    static char buffers[2][0x32];
+    static S32 index = 0;               // buffer used last
+    int i = index ^= 1;
+    if (!warp) strcpy(buffers[i], isHere ? "???" : "None available");
+    else sprintf(buffers[i], "%s", (const char*)gLevels[warp->level].title);
+    return buffers[index];
+}
+
+// Appends an entry, null if the table is full.
+PersistentEntry* PersistentData__AddEntry(PersistentData* self, const char* name, const char* key, int level, int value)
+{
+    if (self->count >= PersistentData::kMaxEntries) return 0;
+    PersistentEntry* entry = &self->entries[self->count++];
+    strncpy(entry->name, name, sizeof(entry->name));
+    strncpy(entry->key, key, sizeof(entry->key));
+    entry->level = level;
+    entry->value = value;
+    return entry;
+}
+
+// Value of an entry, 0 if there is none.
+int PersistentData__GetValue(PersistentData* self, const char* name, const char* key, int level)
+{
+    PersistentEntry* entry = PersistentData__FindFirst(self, name, key, level, 0, MATCH_ENTRY);
+    if (!entry) return 0;
+    return entry->value;
+}
+
+void PersistentData__SetValue(PersistentData* self, const char* name, const char* key, int level, int value)
+{
+    PersistentEntry* entry = PersistentData__FindFirst(self, name, key, level, 0, MATCH_ENTRY);
+    if (!entry) {
+        entry = PersistentData__AddEntry(self, name, key, level, value);
+        if (entry) PersistentData__OnValueChanged(self, entry);
+    } else if (entry->value != value) {
+        entry->value = value;
+        PersistentData__OnValueChanged(self, entry);
+    }
+}
+
+// Returns the new value. Crashes if the entry is new and the table is full.
+int PersistentData__AddValue(PersistentData* self, const char* name, const char* key, int level, int n)
+{
+    PersistentEntry* entry = PersistentData__FindFirst(self, name, key, level, 0, MATCH_ENTRY);
+    if (!entry) entry = PersistentData__AddEntry(self, name, key, level, n);
+    else entry->value += n;
+    PersistentData__OnValueChanged(self, entry);
+    return entry->value;
+}
+
+// The next three are for values that have only a name.
+int CPersistentData__GetInt(PersistentData* self, const char* name) { return PersistentData__GetValue(self, name, "", -1); }
+
+void CPersistentData__SetInt(PersistentData* self, const char* name, int value) { PersistentData__SetValue(self, name, "", -1, value); }
+
+int CPersistentData__AddInt(PersistentData* self, const char* name, int n) { return PersistentData__AddValue(self, name, "", -1, n); }
+
+// First entry that has the given fields; match (PersistentMatch) tells which of them count.
+PersistentEntry* PersistentData__FindFirst(PersistentData* self, const char* name, const char* key, int level, int value, int match)
+{
+    return PersistentData__FindNext(self, name, key, level, value, match, 0);
+}
+
+// The same, but starts behind the entry `after`.
+PersistentEntry* PersistentData__FindNext(PersistentData* self, const char* name, const char* key, int level, int value, int match,
+    PersistentEntry* after)
+{
+    int start;
+    if (!after) start = 0;
+    else start = after - self->entries + 1;
+    for (int i = start; i < self->count; i++) {
+        PersistentEntry* entry = &self->entries[i];
+        if ((match & MATCH_LEVEL) && entry->level != level) continue;
+        if ((match & MATCH_VALUE) && entry->value != value) continue;
+        if ((match & MATCH_KEY) && strncasecmp(entry->key, key, sizeof(entry->key))) continue;
+        if ((match & MATCH_NAME) && strncasecmp(entry->name, name, sizeof(entry->name))) continue;
+        return entry;
+    }
+    return 0;
+}
+
+// Called for every changed entry: announces the goal it has reached.
+void PersistentData__OnValueChanged(PersistentData* self, PersistentEntry* entry)
+{
+    int i = 0;
+    if (!entry) return;
+    for (; strcmp(kPersistentGoals[i].name, "-1"); i++) {
+        if (strcasecmp(kPersistentGoals[i].name, entry->name)) continue;
+        if (kPersistentGoals[i].level == -1) {
+            if (PersistentData__TallyDataByNameImpl(self, entry->name) != kPersistentGoals[i].value) continue;
+            CWorld__PlayVoiceOver(gWorld, kPersistentGoals[i].voiceOver, 2);
+            return;
+        }
+        if (kPersistentGoals[i].level != entry->level) {
+            if (entry->level != -1) continue;
+            if (kPersistentGoals[i].kind != 1 && kPersistentGoals[i].kind != 2) continue;
+        }
+        if (entry->value != kPersistentGoals[i].value) return;
+        gWorld->hud->ShowObjectiveCompleted();
+        if (kPersistentGoals[i].voiceOver) CWorld__PlayVoiceOver(gWorld, kPersistentGoals[i].voiceOver, 2);
+        return;
+    }
+}
+
+// Sum of all entries with this name.
+int PersistentData__TallyDataByNameImpl(PersistentData* self, const char* name)
+{
+    int sum = 0;
+    for (PersistentEntry* entry = PersistentData__FindFirst(self, name, "", 0, 0, MATCH_NAME); entry;
+         entry = PersistentData__FindNext(self, name, "", 0, 0, MATCH_NAME, entry))
+        sum += entry->value;
+    return sum;
+}
+
+// Size of the saved data in bytes, rounded up to 16.
+int PersistentData__CalcSaveSize(PersistentData* self)
+{
+    int size = self->count * sizeof(PersistentEntry) + sizeof(S32);
+    return size + (((size ^ 0xF) + 1) & 0xF);
+}
+}
+
+int PersistentData::GetSaveSize() { return PersistentData__CalcSaveSize(this); }
+
+// The saved data is the number of entries and the entries.
+void PersistentData::SaveState(void* data, int save)
+{
+    S32* p = (S32*)data;
+    if (save) {
+        p[0] = count;
+        memcpy(p + 1, entries, count * sizeof(PersistentEntry));
+    } else {
+        int n = p[0];
+        count = n;
+        memcpy(entries, p + 1, n * sizeof(PersistentEntry));
+    }
+    PersistentData::GetSaveSize();
+}
+
+#include "math/plain_calls_end.h"

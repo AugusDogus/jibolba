@@ -1,0 +1,80 @@
+// SfxEnvPlayer, the player of the environment sounds: its life and the entry of the emitters of a level.
+#include "game/functions.h"
+#include "game/query.h"
+#include "game/sound.h"
+#include "math/geom.h"
+
+// Returns a double: the original converts the range back to float.
+static inline double RangeOf(const EnvSoundDef* def) { return def->range; }
+
+SfxEnvPlayer::SfxEnvPlayer(const char* name, SoundDriver* driver, SoundGroup* group) : Sfx3DPlayer(name, driver, group)
+{
+    zones = 0;
+    foundZones = 0;
+    foundCapacity = 0;
+    nextZoneId = 0;
+    defaultEnvironment = 0;
+    environment = 0;
+    defaultReverbGain = 1.0f;
+    emitters = 0;
+    reverbGain = 1.0f;
+    nextEmitterId = 0;
+    for (int i = 0; i < 4; i++) SfxEnvPlayer__InitSourceLists(this, &sources[i]);
+    nextUpdate = 0;
+    paused = 0;
+    skipUpdate = 1;
+}
+
+SfxEnvPlayer::~SfxEnvPlayer() { SfxEnvPlayer__Clear(this); }
+
+extern "C" {
+
+// Sets the player that plays the background sounds.
+void SfxEnvPlayer__SetAmbientPlayer(SfxEnvPlayer* self, SfxPlayer* player) { AmbientMixer__SetPlayer(&self->mixer, player); }
+
+// Removes all emitters and zones and goes back to the default environment.
+void SfxEnvPlayer__Clear(SfxEnvPlayer* self)
+{
+    if (self->emitters) ZoneGrid__dtor(self->emitters, 3);
+    self->emitters = 0;
+    self->nextEmitterId = 0;
+    for (int i = 0; i < 4; i++) SfxEnvPlayer__FreeSourceLists(self, &self->sources[i]);
+    for (EnvSoundPoint* point = self->points.head; point; point = self->points.head) self->points.Delete(point);
+    if (self->zones) ZoneGrid__dtor(self->zones, 3);
+    self->zones = 0;
+    if (self->foundZones) delete[] self->foundZones;
+    self->foundZones = 0;
+    self->foundCapacity = 0;
+    SfxEnvPlayer__ApplyEnvironment(self, self->defaultEnvironment, self->defaultReverbGain);
+    AmbientMixer__Stop(&self->mixer);
+}
+
+// Adds an emitter of the level, 0 if the grid cannot be made. The first one makes the grid, over the whole collision world.
+EnvSoundEmitter* SfxEnvPlayer__AddEmitter(SfxEnvPlayer* self, EnvSoundDef* def)
+{
+    if (!self->emitters) {
+        void* grid = operator new(sizeof(ZoneGrid));
+        RectXZ bounds = CCollisionMgr__GetArea(gCollision);
+        self->emitters = ZoneGrid__ctor((ZoneGrid*)grid, &bounds, 5.0f, 0x30);
+        if (!self->emitters) return 0;
+    }
+    float range;
+    if (!(__builtin_fabsf(def->range) < 0.0000001f)) range = RangeOf(def);
+    else range = self->params.range;
+    EnvSoundEmitter* emitter = new EnvSoundEmitter(self->nextEmitterId++, def->name, &def->pos, range, def->volume, def->pitch,
+                                                   def->panReductionOffset, def->innerRadiusOffset, def->minDelay, def->maxDelay);
+    ZoneGrid__AddZone(self->emitters, static_cast<ZoneSphere*>(emitter));
+    return emitter;
+}
+
+// Sorts the emitters into the cells of the grid, after the last one has been added.
+int SfxEnvPlayer__BuildEmitterGrid(SfxEnvPlayer* self)
+{
+    if (self->emitters) return ZoneGrid__Build(self->emitters);
+    return 1;
+}
+
+// Adds a zone of the level.
+bool SfxEnvPlayer__AddZone(SfxEnvPlayer* self, EnvZoneDef* def) { return SfxEnvPlayer__CreateZone(self, def) != 0; }
+
+}

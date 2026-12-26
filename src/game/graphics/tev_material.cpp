@@ -1,0 +1,517 @@
+// Texture combiner (TEV) setups built from materials, their cache, and the graphics context that keeps the state of the chip.
+#include "game/functions.h"
+#include "game/gfx.h"
+#include "game/gx.h"
+
+const int kTevListSize = 0x400;
+const int kMatrixListSize = 0xA0;
+
+// No code uses these two and the constants below.
+static S32 unusedTevA = 0, unusedTevB = 1;
+CGfxContext* gGfxContext = 0;
+
+static S32 kGXAlphaFuncs[] = { GX_NEVER, GX_ALWAYS, GX_EQUAL, GX_NEQUAL, GX_LESS, GX_LEQUAL, GX_GREATER, GX_GEQUAL };
+static Color4 gUnusedColor = { 0.0f, 0.0f, 0.0f, 1.0f };
+static S32 kGXTextureMatrices[] = { GX_TEXMTX0, GX_TEXMTX1, GX_TEXMTX2, GX_TEXMTX3, GX_TEXMTX4, GX_TEXMTX5, GX_TEXMTX6, GX_TEXMTX7,
+                                    GX_TEXMTX8, GX_TEXMTX9 };
+
+// Macros, because the constants must not become parameters of an inline function for the code to come out right.
+#define SetOrder(s, Coord, Map, Color) { (s)->order.coord = (Coord); (s)->order.map = (Map); (s)->order.color = (Color); }
+#define SetTexGen(s, Coord, Func, Src) { (s)->gen.coord = (Coord); (s)->gen.func = (Func); (s)->gen.src = (Src); }
+#define SetKonst(s, Color, Alpha) { (s)->konst.color = (Color); (s)->konst.alpha = (Alpha); }
+// The result of a combiner is d + (1 - c) * a + c * b, written to a register.
+#define SetColorIn(s, A, B, C, D) { (s)->colorIn.a = (A); (s)->colorIn.b = (B); (s)->colorIn.c = (C); (s)->colorIn.d = (D); }
+static inline void SetColorOut(TevStage* s, int reg)
+{
+    s->colorOp.op = GX_TEV_ADD;
+    s->colorOp.bias = GX_TB_ZERO;
+    s->colorOp.scale = GX_CS_SCALE_1;
+    s->colorOp.clamp = 1;
+    s->colorOp.reg = reg;
+}
+#define SetAlphaIn(s, A, B, C, D) { (s)->alphaIn.a = (A); (s)->alphaIn.b = (B); (s)->alphaIn.c = (C); (s)->alphaIn.d = (D); }
+static inline void SetAlphaOut(TevStage* s, int reg)
+{
+    s->alphaOp.op = GX_TEV_ADD;
+    s->alphaOp.bias = GX_TB_ZERO;
+    s->alphaOp.scale = GX_CS_SCALE_1;
+    s->alphaOp.clamp = 1;
+    s->alphaOp.reg = reg;
+}
+
+// Combines the texture of a layer with the colour and alpha so far.
+static inline void SetLayer(TevStage* s, int tevMode, int color, int alpha, int texColor, int reg)
+{
+    switch (tevMode) {
+    case 0:
+        break;
+    case kTevMode_Decal:
+        SetColorIn(s, color, texColor, GX_CC_TEXA, GX_CC_ZERO);
+        SetColorOut(s, reg);
+        SetAlphaIn(s, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, alpha);
+        SetAlphaOut(s, reg);
+        break;
+    case kTevMode_Replace:
+        SetColorIn(s, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, texColor);
+        SetColorOut(s, reg);
+        s->alphaIn.a = GX_CA_ZERO;
+        s->alphaIn.c = GX_CA_ZERO;
+        s->alphaIn.b = GX_CA_TEXA;       // d stays GX_CA_RASA
+        SetAlphaOut(s, reg);
+        break;
+    case kTevMode_Modulate:
+        SetColorIn(s, GX_CC_ZERO, texColor, color, GX_CC_ZERO);
+        SetColorOut(s, reg);
+        SetAlphaIn(s, GX_CA_ZERO, GX_CA_TEXA, alpha, GX_CA_ZERO);
+        SetAlphaOut(s, reg);
+        break;
+    case kTevMode_Interpolate:
+        s->konst.color = GX_TEV_KCSEL_K1_A;
+        SetColorIn(s, color, texColor, GX_CC_KONST, GX_CC_ZERO);
+        SetColorOut(s, reg);
+        SetAlphaIn(s, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, alpha);
+        SetAlphaOut(s, reg);
+        break;
+    case kTevMode_ConstantAlpha:
+        SetColorIn(s, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, texColor);
+        SetColorOut(s, reg);
+        s->konst.alpha = GX_TEV_KASEL_K1_A;
+        SetAlphaIn(s, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
+        SetAlphaOut(s, reg);
+        break;
+    case kTevMode_ModulateInverse:
+        SetColorIn(s, color, GX_CC_ZERO, texColor, GX_CC_ZERO);
+        SetColorOut(s, reg);
+        SetAlphaIn(s, GX_CA_ZERO, GX_CA_TEXA, alpha, GX_CA_ZERO);
+        SetAlphaOut(s, reg);
+        break;
+    }
+}
+
+// The last stage multiplies the alpha by konst alpha 0.
+static inline void SetFadeStage(TevStage* s, int coord)
+{
+    SetOrder(s, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    SetTexGen(s, coord, GX_TG_MTX2x4, GX_TG_TEX0);
+    s->konst.color = GX_TEV_KCSEL_1;
+    SetColorIn(s, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_CPREV);
+    SetColorOut(s, GX_TEVPREV);
+    s->konst.alpha = GX_TEV_KASEL_K0_A;
+    SetAlphaIn(s, GX_CA_ZERO, GX_CA_APREV, GX_CA_KONST, GX_CA_ZERO);
+    SetAlphaOut(s, GX_TEVPREV);
+}
+
+// Default constructor.
+extern "C" TevMaterial* TevMaterial__Construct(TevMaterial* self)
+{
+    TevMaterial__InitDefaults(self);
+    return self;
+}
+
+// Constructor: the setup that draws all layers of a material in one pass. `environment` allows layers whose texture coordinates
+// come from the normal. `owner` goes into the comparison of setups.
+extern "C" TevMaterial* TevMaterial__ConstructFromMaterial(TevMaterial* self, Material* material, int environment, int owner)
+{
+    TevMaterial__InitDefaults(self);
+    int stages = 0;
+    int uvSet = 0, map = 0, coord = 0;
+    TevStage* s = self->stages;
+    MaterialStage* layer = material->stages;
+    int color = GX_CC_RASC, alpha = GX_CA_RASA;
+    int count = material->count;
+    if (count == 0) {
+        SetOrder(s, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+        SetTexGen(s, GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0);
+        SetKonst(s, GX_TEV_KCSEL_1, GX_TEV_KASEL_1);
+        SetColorIn(s, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, color);
+        SetColorOut(s, GX_TEVPREV);
+        SetAlphaIn(s, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, alpha);
+        SetAlphaOut(s, GX_TEVPREV);
+        stages++;
+        s++;
+    } else {
+        for (; count; count--) {
+            if ((layer->flags & kMaterialStage_Environment) && environment) {
+                SetTexGen(s, coord, GX_TG_MTX3x4, GX_TG_NRM);
+            } else {
+                SetTexGen(s, coord, GX_TG_MTX2x4, GX_TG_TEX0 + uvSet++);
+            }
+            int texColor = GX_CC_TEXC;
+            if (TexBind__HasSecondImage(layer->texture)) {
+                // The first image goes to register 0, the second one is combined.
+                TevStage* first = s++;
+                s->gen = first->gen;
+                SetOrder(first, coord, map, GX_COLOR0A0);
+                SetKonst(first, GX_TEV_KCSEL_1, GX_TEV_KASEL_1);
+                SetColorIn(first, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, texColor);
+                SetColorOut(first, GX_TEVREG0);
+                SetAlphaIn(first, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, alpha);
+                SetAlphaOut(first, GX_TEVREG0);
+                texColor = GX_CC_C0;
+                alpha = GX_CA_A0;
+                map++;
+                stages++;
+            }
+            SetOrder(s, coord, map, GX_COLOR0A0);
+            SetKonst(s, GX_TEV_KCSEL_1, GX_TEV_KASEL_1);
+            SetLayer(s, layer->tevMode, color, alpha, texColor, GX_TEVPREV);
+            stages++;
+            map++;
+            coord++;
+            s++;
+            layer++;
+            color = GX_CC_CPREV;
+            alpha = GX_CA_APREV;
+        }
+    }
+    SetFadeStage(s, coord);
+    stages++;
+    self->stageCount = stages;
+    self->texCoordCount = coord;
+    self->channelCount = 1;
+    self->keep = gGfxContext->keepMaterials;
+    self->owner = owner;
+    TevMaterial__BuildDisplayList(self);
+    return self;
+}
+
+// Constructor: draws two materials in one pass, `over` on top of `base` by its alpha. The first uses colour channel 0 and
+// register 1, the second colour channel 1.
+extern "C" TevMaterial* TevMaterial__ConstructFromMaterialPair(TevMaterial* self, Material* base, Material* over, int environment, int owner)
+{
+    TevMaterial__InitDefaults(self);
+    int stages = 0;
+    int uvSet = 0, map = 0, coord = 0;
+    TevStage* s = self->stages;
+    for (int pass = 0; pass < 2; pass++) {
+        Material* material;
+        int reg, channel;
+        if (pass == 0) {
+            material = base;
+            reg = GX_TEVREG1;
+            channel = GX_COLOR0A0;
+        } else {
+            material = over;
+            reg = GX_TEVPREV;
+            channel = GX_COLOR1A1;
+        }
+        MaterialStage* layer = material->stages;
+        int color = GX_CC_RASC, alpha = GX_CA_RASA;
+        int count = material->count;
+        if (count == 0) {
+            SetOrder(s, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, channel);
+            SetTexGen(s, GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0);
+            SetKonst(s, GX_TEV_KCSEL_1, GX_TEV_KASEL_1);
+            SetColorIn(s, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, color);
+            SetColorOut(s, reg);
+            SetAlphaIn(s, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, alpha);
+            SetAlphaOut(s, reg);
+            stages++;
+            s++;
+        } else {
+            while (count) {
+                if ((layer->flags & kMaterialStage_Environment) && environment) {
+                    SetTexGen(s, coord, GX_TG_MTX3x4, GX_TG_NRM);
+                } else {
+                    SetTexGen(s, coord, GX_TG_MTX2x4, GX_TG_TEX0 + uvSet++);
+                }
+                int texColor = GX_CC_TEXC;
+                if (TexBind__HasSecondImage(layer->texture)) {
+                    // The first image goes to register 0, the second one is combined.
+                    TevStage* first = s++;
+                    s->gen = first->gen;
+                    SetOrder(first, coord, map, channel);
+                    SetKonst(first, GX_TEV_KCSEL_1, GX_TEV_KASEL_1);
+                    SetColorIn(first, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, texColor);
+                    SetColorOut(first, GX_TEVREG0);
+                    SetAlphaIn(first, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, alpha);
+                    SetAlphaOut(first, GX_TEVREG0);
+                    texColor = GX_CC_C0;
+                    alpha = GX_CA_A0;
+                    map++;
+                    stages++;
+                }
+                SetOrder(s, coord, map, channel);
+                SetKonst(s, GX_TEV_KCSEL_1, GX_TEV_KASEL_1);
+                SetLayer(s, layer->tevMode, color, alpha, texColor, reg);
+                stages++;
+                map++;
+                coord++;
+                s++;
+                layer++;
+                count--;
+                if (pass == 0) {
+                    color = GX_CC_C1;
+                    alpha = GX_CA_A1;
+                } else {
+                    color = GX_CC_CPREV;
+                    alpha = GX_CA_APREV;
+                }
+            }
+        }
+    }
+    SetOrder(s, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    SetTexGen(s, coord, GX_TG_MTX2x4, GX_TG_TEX0);
+    SetColorIn(s, GX_CC_C1, GX_CC_CPREV, GX_CC_APREV, GX_CC_ZERO);
+    SetColorOut(s, GX_TEVPREV);
+    SetAlphaIn(s, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_A1);
+    SetAlphaOut(s, GX_TEVPREV);
+    stages++;
+    s++;
+    SetFadeStage(s, coord);
+    stages++;
+    self->stageCount = stages;
+    self->texCoordCount = coord;
+    self->channelCount = 2;
+    self->keep = gGfxContext->keepMaterials;
+    self->owner = owner;
+    TevMaterial__BuildDisplayList(self);
+    return self;
+}
+
+// Defaults: one stage that passes the rasterised colour on. All 16 stages get the same values.
+extern "C" void TevMaterial__InitDefaults(TevMaterial* self)
+{
+    self->channelCount = 0;
+    self->stageCount = 1;
+    self->texCoordCount = 0;
+    TevStage* s = self->stages;
+    for (int i = 0; i < 16; i++) {
+        SetOrder(s, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR_NULL);
+        SetTexGen(s, GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0);
+        s->gen.norm = 0;
+        s->gen.post = GX_PTIDENTITY;
+        SetColorIn(s, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASC);
+        SetColorOut(s, GX_TEVPREV);
+        SetAlphaIn(s, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
+        SetAlphaOut(s, GX_TEVPREV);
+        SetKonst(s, GX_TEV_KCSEL_1, GX_TEV_KASEL_1);
+        s++;
+    }
+    self->keep = 0;
+    self->owner = 0;
+    self->listSize = 0;
+}
+
+// Called when a display list does not fit: stops with an invalid instruction.
+extern "C" void TevMaterial__OnListOverflow()
+{
+    asm volatile(".long 1");
+}
+
+// Writes the display list that loads the setup.
+extern "C" void TevMaterial__BuildDisplayList(TevMaterial* self)
+{
+    OSLockMutex(gGfxContext->mutex);
+    GDLObj list;
+    GDInitGDLObj(&list, self->list, kTevListSize);
+    __GDCurrentDL = &list;
+    GDSetOverflowCallback((void*)TevMaterial__OnListOverflow);
+    // Two stages share a register for the order and for the constants.
+    TevStage* s = self->stages;
+    TevStage* next = self->stages + 1;
+    for (int i = 0; i < self->stageCount; i++) {
+        int odd = i & 1;
+        if (!odd) GDSetTevOrder(i, s->order.coord, s->order.map, s->order.color, next->order.coord, next->order.map, next->order.color);
+        if (i <= 7) GDSetTexCoordGen(s->gen.coord, s->gen.func, s->gen.src, s->gen.norm, s->gen.post);
+        if (!odd) GDSetTevKonstantSel(i, s->konst.color, s->konst.alpha, next->konst.color, next->konst.alpha);
+        GDSetTevColorCalc(i, s->colorIn.a, s->colorIn.b, s->colorIn.c, s->colorIn.d, s->colorOp.op, s->colorOp.bias, s->colorOp.scale,
+                          s->colorOp.clamp, s->colorOp.reg);
+        GDSetTevAlphaCalcAndSwap(i, s->alphaIn.a, s->alphaIn.b, s->alphaIn.c, s->alphaIn.d, s->alphaOp.op, s->alphaOp.bias,
+                                 s->alphaOp.scale, s->alphaOp.clamp, s->alphaOp.reg, 0, 0);
+        s++;
+        next++;
+    }
+    GDSetGenMode(self->texCoordCount, self->channelCount, self->stageCount);
+    GDPadCurr32();
+    GDFlushCurrToMem();
+    self->listSize = __GDCurrentDL->ptr - __GDCurrentDL->start;
+    OSUnlockMutex(gGfxContext->mutex);
+}
+
+// Bytes written to the current display list.
+static inline int ListUsed() { return __GDCurrentDL->ptr - __GDCurrentDL->start; }
+
+// Notes where the next list starts, and returns the bytes written before it.
+static inline int BeginList(char** list)
+{
+    char* at = __GDCurrentDL->ptr;
+    int start = (int)__GDCurrentDL->start;
+    *list = at;
+    start = (int)at - start;
+    return start;
+}
+
+extern "C" CGfxContext* CGfxContext__ctor(CGfxContext* self)
+{
+    self->materials.tail = 0;
+    self->materials.head = 0;
+    self->materials.owns = 1;
+    self->materials.count = 0;
+    gGfxContext = self;
+    OSInitMutex(self->mutex);
+    self->current = 0;
+    self->keepMaterials = 0;
+    self->separateOwners = 0;
+    self->tevLocked = 0;
+    self->channelLocked = 0;
+    self->materialColor.r = 0;
+    self->materialColor.g = 0;
+    self->materialColor.b = 0;
+    self->materialColor.a = 0;
+    self->unk_1C = 0.0f;
+    self->channelMode = -1;
+    self->channelLights = -1;
+
+    // One texture without a colour.
+    Heap__SetNextAlign(32);
+    self->textureMaterial = TevMaterial__Construct(new TevMaterial);
+    self->textureMaterial->channelCount = 0;
+    self->textureMaterial->stageCount = 1;
+    self->textureMaterial->texCoordCount = 1;
+    TevStage* s = self->textureMaterial->stages;
+    SetOrder(s, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+    SetTexGen(s, GX_TEXCOORD0, GX_TG_MTX3x4, GX_TG_POS);
+    SetColorIn(s, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_TEXC);
+    SetColorOut(s, GX_TEVPREV);
+    SetAlphaIn(s, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_TEXA);
+    SetAlphaOut(s, GX_TEVPREV);
+    TevMaterial__BuildDisplayList(self->textureMaterial);
+
+    // The colour in register 2 without a texture.
+    Heap__SetNextAlign(32);
+    self->colorMaterial = TevMaterial__Construct(new TevMaterial);
+    self->colorMaterial->channelCount = 1;
+    self->colorMaterial->stageCount = 1;
+    self->colorMaterial->texCoordCount = 0;
+    s = self->colorMaterial->stages;
+    SetColorIn(s, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_C2);
+    SetColorOut(s, GX_TEVPREV);
+    SetAlphaIn(s, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_A2);
+    SetAlphaOut(s, GX_TEVPREV);
+    TevMaterial__BuildDisplayList(self->colorMaterial);
+
+    // Four small lists in one buffer. The writer is told a larger size than the buffer has.
+    self->matrixList = new char[kMatrixListSize];
+    GDLObj list;
+    GDInitGDLObj(&list, self->matrixList, kTevListSize);
+    __GDCurrentDL = &list;
+    GDSetOverflowCallback((void*)TevMaterial__OnListOverflow);
+    int start = ListUsed();
+    GDSetCurrentMtx(GX_PNMTX0, GX_TEXMTX0, GX_IDENTITY, GX_IDENTITY, GX_IDENTITY, GX_IDENTITY, GX_IDENTITY, GX_IDENTITY, GX_IDENTITY);
+    GDPadCurr32();
+    self->matrixListSize = ListUsed() - start;
+    start = BeginList(&self->cullFrontList);
+    GDSetCullMode(GX_CULL_FRONT);
+    GDPadCurr32();
+    self->cullFrontListSize = ListUsed() - start;
+    start = BeginList(&self->cullBackList);
+    GDSetCullMode(GX_CULL_BACK);
+    GDPadCurr32();
+    self->cullBackListSize = ListUsed() - start;
+    start = BeginList(&self->cullNoneList);
+    GDSetCullMode(GX_CULL_NONE);
+    GDPadCurr32();
+    self->cullNoneListSize = ListUsed() - start;
+    GDFlushCurrToMem();
+    return self;
+}
+
+// The cached setup for a material; it is built if there is none that is equal.
+extern "C" TevMaterial* TevMaterialCache__Get(CGfxContext* self, Material* material, int environment, int owner)
+{
+    Heap__SetNextAlign(32);
+    TevMaterial* made = TevMaterial__ConstructFromMaterial(new TevMaterial, material, environment, self->separateOwners ? owner : 0);
+    MemDebugStub(made);
+    for (TevMaterial* t = self->materials.head; t; t = t->next) {
+        if (*t == *made) {
+            delete made;
+            return t;
+        }
+    }
+    self->materials.AddHead(made);
+    return made;
+}
+
+// The same for two materials that are drawn in one pass.
+extern "C" TevMaterial* TevMaterialCache__GetPair(CGfxContext* self, Material* base, Material* over, int environment, int owner)
+{
+    Heap__SetNextAlign(32);
+    TevMaterial* made = TevMaterial__ConstructFromMaterialPair(new TevMaterial, base, over, environment, self->separateOwners ? owner : 0);
+    MemDebugStub(made);
+    for (TevMaterial* t = self->materials.head; t; t = t->next) {
+        if (*t == *made) {
+            delete made;
+            return t;
+        }
+    }
+    self->materials.AddHead(made);
+    return made;
+}
+
+// Forgets the state that is known to be loaded; flags is a set of GfxResetFlag.
+extern "C" void CGfxContext__Reset(CGfxContext* self, int flags)
+{
+    if (flags & kGfxReset_Tev) {
+        self->unk_1C = 0.0f;
+        self->current = 0;
+        self->tevLocked = 0;
+    }
+    if (flags & kGfxReset_Channel) {
+        self->channelLocked = 0;
+        self->channelMode = -1;
+        self->channelLights = -1;
+    }
+    if (flags & kGfxReset_Color) {
+        self->materialColor.r = 0;
+        self->materialColor.g = 0;
+        self->materialColor.b = 0;
+        self->materialColor.a = 0;
+    }
+    if (flags & kGfxReset_Matrices) GXCallDisplayList(self->matrixList, self->matrixListSize);
+}
+
+// Frees all setups except those that were built while keepMaterials was set.
+extern "C" void TevMaterialCache__Clear(CGfxContext* self)
+{
+    CGfxContext__Reset(self, kGfxReset_Channel | kGfxReset_Tev | kGfxReset_Matrices | kGfxReset_Color);
+    TevMaterial* next = self->materials.head;
+    while (next) {
+        if (next->keep) {
+            next = next->next;
+            continue;
+        }
+        TevMaterial* t = next;
+        next = t->next;
+        self->materials.Delete(t);
+    }
+}
+
+// Sets the material colour and where the colour channels take their input from (`mode` is a set of ChannelMode).
+extern "C" void Gfx__SetMaterialChannel(CGfxContext* self, int mode, Color* color)
+{
+    if (self->channelLocked) return;
+    if (mode & kChannel_Lit) RenderState__Change(kRenderState_LightsChanged, 1);
+    if (color->r != self->materialColor.r || color->g != self->materialColor.g || color->b != self->materialColor.b ||
+        color->a != self->materialColor.a) {
+        self->materialColor = *color;
+        GXSetChanMatColor(GX_COLOR0A0, *color);
+    }
+    if (mode == self->channelMode && gHwLightMask == self->channelLights) return;
+    self->channelMode = mode;
+    int lights = gHwLightMask;
+    self->channelLights = lights;
+    if (mode & kChannel_Lit) {
+        if (mode & kChannel_VertexColors) {
+            GXSetChanCtrl(GX_COLOR0, 1, GX_SRC_VTX, GX_SRC_REG, lights, GX_DF_CLAMP, GX_AF_SPOT);
+            GXSetChanCtrl(GX_ALPHA0, 0, GX_SRC_REG, GX_SRC_VTX, 0, GX_DF_CLAMP, GX_AF_SPOT);
+        } else {
+            GXSetChanCtrl(GX_COLOR0, 1, GX_SRC_REG, GX_SRC_REG, lights, GX_DF_CLAMP, GX_AF_SPOT);
+            GXSetChanCtrl(GX_ALPHA0, 0, GX_SRC_REG, GX_SRC_REG, 0, GX_DF_CLAMP, GX_AF_SPOT);
+        }
+    } else if (mode & kChannel_VertexColors) {
+        GXSetChanCtrl(GX_COLOR0A0, 0, GX_SRC_REG, GX_SRC_VTX, 0, GX_DF_CLAMP, GX_AF_SPOT);
+    } else {
+        GXSetChanCtrl(GX_COLOR0A0, 0, GX_SRC_REG, GX_SRC_REG, 0, GX_DF_CLAMP, GX_AF_SPOT);
+    }
+}

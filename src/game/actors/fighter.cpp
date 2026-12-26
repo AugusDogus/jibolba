@@ -1,0 +1,297 @@
+// CFighter, the mover with weapons: selecting, swinging and firing them, the actors a swing has hit, and saving.
+#include "game/functions.h"
+#include "game/engine.h"
+#include "game/events.h"
+#include "game/floater.h"
+#include "game/query.h"
+#include "game/ring.h"
+#include "game/script.h"
+#include "game/melee_weapon.h"
+#include "game/weapons.h"
+#include "game/world.h"
+#include "math/geom.h"
+#include "game/inline/helpers.h"
+
+// What a fighter saves in front of the data of CMover.
+struct FighterRecord {
+    enum { kMagic = 0x12345678 };
+
+    U32 magic;
+    F32 firePower;
+    U32 weaponType;             // 0x08, kWeaponNone: nothing selected
+    U32 weaponPart;             // 0x0C
+    Vec3f fireTarget;           // 0x10
+    unsigned weaponEnabled : 1; // 0x1C
+    unsigned disableOnHit : 1;
+    unsigned firePending : 1;
+    unsigned fireLob : 1;
+    unsigned hasFireTarget : 1;
+};
+SIZE_CHECK(FighterRecord, 0x20);
+
+static inline Weapon* SelectedWeapon(CFighter* self) { return (Weapon*)WeaponInventory__GetCurrent(&self->weapons, 1); }
+static inline U32 NumSlots() { return kWeaponNone; }
+static inline Weapon* WeaponInSlot(CFighter* self, U32 i) { return i >= kWeaponNone ? (Weapon*)0 : (Weapon*)self->weapons.slots[i]; }
+
+CFighter::CFighter() : CMover(kClass_Fighter[0]), weapons(0), hitActors(8, 8)
+{
+    maxPiranhas = 3;
+    numPiranhas = 0;
+    emitter = 0;
+}
+
+CFighter::CFighter(const TypeId& id) : CMover(id), weapons(0), hitActors(8, 8)
+{
+    maxPiranhas = 3;
+    numPiranhas = 0;
+    emitter = 0;
+}
+
+// Its missiles that are still in flight are removed.
+CFighter::~CFighter()
+{
+    if (emitter) {
+        ParticleEmitter__Kill(emitter);
+        emitter = 0;
+    }
+    for (U32 i = 0; i < NumSlots(); i++) {
+        Weapon* weapon = WeaponInSlot(this, i);
+        if (weapon && weapon->def->GetKind() == kWeaponProjectile) weapon->DetachMissiles(this, weapon);
+    }
+}
+
+// Setup: the name of the actor decides where it holds its weapon, and for some which weapon it has.
+int CFighter::Setup()
+{
+    if (!CMover::Setup()) return 0;
+    category |= kLayer02000000;
+    weapons.registry = &gWorld->weapons;
+    firePending = 0;
+    weaponEnabled = 0;
+    disableOnHit = 0;
+    fireTarget.Set(0.0f, 0.0f, 0.0f);
+    hasFireTarget = 0;
+    if (strcasecmp(name, "dart shooter") == 0 || strcasecmp(name, "DartShooter") == 0) weaponPart = kPartBarrel;
+    if (strcasecmp(name, "monkey") == 0) weaponPart = kPartHandRight;
+    if (strcasecmp(name, "pinz") == 0) {
+        weaponPart = kPartThwark;
+    } else if (strcasecmp(name, "needlz") == 0) {
+        weaponPart = kPartThwark;
+    } else if (strcasecmp(name, "phoenix") == 0) {
+        weaponPart = kPartJaw;
+    } else if (strcasecmp(name, "plantmini") == 0) {
+        weaponPart = kPartHead;
+    } else if (strcasecmp(name, "trap") == 0) {
+        weaponPart = kPartJaw;
+    } else if (strcasecmp(name, "catapult") == 0) {
+        weaponPart = kPartHandRight;
+    } else if (strcasecmp(name, "boar") == 0) {
+        weaponPart = kPartJaw;
+    } else if (strcasecmp(name, "guardian") == 0) {
+        weaponPart = kPartJaw;
+    } else if (strcasecmp(name, "tlalocguardian") == 0) {
+        weaponPart = kPartJaw;
+    } else if (strncasecmp(name, "gremlinswim", 11) == 0) {
+        weaponPart = kPartHead;
+        CFighter__AddWeapon(this, kWeaponGremlinSwim);
+        CFighter__SelectWeapon(this, kWeaponGremlinSwim);
+        disableOnHit = 1;
+    } else if (strcasecmp(name, "powercannon") == 0) {
+        weaponPart = kPartCannon;
+        CFighter__AddWeapon(this, kWeaponCannonSmall);
+        CFighter__SelectWeapon(this, kWeaponCannonSmall);
+        disableOnHit = 0;
+    } else if (strncasecmp(name, "gremlin", 7) == 0) {
+        disableOnHit = 0;
+        weaponPart = kPartHead;
+    } else if (strncasecmp(name, "tenticlecannon", 14) == 0) {
+        weaponPart = kPartWeapon;
+    } else if (strncasecmp(name, "pitmonster", 10) == 0) {
+        weaponPart = kPartTongue;
+    }
+    if (strcasecmp(name, "squirrel") == 0) weaponPart = kPartHandRight;
+    emitter = 0;
+    CActor__FindBoneId(this, "handleft", &sphereBone);
+    return 1;
+}
+
+// Moves the selected weapon with the model and fires it if a shot is pending. After a shot no weapon is selected.
+void CFighter::UpdateModel()
+{
+    CMover::UpdateModel();
+    Weapon* weapon = SelectedWeapon(this);
+    if (weapon) {
+        Vec3f dir;
+        Vec3f* target = 0;
+        Vec3f* aim = 0;
+        if (firePending) {
+            Weapon__Show(weapon);
+            if (hasFireTarget) {
+                dir = fireTarget - CFighter__GetWeaponPos(this);
+                dir.Normalize();
+                aim = &dir;
+                if (fireLob) dir.Set(0.0f, 1.0f, 0.0f);
+                // Only a weapon with gravity is told the target.
+                if (!(__builtin_fabsf(weapon->def->gravity) < 1e-7f)) target = &fireTarget;
+            }
+        }
+        weapon->Update(this, weaponPart, weaponEnabled, aim, (short)(gTime.dt * (float)kScriptTicksPerSecond), &firePending, firePower, target,
+                       fireLob == 0);
+        if (firePending) {
+            weapons.current = kWeaponNone;
+            firePending = 0;
+        }
+    }
+}
+
+// Tests what the selected weapon touches. A melee weapon hits each actor only once until it is disabled: hitActors holds the
+// actors that it has hit. The magic sphere has an effect above the left hand while its model is visible.
+void CFighter::PreUpdate()
+{
+    CMover::PreUpdate();
+    if (!envActive || !gTime.mode || !gTime.stepMs) return;
+    Weapon* weapon = SelectedWeapon(this);
+    if (weapon) {
+        RayHit hit;
+        if (weapon->TestHit(this, &hit, &hitActors) && hit.actor) {
+            // A loop that runs once: with an if around the rest the code comes out different.
+            do {
+                if (weapon->def->GetKind() == kWeaponMelee && FindActor(hitActors, hit.actor) != -1) break;
+                if (weapon->def->type == kWeaponSideways) {
+                    float ownYaw = angles.y;
+                    float yaw = Rad(225.0f) + ownYaw;
+                    hit.normal.Set(sinf(yaw), 0.0f, cosf(yaw));
+                }
+                hitActors.Add(hit.actor);
+                S32 result;
+                result = 0;
+                ((CProtagonist*)(CActor*)hit.actor)->HitByWeapon(this, weapon, &hit.pos, &hit.normal, weapon->GetDamage(),
+                    weapon->GetForce(), (char*)&hit.actor->vel, &result, (int)hit.contact);
+                if (disableOnHit) CFighter__EnableWeapon(this, 0);
+                if (weapon->def->GetKind() == kWeaponMelee) MeleeWeapon__PlayHitEffects((MeleeWeapon*)weapon, &hit.pos);
+            } while (0);
+        }
+        if (weapon->def->type == kWeaponMagicSphere) {
+            const char* effect = "Sphere";
+            spherePos = CActor__GetBonePos(this, sphereBone);
+            Vec3f& pos = spherePos;
+            pos.y += 0.1f;
+            if (!emitter) emitter = (U32)ParticleEmitter__Create(effect, &spherePos, 0, 0, 0, 0, 0, 0, -1);
+            if (Weapon__IsHidden(weapon) && emitter) {
+                ParticleEmitter__Kill(emitter);
+                emitter = 0;
+            }
+        } else if (!CFighter__IsWeaponEnabled(this)) {
+            FreeActors(hitActors);
+        }
+    } else {
+        if (emitter) {
+            ParticleEmitter__Kill(emitter);
+            emitter = 0;
+        }
+        FreeActors(hitActors);
+    }
+}
+
+extern "C" {
+// Adds a weapon of this type, or fills up the one that it has.
+void CFighter__AddWeapon(CFighter* self, int type) { WeaponInventory__Add(&self->weapons, type); }
+
+// Selects the weapon of this type and returns it, 0 if the fighter does not have it.
+Weapon* CFighter__SelectWeapon(CFighter* self, int type) { return WeaponInventory__Select(&self->weapons, type); }
+
+int CFighter__IsWeaponEnabled(CFighter* self) { return self->weaponEnabled; }
+
+// Shows or hides the selected weapon. Only an enabled melee weapon hits.
+void CFighter__EnableWeapon(CFighter* self, int enable)
+{
+    self->weaponEnabled = enable;
+    Weapon* weapon = SelectedWeapon(self);
+    if (weapon) {
+        if (enable) Weapon__Show(weapon);
+        else Weapon__Hide(weapon);
+    }
+}
+
+// Fires the selected weapon in the next update. target may be 0; power is a factor of the speed of the weapon.
+// With lob the shot starts straight up; if the weapon has gravity it then gets the horizontal speed that takes it to the target.
+void CFighter__FireWeapon(CFighter* self, Vec3f* target, int lob, float power)
+{
+    if (target) {
+        self->fireTarget = *target;
+        self->hasFireTarget = 1;
+    } else {
+        self->fireTarget.Set(0.0f, 0.0f, 0.0f);
+        self->hasFireTarget = 0;
+    }
+    self->firePower = power;
+    self->firePending = 1;
+    self->fireLob = lob;
+}
+
+// Position of the part that holds the weapon.
+Vec3f CFighter__GetWeaponPos(CFighter* self) { return Weapon__GetBonePos(SelectedWeapon(self), self, self->weaponPart, 0); }
+
+void CFighter__SetWeaponHand(CFighter* self, int right)
+{
+    if (right) self->weaponPart = kPartHandRight;
+    else self->weaponPart = kPartHandLeft;
+}
+
+void CFighter__SetWeaponMouth(CFighter* self) { self->weaponPart = kPartMouth; }
+
+void CFighter__SetWeaponJaw(CFighter* self) { self->weaponPart = kPartJaw; }
+
+void CFighter__SetWeaponHead(CFighter* self) { self->weaponPart = kPartHead; }
+
+void CFighter__SetWeaponSrlacTenticle(CFighter* self) { self->weaponPart = kPartTentacle; }
+
+int CFighter__OwnSaveSize(CFighter* self) { return sizeof(FighterRecord); }
+}
+
+int CFighter::GetSaveSize() { return CFighter__OwnSaveSize(this) + CMover::GetSaveSize(); }
+
+int CFighter::SaveRestore(void* data, int save)
+{
+    FighterRecord* record = (FighterRecord*)data;
+    if (save) {
+        record->magic = FighterRecord::kMagic;
+        record->firePower = firePower;
+        record->weaponType = WeaponInventory__GetCurrentType(&weapons);
+        record->weaponPart = weaponPart;
+        record->weaponEnabled = weaponEnabled;
+        record->disableOnHit = disableOnHit;
+        record->firePending = firePending;
+        record->fireLob = fireLob;
+        record->fireTarget = fireTarget;
+        record->hasFireTarget = hasFireTarget;
+    } else {
+        firePower = record->firePower;
+        weaponPart = record->weaponPart;
+        weaponEnabled = record->weaponEnabled;
+        disableOnHit = record->disableOnHit;
+        firePending = record->firePending;
+        fireLob = record->fireLob;
+        fireTarget = record->fireTarget;
+        hasFireTarget = record->hasFireTarget;
+        WeaponInventory__Select(&weapons, record->weaponType);
+    }
+    CMover::SaveRestore((char*)record + CFighter__OwnSaveSize(this), save);
+    return CFighter::GetSaveSize();
+}
+
+const char* CFighter::GetTypeName() { return "Fighter"; }
+
+// One of the piranhas that chase this fighter gives up (Fighter__PiranhaSearchForPrey allows maxPiranhas at a time, numPiranhas
+// is how many there are).
+extern "C" void CFighter__RemoveChaser(CFighter* self)
+{
+    if (self->numPiranhas > 0) self->numPiranhas--;
+}
+
+int CFighter::IsDead() { return 0; }
+
+// A piranha has bitten it.
+void CFighter::OnPiranhaBite() { HandleEvent(EVENT_TO_ACTORS | 0xF, 0, 0); }
+
+void CFighter::SetOnFire() {}

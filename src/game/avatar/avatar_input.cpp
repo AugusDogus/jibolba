@@ -1,0 +1,71 @@
+// The pad of the avatar: calls the handlers of the state that runs.
+#include "game/functions.h"
+#include "game/avatar.h"
+#include "game/menu.h"
+#include "game/world.h"
+#include "game/inline/avatar_helpers.h"
+
+const AvatarButton kAvatarButtons[19] = {
+    { 1, 0 }, { 10, 0 }, { 2, 0 }, { 11, 0 }, { 0, 1 }, { 3, 0 }, { 12, 0 }, { 5, 0 }, { 14, 0 }, { 6, 1 },
+    { 4, 1 }, { 18, 1 }, { 19, 1 }, { 20, 1 }, { 21, 1 }, { 22, 1 }, { 23, 1 }, { 24, 1 }, { 25, 1 }
+};
+
+extern "C" {
+// Constructor.
+AvatarInput* AvatarInput__ctor(AvatarInput* self)
+{
+    self->map = 0;
+    self->pad = 0;
+    self->enabled = 0;
+    self->cameraEnabled = 0;
+    self->owned = 0;
+    return self;
+}
+
+// Connects the pad of a player. Without one the input stays off.
+void AvatarInput__Init(AvatarInput* self, ControllerMap* pad, int enable, int owned)
+{
+    self->pad = pad;
+    int enabled = 0;
+    if (enable && pad) enabled = 1;
+    self->enabled = enabled;
+    self->cameraEnabled = enabled;
+    self->owned = owned;
+}
+
+// Calls the handlers for what happened to the buttons in this frame, then that of the stick. Nothing while a message box is open.
+void AvatarInput__Update(AvatarInput* self)
+{
+    if (gWorld->hud->messageOpen != 0) return;
+    if (self->map == 0) return;
+    if (self->enabled != 0) {
+        for (int i = 0; i < 19; i++) {
+            if (self->map->handlers[i][AVATAR_INPUT_PRESSED] != 0 && ControllerMap__IsPressed(Pad(self), kAvatarButtons[i].action, kAvatarButtons[i].ignoreShift) != 0)
+                self->map->handlers[i][AVATAR_INPUT_PRESSED]->Call();
+            if (self->map->handlers[i][AVATAR_INPUT_RELEASED] != 0 && ControllerMap__IsReleased(Pad(self), kAvatarButtons[i].action, kAvatarButtons[i].ignoreShift) != 0)
+                self->map->handlers[i][AVATAR_INPUT_RELEASED]->Call();
+            if (self->map->handlers[i][AVATAR_INPUT_HELD] != 0 &&
+                ControllerMap__IsHeld(Pad(self), kAvatarButtons[i].action, kAvatarButtons[i].ignoreShift) != 0)
+                self->map->handlers[i][AVATAR_INPUT_HELD]->Call();
+        }
+        StickFunctor* stick = self->map->stick;
+        if (stick != 0) {
+            ControllerMap* pad = Pad(self);
+            stick->Call(pad->stickX, pad->stickY);
+        }
+    } else {
+        StickFunctor* stick = self->map->stick;
+        if (stick != 0) stick->Call(0.0f, 0.0f);
+    }
+}
+
+// Calls the release handlers of the buttons that are held, for the moment when the player loses the control.
+void AvatarInput__ReleaseAll(AvatarInput* self)
+{
+    if (!self->map) return;
+    for (int i = 0; i < 19; i++) {
+        if (self->map->handlers[i][AVATAR_INPUT_RELEASED] && ControllerMap__IsHeld(Pad(self), kAvatarButtons[i].action, kAvatarButtons[i].ignoreShift))
+            self->map->handlers[i][AVATAR_INPUT_RELEASED]->Call();
+    }
+}
+}

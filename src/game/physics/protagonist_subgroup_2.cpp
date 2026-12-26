@@ -1,0 +1,381 @@
+// ProtagonistSubgroup: moves actors that can reach each other in common time steps, and resolves the contacts among them and
+// with the static world.
+#include "game/functions.h"
+#include "game/actor.h"
+#include "game/collision.h"
+#include "game/engine.h"
+#include "game/pool.h"
+#include "game/rigid_body.h"
+#include "game/inline/protagonists.h"
+
+// Results of ProtagonistSubgroup__ResolveContacts.
+enum {
+    kStepGoesOn = 0,
+    kStepEndsHere = 1,          // accepted, and the next step starts with these contacts
+    kStepTooLong = 2
+};
+
+// Moves the actors by the frame time, in steps of the smallest maxStep. If a contact asks for a shorter step, its time is
+// searched by bisection. If no time is accepted before the interval is down to 0.01 s, the actors stay there, and
+// GiveUpStep gets the rest of the frame.
+void ProtagonistSubgroup::Advance()
+{
+    ActorListNode* n;
+    float step = 100.0f;
+    for (n = head; n; n = n->next) {
+        float s = n->actor->maxStep;
+        if (s < step) step = s;
+    }
+    float t = 0.0f;
+    float end = gTime.dt;
+    do {
+        float start = t;
+        t += step;
+        if (t > end) t = end;
+        for (n = head; n; n = n->next) {
+            CProtagonist* actor = ActorOf(n);
+            actor->BeginStep();
+            actor->stepping = 1;
+        }
+        float lo = start;
+        float hi = t;
+        float dt;
+        for (;;) {
+            dt = t - start;
+            for (n = head; n; n = n->next) ActorOf(n)->Move(dt);
+            PooledListChunk* contacts = 0;
+            int result = kStepGoesOn;
+            if (dt > 0.0f) result = ProtagonistSubgroup__ResolveContacts(this, &contacts);
+            if ((result == kStepGoesOn && t >= hi) || result == kStepEndsHere) {
+                for (n = head; n; n = n->next) ActorOf(n)->stepping = 0;
+                if (contacts) ProtagonistSubgroup__NotifyContacts(this, contacts);
+                break;
+            }
+            if (hi - lo <= 0.01f) {
+                float rest = end - t;
+                for (n = head; n; n = n->next) ActorOf(n)->stepping = 0;
+                for (n = head; n; n = n->next) ActorOf(n)->EndStep(dt);
+                for (n = head; n; n = n->next) ActorOf(n)->GiveUpStep(rest);
+                return;
+            }
+            if (result == kStepTooLong) hi = t;
+            else lo = t;
+            t = (lo + hi) * 0.5f;
+        }
+        for (n = head; n; n = n->next) ActorOf(n)->EndStep(dt);
+    } while (t < end);
+}
+
+// Resolves the contacts of all pairs. Impotent actors come last, juggernauts first; the others are tested until nobody is
+// moved any more, at most five times. The contacts go into the new list *out, which is 0 if there are none.
+int ProtagonistSubgroup__ResolveContacts(ProtagonistSubgroup* self, GP(PooledListChunk)* out)
+{
+    gCollision->pool.Rewind();
+    *out = CCollisionMgr::NewResult(&gCollision->pool);
+    if (!*out) return kStepGoesOn;
+    ActorList impotent(self->owner);
+    ActorList settled(self->owner);
+    ActorList moving(self->owner);
+    ActorList done(self->owner);
+    ActorList moved(self->owner);
+    ActorList parked(self->owner);
+    ActorListNode* n;
+    for (n = self->head; n; n = n->next) {
+        CProtagonist* actor = ActorOf(n);
+        if (actor->pushHint & kHintImpotent) ActorList__Add(&impotent, actor);
+        else if (actor->pushHint & kHintJuggernaut) ActorList__Add(&settled, actor);
+        else ActorList__Add(&moving, actor);
+    }
+    unsigned result = kContactIgnored;
+    n = 0;
+    while ((n = settled.Next(n)) != 0) {
+        result |= ProtagonistSubgroup__CollideWithSettled(self, out, ActorOf(n), &settled, n);
+        if (result & kContactTooLate) return kStepTooLong;
+    }
+    int pass;
+    for (pass = 0; pass <= 4; pass++) {
+        for (n = moving.head; n;) {
+            CProtagonist* actor = ActorOf(n);
+            result &= ~kContactMoved;
+            result |= ProtagonistSubgroup__CollideWithSettled(self, out, actor, &settled, 0);
+            if (result & kContactTooLate) return kStepTooLong;
+            result |= ProtagonistSubgroup__CollideWithMoved(self, out, actor, &moved, 0);
+            if (result & kContactTooLate) return kStepTooLong;
+            result |= ProtagonistSubgroup__CollideAndCollectMoved(self, out, actor, &parked, 0, &moved);
+            if (result & kContactTooLate) return kStepTooLong;
+            result |= ProtagonistSubgroup__CollideAndCollectMoved(self, out, actor, &moving, n, &moved);
+            if (result & kContactTooLate) return kStepTooLong;
+            if (result & kContactMoved) {
+                n = n->next;
+            } else {
+                ActorListNode* next = n->next;
+                ActorNode__MoveToList(n, &done, 0);
+                n = next;
+            }
+        }
+        for (n = moved.head; n; n = moved.head) {
+            CProtagonist* actor = ActorOf(n);
+            result |= ProtagonistSubgroup__CollideWithSettled(self, out, actor, &settled, 0);
+            if (result & kContactTooLate) return kStepTooLong;
+            result |= ProtagonistSubgroup__CollideWithMoved(self, out, actor, &moved, n);
+            if (result & kContactTooLate) return kStepTooLong;
+            result |= ProtagonistSubgroup__CollideAndCollectMoved(self, out, actor, &parked, 0, &moved);
+            if (result & kContactTooLate) return kStepTooLong;
+            ActorNode__MoveToList(n, &moving, 0);
+        }
+        if (!moving.head) break;
+        for (n = done.head; n; n = done.head) ActorNode__MoveToList(n, &parked, 0);
+    }
+    if (pass > 4) {
+        n = 0;
+        while ((n = moving.Next(n)) != 0) {
+            result |= ProtagonistSubgroup__CollideWithSettled(self, out, ActorOf(n), &settled, 0);
+            if (result & kContactTooLate) return kStepTooLong;
+        }
+    }
+    while ((n = done.head) != 0) ActorNode__MoveToList(n, &settled, 0);
+    while ((n = moving.head) != 0) ActorNode__MoveToList(n, &settled, 0);
+    while ((n = parked.head) != 0) ActorNode__MoveToList(n, &settled, 0);
+    n = 0;
+    while ((n = impotent.Next(n)) != 0) {
+        CProtagonist* actor = ActorOf(n);
+        for (pass = 0; pass <= 4; pass++) {
+            result &= ~kContactMoved;
+            result |= ProtagonistSubgroup__CollideWithSettled(self, out, actor, &settled, 0);
+            if (result & kContactTooLate) return kStepTooLong;
+            if (!(result & kContactMoved)) break;
+        }
+    }
+    while ((n = impotent.Next(n)) != 0) {
+        result |= ProtagonistSubgroup__CollideImpotent(self, out, ActorOf(n), &impotent, n);
+        if (result & kContactTooLate) return kStepTooLong;
+    }
+    if (!(*out)->items) {
+        if (*out) PoolDelete(*out);
+        *out = 0;
+        return kStepGoesOn;
+    }
+    return HasAny(result, kContactEndStep);
+}
+
+// Resolves the contacts of an actor with the actors of a list (those after node, all if it is 0), then with the static
+// boxes, one touch at a time, and with the terrain. Both sides of a pair react by themselves.
+unsigned ProtagonistSubgroup__CollideWithSettled(ProtagonistSubgroup* self, GP(PooledListChunk)* out, CProtagonist* actor,
+    ActorList* others, ActorListNode* node)
+{
+    PoolMark mark;
+    unsigned result = kContactIgnored;
+    Contact* contact;
+    while ((node = others->Next(node)) != 0) {
+        CProtagonist* other = ActorOf(node);
+        contact = CStageEntity__TestContact(actor, other, &gCollision->pool);
+        if (contact) {
+            mark.Set(&gCollision->pool);
+            unsigned mine = actor->ResolveContact(other, contact, 0);
+            result |= mine;
+            unsigned theirs = other->ResolveContact(actor, contact, HasAny(mine, kContactMoved));
+            gCollision->pool.Rewind();
+            mark.Release();
+            result |= theirs;
+            if (result & kContactTooLate) {
+                mark.Release();
+                return result;
+            }
+            (*out)->Add(contact, 1);
+        }
+    }
+    contact = CStageEntity__TestContact(actor, &gCollision->statics, &gCollision->pool);
+    TouchList* touches;
+    if (contact && (touches = Touches(contact))->head) {
+        Contact* part;
+        do {
+            part = contact;
+            if (touches->head->next) {
+                part = NewContact(&gCollision->pool);
+                if (part) {
+                    Touches(part)->Take(touches, touches->head, part, 0);
+                    SetEntities(part, contact->a, contact->b);
+                } else {
+                    part = contact;
+                }
+            }
+            mark.Set(&gCollision->pool);
+            result |= actor->ResolveContact(Statics(), part, 0);
+            gCollision->pool.Rewind();
+            mark.Release();
+            if (result & kContactTooLate) {
+                mark.Release();
+                return result;
+            }
+            (*out)->Add(part, 1);
+        } while (part != contact);
+    }
+    contact = CStageEntity__TestContact(actor, &gCollision->terrain, &gCollision->pool);
+    if (contact) {
+        mark.Set(&gCollision->pool);
+        result |= actor->ResolveContact(Terrain(), contact, 0);
+        gCollision->pool.Rewind();
+        mark.Release();
+        if (result & kContactTooLate) {
+            mark.Release();
+            return result;
+        }
+        (*out)->Add(contact, 1);
+    }
+    mark.Release();
+    return result;
+}
+
+// Resolves the contacts of an actor with those of a list. ResolveContactForBoth of either side may settle a pair for both.
+// That the other one was moved is not reported.
+unsigned ProtagonistSubgroup__CollideWithMoved(ProtagonistSubgroup* self, GP(PooledListChunk)* out, CProtagonist* actor,
+    ActorList* others, ActorListNode* node)
+{
+    PoolMark mark;
+    unsigned result = kContactIgnored;
+    while ((node = others->Next(node)) != 0) {
+        CProtagonist* other = ActorOf(node);
+        Contact* contact = CStageEntity__TestContact(actor, other, &gCollision->pool);
+        if (contact) {
+            mark.Set(&gCollision->pool);
+            U32 mine;
+            U32 theirs;
+            if (!actor->ResolveContactForBoth(other, contact, &mine, &theirs) && !other->ResolveContactForBoth(actor, contact, &theirs, &mine)) {
+                mine = actor->ResolveContact(other, contact, 0);
+                theirs = other->ResolveContact(actor, contact, HasAny(mine, kContactMoved));
+            }
+            gCollision->pool.Rewind();
+            mark.Release();
+            result |= mine | (theirs & ~kContactMoved);
+            if (result & kContactTooLate) {
+                mark.Release();
+                return result;
+            }
+            (*out)->Add(contact, 1);
+        }
+    }
+    mark.Release();
+    return result;
+}
+
+// The same, and the others that were moved go to the list `moved`.
+unsigned ProtagonistSubgroup__CollideAndCollectMoved(ProtagonistSubgroup* self, GP(PooledListChunk)* out,
+    CProtagonist* actor, ActorList* others, ActorListNode* node, ActorList* moved)
+{
+    PoolMark mark;
+    unsigned result = kContactIgnored;
+    node = others->Next(node);
+    while (node) {
+        CProtagonist* other = ActorOf(node);
+        ActorListNode* next = node->next;
+        Contact* contact = CStageEntity__TestContact(actor, other, &gCollision->pool);
+        if (contact) {
+            mark.Set(&gCollision->pool);
+            U32 mine;
+            U32 theirs;
+            if (!actor->ResolveContactForBoth(other, contact, &mine, &theirs) && !other->ResolveContactForBoth(actor, contact, &theirs, &mine)) {
+                mine = actor->ResolveContact(other, contact, 0);
+                theirs = other->ResolveContact(actor, contact, HasAny(mine, kContactMoved));
+            }
+            gCollision->pool.Rewind();
+            mark.Release();
+            unsigned r = theirs;
+            unsigned movedBit = kContactMoved;
+            if (r & movedBit) ActorNode__MoveToList(node, moved, 0);
+            result |= mine | (theirs & ~movedBit);
+            if (result & kContactTooLate) {
+                mark.Release();
+                return result;
+            }
+            (*out)->Add(contact, 1);
+        }
+        node = next;
+    }
+    mark.Release();
+    return result;
+}
+
+// Contacts among impotent actors: neither side is told that the other one was moved.
+unsigned ProtagonistSubgroup__CollideImpotent(ProtagonistSubgroup* self, GP(PooledListChunk)* out, CProtagonist* actor,
+    ActorList* others, ActorListNode* node)
+{
+    unsigned result = kContactIgnored;
+    PoolMark mark;
+    while ((node = others->Next(node)) != 0) {
+        CProtagonist* other = ActorOf(node);
+        Contact* contact = CStageEntity__TestContact(actor, other, &gCollision->pool);
+        if (contact) {
+            mark.Set(&gCollision->pool);
+            unsigned r = actor->ResolveContact(other, contact, 0);
+            r |= other->ResolveContact(actor, contact, 0);
+            result |= r;
+            gCollision->pool.Rewind();
+            mark.Release();
+            if (result & kContactTooLate) {
+                mark.Release();
+                return result;
+            }
+            (*out)->Add(contact, 1);
+        }
+    }
+    mark.Release();
+    return result;
+}
+
+// Tells the actors what they touched in the step: the terrain, the static boxes and each other (OnTouched),
+// unless TryGrab of either side takes care of the pair.
+void ProtagonistSubgroup__NotifyContacts(ProtagonistSubgroup* self, PooledListChunk* contacts)
+{
+    PoolMark mark;
+    mark.Set(&gCollision->pool);
+    for (ActorListNode* n = self->head; n; n = n->next) {
+        CProtagonist* actor = ActorOf(n);
+        Contact* contact = ProtagonistSubgroup__ChainContacts(self, contacts, actor, &gCollision->terrain);
+        if (contact) actor->OnTouched(Terrain(), contact);
+        contact = ProtagonistSubgroup__ChainContacts(self, contacts, actor, &gCollision->statics);
+        if (contact) actor->OnTouched(Statics(), contact);
+        for (ActorListNode* m = n->next; m; m = m->next) {
+            CProtagonist* other = ActorOf(m);
+            contact = ProtagonistSubgroup__ChainPairContacts(self, contacts, actor, other);
+            if (contact && !actor->TryGrab(other, contact) && !other->TryGrab(actor, contact)) {
+                actor->OnTouched(other, contact);
+                other->OnTouched(actor, contact);
+            }
+        }
+    }
+    mark.Release();
+    mark.Release();
+}
+
+// Links all contacts of a and b, in either order, through Contact::chain; returns the first.
+Contact* ProtagonistSubgroup__ChainPairContacts(ProtagonistSubgroup* self, PooledListChunk* contacts, CStageEntity* a,
+    CStageEntity* b)
+{
+    Contact first(0);
+    first.SetChain(0);
+    Contact* last = &first;
+    for (Contact* c = contacts->items; c; c = c->next) {
+        if ((a == c->a && b == c->b) || (a == c->b && b == c->a)) {
+            c->chain = 0;
+            last->chain = c;
+            last = c;
+        }
+    }
+    return first.Chain();
+}
+
+// The same for contacts of a with b in this order only.
+Contact* ProtagonistSubgroup__ChainContacts(ProtagonistSubgroup* self, PooledListChunk* contacts, CStageEntity* a, CStageEntity* b)
+{
+    Contact first(0);
+    first.SetChain(0);
+    Contact* last = &first;
+    for (Contact* c = contacts->items; c; c = c->next) {
+        if (a == c->a && b == c->b) {
+            c->chain = 0;
+            last->chain = c;
+            last = c;
+        }
+    }
+    return first.Chain();
+}

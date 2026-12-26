@@ -1,0 +1,304 @@
+// CPowerCannon, the cannon that an avatar gets into: aiming, firing a shot or a chicken, and saving.
+#include "game/functions.h"
+#include "game/avatar.h"
+#include "game/devices.h"
+#include "game/engine.h"
+#include "game/entity.h"
+#include "game/events.h"
+#include "game/level.h"
+#include "game/model.h"
+#include "game/script.h"
+#include "game/surface_types.h"
+#include "game/world.h"
+#include "math/geom.h"
+#include "game/weapons.h"
+
+enum {
+    kActionFire = 1,                    // of the ControllerMap
+    kNumFuses = 3
+};
+
+enum {
+    kEventHitByWeapon = EVENT_TO_ACTORS | EVENT_WEAPON_HIT,    // sent by a hit to the cannon itself
+    kEventReplaced = EVENT_TO_ACTORS | 0x0F1        // to a fuse whose place another one takes
+};
+
+// What a cannon saves in front of the data of CFighter.
+struct PowerCannonRecord {
+    S32 cannonActive;
+    S32 occupied;
+    S32 large;
+    S32 nextFuse;                    // 0x0C
+    S32 fuses[kNumFuses];         // 0x10, CActor::saveKey, -1 for none
+    S32 unk_1C;                         // never written
+};
+SIZE_CHECK(PowerCannonRecord, 0x20);
+
+static inline void StopTurnSound(CPowerCannon* self)
+{
+    if (self->turnSound) {
+        Sound__StopHandle(&self->turnSound);
+        self->turnSound = 0;
+    }
+}
+
+CPowerCannon::CPowerCannon() : CFighter(kClass_PowerCannon[0]) {}
+
+CPowerCannon::~CPowerCannon() { StopTurnSound(this); }
+
+// Setup: points as the level placed it, and is always active unless that is locked.
+int CPowerCannon::Setup()
+{
+    if (!CFighter::Setup()) return 0;
+    char surface[] = "throne";
+    surfaceType = SurfaceType__ResolveKineticName(gSurfaces, surface, -1, sizeof(surface));
+    SetZ(aimAngles, 0.0f);
+    SetY(aimAngles, Atan2(rot.m[6], rot.m[8]));
+    aimAngles.x = 0.0f;
+    startHeading = Y(aimAngles);
+    mountSet = 0;
+    large = 0;
+    turnSound = 0;
+    EventHandler& handler = *this;
+    CEventDispatcher__Register(&gEvents, &handler, EVENT_TO_ACTORS);
+    cannonActive = 0;
+    occupied = 0;
+    aimPad = 0;
+    unk_880 = 0.0f;
+    unk_864 = 0;
+    unk_888 = 0.0f;
+    ZeroVec(moveVelocity);
+    startPosition = CActor::pos;
+    shotWeapon = -1;
+    unk_86C = 0;
+    nextFuse = 0;
+    for (int i = 0; i < kNumFuses; i++) fuses[i] = 0;
+    CSimple__AddShadow(this, 0.75f, 0.75f);
+    if (envActiveLocked == 0) {
+        envActive = 1;
+        CSimple__UpdateCollisionMask(this);
+    }
+    followingPath = 0;
+    gravity = 0.0f;
+    CPowerCannon__StopMoving(this);
+    unk_8A8 = 0;
+    firing = 0;
+    cooldown = 0.0f;
+    return 1;
+}
+
+// A hit hurts the gunner.
+void CPowerCannon::HandleEvent(int id, void* data, CActor* sender)
+{
+    switch (id) {
+    case EVENT_TO_AVATARS | EVENT_DISMOUNT:
+        resetting = 1;
+        break;
+    case kEventHitByWeapon:
+        if (occupied) {
+            CAvatar__AdjustHealth(gunner, -0.1f);
+            CAvatar* avatar = gunner;
+            if (avatar->healthState <= 2) {
+                CAvatar__StartAnimation(avatar, 0x6E00, 1, 1, 0, 1);
+                Sound__Play3DAtPosWithVolumePitch("hit_grunt", &gunner->CActor::pos, 1.0f, 0.0f, 0);
+            }
+        }
+        break;
+    default:
+        CFighter::HandleEvent(id, data, sender);
+        break;
+    }
+}
+
+extern "C" {
+// An avatar gets in.
+void CPowerCannon__Enter(CPowerCannon* self, ControllerMap* controls)
+{
+    self->aimPad = controls;
+    self->unk_884 = 0.0f;
+    self->moveVelocity.Zero();
+    self->gunnerLeft = 0;
+    self->occupied = 1;
+    self->resetting = 0;
+}
+
+// The avatar gets out.
+void CPowerCannon__Leave(CPowerCannon* self)
+{
+    StopTurnSound(self);
+    self->aimPad = 0;
+    self->occupied = 0;
+    self->gunnerLeft = 1;
+    self->resetting = 1;
+}
+}
+
+void CPowerCannon::UpdateModel() { CFighter::UpdateModel(); }
+
+static inline void SetVelocity(CActor* actor, const Vec3f& v)
+{
+    Vec3f& vel = actor->vel;
+    vel.z = v.z;
+    vel.y = v.y;
+    vel.x = v.x;
+}
+static inline int MarkStarted(ts_Thread* thread)
+{
+    U8 flags = thread->flags;
+    thread->flags = flags | TS_STARTED;
+    return flags;
+}
+
+// Every frame: the stick turns the cannon, the button fires it. In the dinky games it shoots chickens, otherwise the
+// weapon that it holds. The rotation is roll, then pitch, then heading.
+void CPowerCannon::PreUpdate()
+{
+    CFighter::PreUpdate();
+    float dt = gTime.dt;
+    if (resetting) {
+        resetTime += dt;
+        if (resetTime > 0.3f) CPowerCannon__StopMoving(this);
+    }
+    if (!cannonActive) return;
+    if (aimPad && CWorld__IsAnyPlayerControlled(gWorld)) {
+        turnInput = -aimPad->stickX;
+        tiltInput = aimPad->stickY;
+        if (cooldown == 0.0f && !firing && ControllerMap__IsHeld(aimPad, kActionFire, 1)) {
+            if (!large) {
+                shotWeapon = kWeaponCannonSmall;
+                Sfx__Play3DDefault("elec_bang", this, 0);
+            } else {
+                shotWeapon = kWeaponCannonLarge;
+                Sfx__Play3DDefault("elec_bang", this, 0);
+            }
+            firing = 1;
+        } else if ((gLevels[gWorld->setup->level].flags & LEVEL_DINKY_GAME) && firing && cooldown == 0.0f) {
+            firing = 0;
+            cooldown = 0.125f;
+            U8 bone;
+            CActor__FindBoneId(this, "cannon", &bone);
+            Vec3f base = CActor__GetBoneStartPos(this, bone);
+            Vec3f tip = CActor__GetBonePos(this, bone);
+            CSimple* chicken =
+                Simple__CreateFromType("chicken", "chicken", "", "environ\\chicken\\chickenProjectile.adb", base, Y(aimAngles), -1);
+            Vec3f velocity = (tip - base) * 45.0f;
+            SetVelocity(chicken, velocity);
+            Vec3f size(1.5f, 1.5f, 1.5f);
+            CSimple__SetScale(chicken, &size);
+            CSimple__RunAIScript(chicken);
+            U8 flags = MarkStarted(chicken->ts->threads[TS_THREAD_AI]);
+            ts_SetVarInt(chicken->ts, TS_THREAD_AI, "avatarID", (int)(CAvatar*)gunner);
+            chicken->ts->threads[TS_THREAD_AI]->flags = flags;
+            Vec3f up(0.0f, 2.0f, 0.0f);
+            Vec3f dir = tip - base;
+            Emitter__SetLife((U32)ParticleEmitter__Create("ChickCanShoot", &tip, &up, &dir, 0, 0, 1, 0, -1), 1.0f);
+        } else if (firing && cooldown == 0.0f) {
+            firing = 0;
+            cooldown = 1.0f;
+            CFighter__AddWeapon(this, shotWeapon);
+            CFighter__SelectWeapon(this, shotWeapon);
+            CFighter__EnableWeapon(this, 1);
+            CFighter__FireWeapon(this, 0, 0, 10.0f);
+        } else if (cooldown > 0.0f) {
+            cooldown -= dt;
+            if (cooldown < 0.0f) cooldown = 0.0f;
+        } else if (cooldown < 0.0f) {
+            cooldown += dt;
+            if (cooldown > 0.0f) cooldown = 0.0f;
+        }
+    } else {
+        tiltInput = turnInput = 0.0f;
+    }
+    if ((turnInput != 0.0f || tiltInput != 0.0f) && !turnSound) {
+        Sfx__Play3DDefault("cannon_turn", this, &turnSound);
+    } else if (turnInput == 0.0f && tiltInput == 0.0f && turnSound) {
+        Sound__StopHandle(&turnSound);
+        turnSound = 0;
+    }
+    float turnSpeed = turnInput * 0.9f;
+    SetY(aimAngles, Y(aimAngles) + turnSpeed * dt);
+    float tiltSpeed = tiltInput * 0.6f;
+    aimAngles.x += tiltSpeed * dt;
+    aimAngles.x = Clamp(aimAngles.x, -0.75f, 0.53f);
+    if (turnRange < 360.0f) {
+        float half = Rad(turnRange * 0.5f);
+        SetY(aimAngles, Clamp(Y(aimAngles), startHeading - half, startHeading + half));
+    }
+    rot.SetRotZ(Z(aimAngles));
+    rot.RotateX(aimAngles.x);
+    rot.RotateY(Y(aimAngles));
+    lastHeading = Y(aimAngles);
+}
+
+// Without the movement of a mover.
+void CPowerCannon::PostUpdate() { CActor::PostUpdate(); }
+
+// The seat is a little below and in front of the bone. It is looked up once, with the variable cannonType of the AI script.
+void CPowerCannon::GetSeatPosition(Vec3f* out)
+{
+    if (mountSet == 0) {
+        F32 scaleX, scaleY, scaleZ, shearXY, shearXZ, shearYZ;
+        Matrix__Decompose(&riderBone->bone->def->bind, &mountRotation, &mountPosition, &scaleX, &scaleY, &scaleZ, &shearXY, &shearXZ,
+                    &shearYZ);
+        large = ts_GetVarInt(ts, TS_THREAD_AI, "cannonType");
+        if (large == 0) mountPosition += Vec3f(0.0f, -0.25f, 0.85f);
+        else mountPosition += Vec3f(0.0f, -0.35f, 0.9f);
+        mountSet = 1;
+    }
+    Vec3f seat = mountPosition * rot + CActor::pos;
+    *out = seat;
+}
+
+void CPowerCannon::GetSeatRotation(Mtx33* out) { out->Assign(mountRotation * rot); }
+
+extern "C" {
+// Stops it, and ends the reset.
+void CPowerCannon__StopMoving(CPowerCannon* self)
+{
+    self->SetDistance(0.0f);
+    self->moveSpeed = 0.0f;
+    self->SetSpeed(0.0f);
+    self->SetTargetSpeed(0.0f);
+    self->resetTime = 0.0f;
+    self->resetting = 0;
+}
+
+// Remembers a fuse that hit the cannon in place of the oldest of the last three, which gets kEventReplaced.
+void CPowerCannon__RegisterFuse(CPowerCannon* self, CActor* fuse)
+{
+    int i = self->nextFuse % kNumFuses;
+    if (self->fuses[i]) CEventDispatcher__SendTo(&gEvents, kEventReplaced, 0, self, self->fuses[i]);
+    self->fuses[i] = fuse;
+    self->nextFuse++;
+}
+
+int CPowerCannon__GetRecordSize(CPowerCannon* self) { return sizeof(PowerCannonRecord); }
+}
+
+int CPowerCannon::GetSaveSize() { return CPowerCannon__GetRecordSize(this) + CFighter::GetSaveSize(); }
+
+int CPowerCannon::SaveRestore(void* data, int save)
+{
+    PowerCannonRecord* record = (PowerCannonRecord*)data;
+    int i;
+    if (save) {
+        record->occupied = occupied;
+        record->cannonActive = cannonActive;
+        record->nextFuse = nextFuse;
+        record->large = large;
+        for (i = 0; i < kNumFuses; i++) {
+            if (fuses[i]) record->fuses[i] = fuses[i]->saveKey;
+            else record->fuses[i] = -1;
+        }
+    } else {
+        cannonActive = record->cannonActive;
+        nextFuse = record->nextFuse;
+        large = record->large;
+        occupied = record->occupied;
+        for (i = 0; i < kNumFuses; i++) {
+            if (record->fuses[i] != -1) fuses[i] = (CActor*)CActorMgr__FindBySaveKey(record->fuses[i]);
+        }
+    }
+    CFighter::SaveRestore((char*)record + CPowerCannon__GetRecordSize(this), save);
+    return CPowerCannon::GetSaveSize();
+}

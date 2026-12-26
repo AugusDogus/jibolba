@@ -1,0 +1,114 @@
+// Ripples of a water pool: textures such as splash rings that turn, grow, fade and drift with the pool.
+#include "game/functions.h"
+#include "game/water.h"
+
+// Clears what the constructor sets again afterwards, but also some members that it has set before.
+static inline void Reset(WaterRipple* self)
+{
+    self->mtx.SetIdentity();
+    self->pos.Zero();
+    self->offset.Zero();
+    self->angle = 0.0f;
+    self->shrinkRate = 0.0f;
+    self->fadeInEnd = 0.0f;
+    self->fadeOutStart = 0.0f;
+    self->fadeInRate = 0.0f;
+    self->fadeOutRate = 0.0f;
+}
+
+static inline unsigned Largest(unsigned a, unsigned b) { if (a > b) return a; return b; }
+static inline unsigned Smallest(unsigned a, unsigned b) { if (a < b) return a; return b; }
+
+// Constructor. `texture` is an index until the ripple gets its pool. Times are in seconds, angles in degrees with a random part of up
+// to angleVar and spinVar. The size goes from size0 to size1 during growTime, stays during holdTime and goes to size2 until the end; the
+// alpha does the same. But Reset clears shrinkRate and the times and rates of the alpha again: the size stays after growTime
+// and the alpha is always alpha0.
+WaterRipple::WaterRipple(int texture, Vec3f* pos, float life, float angle, float angleVar, float spin, float spinVar,
+                         float growTime, float holdTime, float size0, S32 blendMode, float size1, float size2, float fadeInTime,
+                         float fadeHoldTime, float alpha0, float alpha1, float alpha2)
+{
+    this->texture = texture;
+    this->blendMode = blendMode;
+    timeLeft = life;
+    pool = 0;
+    growEnd = life - growTime;
+    shrinkStart = life - (holdTime + growTime);
+    size = size0;
+    growRate = (size1 - size0) / growTime;
+    shrinkRate = (size2 - size1) / shrinkStart;
+    fadeInEnd = life - fadeInTime;
+    fadeOutStart = life - (fadeHoldTime + fadeInTime);
+    alpha = alpha0;
+    fadeInRate = (alpha1 - alpha0) / fadeInTime;
+    fadeOutRate = (alpha2 - alpha1) / fadeOutStart;
+    Reset(this);
+    this->pos = *pos;
+    offset.Set(0.5f, 0.5f, 0.5f);
+    this->angle = angle + RandRange(&gRandom.seed, -angleVar, angleVar);
+    this->spin = spin + RandRange(&gRandom.seed, -spinVar, spinVar);
+    this->angle *= kDegToRad;
+    this->spin *= kDegToRad;
+}
+
+WaterRipple::~WaterRipple() {}
+
+extern "C" {
+
+// Computes the texture matrix: from the place in the pool, in cells, to the texture with its centre at the ripple.
+void WaterRipple__UpdateMatrix(WaterRipple* self)
+{
+    if (!self->pool) return;
+    PORT_TEMP0(Mtx44, m);
+    m.SetIdentity();
+    m.RotateX(kHalfPI);
+    Mtx44 frame = (Water__FindSurfaceByPool(gWater, self->pool->id))->instance->mtx;
+    Vec3f origin = frame.Pos();
+    Vec3f d = origin - self->pos;
+    frame.SetIdentity();
+    frame.SetRotY(-self->pool->angle);
+    d = frame.Rotate(d);
+    m.PostTranslate(0.5f, 0.0f, 0.5f);
+    m.PostScale(self->pool->cellSizeX, 1.0f, self->pool->cellSizeZ);
+    m.PostTranslate(d);
+    float scale = 1.0f / self->size;
+    m.PostScale(scale, scale, scale);
+    m.RotateY(self->angle);
+    m.PostTranslate(self->offset);
+    m.RotateX(-kHalfPI);
+    self->mtx = m;
+}
+
+// Puts the ripple into a pool. The texture index becomes the texture of the water surface with the number of the pool.
+void WaterRipple__SetPool(WaterRipple* self, WaterPool* pool)
+{
+    self->pool = pool;
+    WaterMesh* mesh = Water__FindSurfaceByPool(gWater, pool->id);
+    if (mesh) self->texture = TextureSet__GetTexture(mesh->textures, self->texture);
+    WaterRipple__UpdateMatrix(self);
+}
+
+// Turns, drifts, grows and fades the ripple over dt seconds.
+void WaterRipple__Step(WaterRipple* self, float dt)
+{
+    int changed = 0;
+    if ((float)__builtin_fabs(self->spin) >= 1e-7f) {
+        self->angle += self->spin * dt;
+        changed = 1;
+    }
+    self->pos.Set(self->pos.x + dt * self->pool->spriteFlowX, Y(self->pos), Z(self->pos) + dt * self->pool->spriteFlowZ);
+    if (self->timeLeft > self->growEnd) {
+        self->size += self->growRate * dt;
+        changed = 1;
+    } else if (self->timeLeft < self->shrinkStart) {
+        self->size += self->shrinkRate * dt;
+        changed = 1;
+    }
+    if (self->timeLeft > self->fadeInEnd) self->alpha += self->fadeInRate * dt;
+    else if (self->timeLeft < self->fadeOutStart) self->alpha += self->fadeOutRate * dt;
+    unsigned alpha = (unsigned)(self->alpha * 255.0f);
+    alpha = Largest(alpha, 0u);
+    alpha = Smallest(alpha, 255u);
+    self->color = (alpha << 24) | 0xFFFFFF;
+    if (changed) WaterRipple__UpdateMatrix(self);
+}
+}

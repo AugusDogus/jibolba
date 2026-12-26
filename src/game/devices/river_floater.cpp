@@ -1,0 +1,91 @@
+// CRiverFloater, driftwood and other things that float down a river, sink after a time and disappear.
+#include "game/functions.h"
+#include "game/avatar_modes.h"
+#include "game/devices.h"
+#include "game/floating_body.h"
+#include "game/river_things.h"
+#include "math/geom.h"
+
+CRiverFloater::CRiverFloater() : body(this, &tuning)
+{
+    AvatarFloatTuning* t = &tuning;
+    AvatarFloatTuning__SetDefaults(t);
+    t->CollisionLayer = 1;
+    t->HardSurface = 0;
+    activeLOD = 5;
+    lifeTime = 3.0f;
+    age = 0.0f;
+    unk_5E4 = 0;
+    collides = 0;
+    removing = 0;
+    started = 0;
+}
+
+CRiverFloater::~CRiverFloater() {}
+
+// Setup: does not collide with the avatar that is nearest.
+int CRiverFloater::Setup()
+{
+    if (!CSimple::Setup()) return 0;
+    CSimple* avatar = (CSimple*)FindNearestAvatar(pos);
+    ActorInterface* target = avatar;
+    ignoreInterface = target;
+    if (target) {
+        ignoreActor = target->GetActor();
+        CActor* actor = ignoreInterface->GetActor();
+        U32 events = gIgnoredActorEvents;
+        ignoredActor = actor;
+        if (events) actor->deathEvents |= events;
+    } else {
+        ignoreActor = 0;
+        ignoredActor = 0;
+    }
+    return 1;
+}
+
+extern "C" {
+void CRiverFloater__SetLifeTime(CRiverFloater* self, float seconds) { self->lifeTime = seconds; }
+
+// The setting river_floaters_collide of the exploder that made it.
+void CRiverFloater__SetCollides(CRiverFloater* self, int collides) { self->collides = collides; }
+}
+
+void CRiverFloater::BeginStep()
+{
+    body.Start();
+    if (!started) {
+        int on = 1;
+        envActive = on;
+        envActiveLocked = on;
+        CSimple__UpdateCollisionMask(this);
+        started = on;
+    }
+}
+
+static inline float Submersion(const FloatingBody& body) { return body.submersion; }
+// Adds the impulse that a force gives in 1/30 s, spread over a step of dt seconds.
+static inline void AddImpulse(FloatingBody& body, const Vec3f& force, float dt) { body.force += force * 0.03333f * (1.0f / dt); }
+static inline void Remove(CRiverFloater* self)
+{
+    if (!self->removing) {
+        CActor__MarkForDeath(self, 0.1f);
+        self->removing = 1;
+    }
+}
+
+// Pulled down for 4 seconds after its life time, then removed. A floater far below the surface is removed at once.
+void CRiverFloater::Move(F32 dt)
+{
+    if (!(Abs(dt) < 1e-7f)) {
+        age += dt;
+        if (!(age < lifeTime)) {
+            if (!(age < lifeTime + 4.0f)) {
+                Remove(this);
+            } else {
+                AddImpulse(body, Vec3f(0.0f, -1.0f, 0.0f), dt);
+            }
+        }
+    }
+    if (!removing) body.Step(dt);
+    if (Submersion(body) > 40.0f) Remove(this);
+}

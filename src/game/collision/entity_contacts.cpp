@@ -1,0 +1,281 @@
+// The narrow test of two entities: walks their shape trees, makes a pair for every two shapes that touch and collects the pairs in a contact.
+#include "game/functions.h"
+#include "game/collision.h"
+#include "game/entity.h"
+#include "game/pair_tests.h"
+#include "game/pool.h"
+
+// ---- Layers ----
+
+static inline bool HasAny(const Flags& layers, U32 mask) { return (mask & layers.v) != 0; }
+static inline bool LacksAny(const Flags& layers, U32 mask) { return (mask & ~layers.v) != 0; }
+// Whether the masks of a let it collide with b.
+static inline bool Accepts(const CStageEntity* a, const CStageEntity* b)
+{
+    const Flags& layers = b->category;
+    return (HasAny(layers, a->includeMask.v) || LacksAny(layers, a->includeLacking.v)) && !HasAny(layers, a->excludeMask.v) &&
+           !LacksAny(layers, a->excludeLacking.v);
+}
+
+// ---- Pairs ----
+
+static inline void Delete(PooledObject* object)
+{
+    if (object) PoolDelete(object);
+}
+
+// Makes a pair of the class Pair; 0 if the shapes do not touch or there is no memory.
+template <class Pair, class A, class B> struct PairMaker {
+    static Pair* New(CollisionShape* a, CollisionShape* b, MarkPool* pool)
+    {
+        if (pool) {
+            // In two steps: new (pool) Pair gives other code for ObbObbPair.
+            Pair* pair = (Pair*)pool->Alloc(sizeof(Pair));
+            if (pair) new ((void*)pair) Pair(pool, (A*)a, (B*)b);
+            return pair;
+        }
+        return new Pair(pool, (A*)a, (B*)b);
+    }
+    static CollisionPair* Make(CollisionShape* a, CollisionShape* b, MarkPool* pool)
+    {
+        Pair* pair = New(a, b, pool);
+        if (pair) {
+            if (Test(pair)) return pair;
+            Delete(pair);
+        }
+        return 0;
+    }
+    static CollisionPair* MakeWithSpheres(CollisionShape* a, CollisionShape* b, MarkPool* pool)
+    {
+        Pair* pair = New(a, b, pool);
+        if (pair) {
+            if (TestSpheres(pair) && Test(pair)) return pair;
+            Delete(pair);
+        }
+        return 0;
+    }
+};
+
+// Tests two shapes. The pair class follows from their types; combinations without a class never touch.
+static inline CollisionPair* MakePair(CollisionShape* x, CollisionShape* y, MarkPool* pool)
+{
+    CollisionShape *hi, *lo;
+    if (x->type >= y->type) {
+        hi = x;
+        lo = y;
+    } else {
+        hi = y;
+        lo = x;
+    }
+    switch (hi->type) {
+    case kShapeMesh: return 0;
+    case kShapeRay:
+        switch (lo->type) {
+        case kShapeMesh: return PairMaker<RayMeshPair, RayShape, MeshShape>::Make(hi, lo, pool);
+        }
+        return 0;
+    case kShapeObb:
+        switch (lo->type) {
+        case kShapeMesh: return PairMaker<ObbMeshPair, ObbShape, MeshShape>::Make(hi, lo, pool);
+        case kShapeRay: return PairMaker<RayObbPair, RayShape, ObbShape>::Make(lo, hi, pool);
+        case kShapeObb: return PairMaker<ObbObbPair, ObbShape, ObbShape>::MakeWithSpheres(hi, lo, pool);
+        }
+        return 0;
+    case kShapeAabb:
+        switch (lo->type) {
+        case kShapeMesh: return PairMaker<AabbMeshPair, AabbShape, MeshShape>::Make(hi, lo, pool);
+        case kShapeRay: return PairMaker<RayAabbPair, RayShape, AabbShape>::Make(lo, hi, pool);
+        case kShapeObb: return PairMaker<AabbObbPair, AabbShape, ObbShape>::Make(hi, lo, pool);
+        case kShapeAabb: return PairMaker<AabbAabbPair, AabbShape, AabbShape>::Make(hi, lo, pool);
+        }
+        return 0;
+    case kShapeSphere:
+        switch (lo->type) {
+        case kShapeMesh: return PairMaker<SphereMeshPair, SphereShape, MeshShape>::Make(hi, lo, pool);
+        case kShapeRay: return PairMaker<RaySpherePair, RayShape, SphereShape>::Make(lo, hi, pool);
+        case kShapeObb: return PairMaker<SphereObbPair, SphereShape, ObbShape>::MakeWithSpheres(hi, lo, pool);
+        case kShapeAabb: return 0;
+        case kShapeSphere: return 0;
+        }
+    }
+    return 0;
+}
+
+// ---- Contacts ----
+
+static inline Contact* NewContact(MarkPool* pool)
+{
+    if (pool) return new (pool) Contact(pool);
+    return new Contact(pool);
+}
+static inline Touch* NewTouch(MarkPool* pool, CollisionShape* a, CollisionShape* b, CollisionPair* pair, int ownsPair)
+{
+    return pool ? new (pool) Touch(pool, a, b, pair, ownsPair) : new Touch(pool, a, b, pair, ownsPair);
+}
+
+// Tests two entities. Returns their contact, or 0 if the masks exclude them or no shapes touch.
+Contact* CStageEntity__TestContact(CStageEntity* a, CStageEntity* b, MarkPool* pool)
+{
+    if (a == b) return 0;
+    if (!Accepts(a, b)) return 0;
+    if (!Accepts(b, a)) return 0;
+    GP(Contact) contact = 0;
+    int ok;
+    switch ((U32)a->selectShape << 1 | b->selectShape) {
+    case 0: ok = CStageEntity__TestShapes(a, b, &contact, pool); break;
+    case 1: ok = CStageEntity__TestTreeWithShape(b, a, 0, &contact, pool); break;
+    case 2: ok = CStageEntity__TestTreeWithShape(a, b, 1, &contact, pool); break;
+    case 3: ok = CStageEntity__TestTrees(a, b, &contact, pool); break;
+    }
+    // The goto keeps this exit in front, as in the game.
+    if (!contact) {
+    none:
+        return 0;
+    }
+    if (!ok || !contact->touches) {
+        Delete(contact);
+        goto none;
+    }
+    contact->a = a;
+    contact->b = b;
+    return contact;
+}
+
+// Two entities with one shape each. The contact gets at most one touch.
+int CStageEntity__TestShapes(CStageEntity* a, CStageEntity* b, GP(Contact)* out, MarkPool* pool)
+{
+    if (b == (void*)a->ignoreActor || a == (void*)b->ignoreActor) return 0;
+    Contact* contact = NewContact(pool);
+    *out = contact;
+    if (!contact) return 0;
+    CollisionShape* x = (CollisionShape*)a->shape;
+    CollisionShape* y = (CollisionShape*)b->shape;
+    CollisionPair* pair = MakePair(x, y, pool);
+    if (pair) {
+        Touch* touch = NewTouch(pool, x, y, pair, 1);
+        if (!touch) {
+            Delete(pair);
+            return 0;
+        }
+        (*out)->Add(touch, 1);
+    }
+    return 1;
+}
+
+// An entity with a shape tree and one with a single shape. treeFirst: the shapes of the tree come first in the touches.
+int CStageEntity__TestTreeWithShape(CStageEntity* tree, CStageEntity* single, int treeFirst, GP(Contact)* out, MarkPool* pool)
+{
+    if (tree == (void*)single->ignoreActor) return 0;
+    CollisionInterface* root = tree->GetCollisionInterface(single);
+    if (root) {
+        *out = NewContact(pool);
+        if (*out) {
+            Contact__AddTreeWithShape(*out, root, (CollisionShape*)single->shape, treeFirst, pool);
+            return tree->EndCollision(*out);
+        }
+        tree->EndCollision(0);
+    }
+    return 0;
+}
+
+// Tests the shape with the node and everything below it.
+void Contact__AddTreeWithShape(Contact* contact, CollisionInterface* node, CollisionShape* shape, int nodeFirst, MarkPool* pool)
+{
+    CollisionShape* own = (CollisionShape*)node->GetCollisionShape();
+    if (own) {
+        CollisionPair* pair = nodeFirst ? MakePair(own, shape, pool) : MakePair(shape, own, pool);
+        if (!pair) {
+            node->ReportCollision(kReportApart, 0);
+        } else if (node->RejectsPair(pair)) {
+            Delete(pair);
+            node->ReportCollision(kReportRejected, 0);
+        } else {
+            Touch* touch = nodeFirst ? NewTouch(pool, own, shape, pair, 1) : NewTouch(pool, shape, own, pair, 1);
+            if (!touch) {
+                Delete(pair);
+                node->ReportCollision(kReportRejected, 0);
+                return;
+            }
+            contact->Add(touch, 1);
+            node->ReportCollision(kReportTouch, touch);
+        }
+    }
+    CollisionInterface* child;
+    while ((child = node->NextChild()) != 0) Contact__AddTreeWithShape(contact, child, shape, nodeFirst, pool);
+}
+
+// Two entities with shape trees.
+int CStageEntity__TestTrees(CStageEntity* a, CStageEntity* b, GP(Contact)* out, MarkPool* pool)
+{
+    CollisionInterface* rootA = a->GetCollisionInterface(b);
+    if (!rootA) return 0;
+    CollisionInterface* rootB = b->GetCollisionInterface(a);
+    if (!rootB) {
+        a->EndCollision(0);
+        return 0;
+    }
+    *out = NewContact(pool);
+    if (!*out) {
+        a->EndCollision(0);
+        b->EndCollision(0);
+        return 0;
+    }
+    Contact__AddTrees(*out, rootA, rootB, pool);
+    return a->EndCollision(*out) && b->EndCollision(*out);
+}
+
+// Tests the shapes of two nodes and goes down, first in the tree a and, where a node has no children, in the tree b. So a shape of a that has
+// children is not tested with the children of b. Nodes without a shape only lead to their children.
+void Contact__AddTrees(Contact* contact, CollisionInterface* a, CollisionInterface* b, MarkPool* pool)
+{
+    CollisionInterface* child;
+    CollisionShape* x = (CollisionShape*)a->GetCollisionShape();
+    if (!x) {
+        while ((child = a->NextChild()) != 0) Contact__AddTrees(contact, child, b, pool);
+        return;
+    }
+    CollisionShape* y = (CollisionShape*)b->GetCollisionShape();
+    if (!y) {
+        a->ReportCollision(kReportNoShape, 0);
+        while ((child = b->NextChild()) != 0) Contact__AddTrees(contact, a, child, pool);
+        return;
+    }
+    CollisionPair* pair = MakePair(x, y, pool);
+    if (!pair) {
+        a->ReportCollision(kReportApart, 0);
+        b->ReportCollision(kReportApart, 0);
+    } else if (a->RejectsPair(pair) || b->RejectsPair(pair)) {
+        Delete(pair);
+        a->ReportCollision(kReportRejected, 0);
+        b->ReportCollision(kReportRejected, 0);
+    } else {
+        Touch* touch = NewTouch(pool, x, y, pair, 1);
+        if (!touch) {
+            Delete(pair);
+            a->ReportCollision(kReportRejected, 0);
+            b->ReportCollision(kReportRejected, 0);
+            return;
+        }
+        contact->Add(touch, 1);
+        a->ReportCollision(kReportTouch, touch);
+        b->ReportCollision(kReportTouch, touch);
+    }
+    child = a->NextChild();
+    if (child) {
+        do {
+            Contact__AddTrees(contact, child, b, pool);
+        } while ((child = a->NextChild()) != 0);
+    } else {
+        while ((child = b->NextChild()) != 0) Contact__AddTrees(contact, a, child, pool);
+    }
+}
+
+// Not in retail, see collision_mgr.cpp.
+int Contact__Dropped1(const Vec3f* a, const Vec3f* b) { return DistSq(*a, *b) < 0.0001f; }
+void Aabb__Dropped1(const Aabb* box, Vec3f* center) { *center = (box->lo + box->hi) * 0.5f; }
+void Aabb__Dropped2(const Aabb* box, Vec3f* half) { *half = (box->hi - box->lo) * 0.5f; }
+void Aabb__Dropped3(const Aabb* box, Vec3f* center, Vec3f* half)
+{
+    *center = (box->lo + box->hi) * 0.5f;
+    *half = box->hi - *center;
+}

@@ -1,0 +1,223 @@
+// The developer display (DebugOverlay): frame rate, player position, camera, renderer and heap statistics, a log,
+// and four outlines near the edge of the screen.
+#include "game/functions.h"
+#include "math/geom.h"
+#include "game/avatar.h"
+#include "game/camera.h"
+#include "game/engine.h"
+#include "game/gfx.h"
+#include "game/menu.h"
+#include "game/scene.h"
+#include "game/world.h"
+
+extern "C" {
+U32 gPolygonCount = 0;                // polygons since the last full second
+U32 gPolygonsPerSecond = 0;           // polygons of the second before
+U32 gPolygonCountTime = 0;            // time of the last full second, in milliseconds
+}
+
+DebugOverlay::~DebugOverlay() {}
+
+// Prepares four items as the left, right, top and bottom edge of a rectangle, one pixel wide. The coordinates are
+// for a screen of 640 * 480. On a larger one the edges get longer, but the right and the bottom one stay at their places.
+void DebugOverlay::LayoutFrame(MenuItem* edges, float left, float right, float top, float bottom, float r, float g, float b) {
+    for (int i = 0; i < 4; i++) {
+        MenuItem* edge = &edges[i];
+        AddChild(edge);
+        edge->Init(gWorld->hud->textures, kNoImage, 0, 1, 1);
+        edge->SetLayer(0xFFF0);
+        edge->SetColor(r, g, b, 1.0f);
+        edge->HideSelf();
+    }
+    edges[0].SetSize(1.0f, GetScreenHeightF() - top - (480.0f - bottom));
+    edges[0].SetPos(left, top);
+    edges[1].SetSize(1.0f, GetScreenHeightF() - top - (480.0f - bottom));
+    edges[1].SetPos(right, top);
+    edges[2].SetSize(GetScreenWidthF() - left - (640.0f - right), 1.0f);
+    edges[2].SetPos(left, top);
+    edges[3].SetSize(GetScreenWidthF() - left - (640.0f - right), 1.0f);
+    edges[3].SetPos(left, bottom);
+}
+
+void DebugOverlay::Setup() {
+    menu.LoadTextures("shell\\shell.dbl");
+    menu.BuildRows();
+    AddChild(&fpsText);
+    AddChild(&cameraText);
+    AddChild(&posText);
+    AddChild(&velocityText);
+    fpsText.SetLineHeight(24.0f);
+    fpsText.SetPos(500.0f, 20.0f);
+    posText.SetLineHeight(24.0f);
+    posText.SetPos(10.0f, 20.0f);
+    velocityText.SetLineHeight(24.0f);
+    velocityText.SetPos(10.0f, 44.0f);
+    cameraText.SetLineHeight(24.0f);
+    cameraText.SetPos(360.0f, 20.0f);
+    AddChild(&cutsceneText);
+    cutsceneText.SetText("Placeholder cut scene");
+    cutsceneText.SetLineHeight(60.0f);
+    cutsceneText.SetPos(80.0f, 350.0f);
+    cutsceneText.HideSelf();
+    for (int i = 0; i < kStatLines; i++) {
+        AddChild(&statLines[i]);
+        statLines[i].SetLineHeight(20.0f);
+        statLines[i].SetPos(8.0f, i * 24.0f + 352.0f);
+        statLines[i].SetCellWidth(20.0f);
+    }
+    logStart = 0;
+    frame0Shown = 0;
+    frame1Shown = 0;
+    frame2Shown = 0;
+    frame3Shown = 0;
+    LayoutFrame(frame0, 20.0f, 615.0f, 40.0f, 450.00003f, 1.0f, 0.0f, 0.0f);
+    LayoutFrame(frame1, 20.0f, 620.0f, 20.0f, 460.0f, 0.0f, 1.0f, 1.0f);
+    LayoutFrame(frame2, 25.599995f, 614.4f, 35.999992f, 444.0f, 1.0f, 1.0f, 1.0f);
+    LayoutFrame(frame3, 32.000008f, 608.0f, 24.000006f, 456.0f, 0.0f, 1.0f, 0.0f);
+    ShowFrame0(0);
+    ShowFrame1(0);
+    ShowFrame2(0);
+    ShowFrame3(0);
+    ShowAll(0);
+    ShowFps(0);
+    ShowPos(0);
+    ready = 1;
+}
+
+// Updates the lines that are on. The angle in radians is computed and not used.
+void DebugOverlay::Draw() {
+    if (showAll || showFps) fpsText.SetText(CMenuItem__Printf("FPS %3.0f (%.0f)", 1.0f / gSecPerTick, gDisplay.fov));
+    if (showAll || showPos) {
+        Vec3f pos = gWorld->GetPlayer(0)->pos;
+        const Vec3f& p = pos;
+        posText.SetText(CMenuItem__Printf("TakPos: X=%.1f Y=%.1f Z=%.1f", p.x, p.y, p.z));
+        Vec3f vel = gWorld->GetPlayer(0)->vel;
+        Vec3f& v = vel;
+        if (Abs(vel.x) < 0.001f) v.x = 0.0f;
+        if (Abs(vel.y) < 0.001f) v.y = 0.0f;
+        if (Abs(vel.z) < 0.001f) v.z = 0.0f;
+        Vec3f forward = gWorld->GetPlayer(0)->rot.Fwd();
+        forward.Normalize();
+        float degrees = Atan2(-forward.x, -forward.z) * kRadToDeg;
+        float radians = WrapPi(Rad(degrees));
+        velocityText.SetText(CMenuItem__Printf("TakVel: X=%.2f Y=%.2f Z=%.2f Heading=%3.0f", vel.x, vel.y, vel.z, degrees));
+    }
+    if (showAll || showCamera) cameraText.SetText(CMenuItem__Printf("%s", CameraModeName(gCameraMgr->stack.CurrentId())));
+    if (showAll) {
+        U32 polygons = gRenderStats.total.polygons;
+        int strips = gRenderStats.total.batches;      // the text calls the batches strips
+        float averageStrip;
+        if (polygons) averageStrip = (float)polygons / (float)strips;
+        else averageStrip = 0.0f;
+        gPolygonCount += polygons;
+        if (Timer__GetMilliseconds() - gPolygonCountTime > 1000) {
+            gPolygonCountTime = Timer__GetMilliseconds();
+            gPolygonsPerSecond = gPolygonCount;
+            gPolygonCount = 0;
+        }
+        statLines[2].SetText(CMenuItem__Printf("Strips/Plys/APPS/PPS: %5ld/%8ld/%3.1f/%8ld", strips, gRenderStats.total.polygons,
+                                              averageStrip, gPolygonsPerSecond));
+        statLines[3].SetText(CMenuItem__Printf("Bones Comp/Updt/Rend: %4ld/%4ld/%4ld", gRenderStats.total.bonesComputed,
+                                              gRenderStats.total.bonesUpdated, gRenderStats.total.bonesRendered));
+        if (gWorld->showHeap) {
+            if (!gRuntimeInfo.heapBase) {
+                statLines[2].SetText("Not using Avalanche memory manager");
+            } else {
+                S32 freeBytes, freeHandles, usedBytes, usedHandles, highWater;
+                MainHeap__GetStats(&freeBytes, &freeHandles, &usedBytes, &usedHandles);
+                MainHeap__GetLowWaterMark(0, &highWater);
+                statLines[0].SetText(CMenuItem__Printf("Heap:  0x%08x, %d, %d handles", gRuntimeInfo.heapBase, MainHeap__GetSize(),
+                                                      gRuntimeInfo.heapHandles));
+                statLines[1].SetText(CMenuItem__Printf("Free:  %d bytes, %d handles", freeBytes, freeHandles));
+                statLines[2].SetText(CMenuItem__Printf("Alloc: %d bytes, %d handles", usedBytes, usedHandles));
+                statLines[3].SetText(CMenuItem__Printf("High:  %d bytes (%s)", highWater, MainHeap__IsLowWaterTracked() ? "On" : "Off"));
+            }
+        }
+        if (gRenderSettings.debugShadows) {
+            statLines[2].SetText(CMenuItem__Printf("Shadow tris/tris in frustum: %d/%d", gRenderStats.total.shadowTriangles,
+                                                  gRenderStats.total.frustumTriangles));
+        }
+        int first = logStart;
+        for (int i = 0; i < kLogLines; i++) {
+            int line = (first + i) % kLogLines;
+            AddChild(&logLines[line]);
+            logLines[line].SetPivot(1.0f, 0.0f);
+            logLines[line].SetPos(608.0f, i * 20.0f + 60.0f);
+            logLines[line].SetMainColorRGBA8(255, 255, 255, 255);
+            logLines[line].SetLineHeight(24.0f);
+        }
+    }
+    MenuItem::Draw();
+}
+
+void DebugOverlay::SetLogLine(int i, const char* text) { logLines[i].SetText(text); }
+
+// Switches everything on or off.
+void DebugOverlay::ToggleAll() {
+    if (!showAll) {
+        ShowAll(1);
+        JujuGauge__SetDebugShown(0, 1);
+    } else {
+        ShowAll(0);
+        JujuGauge__SetDebugShown(0, 0);
+    }
+}
+
+void DebugOverlay::ShowAll(int on) {
+    showAll = on;
+    if (on) {
+        for (int i = 0; i < kStatLines; i++) statLines[i].ShowSelf();
+        for (int i = 0; i < kLogLines; i++) logLines[i].ShowSelf();
+        fpsText.ShowSelf();
+        posText.ShowSelf();
+        velocityText.ShowSelf();
+        cameraText.ShowSelf();
+    } else {
+        for (int i = 0; i < kStatLines; i++) statLines[i].HideSelf();
+        for (int i = 0; i < kLogLines; i++) logLines[i].HideSelf();
+        fpsText.HideSelf();
+        posText.HideSelf();
+        velocityText.HideSelf();
+        cameraText.HideSelf();
+    }
+}
+
+void DebugOverlay::ToggleFps() {
+    if (!showFps) ShowFps(1);
+    else ShowFps(0);
+}
+
+void DebugOverlay::ShowFps(int on) {
+    showFps = on;
+    if (on) fpsText.ShowSelf();
+    else fpsText.HideSelf();
+}
+
+void DebugOverlay::TogglePos() {
+    if (!showPos) ShowPos(1);
+    else ShowPos(0);
+}
+
+void DebugOverlay::ShowPos(int on) {
+    showPos = on;
+    if (on) {
+        posText.ShowSelf();
+        velocityText.ShowSelf();
+    } else {
+        posText.HideSelf();
+        velocityText.HideSelf();
+    }
+}
+
+void DebugOverlay::ShowFrame(int on, MenuItem* edges, S32* shown) {
+    *shown = on;
+    for (int i = 0; i < 4; i++) {
+        if (*shown) edges[i].ShowSelf();
+        else edges[i].HideSelf();
+    }
+}
+
+void DebugOverlay::ShowFrame0(int on) { ShowFrame(on, frame0, &frame0Shown); }
+void DebugOverlay::ShowFrame1(int on) { ShowFrame(on, frame1, &frame1Shown); }
+void DebugOverlay::ShowFrame2(int on) { ShowFrame(on, frame2, &frame2Shown); }
+void DebugOverlay::ShowFrame3(int on) { ShowFrame(on, frame3, &frame3Shown); }

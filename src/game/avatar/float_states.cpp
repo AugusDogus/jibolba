@@ -1,0 +1,645 @@
+// Floating down a river: contacts, sounds and animations of the float, its settings, and the state of the avatar on it.
+#include "game/functions.h"
+#include "game/avatar.h"
+#include "game/avatar_modes.h"
+#include "game/camera.h"
+#include "game/collision.h"
+#include "game/engine.h"
+#include "game/events.h"
+#include "game/level.h"
+#include "game/query.h"
+#include "game/surface_types.h"
+#include "game/world.h"
+#include "game/inline/avatar_helpers.h"
+#include "game/inline/helpers.h"
+
+// AvatarFloatKayakState::emitters
+enum { EMITTER_JUJU_HOVER = 0, EMITTER_JUJU_HOVER2 = 1, EMITTER_WAKE = 2 };
+
+// Animations of the ride. Left is a stick position below 0.
+enum FloatAnimation {
+    ANIM_WAKE_UP = 0x3700,
+    ANIM_FLOAT_JUMP = 0x4A00,
+    ANIM_LAND = 0x4B00,
+    ANIM_DUCK = 0x4C00,
+    ANIM_DUCK_END = 0x4D00,
+    ANIM_LEAN_LEFT = 0x4E00,
+    ANIM_LEAN_RIGHT = 0x4F00,
+    ANIM_RIGHT_TO_LEFT = 0x5100,
+    ANIM_LEFT_TO_RIGHT = 0x5200,
+    ANIM_ATTACK_A = 0x5900,
+    ANIM_ATTACK_B = 0x5A00
+};
+
+extern "C" {
+U8 gLastTouchedSurface = 0;             // surface type of the last accepted contact without HardSurface, never read
+F32 gLastIgnoredTouch = 0.0f;           // game time of the last ignored contact
+}
+
+static inline int HasHardSurface(AvatarModeFloat* mode) { int r = 1; if (mode->tuning->HardSurface == 0) r = 0; return r; }
+static inline FloatEmitter* Emitter(AvatarFloatKayakState* s, int i) { return &s->emitters[i]; }
+static inline int RideAnimation(CAvatar* avatar) { return ts_GetCurrentScript(avatar->ts, TS_THREAD_ANIM); }
+static inline void SetJump(AvatarFloatKayakState* s, int jumping, float time) { s->jumping = jumping; s->jumpTime = time; }
+static inline void SetDuck(AvatarFloatKayakState* s, int ducking, float time) { s->ducking = ducking; s->duckTime = time; }
+static inline void AddForce(AvatarModeFloat* mode, const Vec3f& v) { mode->body.force += v; }
+
+extern "C" {
+// Contact of the float with a surface. Without HardSurface, feathers and pickups are ignored, and so is everything but
+// "wetbeach" until a quarter of a second has passed since the last ignored contact. With HardSurface, a float that
+// touches a coloured triangle (the river, whose colour is the direction of the flow) counts as at least 0.01 submerged.
+// hit.hasColor is also read when the ray did not hit a triangle and nothing has set it.
+int AvatarModeFloat__TouchSurface(AvatarModeFloat* mode, int surface, const Vec3f* point, const Vec3f* normal, float depth)
+{
+    if (!HasHardSurface(mode)) {
+        if (surface == CSurfaceTable__FindType(gSurfaces, "Feather", -1) || surface == CSurfaceTable__FindType(gSurfaces, "pickup", -1))
+            return kContactIgnored;
+        float now = gTime.prevTime;
+        if (surface != CSurfaceTable__FindType(gSurfaces, "wetbeach", -1) && now - gLastIgnoredTouch < 0.25f) {
+            gLastIgnoredTouch = now;
+            return kContactIgnored;
+        }
+        gLastTouchedSurface = surface;
+    } else {
+        CQueryLine query;
+        SetSegment(query.ray, *point - *normal, *point + *normal);
+        query.includeMask = kLayerTerrain;
+        query.GetRay().SetMode(RayShape::kNearest);
+        RayHit hit;
+        gCollision->pool.Rewind();
+        Cast(query, hit);
+        FloatingBody* body = &mode->body;
+        if (hit.hasColor && body->submersion <= 0.0f) body->submersion = 0.01f;
+    }
+    FloatingBody__Bounce(&mode->body, (Vec3f*)point, (Vec3f*)normal, depth);
+    return kContactMoved;
+}
+
+// Something happens on the float. The name, if there is one, is that of a sound, of an effect, and with a 2 at the end of
+// a line of the character; the line of the character that is played has a prefix. animation is -1 for none.
+void AvatarModeFloat__PlayEvent(AvatarModeFloat* mode, const char* name, int animation, float damage)
+{
+    if ((int)(damage * 100.0f) > 0) {
+        float change = -damage;
+        CAvatar__AdjustHealth(mode->avatar, change);
+        CEventDispatcher__SendToAll(&gEvents, EVENT_TO_ACTORS | 0xDB, (void*)(int)(change * 100.0f), mode->avatar);
+    }
+    if (name) {
+        float volume = 1.0f;
+        Sound__Play3DAtPosWithVolumePitch(name, &mode->avatar->CActor::pos, volume, 0.0f, 0);
+        int played = 0;
+        char line[0x40];
+        char ownLine[0x40];
+        strcpy(line, name);
+        strcat(line, "2");
+        switch (gGame->characters[mode->avatar->playerIndex]) {
+        case CHARACTER_JIBOLBA: sprintf(ownLine, "jib_%s", line); break;
+        case CHARACTER_JB: sprintf(ownLine, "jbv_%s", line); break;
+        case CHARACTER_TLALOC: sprintf(ownLine, "TLA_%s", line); break;
+        case CHARACTER_FLORA: sprintf(ownLine, "flo_%s", line); break;
+        case CHARACTER_FAUNA: sprintf(ownLine, "fau_%s", line); break;
+        case CHARACTER_DEADJUJU: sprintf(ownLine, "dju_%s", line); break;
+        case CHARACTER_LOK: sprintf(ownLine, "loc_%s", line); break;
+        default: played = AvatarVoice__Say(&mode->avatar->voice, line, 0, volume); break;
+        }
+        if (!played) {
+            if (!AvatarVoice__Say(&mode->avatar->voice, ownLine, 0, volume))
+                AvatarVoice__Say(&mode->avatar->voice, line, 0, volume);
+        }
+    }
+    if (name) ParticleEffect__Spawn(name, &mode->avatar->CActor::pos, 0, 0, 0, 0.0f, 1.0f, 0, 1.0f, 1.0f, 0, -1, 0, 0);
+    if (animation != -1) CAvatar__StartAnimation(mode->avatar, (U16)animation, 1, 0, 0, 1);
+}
+}
+
+// The up vector of the camera: the normal of the river below the avatar, or straight up.
+Vec3f FCB_GroundNormal::Evaluate(FlexibleCamera* camera, float dt)
+{
+    RayHit hit;
+    avatar->floatHit->Get(&hit);
+    if (hit.surface != kNoSurface) return hit.normal;
+    return Vec3f(0.0f, 1.0f, 0.0f);
+}
+
+// The base of the floating states passes everything on to the mode.
+AvatarFloatState::AvatarFloatState(CAvatar* a, AvatarModeFloat* m) : AvatarState(a) { mode = m; }
+void AvatarFloatState::Begin() { CAvatar__SetInputMap(avatar, &inputs); }
+void AvatarFloatState::Think() { mode->ThinkStep(); }
+void AvatarFloatState::BeginStep() { mode->BeginStep(); }
+void AvatarFloatState::Step(F32 dt) { mode->Step(dt); }
+void AvatarFloatState::EndStep(F32 dt) { mode->EndStep(); }
+void AvatarFloatState::AfterSteps() { mode->AfterSteps(); }
+
+// Registers a setting of the tuning under the prefix and its own name: default, lowest and highest value.
+#define SETTING(kind, name, value, low, high) \
+    strcpy(key + length, #name); \
+    AvatarConfig__Register##kind##Setting(config, &self->name, key, value, low, high, 0)
+
+extern "C" {
+void AvatarFloatTuning__Register(AvatarFloatTuning* self, AvatarTuning* config, const char* prefix)
+{
+    char key[100];
+    strcpy(key, prefix);
+    int length = strlen(key);
+    SETTING(Float, GravityStrength, 14.0f, 0.0f, 20.0f);
+    SETTING(Int, HardSurface, 1, 0, 1);
+    SETTING(Int, CollisionLayer, 0, 0, 32);
+    SETTING(Float, InverseAvatarMass, 2.0f, 1.0f, 10.0f);
+    SETTING(Float, FlowForceScale, 2.0f, 0.0f, 5.0f);
+    SETTING(Float, AvatarHeight, 1.0f, 0.0f, 2.0f);
+    SETTING(Float, AvatarWaterLineHeight, 0.4f, 0.001f, 2.0f);
+    SETTING(Float, WaterDepth, 0.6f, 0.0f, 2.0f);
+    SETTING(Float, AngularInertia, 0.001f, 0.0f, 0.01f);
+    SETTING(Float, AngularDampening, 0.95f, 0.8f, 1.0f);
+    SETTING(Float, ForwardTorqueScale, 1.0f, 0.0f, 4.0f);
+    SETTING(Float, UpTorqueScale, 1.0f, 0.0f, 4.0f);
+    SETTING(Float, MaxJumpPressTime, 0.33337f, 0.0f, 2.0f);
+    SETTING(Float, MaxDuckPressTime, 5.0f, 1.0f, 20.0f);
+    SETTING(Float, MinTimeBetweenJumps, 0.0f, 0.0f, 10.0f);
+    SETTING(Float, MinTimeBetweenDucks, 0.75f, 0.0f, 2.0f);
+    SETTING(Float, JumpHoldForceScale, 0.0f, 0.0f, 50.0f);
+    SETTING(Float, DuckForceScale, 5.0f, 1.0f, 10.0f);
+    SETTING(Float, MaxCrashDamageSpeed, 0.0f, 10.0f, 50.0f);
+    SETTING(Float, MinCrashForEffect, 0.1f, 0.0f, 1.0f);
+    SETTING(Float, Min2CrashForEffect, 0.2f, 0.0f, 1.0f);
+    SETTING(Float, CrashDamage, 0.2f, 0.0f, 0.5f);
+    SETTING(Float, JumpReleaseForceScale, 20.0f, 100.0f, 400.0f);
+    SETTING(Float, ControlForceOutOfWater, 3.0f, 0.0f, 50.0f);
+    SETTING(Float, ControlForceInWater, 10.0f, 5.0f, 50.0f);
+    SETTING(Float, TurningTorqueScale, 1.0f, 0.0f, 5.0f);
+    SETTING(Float, LandHardLimit, 0.0f, 10.0f, 50.0f);
+    SETTING(Float, AccelForceInWater, 0.0f, 0.0f, 20.0f);
+    SETTING(Float, AccelForceOutOfWater, 0.0f, 0.0f, 20.0f);
+    SETTING(Float, BrakeForceInWater, 0.0f, 0.0f, 20.0f);
+    SETTING(Float, BrakeForceOutOfWater, 0.0f, 0.0f, 20.0f);
+    SETTING(Float, WoodCrashDamage, 0.2f, 0.0f, 0.5f);
+    SETTING(Float, StoneCrashDamage, 0.2f, 0.0f, 0.5f);
+    SETTING(Float, SandCrashDamage, 0.2f, 0.0f, 0.5f);
+    SETTING(Float, DirtCrashDamage, 0.2f, 0.0f, 0.5f);
+    SETTING(Float, WetBeachCrashDamage, 0.2f, 0.0f, 0.5f);
+    SETTING(Float, SlowCrashDamage, 0.2f, 0.0f, 0.5f);
+    SETTING(Float, ManaBurnRate, 5.0f, 0.0f, 10.0f);
+    SETTING(Float, JujuAccelStrength, 10.0f, 0.0f, 20.0f);
+    SETTING(Float, MomentumMaintainWeight, 0.2f, 0.0f, 1.0f);
+    SETTING(Float, TurnLeanScale, 1.0f, -1.0f, 1.0f);
+    SETTING(Float, MinTimeBetweenAttacks, 0.0f, 0.0f, 1.0f);
+    SETTING(Float, RRWoodySpearDamage, 0.05f, 0.0f, 0.5f);
+}
+
+// Fixed values for the things on the river, which read no settings: CRiverFloater and CRiverRunWoody. Four of them differ from the
+// registered defaults.
+void AvatarFloatTuning__SetDefaults(AvatarFloatTuning* self)
+{
+    self->GravityStrength = 14.0f;
+    self->HardSurface = 1;
+    self->CollisionLayer = 0;
+    self->InverseAvatarMass = 2.0f;
+    self->FlowForceScale = 2.0f;
+    self->AvatarHeight = 1.0f;
+    self->AvatarWaterLineHeight = 0.4f;
+    self->WaterDepth = 0.6f;
+    self->AngularInertia = 0.0015f;
+    self->AngularDampening = 0.9f;
+    self->ForwardTorqueScale = 2.0f;
+    self->UpTorqueScale = 2.0f;
+    self->MaxJumpPressTime = 0.33337f;
+    self->MaxDuckPressTime = 5.0f;
+    self->MinTimeBetweenJumps = 0.0f;
+    self->MinTimeBetweenDucks = 0.75f;
+    self->JumpHoldForceScale = 0.0f;
+    self->DuckForceScale = 5.0f;
+    self->MaxCrashDamageSpeed = 0.0f;
+    self->MinCrashForEffect = 0.1f;
+    self->Min2CrashForEffect = 0.2f;
+    self->CrashDamage = 0.2f;
+    self->JumpReleaseForceScale = 20.0f;
+    self->ControlForceOutOfWater = 3.0f;
+    self->ControlForceInWater = 10.0f;
+    self->TurningTorqueScale = 1.0f;
+    self->LandHardLimit = 0.0f;
+    self->AccelForceInWater = 0.0f;
+    self->AccelForceOutOfWater = 0.0f;
+    self->BrakeForceInWater = 0.0f;
+    self->BrakeForceOutOfWater = 0.0f;
+    self->WoodCrashDamage = 0.2f;
+    self->StoneCrashDamage = 0.2f;
+    self->SandCrashDamage = 0.2f;
+    self->DirtCrashDamage = 0.2f;
+    self->WetBeachCrashDamage = 0.2f;
+    self->SlowCrashDamage = 0.2f;
+    self->ManaBurnRate = 5.0f;
+    self->JujuAccelStrength = 10.0f;
+    self->MomentumMaintainWeight = 0.2f;
+    self->TurnLeanScale = 1.0f;
+    self->MinTimeBetweenAttacks = 0.0f;
+    self->RRWoodySpearDamage = 0.05f;
+}
+}
+
+// The emitters are cleared by their constructors, before the handlers are bound.
+static inline AvatarFloatKayakState* InitEmitters(AvatarFloatKayakState* s)
+{
+    FloatEmitter__ctor(Emitter(s, EMITTER_JUJU_HOVER));
+    FloatEmitter__ctor(Emitter(s, EMITTER_JUJU_HOVER2));
+    FloatEmitter__ctor(Emitter(s, EMITTER_WAKE));
+    return s;
+}
+
+AvatarFloatKayakState::AvatarFloatKayakState(CAvatar* a, AvatarModeFloat* m)
+    : AvatarFloatState(a, m),
+      onStick(InitEmitters(this), &AvatarFloatKayakState::Steer),
+      onJumpPressed(this, &AvatarFloatKayakState::JumpPressed),
+      onJumpReleased(this, &AvatarFloatKayakState::JumpReleased),
+      onDuckPressed(this, &AvatarFloatKayakState::DuckPressed),
+      onDuckReleased(this, &AvatarFloatKayakState::DuckReleased),
+      onAttackA(this, &AvatarFloatKayakState::AttackA),
+      onAttackB(this, &AvatarFloatKayakState::AttackB)
+{
+    jumpTime = 0.0f;
+    duckTime = 0.0f;
+    jumping = 0;
+    ducking = 0;
+    attackTime = 1000.0f;
+    unk_1A4 = 0;
+}
+
+void AvatarFloatKayakState::Init()
+{
+    AvatarInputMap* map = &inputs;
+    map->stick = &onStick;
+    map->handlers[AVATAR_INPUT_A][AVATAR_INPUT_PRESSED] = &onJumpPressed;
+    map->handlers[AVATAR_INPUT_A][AVATAR_INPUT_RELEASED] = &onJumpReleased;
+    map->handlers[AVATAR_INPUT_X][AVATAR_INPUT_PRESSED] = &onDuckPressed;
+    map->handlers[AVATAR_INPUT_X][AVATAR_INPUT_RELEASED] = &onDuckReleased;
+    map->handlers[AVATAR_INPUT_L_X][AVATAR_INPUT_PRESSED] = &onDuckPressed;
+    map->handlers[AVATAR_INPUT_L_X][AVATAR_INPUT_RELEASED] = &onDuckReleased;
+    map->handlers[AVATAR_INPUT_Y][AVATAR_INPUT_PRESSED] = &onAttackB;
+    inputs.handlers[AVATAR_INPUT_B][AVATAR_INPUT_PRESSED] = &onAttackA;
+    map->handlers[AVATAR_INPUT_R][AVATAR_INPUT_PRESSED] = &onAttackB;
+    map->handlers[AVATAR_INPUT_Z][AVATAR_INPUT_PRESSED] = &onAttackA;
+}
+
+void AvatarFloatKayakState::Begin()
+{
+    AvatarFloatState::Begin();
+    FloatEmitter__Create(Emitter(this, EMITTER_JUJU_HOVER), "JujuHoverEmitter", avatar);
+    FloatEmitter__Create(Emitter(this, EMITTER_JUJU_HOVER2), "JujuHoverEmitter2", avatar);
+    FloatEmitter__Create(Emitter(this, EMITTER_WAKE), "WakeEmitter", avatar);
+    F32 x, y;
+    CAvatar__GetStick(avatar, &x, &y);
+    Steer(x, y);
+    mode->body.force.Zero();
+    // Everything is allowed at once.
+    SetJump(this, 0, mode->tuning->MinTimeBetweenJumps);
+    SetDuck(this, 0, mode->tuning->MinTimeBetweenDucks);
+    attackTime = mode->tuning->MinTimeBetweenAttacks;
+    if (HasHardSurface(mode)) AvatarModeFloat__PlayEvent(mode, 0, ANIM_FLOAT, 0.0f);
+    CCameraMgr* camera = avatar->camera;
+    savedCameraMode = camera->stack.CurrentId();
+    if (savedCameraMode != kFlexibleCam) {
+        CCameraMgr__SetBlendTime(camera, 0.5f);
+        if (camera->stack.SetCurrent(kFlexibleCam)) camera->BlendFromHere();
+    }
+}
+
+void AvatarFloatKayakState::End() {}
+
+// Counts down the stun. After it the avatar wakes up and cannot be hurt for 3 seconds.
+void AvatarFloatKayakState::UpdateAppear()
+{
+    if (avatar->stunTime > 0.0f) {
+        Approach(avatar->stunTime, 0.0f, gTime.dt);
+        if (avatar->stunTime == 0.0f) {
+            avatar->Hide(0);
+            CAvatar__StartAnimation(avatar, ANIM_WAKE_UP, 1, 1, 0, 1);
+            avatar->invulnerableTime = 3.0f;
+        }
+        CAvatar__EnableControl(avatar, 1);
+    }
+}
+
+// Shows the avatar at once, awake, and protects it for 3 seconds.
+void AvatarFloatKayakState::Appear()
+{
+    avatar->Hide(0);
+    CAvatar__StartAnimation(avatar, ANIM_WAKE_UP, 1, 1, 0, 1);
+    avatar->invulnerableTime = 3.0f;
+    CAvatar__EnableControl(avatar, 1);
+}
+
+// A pressed, in the water. With HardSurface the float jumps at once, otherwise the jump is charged until the
+// button is released. FloatingBody::jumped is 1 from a jump until the float is back in the water.
+void AvatarFloatKayakState::JumpPressed()
+{
+    if (jumpTime < mode->tuning->MinTimeBetweenJumps) return;
+    if (jumping || ducking) return;
+    if (!AvatarGetScriptVarInt(avatar, "RR_jump_enabled", 0)) return;
+    FloatingBody* body = &mode->body;
+    if (body->submersion <= 0.0f) return;
+    if (HasHardSurface(mode)) {
+        float up = mode->tuning->JumpReleaseForceScale;
+        body->jumped = 1;
+        mode->Push(mode->body.surface.ToLocal(Vec3f(0.0f, up, 0.0f)), gTime.dt);
+        CActor__SetAnimScriptVarInt(avatar, "jumpType", 1, 0);
+        AvatarModeFloat__PlayEvent(mode, "Float_JumpTrigger", ANIM_FLOAT_JUMP, 0.0f);
+        jumpTime = 0.0f;
+    } else {
+        RideAnimation(avatar);
+        jumpTime = 0.0f;
+        jumping = 1;
+        CActor__SetAnimScriptVarInt(avatar, "jumpType", 0, 0);
+        AvatarModeFloat__PlayEvent(mode, "Float_JumpCharge", ANIM_FLOAT_JUMP, 0.0f);
+    }
+}
+
+// A released: jumps with the share of the force that the button was held for.
+void AvatarFloatKayakState::JumpReleased()
+{
+    if (!jumping) return;
+    if (HasHardSurface(mode)) return;
+    float up = jumpTime * mode->tuning->JumpReleaseForceScale / mode->tuning->MaxJumpPressTime;
+    mode->body.jumped = 1;
+    mode->Push(Vec3f(0.0f, up, 0.0f), gTime.dt);
+    CActor__SetAnimScriptVarInt(avatar, "jumpType", 1, 0);
+    AvatarModeFloat__PlayEvent(mode, "Float_JumpTrigger", ANIM_FLOAT_JUMP, 0.0f);
+    jumpTime = 0.0f;
+    jumping = 0;
+}
+
+// X pressed, in the water: ducks.
+void AvatarFloatKayakState::DuckPressed()
+{
+    AvatarModeFloat* mode = this->mode;
+    if (duckTime < mode->tuning->MinTimeBetweenDucks) return;
+    if (ducking || jumping) return;
+    if (!(mode->body.submersion > 0.0f)) return;
+    RideAnimation(avatar);
+    duckTime = 0.0f;
+    ducking = 1;
+    AvatarModeFloat__PlayEvent(this->mode, "Float_DuckStart", ANIM_DUCK, 0.0f);
+}
+
+// X released: comes up again.
+void AvatarFloatKayakState::DuckReleased()
+{
+    if (ducking) {
+        ducking = 0;
+        duckTime = 0.0f;
+        AvatarModeFloat__PlayEvent(mode, "Float_DuckEnd", ANIM_DUCK_END, 0.0f);
+    }
+}
+
+// The two attacks. They exist only in Silverfin River, without HardSurface and with a MinTimeBetweenAttacks.
+void AvatarFloatKayakState::AttackB()
+{
+    AvatarModeFloat* mode = this->mode;
+    if (HasHardSurface(mode)) return;
+    if (gWorld->setup->level != LEVEL_ST1RR2) return;
+    float pause = mode->tuning->MinTimeBetweenAttacks;
+    if (Abs(pause) < 1e-07f) return;
+    if (attackTime < pause) return;
+    attackTime = 0.0f;
+    AvatarModeFloat__PlayEvent(mode, "whoosh", ANIM_ATTACK_B, 0.0f);
+}
+
+void AvatarFloatKayakState::AttackA()
+{
+    AvatarModeFloat* mode = this->mode;
+    if (HasHardSurface(mode)) return;
+    if (gWorld->setup->level != LEVEL_ST1RR2) return;
+    float pause = mode->tuning->MinTimeBetweenAttacks;
+    if (Abs(pause) < 1e-07f) return;
+    if (attackTime < pause) return;
+    attackTime = 0.0f;
+    AvatarModeFloat__PlayEvent(mode, "whoosh", ANIM_ATTACK_A, 0.0f);
+}
+
+// Steers with the stick: x turns the float and pushes it sideways, y pushes it forward or brakes. The avatar leans with x,
+// except in Bedlam Falls and Barrel Blitz.
+void AvatarFloatKayakState::Steer(float x, float y)
+{
+    int level = gWorld->setup->level;
+    ts_Actor* ts = avatar->ts;
+    if (level != LEVEL_ST1RR1 && level != LEVEL_D_KUALIFIER) {
+        int animation = (S16)ts_GetCurrentScript(ts, TS_THREAD_ANIM);
+        if (Abs(x) >= 0.1f) {
+            if (x > 0.0f) {
+                if (animation == ANIM_FLOAT) {
+                    AvatarModeFloat__PlayEvent(mode, 0, ANIM_LEAN_RIGHT, 0.0f);
+                    animation = ANIM_LEAN_RIGHT;
+                } else if (animation == ANIM_LEAN_LEFT) {
+                    AvatarModeFloat__PlayEvent(mode, 0, ANIM_LEFT_TO_RIGHT, 0.0f);
+                    animation = ANIM_LEAN_RIGHT;
+                }
+            } else {
+                if (animation == ANIM_FLOAT) {
+                    AvatarModeFloat__PlayEvent(mode, 0, ANIM_LEAN_LEFT, 0.0f);
+                    animation = ANIM_LEAN_LEFT;
+                } else if (animation == ANIM_LEAN_RIGHT) {
+                    AvatarModeFloat__PlayEvent(mode, 0, ANIM_RIGHT_TO_LEFT, 0.0f);
+                    animation = ANIM_LEAN_LEFT;
+                }
+            }
+        } else if (animation == ANIM_LEAN_LEFT || animation == ANIM_LEAN_RIGHT) {
+            AvatarModeFloat__PlayEvent(mode, 0, ANIM_FLOAT, 0.0f);
+            animation = ANIM_FLOAT;
+        }
+        // The lean animations hold a pose for each stick position.
+        if (animation == ANIM_LEAN_LEFT || animation == ANIM_LEAN_RIGHT)
+            CActor__SetFrameFraction(avatar, 0, (-x * mode->tuning->TurnLeanScale + 1.0f) * 0.5f);
+    }
+    mode->body.torque = Vec3f(0.0f, -x * mode->tuning->TurningTorqueScale, 0.0f);
+    float force;
+    if (mode->body.submersion < 0.2f) force = mode->tuning->ControlForceOutOfWater;
+    else force = mode->tuning->ControlForceInWater;
+    AddForce(mode, Vec3f(x * force, 0.0f, 0.0f));
+    if (y < 0.0f) {
+        if (mode->body.submersion < 0.2f) force = mode->tuning->BrakeForceOutOfWater;
+        else force = mode->tuning->BrakeForceInWater;
+    } else {
+        if (mode->body.submersion < 0.2f) force = mode->tuning->AccelForceOutOfWater;
+        else force = mode->tuning->AccelForceInWater;
+    }
+    AddForce(mode, Vec3f(0.0f, 0.0f, y * -force));
+}
+
+// Speed of the paddling, 1 is normal.
+void AvatarFloatKayakState__SetPaddleRate(AvatarFloatKayakState* self, float rate)
+{
+    AvatarSetScriptVarFloat(self->avatar, "paddleRate", rate, 0);
+    S16 animation = RideAnimation(self->avatar);
+    if (animation == ANIM_LEAN_LEFT || animation == ANIM_LEAN_RIGHT) AnimPlayer__SetRate(&self->avatar->ts->players[0], rate);
+}
+
+// The functions named Dropped are not in the game: its linker dropped what nothing calls, but kept the constants and strings. What
+// the code did with them is a guess.
+extern "C" float AvatarFloatKayakState__Dropped1(float percent) { return percent > 80.0f ? 100.0f : percent; }
+
+// Pushes the float forward with juju, less when it is not fully in the water.
+void AvatarFloatKayakState__JujuAccelerate(AvatarFloatKayakState* self)
+{
+    AvatarModeFloat* mode = self->mode;
+    float share = mode->body.submersion;
+    if (share > 1.0f) share = 1.0f;
+    AddForce(mode, Vec3f(0.0f, 0.0f, -mode->tuning->JujuAccelStrength * share));
+}
+
+// A guess by its string.
+extern "C" void AvatarFloatKayakState__Dropped2(AvatarFloatKayakState* self, char* out) { sprintf(out, "Coverage=%f", self->mode->body.submersion); }
+
+// Burns juju to speed the float up, as long as the avatar uses it and has enough.
+void AvatarFloatKayakState::BeginStep()
+{
+    AvatarFloatState::BeginStep();
+    if (Abs(mode->tuning->ManaBurnRate) < 1e-07f) return;
+    if (AvatarInventory__WantsPower(avatar->inventory) && AvatarInventory__PayJuju(avatar->inventory, 0, mode->tuning->ManaBurnRate)) {
+        AvatarFloatKayakState__JujuAccelerate(this);
+        AvatarFloatKayakState__SetPaddleRate(this, 2.0f);
+        mode->body.hovering = 1;
+        FloatEmitter__Activate(Emitter(this, EMITTER_JUJU_HOVER));
+    } else {
+        AvatarFloatKayakState__SetPaddleRate(this, 1.0f);
+        mode->body.hovering = 0;
+        FloatEmitter__Deactivate(Emitter(this, EMITTER_JUJU_HOVER));
+        FloatEmitter__Deactivate(Emitter(this, EMITTER_JUJU_HOVER2));
+    }
+}
+
+// Runs the times of jump, duck and attack, and notices when the float comes down on the water or leaves it.
+void AvatarFloatKayakState::EndStep(F32 dt)
+{
+    push.Zero();
+    float limit;
+    if (jumping) limit = mode->tuning->MaxJumpPressTime;
+    else limit = mode->tuning->MinTimeBetweenJumps;
+    if (jumpTime < limit) {
+        jumpTime += dt;
+        if (jumpTime >= limit) {
+            jumpTime = limit;
+            if (!jumping) {
+                FloatingBody* body = &mode->body;
+                if (body->submersion > 0.0f) body->jumped = 0;
+            }
+        }
+    }
+    if (ducking) limit = mode->tuning->MaxDuckPressTime;
+    else limit = mode->tuning->MinTimeBetweenDucks;
+    if (duckTime < limit) {
+        duckTime += dt;
+        if (duckTime >= limit) duckTime = limit;
+    }
+    if (attackTime < mode->tuning->MinTimeBetweenAttacks) attackTime += dt;
+    mode->body.force.Zero();
+    mode->body.weight = 1.0f;
+    AvatarFloatState::EndStep(dt);
+    FloatingBody* body = &mode->body;
+    if (body->lastSubmersion == 0.0f && body->submersion != 0.0f) {
+        body->jumped = 0;
+        RayHit hit;
+        avatar->floatHit->Get(&hit);
+        Vec3f vel = avatar->vel;
+        if (hit.surface != kNoSurface) vel -= hit.color;      // the flow of the river
+        float hard = mode->tuning->LandHardLimit;
+        if (LenSq(vel) > hard * hard) AvatarModeFloat__PlayEvent(mode, "Float_LandedHard", ANIM_LAND, 0.0f);
+        else AvatarModeFloat__PlayEvent(mode, "Float_Landed", ANIM_LAND, 0.0f);
+        FloatEmitter__Activate(Emitter(this, EMITTER_WAKE));
+    } else {
+        body = &mode->body;
+        if (body->lastSubmersion != 0.0f && body->submersion == 0.0f) {
+            AvatarModeFloat__PlayEvent(mode, "Float_Catch_Air", -1, 0.0f);
+            FloatEmitter__Deactivate(Emitter(this, EMITTER_WAKE));
+        }
+    }
+}
+
+// Pushes the float down while a jump is charged or the avatar ducks, and ends both after their longest time.
+void AvatarFloatKayakState::Step(F32 dt)
+{
+    if (!(Abs(dt) < 1e-07f)) {
+        if (jumping) {
+            if (jumpTime >= mode->tuning->MaxJumpPressTime) JumpReleased();
+            else mode->Push(Vec3f(0.0f, -mode->tuning->JumpHoldForceScale, 0.0f), dt);
+        }
+        if (ducking) {
+            if (duckTime >= mode->tuning->MaxDuckPressTime) DuckReleased();
+            else mode->Push(Vec3f(0.0f, -mode->tuning->DuckForceScale, 0.0f), dt);
+        }
+    }
+    AvatarFloatState::Step(dt);
+}
+
+int AvatarFloatKayakState::ResolveContact(CActor* other, Contact* contact, int arg)
+{
+    Contact* c = contact;
+    F32 distance;
+    if (!CAvatar__NeedsPushOut(avatar, other, &c, arg, &distance) || arg) return kContactIgnored;
+    Vec3f point, normal;
+    U8 surfaceA, surfaceB;
+    F32 back, front;
+    if (!Contact__GetPlane(c, &point, &normal)) return kContactTooLate;
+    Contact__GetSurfaces(c, &point, &normal, &surfaceA, &surfaceB);
+    Contact__GetDepths(c, &point, &normal, &back, &front);
+    return AvatarModeFloat__TouchSurface(mode, surfaceB, &point, &normal, back + front);
+}
+
+CollisionInterface* AvatarFloatKayakState::GetCollision(CStageEntity* other) { return CActor__GetCollisionInterface(avatar, other); }
+
+// Crashes into the other entity, with the normal turned towards the avatar.
+void AvatarFloatKayakState::Touch(CActor* other, Contact* contact)
+{
+    Vec3f point, normal;
+    U8 surfaceA, surfaceB;
+    if (!Contact__GetPlane(contact, &point, &normal)) return;
+    Contact__GetSurfaces(contact, &point, &normal, &surfaceA, &surfaceB);
+    if (other == contact->b) AvatarModeFloat__Crash(mode, surfaceB, &point, normal);
+    else AvatarModeFloat__Crash(mode, surfaceA, &point, -normal);
+}
+
+// When the avatar is shut off, the float no longer looks for the river surface (noSurface), unless there is juju to hover with.
+void AvatarFloatKayakState::HandleEvent(int id, void* data, CActor* sender)
+{
+    if (id != (EVENT_TO_AVATARS | EVENT_AVATAR_SHUT_OFF)) return;
+    if (!AvatarInventory__WantsPower(avatar->inventory)) {
+        mode->body.noSurface = 1;
+    } else {
+        float needed = mode->tuning->ManaBurnRate;
+        if (AvatarInventory__GetAmount(avatar->inventory, AVATAR_ITEM_JUJU) < needed) mode->body.noSurface = 1;
+        else FloatEmitter__Activate(Emitter(this, EMITTER_JUJU_HOVER2));
+    }
+}
+
+extern "C" {
+FloatEmitter* FloatEmitter__ctor(FloatEmitter* self)
+{
+    self->active = 0;
+    self->emitter = 0;
+    return self;
+}
+
+void FloatEmitter__Activate(FloatEmitter* self)
+{
+    if (!self->active && self->emitter) {
+        self->active = 1;
+        Emitter__Activate(self->emitter);
+    }
+}
+
+void FloatEmitter__Deactivate(FloatEmitter* self)
+{
+    if (self->active && self->emitter) {
+        self->active = 0;
+        Emitter__Deactivate(self->emitter);
+    }
+}
+
+// Creates the emitter at the avatar, switched off.
+void FloatEmitter__Create(FloatEmitter* self, const char* name, CAvatar* avatar)
+{
+    if (!self->emitter) {
+        int emitter = ParticleEmitter__Create(name, &avatar->CActor::pos, 0, 0, 0, 0, 0, 0, -1);
+        self->emitter = emitter;
+        if (emitter) Emitter__Deactivate(emitter);
+    }
+}
+}
+
+#undef SETTING

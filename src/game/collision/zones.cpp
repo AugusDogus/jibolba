@@ -1,0 +1,404 @@
+// Zones on the stage: spheres and oriented boxes, and the grid over the ground plane that finds the zones around a point.
+#include "game/functions.h"
+#include "game/collision.h"
+#include "game/inline/collision_pairs.h"
+#include "game/inline/zones.h"
+
+static inline Vec3f Half(const ObbShape& box) { return box.box.hi; }
+static inline void GetBoundsXZ(const ObbShape& box, RectXZ& r)
+{
+    float d = (Abs(box.rot->Col(0)) * Mat33(Half(box))).Ref().Sum();
+    r.minX = box.pos->x - d;
+    r.maxX = box.pos->x + d;
+    d = (Abs(box.rot->Col(2)) * Mat33(Half(box))).Ref().Sum();
+    r.minZ = box.pos->z - d;
+    r.maxZ = box.pos->z + d;
+}
+
+static inline void SetOrdered(RectXZ& r, float x0, float z0, float x1, float z1)
+{
+    r.Set(x0, z0, x1, z1);
+    if (r.minX > r.maxX) {
+        float t = r.maxX;
+        r.maxX = r.minX;
+        r.minX = t;
+    }
+    if (r.minZ > r.maxZ) {
+        float t = r.maxZ;
+        r.maxZ = r.minZ;
+        r.minZ = t;
+    }
+}
+static inline int Count(const ZoneCell* cell) { return cell->count; }
+static inline void Create(RingRef<Zone>& ring, int capacity, int grow, int own)
+{
+    ring.r = new Array<GP(Zone)>(capacity, grow);
+    ring.owns = own;
+}
+
+// ---- ZoneSphere ----
+
+ZoneSphere::ZoneSphere(int id, const Vec3f& center, float radius) : Zone(id)
+{
+    this->center = center;
+    this->radius = radius;
+}
+
+// The square around the circle that is sqrt(2) times as large.
+// (Named return value of g++: the result is written in place.)
+RectXZ ZoneSphere::GetBoundsXZ() return r;
+{
+    float d = radius * 1.4142f;
+    float minX = center.x - d;
+    float minZ = center.z - d;
+    float maxX = center.x + d;
+    float maxZ = center.z + d;
+    r.Set(minX, minZ, maxX, maxZ);
+}
+
+// Whether the centre is in the rectangle or a side of it touches the circle.
+int ZoneSphere::IntersectsRect(const RectXZ& r)
+{
+    int result = 0;
+    int inside = 0;
+    float x = center.x;
+    float z = center.z;
+    if (!(x < r.minX) && !(x > r.maxX) && !(z < r.minZ)) inside = z <= r.maxZ;
+    if (inside || ZoneSphere__IntersectsSegmentXZ(this, r.minX, r.minZ, r.maxX, r.minZ) || ZoneSphere__IntersectsSegmentXZ(this, r.maxX, r.minZ, r.maxX, r.maxZ) ||
+        ZoneSphere__IntersectsSegmentXZ(this, r.maxX, r.maxZ, r.minX, r.maxZ) || ZoneSphere__IntersectsSegmentXZ(this, r.minX, r.maxZ, r.minX, r.minZ))
+        result = 1;
+    return result;
+}
+
+int ZoneSphere::Contains(const Vec3f& p) { return DistSq(p, center) < radius * radius; }
+
+void ZoneSphere::DebugDraw()
+{
+    if (IsActive()) DebugDraw__Sphere(center, 0, radius);
+    else DebugDraw__Sphere(center, 2, radius);
+}
+
+// ---- ZoneBox ----
+
+ZoneBox::ZoneBox(int id, const ObbShape& from) : Zone(id), box(from) {}
+
+RectXZ ZoneBox::GetBoundsXZ()
+{
+    RectXZ r;
+    ::GetBoundsXZ(box, r);
+    return r;
+}
+
+// Tests the box against the rectangle, taken as a box from -10000 to 10000 in height.
+int ZoneBox::IntersectsRect(const RectXZ& r)
+{
+    AabbShape column;
+    Vec3f& lo = column.box.lo;
+    lo.x = r.minX;
+    lo.y = -10000.0f;
+    lo.z = r.minZ;
+    float x = r.maxX, z = r.maxZ;
+    Vec3f& hi = column.box.hi;
+    hi.x = x;
+    hi.y = 10000.0f;
+    hi.z = z;
+    AabbObbPair pair(0, &column, &box);
+    return pair.Test();
+}
+
+int ZoneBox::Contains(const Vec3f& p) { return box.Contains(p); }
+
+void ZoneBox::DebugDraw()
+{
+    if (IsActive()) OrientedBox__DebugDraw(&box, 0);
+    else OrientedBox__DebugDraw(&box, 2);
+}
+
+// ---- ZoneGrid ----
+
+extern "C" {
+// Constructor of ZoneGrid: a grid over the rectangle with cells of the given size, or larger ones if that makes more than maxCells in a direction.
+// By the rounding the longer side can still get maxCells + 1 of them.
+ZoneGrid* ZoneGrid__ctor(ZoneGrid* self, const RectXZ* rect, float cellSize, int maxCells)
+{
+    Create(self->zones, 8, 8, 1);
+    SetOrdered(self->rect, rect->minX, rect->minZ, rect->maxX, rect->maxZ);
+    float width = self->rect.Width();
+    float depth = self->rect.Depth();
+    self->invCellSize = 1.0f / cellSize;
+    self->cellSize = cellSize;
+    self->countX = (int)(width * self->invCellSize) + 1;
+    self->countZ = (int)(depth * self->invCellSize) + 1;
+    if (self->countX > maxCells || self->countZ > maxCells) {
+        float s = 1.0f / (float)maxCells;
+        self->cellSize = Max(width * s, depth * s);
+        self->invCellSize = 1.0f / self->cellSize;
+        self->countX = (int)(width * self->invCellSize) + 1;
+        self->countZ = (int)(depth * self->invCellSize) + 1;
+    }
+    self->built = 0;
+    self->lists = 0;
+    self->cells = 0;
+    self->table = 0;
+    self->everywhere = 0;
+    self->maxZones = 0;
+    return self;
+}
+
+// Destructor of ZoneGrid; deletes the zones as well.
+void ZoneGrid__dtor(ZoneGrid* self, int flags)
+{
+    if (self->table) delete[] self->table;
+    if (self->lists) delete[] self->lists;
+    delete[] self->cells;
+    self->zones.~RingRef<Zone>();
+    if (flags & 1) delete (char*)self;
+}
+
+// Adds a zone; 0 if the cells have been built already.
+int ZoneGrid__AddZone(ZoneGrid* self, Zone* zone)
+{
+    if (self->built || !zone) return 0;
+    self->zones.Add(zone);
+    return 1;
+}
+
+// Builds the cells: counts the zones of every cell, then makes the lists. 0 if there is no memory.
+int ZoneGrid__Build(ZoneGrid* self)
+{
+    int everywhere = 0;
+    S32* counts = new S32[self->countZ * self->countX];
+    if (!counts) return 0;
+    int i;
+    for (i = 0; i < self->countZ * self->countX; i++) counts[i] = 0;
+    int total = 0;
+    int used = 0;
+    for (i = 0; i < self->zones.Count(); i++) {
+        RectXZ r = self->zones.Get(i)->GetBoundsXZ();
+        if (ZoneGrid__IsBoundsEverywhere(self, &r)) {
+            everywhere++;
+            total++;
+        } else {
+            S32 x0, z0, x1, z1;
+            ZoneGrid__GetCellRange(self, &r, &x0, &z0, &x1, &z1);
+            for (int z = z0; z <= z1; z++) {
+                for (int x = x0; x <= x1; x++) {
+                    RectXZ cell = ZoneGrid__GetCellBounds(self, x, z);
+                    if (self->zones.Get(i)->IntersectsRect(cell)) {
+                        int k = ZoneGrid__GetCellIndex(self, x, z);
+                        if (counts[k] == 0) used++;
+                        counts[k]++;
+                        total++;
+                    }
+                }
+            }
+        }
+    }
+    int listBytes = total * sizeof(GP(Zone));
+    self->lists = new GP(Zone)[total];
+    if (!self->lists) {
+        if (counts) delete[] counts;
+        return 0;
+    }
+    int pos = 0;
+    self->cells = new ZoneCell[used + 1];
+    int bytes = listBytes + (used + 1) * sizeof(ZoneCell);
+    if (!self->cells) {
+        if (counts) delete[] counts;
+        return 0;
+    }
+    int next = 0;
+    self->table = new GP(ZoneCell)[self->countZ * self->countX];
+    bytes += self->countZ * self->countX * sizeof(GP(ZoneCell));
+    if (!self->table) {
+        if (counts) delete[] counts;
+        return 0;
+    }
+    int k = 0;
+    for (int z = 0; z < self->countZ; z++)
+        for (int x = 0; x < self->countX; x++) self->table[k++] = 0;
+    self->everywhere = &self->cells[next];
+    ZoneGrid__InitCellList(&self->cells[next], self->lists + pos, everywhere);
+    pos += everywhere;
+    next++;
+    for (i = 0; i < self->zones.Count(); i++) {
+        RectXZ r = self->zones.Get(i)->GetBoundsXZ();
+        if (ZoneGrid__IsBoundsEverywhere(self, &r)) {
+            ZoneGrid__AddToCellList(self->everywhere, self->zones.Get(i));
+            self->maxZones++;
+        } else {
+            S32 x0, z0, x1, z1;
+            ZoneGrid__GetCellRange(self, &r, &x0, &z0, &x1, &z1);
+            for (int z = z0; z <= z1; z++) {
+                for (int x = x0; x <= x1; x++) {
+                    RectXZ cell = ZoneGrid__GetCellBounds(self, x, z);
+                    if (self->zones.Get(i)->IntersectsRect(cell)) {
+                        int k = ZoneGrid__GetCellIndex(self, x, z);
+                        if (self->table[k] == 0) {
+                            self->table[k] = &self->cells[next];
+                            next++;
+                            ZoneGrid__InitCellList(self->table[k], self->lists + pos, counts[k]);
+                            pos += counts[k];
+                        }
+                        ZoneGrid__AddToCellList(self->table[k], self->zones.Get(i));
+                        int n = self->table[k]->count + self->everywhere->count;
+                        if (n > self->maxZones) self->maxZones = n;
+                    }
+                }
+            }
+        }
+    }
+    if (counts) delete[] counts;
+    DebugPrintf("ZoneGrid %dx%d used %d bytes.\n", self->countZ, self->countX, bytes);
+    self->built = 1;
+    return 1;
+}
+
+// Number of zones.
+int ZoneGrid__GetZoneCount(ZoneGrid* self) { return self->zones.Count(); }
+
+// Zone i, 0 if there is no such zone.
+Zone* ZoneGrid__GetZone(ZoneGrid* self, int i)
+{
+    if (i < 0 || i >= self->zones.Count()) return 0;
+    return self->zones.Get(i);
+}
+
+// The largest number of zones that a search can find.
+int ZoneGrid__GetMaxZones(ZoneGrid* self) { return self->maxZones; }
+
+// Writes the zones that contain the point to out, at most max. With sort they are sorted by id, but only if a zone touches
+// the cell of the point. The result is their number; 0 outside of the grid.
+int ZoneGrid__FindZones(ZoneGrid* self, const Vec3f* p, GP(Zone)* out, int max, int sort)
+{
+    if (!self->built) ZoneGrid__Build(self);
+    S32 x, z;
+    if (!ZoneGrid__GetCell(self, p, &x, &z)) return 0;
+    int n = 0;
+    int i;
+    for (i = 0; i < Count(self->everywhere) && n != max; i++) {
+        Zone* zone = self->everywhere->zones[i];
+        if (zone->Contains(*p)) out[n++] = zone;
+    }
+    ZoneCell* cell = self->table[ZoneGrid__GetCellIndex(self, x, z)];
+    if (cell) {
+        for (i = 0; i < cell->count && n != max; i++) {
+            Zone* zone = cell->zones[i];
+            if (zone->Contains(*p)) out[n++] = zone;
+        }
+        if (sort) qsort(out, n, sizeof(GP(Zone)), Zone__CompareIds);
+    }
+    return n;
+}
+
+// Compares two zones by id, for qsort.
+int Zone__CompareIds(const void* a, const void* b) { return (*(const GP(Zone)*)a)->Id() - (*(const GP(Zone)*)b)->Id(); }
+
+// The cell that the point is in; 0 outside of the grid.
+int ZoneGrid__GetCell(ZoneGrid* self, const Vec3f* p, S32* x, S32* z)
+{
+    float dx = p->x - self->rect.minX;
+    float fx = dx * self->invCellSize;
+    float dz = p->z - self->rect.minZ;
+    int ix = (int)fx;
+    *x = ix;
+    if (ix < 0 || ix >= self->countX) return 0;
+    int iz = (int)(dz * self->invCellSize);
+    *z = iz;
+    if (iz < 0 || iz >= self->countZ) return 0;
+    return 1;
+}
+
+// The cell that is nearest to the point.
+void ZoneGrid__GetClampedCell(ZoneGrid* self, float px, float pz, S32* x, S32* z)
+{
+    float fx = (px - self->rect.minX) * self->invCellSize;
+    float dz = pz - self->rect.minZ;
+    int ix = (int)fx;
+    *x = ix;
+    if (ix < 0) *x = 0;
+    else if (ix >= self->countX) *x = self->countX - 1;
+    int iz = (int)(dz * self->invCellSize);
+    *z = iz;
+    if (iz < 0) *z = 0;
+    else if (iz >= self->countZ) *z = self->countZ - 1;
+}
+
+// The rectangle of a cell.
+RectXZ ZoneGrid__GetCellBounds(ZoneGrid* self, int x, int z) return r;
+{
+    float size = self->cellSize;
+    float minX = (float)x * size + self->rect.minX;
+    float minZ = (float)z * size + self->rect.minZ;
+    r.minX = minX;
+    r.minZ = minZ;
+    r.maxX = minX + size;
+    r.maxZ = minZ + size;
+}
+
+// The cells that the rectangle touches.
+void ZoneGrid__GetCellRange(ZoneGrid* self, const RectXZ* rect, S32* x0, S32* z0, S32* x1, S32* z1)
+{
+    ZoneGrid__GetClampedCell(self, rect->minX, rect->minZ, x0, z0);
+    ZoneGrid__GetClampedCell(self, rect->maxX, rect->maxZ, x1, z1);
+}
+
+// Whether a zone with this rectangle goes into the list that every search visits: it covers at least half of the area of the grid, or it
+// lies outside of the grid.
+int ZoneGrid__IsBoundsEverywhere(ZoneGrid* self, const RectXZ* rect)
+{
+    int result = 0;
+    const RectXZ& grid = self->rect;
+    float area = rect->Width() * rect->Depth();
+    if (area >= grid.Width() * grid.Depth() * 0.5f) {
+        result = 1;
+    } else {
+        int touches = 0;
+        if (!(rect->maxX < grid.minX) && !(rect->minX > grid.maxX) && !(rect->minZ > grid.maxZ)) touches = rect->maxZ >= grid.minZ;
+        if (!touches) result = 1;
+    }
+    return result;
+}
+
+// Gives the cell an empty list with room for count zones.
+void ZoneGrid__InitCellList(ZoneCell* cell, GP(Zone)* zones, int count)
+{
+    cell->zones = zones;
+    cell->count = count;
+    for (int i = 0; i < cell->count; i++) cell->zones[i] = 0;
+}
+
+// Whether the circle of the sphere touches the segment on the ground plane.
+inline int ZoneSphere__IntersectsSegmentXZ(const ZoneSphere* self, float x0, float z0, float x1, float z1)
+{
+    // The segment is start + t * dir; its distance from the centre is the radius where a t^2 + 2 b t + c is 0.
+    float dirZ = z1 - z0;
+    float dirX = x1 - x0;
+    float startZ = z0 - self->center.z;
+    float startX = x0 - self->center.x;
+    float c = startX * startX + startZ * startZ - self->radius * self->radius;
+    float b = startX * dirX + startZ * dirZ;
+    float a = dirX * dirX + dirZ * dirZ;
+    float disc = b * b - a * c;
+    if (disc < 0.0f) return 0;
+    if (b >= 0.0f) return b * b <= disc;
+    float s = a + b;
+    int touches = 0;
+    if (s >= 0.0f || s * s <= disc) touches = 1;
+    return touches;
+}
+
+// Index of a cell in ZoneGrid::table.
+inline int ZoneGrid__GetCellIndex(ZoneGrid* self, int x, int z) { return z * self->countX + x; }
+
+// Puts the zone into the first free place of the list.
+inline void ZoneGrid__AddToCellList(ZoneCell* cell, Zone* zone)
+{
+    for (int i = 0; i < cell->count; i++) {
+        if (cell->zones[i] == 0) {
+            cell->zones[i] = zone;
+            return;
+        }
+    }
+}
+}

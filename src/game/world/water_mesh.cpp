@@ -1,0 +1,835 @@
+// Water surfaces (WaterMesh): creation, baked shadows, settings, per-frame animation and segment tests.
+#include "game/functions.h"
+#include "game/files.h"
+#include "game/lodbounds.h"
+#include "game/path.h"
+#include "game/query.h"
+#include "game/scene.h"
+#include "game/water.h"
+#include "game/inline/query_line.h"
+#include "game/inline/render_effect.h"
+#include "game/inline/water_helpers.h"
+
+// Size of a Material with six stages, without padding at its end.
+enum { kMaterialSize = 6 + 6 * sizeof(MaterialStage) };
+
+extern "C" {
+// Spreads the surface between the two paths of its settings; 0 if one is missing.
+int WaterPathMesh__BindPath(CWaterMgr* self, WaterPathMesh* mesh, WaterSurfaceDef* def)
+{
+    PathManager* paths = GetPathMgr();
+    if (!paths) return 0;
+    Path* a = PathManager__FindPath(paths, def->sidePathA, PathManager::kAllGroups);
+    Path* b = PathManager__FindPath(paths, def->sidePathB, PathManager::kAllGroups);
+    if (!a || !b) return 0;
+    return WaterPathMesh__SpreadBetweenPaths(mesh, a, b);
+}
+}
+
+// RayShape::SetMode in two steps, which Water__BakeShadows needs.
+static inline void SetRayMode(RayShape& ray, U32 mode)
+{
+    ray.flags &= ~kRayModeMask;
+    ray.flags |= mode & kRayModeMask;
+}
+
+static inline float Mix(float a, float b, float t) { return (b - a) * t + a; }
+static inline Color MixColors(const S32* a, const S32* b, float t)
+{
+    t = Clamp(t, 0.0f, 1.0f);
+    float red = Mix(a[0], b[0], t), green = Mix(a[1], b[1], t), blue = Mix(a[2], b[2], t), alpha = Mix(a[3], b[3], t);
+    Color c;
+    c.Set((int)red, (int)green, (int)blue, (int)alpha);
+    return c;
+}
+
+extern "C" {
+// Bakes shadows into the vertex colours. A cell with something up to 10 units above it gets the shadow colour. Then a
+// segment towards the light was meant to give a colour between shadow and default by the distance of the hit, and to mark the cell as
+// shadowed for a hit in the nearer half. A bug: ray.t is already the part of the segment, 0 to 1, and is divided by its length again, so
+// with the default length of 100 every hit gives nearly the shadow colour and marks the cell.
+void Water__BakeShadows(CWaterMgr* self, WaterMesh* mesh, WaterSurfaceDef* def)
+{
+    WaterCellChange change;
+    Vec3f up(0.0f, 1.0f, 0.0f);
+    up *= 10.0f;
+    Vec3f toLight = def->shadowLightSource;
+    toLight.y *= def->shadowLightYFactor;
+    NormFast(toLight);
+    toLight *= def->shadowTestD;
+    VertexBufferRef__BeginWrite(&mesh->vertices);
+    for (int y = 0; y < mesh->yPoints; y++) {
+        for (int x = 0; x < mesh->xPoints; x++) {
+            gCollision->pool.Rewind();
+            CQueryLine query(kClass_QueryLine[0], 0, 0);       // the constructor that this code needs
+            query.includeMask = kLayerWorld;
+            RayShape& ray = query.ray;
+            SetRayMode(ray, kRayAny);
+            Vec3f pos = WaterMesh__GetCellWorldPos(mesh, x, y);
+            ray.Set(pos, up);
+            if (gCollision->Find(&query)) {
+                change.mask = kCellChange_Color;
+                change.color = MixColors(def->shadowColor, def->defaultVertexColor, 0.0f);
+                WaterMesh__ChangeCell(mesh, x, y, &change);
+            }
+            SetRayMode(ray, kRayNearest);
+            query.ray.dir = toLight;
+            if (gCollision->Find(&query)) {
+                float t = ray.t / def->shadowTestD;
+                Color color = MixColors(def->shadowColor, def->defaultVertexColor, t);
+                change.mask = kCellChange_Color;
+                change.color = color;
+                if (t < 0.5f) {
+                    change.shadow = 1;
+                    change.mask = kCellChange_Color | kCellChange_Shadow;
+                }
+                WaterMesh__ChangeCell(mesh, x, y, &change);
+            }
+        }
+    }
+    VertexBufferRef__Flush(&mesh->vertices);
+}
+
+// Stops the waves of every cell that has something up to 1.5 units above it.
+void Water__AutoFindSurfaces(CWaterMgr* self, WaterMesh* mesh, WaterSurfaceDef*)
+{
+    WaterCellChange change;
+    change.mask = kCellChange_Stiffness;
+    change.stiffness = 0.0f;
+    Vec3f up(0.0f, 1.0f, 0.0f);
+    up *= 1.5f;
+    VertexBufferRef__BeginWrite(&mesh->vertices);
+    for (int y = 0; y < mesh->yPoints; y++) {
+        for (int x = 0; x < mesh->xPoints; x++) {
+            gCollision->pool.Rewind();
+            CQueryLine query;
+            query.includeMask = kLayerWorld;
+            RayShape& ray = query.ray;
+            ray.SetMode(kRayAny);
+            Vec3f pos = WaterMesh__GetCellWorldPos(mesh, x, y);
+            ray.Set(pos, up);
+            if (gCollision->Find(&query)) WaterMesh__ChangeCell(mesh, x, y, &change);
+        }
+    }
+    VertexBufferRef__Flush(&mesh->vertices);
+}
+
+// The functions named Dropped stand for functions that retail does not have: its linker dropped what nothing calls, but kept their
+// constants. The constants are retail's, the code is a guess.
+const char* Water__Dropped1(CWaterMgr* self)
+{
+    if (self->mode == CWaterMgr::kNormal) return "Normal";
+    if (self->mode == CWaterMgr::kUpdateOff) return "Physics off";
+    if (self->mode == CWaterMgr::kRenderOff) return "Render off";
+    if (self->mode == CWaterMgr::kAllOff) return "All off";
+    return "Water Debug: ERROR";
+}
+}
+
+WaterMesh::WaterMesh()
+{
+    float zero = 0.0f;
+    cells = 0;
+    instance = 0;
+    instanceInfo = 0;
+    material = 0;
+    stageCount = 0;
+    geometryAnimateLOD = zero;
+    textureAnimateLOD = zero;
+    nothingLOD = zero;
+    normals = 0;
+    lighting = 0;
+    needView = 0;
+    needNormals = 0;
+    levelSpeed = zero;
+    targetLevel = zero;
+    bumpMap = 0;
+    level = zero;
+    for (int i = 0; i < 6; i++) memset(&layers[i], 0, sizeof(WaterMeshLayer));
+    physics = 0;
+    ProcModel__AllocateGeometry(&model, 0);
+    pool = -1;
+    flags = 0;
+    layerCount = 0;
+    updated = 0;
+}
+
+WaterMesh::~WaterMesh()
+{
+    if (instance) SceneMgr__DetachInstance(instance, 0);
+    if (cells) delete[] (char*)cells;
+    if (normals) delete[] normals;
+    if (instance) {
+        if (instance->colors[0]) MemFree(instance->colors[0]);
+    }
+    if (instanceInfo) MemFree(instanceInfo);
+    if (instance) MemFree(instance);
+    if (material) MemFree(material);
+}
+
+extern "C" {
+// Not in the game, see Water__Dropped1.
+void WaterMesh__Dropped1(WaterMesh* self) { self->inverse.SetIdentity(); }
+
+// Sets the base colour and the texture layers; 0 if the texture file is missing.
+int WaterMesh__SetupMaterial(WaterMesh* self, Color* color, const char* textureFile, int count, WaterLayerParams* params)
+{
+    self->material = (Material*)MemAlloc(kMaterialSize, 8);
+    memset(self->material, 0, kMaterialSize);
+    self->stageCount = 0;
+    self->material->color = color->Word();
+    self->needView = 0;
+    if (textureFile) {
+        void* file = (void*)dblLoad(textureFile, 0, 0);
+        if (!file) return 0;
+        self->textures = (TextureSet*)dblFindSection(kChunkTextures, "1000", (DatabaseFile*)file, 0);
+        if (!self->textures) return 0;
+        self->material->count = count;
+        self->stageCount = count;
+        for (int i = 0; i < count; i++) {
+            self->material->stages[i].texture = TextureSet__GetTexture(self->textures, params[i].textureIndex);
+            self->material->stages[i].tevMode = params[i].tevMode;
+            self->material->stages[i].blendMode = params[i].blendMode;
+            self->material->stages[i].wrapS = 1;
+            self->material->stages[i].wrapT = 1;
+            self->material->stages[i].filter = params[i].filter;
+            self->material->stages[i].flags = params[i].diffuseMap;
+            if (i >= self->layerCount) {
+                self->material->stages[i].wrapS = 0;
+                self->material->stages[i].wrapT = 0;
+            }
+            self->layers[i].uWrap = params[i].uWrap;
+            self->layers[i].vWrap = params[i].vWrap;
+            self->layers[i].mapType = params[i].mapType;
+            self->layers[i].coordMode = WaterMesh__GetCoordMode(self, self->layers[i].mapType);
+            if (self->layers[i].coordMode == 1) {
+                self->needView = 1;
+                self->needNormals = 1;
+                if (self->layers[i].mapType != kWaterMap_Environment) {
+                    self->layers[i].localLight = params[i].light;
+                    NormFast(self->layers[i].localLight);
+                    self->layers[i].light = self->layers[i].localLight;
+                }
+            } else if (self->layers[i].coordMode == 2) {
+                self->layers[i].light.x = params[i].low;
+                self->layers[i].light.y = params[i].high;
+                self->layers[i].light.z = 0.5f / (self->layers[i].light.y - self->layers[i].light.x);
+            } else if (self->layers[i].mapType == kWaterMap_Turbulence) {
+                self->layers[i].light.x = params[i].low;
+                self->layers[i].light.y = params[i].high;
+            } else if (self->layers[i].mapType == kWaterMap_BumpMap) {
+                self->bumpMap = 1;
+                self->needNormals = 1;
+                self->layers[i].localLight = params[i].light;
+                NormFast(self->layers[i].localLight);
+                self->layers[i].light = self->layers[i].localLight;
+            }
+        }
+    }
+    return 1;
+}
+
+// Builds the grid, its vertices and strips and the instance. xSize and ySize are the size of the whole grid; without a color
+// the vertices are white. Needs the material of WaterMesh__SetupMaterial.
+int WaterMesh__Create(WaterMesh* self, int xPoints, int yPoints, float xSize, float ySize, int lighting, int lockEdges,
+                int wantVertexColors, int isSeeThru, int isVisible, Color* color)
+{
+    if (!self->material || xPoints <= 1 || yPoints <= 1) return 0;
+    self->lighting = lighting;
+    if (lighting) self->needNormals = 1;
+    self->xPoints = xPoints;
+    self->yPoints = yPoints;
+    self->dx = xSize / (float)(xPoints - 1);
+    self->dy = ySize / (float)(yPoints - 1);
+    self->invDx = 1.0f / self->dx;
+    self->invDy = 1.0f / self->dy;
+    self->cells = new WaterCell[xPoints * yPoints];
+    for (int i = 0; i < self->xPoints * self->yPoints; i++) self->cells[i].view.Zero();
+    if (!self->cells) return 0;
+    if (lockEdges) {
+        for (int y = 0; y < self->yPoints; y++) {
+            WaterCell* a = self->GetCell(0, y);
+            WaterCell* b = self->GetCell(self->xPoints - 1, y);
+            a->flags |= kWaterCell_Fixed;
+            b->flags |= kWaterCell_Fixed;
+        }
+        for (int x = 1; x < self->xPoints - 1; x++) {
+            WaterCell* a = self->GetCell(x, 0);
+            WaterCell* b = self->GetCell(x, self->yPoints - 1);
+            a->flags |= kWaterCell_Fixed;
+            b->flags |= kWaterCell_Fixed;
+        }
+    }
+    U32 texCoordSizes[8] = { 0 };
+    if (self->stageCount > 0) texCoordSizes[0] = 2;
+    if (self->stageCount > 1) texCoordSizes[1] = 2;
+    if (self->stageCount > 2) texCoordSizes[2] = 2;
+    if (self->stageCount > 3) texCoordSizes[3] = 2;
+    if (self->stageCount > 4) texCoordSizes[4] = 2;
+    if (self->stageCount > 5) texCoordSizes[5] = 2;
+    if (self->stageCount > 6) texCoordSizes[6] = 2;
+    if (self->stageCount > 7) texCoordSizes[7] = 2;
+    VertexBufferRef__Create(&self->vertices, self->yPoints * self->xPoints, 1, texCoordSizes);
+    VertexBufferRef__BeginWrite(&self->vertices);
+    int x, y, layer;
+    for (x = 0; x < self->stageCount; x++) {
+        MaterialStage& stage = self->material->stages[x];
+        ProcModel__SetLayer(&self->model, x, (S16)stage.texture, stage.tevMode, stage.wrapS, stage.wrapT, stage.filter, stage.blendMode);
+    }
+    for (x = 0; x < self->xPoints; x++) {
+        for (y = 0; y < self->yPoints; y++) {
+            for (layer = 0; layer < self->stageCount; layer++) {
+                Vec2f& uv = self->vertices.TexCoord(x + y * self->xPoints, layer);
+                uv.x = 0.0f;
+                uv.y = 0.0f;
+            }
+        }
+    }
+    ProcModel__SetVertices(&self->model, &self->vertices);
+    S16* strip = new S16[self->xPoints * 2];
+    for (y = 0; y < self->yPoints - 1; y++) {
+        for (x = 0; x < self->xPoints; x++) {
+            strip[x * 2] = x + y * self->xPoints;
+            strip[x * 2 + 1] = x + (y + 1) * self->xPoints;
+        }
+        ProcModel__AddStrip(&self->model, (U16*)strip, (U16)(self->xPoints * 2));
+    }
+    delete[] strip;
+    int ok = 1;
+    for (y = 0; y < self->xPoints - 1 && ok; y++)
+        if (!WaterMesh__InitColumns(self, y, y + 1)) ok = 0;
+    if (!ok) {
+        delete[] (char*)self->cells;
+        self->cells = 0;
+        return 0;
+    }
+    if (!WaterMesh__CreateInstance(self, isSeeThru, isVisible)) return 0;
+    Color white = { 0xff, 0xff, 0xff, 0xff };
+    if (!color) color = &white;
+    if (wantVertexColors || self->bumpMap) WaterMesh__FillVertexColors(self, color);
+    WaterMesh__InitCells(self);
+    // The clip rectangle is the grid, smaller by one step of the float format on every side.
+    F32 minX = 0.0f, minY = 0.0f, maxX = self->dx * (float)(self->xPoints - 1), maxY = self->dy * (float)(self->yPoints - 1);
+    ++*(S32*)&minX;
+    ++*(S32*)&minY;
+    --*(S32*)&maxX;
+    --*(S32*)&maxY;
+    self->hasClip = 1;
+    self->clip.Set(minX, minY, maxX, maxY);
+    self->worldBox = &self->instance->box;
+    VertexBufferRef__Flush(&self->vertices);
+    return 1;
+}
+
+// Switches the wave physics on (settings waveSpeed and viscosity, 0..1).
+void WaterMesh__EnablePhysics(WaterMesh* self, float waveSpeed, float viscosity)
+{
+    self->physics = 1;
+    waveSpeed = waveSpeed / self->dx;
+    float stiffness = waveSpeed * waveSpeed;
+    for (int y = 0; y < self->yPoints; y++) {
+        for (int x = 0; x < self->xPoints; x++) {
+            WaterCell* cell = self->GetCell(x, y);
+            if (cell->flags & kWaterCell_Fixed) continue;
+            cell->stiffness = stiffness;
+        }
+    }
+    self->damping = 1.0f - Clamp(viscosity, 0.0f, 1.0f);
+    if (self->instance) Matrix__InvertAffine(&self->instance->mtx, &self->inverse);
+}
+
+// Changes one cell; 0 if it is outside of the grid.
+int WaterMesh__ChangeCell(WaterMesh* self, int x, int y, WaterCellChange* change)
+{
+    if (x < 0 || x >= self->xPoints || y < 0 || y >= self->yPoints) return 0;
+    WaterCell* cell = self->GetCell(x, y);
+    if (change->mask & kCellChange_Fixed) {
+        if (change->fixed == 0) {
+            cell->flags &= ~kWaterCell_Fixed;
+        } else {
+            cell->flags |= kWaterCell_Fixed;
+            cell->stiffness = 0.0f;
+        }
+    }
+    if (change->mask & kCellChange_Pos) {
+        cell->pos = change->pos;
+        self->vertices.Pos(x + y * self->xPoints) = cell->pos;
+    }
+    if (change->mask & kCellChange_Stiffness) cell->stiffness = change->stiffness * change->stiffness;
+    if (change->mask & kCellChange_Color) self->vertices.Color(x + y * self->xPoints) = change->color.Word();
+    if (change->mask & kCellChange_Shadow) {
+        if (change->shadow) cell->flags |= kWaterCell_Shadow;
+        else cell->flags &= ~kWaterCell_Shadow;
+    }
+    return 1;
+}
+}
+
+// World bounds of an instance from the transformed box of its model.
+static inline void UpdateBoundsFromBox(Instance* inst)
+{
+    if (inst->state & kInstanceEffect) {
+        inst->effect->InitBounds(inst);
+    } else {
+        Model* model = inst->Lod(0.0f);
+        if (model) {
+            AABB__Transform(&model->box, &inst->box, &inst->mtx);
+            inst->center = AABB__GetCenter(&inst->box);
+            inst->radius = (inst->center - inst->box.lo).Ref().Length();
+        }
+    }
+}
+
+extern "C" {
+// Bounds from the rest positions of the cells. The first cell is left out.
+void WaterMesh__RecalcBounds(WaterMesh* self)
+{
+    Profiler__Start(PROFILE_ANIMATED_HEIGHT_FIELDS);
+    AABB__SetEmpty(&self->box);
+    for (int i = 1; i < self->xPoints * self->yPoints; i++) AABB__AddPoint(&self->box, &self->cells[i].pos);
+    self->center = AABB__GetCenter(&self->box);
+    self->radius = (self->center - self->box.lo).Length();
+    self->instance->center = self->instance->mtx.Transform(self->center);
+    UpdateBoundsFromBox(self->instance);
+    Profiler__Stop(PROFILE_ANIMATED_HEIGHT_FIELDS);
+}
+
+// Places the surface in the world and takes the lights of its layers into the space of the mesh.
+void WaterMesh__SetTransform(WaterMesh* self, const Mtx44* mtx)
+{
+    if (!self->instance) return;
+    self->instance->mtx = *mtx;
+    Matrix__InvertAffine(&self->instance->mtx, &self->inverse);
+    self->instance->UpdateBounds();
+    for (int i = 0; i < self->stageCount; i++) {
+        if (self->layers[i].coordMode == 1) self->layers[i].localLight = mtx->Unrotate(self->layers[i].light);
+    }
+}
+
+void WaterMesh__SetLODDistances(WaterMesh* self, float geometryAnimateLOD, float textureAnimateLOD, float nothingLOD)
+{
+    self->geometryAnimateLOD = geometryAnimateLOD;
+    self->textureAnimateLOD = textureAnimateLOD;
+    self->nothingLOD = nothingLOD;
+}
+}
+
+// The two fast noise types need a table with 0x80 values for one period.
+static inline void SetSignal(WaterSignal* signal, int type, float freq, float amp)
+{
+    if (freq == 0.0f || amp == 0.0f) type = kWaterSignal_None;
+    signal->amp = amp;
+    signal->type = type;
+    signal->freq = freq;
+    if (type == kWaterSignal_FastNoise || type == kWaterSignal_FastSmoothNoise) NoiseTable__Fill(&signal->noise, freq, 0x80);
+}
+
+extern "C" {
+void WaterMesh__SetHeightWave(WaterMesh* self, int type, float freq, float amp) { SetSignal(&self->wave, type, freq, amp); }
+
+void WaterMesh__SetXYWaves(WaterMesh* self, int xType, float xFreq, float xAmp, float yFreq, float yAmp, int yType)
+{
+    SetSignal(&self->xSignal, xType, xFreq, xAmp);
+    SetSignal(&self->ySignal, yType, yFreq, yAmp);
+}
+
+void WaterMesh__SetLayerWaves(WaterMesh* self, int layer, int uType, int vType, float uFreq, float uAmp, float vFreq, float vAmp)
+{
+    SetSignal(&self->layers[layer].uSignal, uType, uFreq, uAmp);
+    SetSignal(&self->layers[layer].vSignal, vType, vFreq, vAmp);
+}
+
+void WaterMesh__SetLayerFlow(WaterMesh* self, int layer, float uFlow, float vFlow)
+{
+    self->layers[layer].uFlow = uFlow;
+    self->layers[layer].vFlow = vFlow;
+}
+
+// Not in the game, see Water__Dropped1: perhaps the position of a cell in the flat grid.
+Vec3f WaterMesh__Dropped2(WaterMesh* self, int x, int y) { return Vec3f((float)x * self->dx, (float)y * self->dy, 0.0f); }
+
+// Pushes the surface at a point of the world, if the physics is on and the point is in the box of the surface.
+void WaterMesh__AddImpulseAt(WaterMesh* self, Vec3f* pos, float power)
+{
+    if (self->instance && self->physics) {
+        if (self->instance->box.Contains(*pos)) {
+            Vec3f local = self->inverse.TransformOnce(*pos);
+            self->AddImpulseBilinear(&local, power);
+        }
+    }
+}
+}
+
+// Length and direction with more steps than in math/geom.h: WaterMesh__Update needs their exact number.
+static inline float LengthSqRef(const Vec3f& v) { return (v * v).Ref().Ref().Ref().Sum(); }
+static inline float SumRef(const Vec3f& v) { return v.Ref().Sum(); }
+static inline float LengthSqSum(const Vec3f& v) { return SumRef((v * v).Ref()); }
+static inline Vec3f Direction(const Vec3f& v)
+{
+    Vec3f r = v;
+    float l = sqrtf(LengthSqSum(Self(r)));
+    Self(r) *= 1.0f / l;
+    return r;
+}
+
+static inline float Offset(WaterSignal& s, float base, float time, float phase) { return base + Evaluate(s, time, phase); }
+static inline void AddV(Vec2f& uv, float v) { uv.y += v; }
+static inline void SetTexCoord(WaterCell* cell, int layer, const Vec2f& uv)
+{
+    for (int i = 0; i < 2; i++) if (cell->texCoords[i][layer]) *cell->texCoords[i][layer] = uv;
+}
+static inline void SetNormal(WaterCell* cell, const Vec3f& n)
+{
+    for (int i = 0; i < 2; i++) if (cell->normals[i]) *cell->normals[i] = n;
+}
+// Packs a normal into the vertex colours, for the bump map.
+static inline void SetNormalColor(WaterCell* cell, const Vec3f& n)
+{
+    Vec3f one;
+    Self(one).Set(1.0f, 1.0f, 1.0f);
+    Vec3f v = (n + Self(one)) * 0.5f * 255.0f;
+    Color c;
+    c.r = (int)v.x;
+    c.g = (int)v.y;
+    c.b = (int)v.z;
+    c.a = 0xff;
+    for (int i = 0; i < 2; i++) if (cell->colors[i]) *cell->colors[i] = c;
+}
+
+extern "C" {
+// Moves the surface by one frame, if it was drawn in this one: the water level, the flow of the layers, the positions
+// of the cells near the camera, their texture coordinates and the normals. view is the view matrix.
+void WaterMesh__Update(WaterMesh* self, float dt, Mtx44* view)
+{
+    if (!self->cells) return;
+    if (self->flags & kWaterMesh_NoUpdate) return;
+    if (self->instance->info->drawnFrame != gSceneMgr.frame) return;
+    self->dt = dt;
+    self->time += dt;
+    Mtx44 mtx;
+    mtx = self->instance->mtx;
+    float height = mtx.m[3][1];
+    if (self->level != self->targetLevel) {
+        if (self->targetLevel < self->level) {
+            float d = self->levelSpeed * dt;
+            self->level -= d;
+            height -= d;
+            if (self->level < self->targetLevel) self->level = self->targetLevel;
+        } else {
+            float d = self->levelSpeed * dt;
+            self->level += d;
+            height += d;
+            if (self->level > self->targetLevel) self->level = self->targetLevel;
+        }
+    }
+    mtx.m[3][1] = height;
+    self->instance->mtx = mtx;
+    Vec3f viewPos;
+    viewPos = view->Pos();
+    Vec3f camera = view->Unrotate(viewPos);
+    Negate(camera);
+    Vec3f pos;
+    pos = self->instance->mtx.Pos();
+    (pos - camera).Length();        // not used
+    Vec3f origin;
+    origin = self->instance->mtx.Pos();
+    Vec3f localCamera(self->instance->mtx.Unrotate(camera - origin));
+    int updateNormals = 1;
+    float time = gTime.prevTime;
+    float frameTime = gTime.dt;
+    if (self->physics) WaterMesh__StepPhysics(self);
+    VertexBufferRef__BeginWrite(&self->vertices);
+    float geometryDistSq = self->geometryAnimateLOD * self->geometryAnimateLOD;
+    float textureDistSq = self->textureAnimateLOD * self->textureAnimateLOD;
+    int x, y, k;
+    for (int k = 0; k < self->stageCount; k++) {
+        if (!(__builtin_fabsf(self->layers[k].uFlow) < 1e-7f)) {
+            float t = self->layers[k].uTime;
+            float period = 1.0f / self->layers[k].uFlow;
+            t += frameTime;
+            period = __builtin_fabsf(period);
+            if (t > period) t -= period;
+            self->layers[k].uTime = t;
+        }
+        if (!(__builtin_fabsf(self->layers[k].vFlow) < 1e-7f)) {
+            float t = self->layers[k].vTime;
+            float period = 1.0f / self->layers[k].vFlow;
+            t += frameTime;
+            period = __builtin_fabsf(period);
+            if (t > period) t -= period;
+            self->layers[k].vTime = t;
+        }
+    }
+    for (y = 0; y < self->yPoints; y++) {
+        for (x = 0; x < self->xPoints; x++) {
+            WaterCell* cell = self->GetCell(x, y);
+            float distSq = LengthSqRef(cell->pos - localCamera);
+            int animateGeometry, animateTexture;
+            if (self->updated) {
+                animateGeometry = distSq < geometryDistSq;
+                animateTexture = distSq < textureDistSq;
+            } else {
+                animateGeometry = 1;
+                animateTexture = 1;
+            }
+            if (animateGeometry) {
+                if (self->needView) cell->view = Direction(localCamera - self->vertices.Pos(x + y * self->xPoints));
+                if ((cell->flags & kWaterCell_Fixed) == 0) {
+                    Vec3f p = cell->pos;
+                    if (self->xSignal.IsOn()) p.x = Offset(self->xSignal, p.x, time, cell->phase[0]);
+                    if (self->ySignal.IsOn()) p.y = Offset(self->ySignal, p.y, time, cell->phase[1]);
+                    if (self->wave.IsOn()) p.z = Offset(self->wave, p.z, time, cell->phase[2]);
+                    p.z += cell->height;
+                    self->vertices.Pos(x + y * self->xPoints) = p;
+                }
+            }
+            if (animateTexture) {
+                for (k = 0; k < self->stageCount; k++) {
+                    Vec2f uv;
+                    uv = cell->uv[k];
+                    if (self->layers[k].uFlow != 0.0f) uv.x += self->layers[k].uFlow * self->layers[k].uTime;
+                    if (self->layers[k].vFlow != 0.0f) AddV(uv, self->layers[k].vFlow * self->layers[k].vTime);
+                    if (self->layers[k].mapType == kWaterMap_Specular)
+                        self->GetSpecularCoord(x, y, &localCamera, &self->layers[k], &uv);
+                    else if (self->layers[k].mapType == kWaterMap_Environment)
+                        self->GetEnvironmentCoord(cell, &localCamera, &self->layers[k], &uv);
+                    else if (self->layers[k].mapType == kWaterMap_Turbulence)
+                        self->GetTurbulenceCoord(cell, &self->layers[k], &uv);
+                    else if (self->layers[k].coordMode == 2)
+                        self->GetHeightCoord(x, y, cell, &self->layers[k], &uv);
+                    if (self->layers[k].uSignal.IsOn() || self->layers[k].vSignal.IsOn()) {
+                        if (self->layers[k].uSignal.IsOn()) uv.x += Evaluate(self->layers[k].uSignal, time, (cell->uvPhase + k)->u);
+                        if (self->layers[k].vSignal.IsOn()) uv.y += Evaluate(self->layers[k].vSignal, time, (cell->uvPhase + k)->v);
+                    }
+                    self->vertices.TexCoord(x + y * self->xPoints, k).Set(uv.x, uv.y);
+                    SetTexCoord(cell, k, uv);
+                }
+            }
+        }
+    }
+    if (updateNormals && self->needNormals) {
+        for (y = 0; y < self->yPoints; y++) {
+            for (x = 0; x < self->xPoints; x++) {
+                WaterCell* cell = self->GetCell(x, y);
+                if (cell->flags & kWaterCell_Fixed) continue;
+                Vec3f normal = WaterMesh__ComputeNormal(self, x, y);
+                SetNormal(cell, normal);
+                if (self->bumpMap) SetNormalColor(cell, normal);
+            }
+        }
+    }
+    VertexBufferRef__Flush(&self->vertices);
+    self->updated = 1;
+}
+
+// World position of a cell at rest, the origin for a cell outside of the grid.
+Vec3f WaterMesh__GetCellWorldPos(WaterMesh* self, int x, int y)
+{
+    if (x < 0 || x >= self->xPoints || y < 0 || y >= self->yPoints) {
+        Vec3f zero;
+        zero.Zero();
+        return zero;
+    }
+    WaterCell* cell = self->GetCell(x, y);
+    return self->instance->mtx.Transform(cell->pos);
+}
+}
+
+// Nearest hit of a segment. The segment is cut at the edges of the grid, then the cells below it are tested. The flow is
+// always 0: only a river has one.
+int WaterMesh::CastSegment(const Segment* seg, void* result, Vec3f* flow)
+{
+    WaterHit* hit = (WaterHit*)result;
+    if (!Touches(*seg, *worldBox)) return 0;
+    Segment s;
+    s.a = inverse.Transform(seg->a);
+    s.b = inverse.Transform(seg->b);
+    float t;
+    // The grid lies in x and y, ClipRect works in x and z.
+    t = Self(s.a).y; Self(s.a).y = Self(s.a).z; Self(s.a).z = t;
+    t = s.b.y; s.b.y = s.b.z; s.b.z = t;
+    Segment cut;
+    if (!clip.Clip(&s.a, &s.b, &cut.a, &cut.b)) return 0;
+    t = cut.a.y; cut.a.y = cut.a.z; cut.a.z = t;
+    t = cut.b.y; cut.b.y = cut.b.z; cut.b.z = t;
+    if (cut.a.x > cut.b.x) { t = cut.a.x; cut.a.x = cut.b.x; cut.b.x = t; }
+    if (cut.a.y > cut.b.y) { t = cut.a.y; cut.a.y = cut.b.y; cut.b.y = t; }
+    int x0 = (int)(cut.a.x * invDx);
+    int x1 = (int)(cut.b.x * invDx);
+    int y0 = (int)(cut.a.y * invDy);
+    int y1 = (int)(cut.b.y * invDy);
+    if (x0 > 0) x0--;
+    if (x1 < xPoints - 2) x1++;
+    if (y0 > 0) y0--;
+    if (y1 < yPoints - 2) y1++;
+    hit->mesh = 0;
+    hit->t = 10000.0f;
+    VertexBufferRef__BeginWrite(&vertices);
+    for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++)
+            if (WaterMesh__CastSegmentCell(this, &cut, x, y, hit)) hit->mesh = this;
+    VertexBufferRef__Flush(&vertices);
+    if (!hit->mesh) return 0;
+    hit->pos = instance->mtx.Transform(hit->pos);
+    hit->normal = instance->mtx.Rotate(hit->normal);
+    if (flow) ZeroVec(*flow);
+    return 1;
+}
+
+extern "C" {
+// Segment in the space of the mesh against the two triangles between a cell and its neighbours.
+int WaterMesh__CastSegmentCell(WaterMesh* self, const Segment* seg, int x, int y, WaterHit* hit)
+{
+    Vec3f* corners[4];
+    int width = self->xPoints;
+    int row = x + y * width;
+    int nextRow = x + (y + 1) * width;
+    corners[0] = &self->vertices.Pos(row);
+    corners[1] = &self->vertices.Pos(row + 1);
+    corners[2] = &self->vertices.Pos(nextRow);
+    corners[3] = &self->vertices.Pos(nextRow + 1);
+    int found = 0;
+    if (WaterMesh__CastSegmentTriangle(self, seg, corners[0], corners[1], corners[2], hit) ||
+        WaterMesh__CastSegmentTriangle(self, seg, corners[1], corners[2], corners[3], hit)) found = 1;
+    return found;
+}
+}
+
+static inline int IsInsideXY(const Vec3f& a, const Vec3f& b, const Vec3f& c, const Vec3f& p)
+{
+    int ab = EdgeSide(b.x, b.y, p.x, p.y, a.x, a.y);
+    int bc = EdgeSide(c.x, c.y, p.x, p.y, b.x, b.y);
+    int ca = EdgeSide(a.x, a.y, p.x, p.y, c.x, c.y);
+    return Triangle__IsInsideFromEdgeSigns(ab, bc, ca);
+}
+
+extern "C" {
+// Segment against a triangle, whose inside is tested in x and y. Keeps the hit if it is nearer than hit->t.
+int WaterMesh__CastSegmentTriangle(WaterMesh* self, const Segment* seg, const Vec3f* a, const Vec3f* b, const Vec3f* c, WaterHit* hit)
+{
+    Vec3f normal = TriangleNormal(*a, *b, *c);
+    float t;
+    Vec3f pos;
+    if (HitPlane(seg, *a, normal, &t, &pos) && t < hit->t && IsInsideXY(*a, *b, *c, pos)) {
+        hit->pos = pos;
+        hit->normal = normal;
+        hit->t = t;
+        return 1;
+    }
+    return 0;
+}
+}
+
+// Position of a cell in the flat grid.
+static inline Vec4f GridPos(WaterMesh* self, int x, int y)
+{
+    Vec4f r((float)x * self->dx, (float)y * self->dy, 0.0f, 0.0f);
+    return r;
+}
+// Returns a copy that is not used; the code needs it.
+static inline Vec3f SetXYZ(Vec3f& v, const Vec4f& p) { v.Set(p.x, p.y, p.z); return v; }
+
+extern "C" {
+// Puts the vertices of two columns in their places and, with lighting, joins the cells to their normals.
+int WaterMesh__InitColumns(WaterMesh* self, int xa, int xb)
+{
+    Vec3f up(0.0f, 0.0f, 1.0f);
+    for (int y = 0; y < self->yPoints; y++) {
+        Vec4f p = GridPos(self, xa, y);
+        WaterCell* a = &self->cells[xa + y * self->xPoints];
+        WaterCell* b = &self->cells[xb + y * self->xPoints];
+        SetXYZ(self->vertices.Pos(xa + y * self->xPoints), p);
+        p = GridPos(self, xb, y);
+        SetXYZ(self->vertices.Pos(xb + y * self->xPoints), p);
+        if (self->lighting) {
+            a->AddNormal(&self->vertices.Normal(xa + y * self->xPoints));
+            b->AddNormal(&self->vertices.Normal(xb + y * self->xPoints));
+            SetNormal(a, up);
+            SetNormal(b, up);
+        }
+    }
+    return 1;
+}
+
+// Creates the instance that draws the surface.
+int WaterMesh__CreateInstance(WaterMesh* self, int isSeeThru, int isVisible)
+{
+    self->instance = (Instance*)MemAlloc(sizeof(Instance), 8);
+    self->instanceInfo = (InstanceInfo*)MemAlloc(sizeof(InstanceInfo), 8);
+    self->box.lo.Set(0.0f, 0.0f, -1.0f);
+    self->box.hi.Set((float)self->xPoints * self->dx, (float)self->yPoints * self->dy, 1.0f);
+    self->center = AABB__GetCenter(&self->box);
+    self->radius = Max((float)self->xPoints * self->dx, (float)self->yPoints * self->dy);
+    Instance__InitFromEffect(self, self->instance, self->instanceInfo, 1);
+    self->instance->state |= 1;
+    self->instance->flags |= 0x2000;
+    if (isSeeThru) {
+        self->instance->flags |= 8;
+        self->instance->state |= 0x80 | kInstanceNoZWrite;
+        self->instance->flags |= 0x400;
+    }
+    if (!isVisible) self->instance->flags |= kInstanceHidden;
+    if (!self->lighting) self->instance->flags |= 0x80;
+    self->instance->mtx.SetIdentity();
+    UpdateBoundsFromBox(self->instance);
+    return 1;
+}
+
+// Gives all vertices one colour.
+void WaterMesh__FillVertexColors(WaterMesh* self, Color* color)
+{
+    Color c = *color;
+    for (int y = 0; y < self->yPoints; y++)
+        for (int x = 0; x < self->xPoints; x++) self->vertices.SetColor(x + y * self->xPoints, c.Word());
+}
+}
+
+// 0..1
+static inline float Random() { return (float)(int)(U16)rand() * (1.0f / 65535.0f); }
+static inline void SetX(Vec2f& v, float x) { v.x = x; }
+static inline void SetY(Vec2f& v, float y) { v.y = y; }
+// Texture coordinates of a cell at rest, 0 in the middle of the grid.
+static inline Vec2f RestTexCoord(WaterMesh* self, int x, int y, int layer)
+{
+    Vec2f r;
+    float u = (float)x / (float)(self->xPoints - 1) * self->layers[layer].uWrap - self->layers[layer].uWrap * 0.5f;
+    float v = (float)y / (float)(self->yPoints - 1) * self->layers[layer].vWrap - self->layers[layer].vWrap * 0.5f;
+    r.x = u;
+    r.y = v;
+    return r;
+}
+
+extern "C" {
+// Puts all cells at rest, with random phases. If the layers need normals that are not in the vertices, the mesh gets
+// an array for them.
+void WaterMesh__InitCells(WaterMesh* self)
+{
+    Vec3f up(0.0f, 0.0f, 1.0f);
+    int nextNormal;
+    if (self->needNormals && !self->lighting) {
+        self->normals = new Vec3f[self->xPoints * self->yPoints];
+        nextNormal = 0;
+    }
+    for (int y = 0; y < self->yPoints; y++) {
+        for (int x = 0; x < self->xPoints; x++) {
+            WaterCell* cell = &self->cells[x + y * self->xPoints];
+            Vec4f p = GridPos(self, x, y);
+            cell->pos = *(Vec3f*)&p;
+            ((Vec3f*)cell->phase)->Set(Random() * kTwoPi, Random() * kTwoPi, Random() * kTwoPi);
+            cell->height = 0.0f;
+            cell->step = 0.0f;
+            cell->vel = 0.0f;
+            cell->stiffness = 0.0f;
+            for (int k = 0; k < self->stageCount; k++) {
+                cell->uv[k] = RestTexCoord(self, x, y, k);
+                cell->uvPhase[k].SetU(Random() * kTwoPi);
+                cell->uvPhase[k].SetV(Random() * kTwoPi);
+            }
+            if (self->needNormals && !self->lighting) {
+                cell->AddNormal(&self->normals[nextNormal++]);
+                SetNormal(cell, up);
+            }
+        }
+    }
+}
+}

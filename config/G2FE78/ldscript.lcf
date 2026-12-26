@@ -1,0 +1,65 @@
+MEMORY
+{
+    text : origin = $ORIGIN
+}
+
+SECTIONS
+{
+    GROUP:
+    {
+        $SECTIONS
+        .stack ALIGN(0x100):{}
+    } > text
+
+    /* SN's linker filled each section to a multiple of 32 bytes */
+    _stack_end = ($LAST_SECTION_SYMBOL + SIZEOF($LAST_SECTION_NAME) + 0x1F) & ~0x1F;
+    _stack_addr = (_stack_end + $STACKSIZE + 0x7) & ~0x7;
+    _db_stack_addr = (_stack_addr + 0x2000);
+    _db_stack_end = _stack_addr;
+    /* No 0x2000 debugger stack as in the MW template. Observed: __ArenaLo (0x80417500)
+       = _stack_addr (0x804174E0) + 0x20; how SN's linker derives the 0x20 is unknown */
+    __ArenaLo = _stack_addr + 0x20;
+    __ArenaHi = $ARENAHI;
+
+    /* g++ 2.95 lowers new/new[]/delete/delete[] to these builtins; in this game they are the
+       global allocator functions (bl targets verified by the DOL hash). */
+    __builtin_new = Heap_New;
+    __builtin_vec_new = Heap_NewArray;
+    __builtin_delete = Heap_Delete;
+    __builtin_vec_delete = Heap_DeleteArray;
+    fn_80190B8C = memset;
+    /* Write-gather pipe, a fixed hardware address */
+    GXWGFifo = 0xCC008000;
+}
+
+FORCEACTIVE
+{
+    $FORCEACTIVE
+    /* ai.c: unused, but in retail */
+    profile
+    __ai_src_time_end
+    __ai_src_time_start
+    /* CARDBios.c: unused, but in retail */
+    __CARDFreq
+    /* GXReadGPMetric: unused, but in retail */
+    GXReadGPMetric
+    /* GXInitLightSpot: unused, but in retail */
+    GXInitLightSpot
+    /* dolphin/vm/VM.c: an unreferenced variable that retail kept */
+    __VMUnused
+    /* GXSetVtxDescv, GXGetVtxDesc, GXGetVtxAttrFmt: unused, but in retail */
+    GXSetVtxDescv
+    GXGetVtxDesc
+    GXGetVtxAttrFmt
+    /* GDGeometry.c: GDSetVtxAttrFmtv, unused, but in retail */
+    GDSetVtxAttrFmtv
+    /* Files of which the game uses nothing: another function of theirs, not in retail, had pulled them in */
+    __infinity
+    sn_buf_ptr
+    _exit_dummy_ref
+    bad_alloc_what
+    _dtors_data
+    VarBitsLens
+}
+
+/* tools/project.py adds the list of files to keep: the objects with data that no source file owns yet. */

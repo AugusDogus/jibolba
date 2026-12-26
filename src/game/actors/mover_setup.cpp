@@ -1,0 +1,180 @@
+// CMover, the actor that walks and falls: construction, setup from the level settings, the first look for the ground, and jumps.
+#include "game/functions.h"
+#include "game/files.h"
+#include "game/floater.h"
+#include "game/model.h"
+#include "game/query.h"
+#include "game/script.h"
+#include "game/inline/mover.h"
+
+#define NO_GROUND (-100000.0f)
+
+CMover::CMover() : CFloater(kClass_Mover[0]), defaultGravity(-9.8f), avoidedSurfaces(8) {
+    riderBone = 0;
+    rider = 0;
+    seatOffset.Set(0.0f, 0.0f, 0.0f);
+    oldBallistic = ballistic.active;
+    mount = 0;
+    ignoreSupport = 0;
+    navigator = 0;
+    pushHint = 0;
+    limitBallisticRange = 0;
+}
+
+CMover::CMover(const TypeId& id) : CFloater(id), defaultGravity(-9.8f), avoidedSurfaces(8) {
+    riderBone = 0;
+    rider = 0;
+    seatOffset.Set(0.0f, 0.0f, 0.0f);
+    oldBallistic = ballistic.active;
+    mount = 0;
+    ignoreSupport = 0;
+    navigator = 0;
+    pushHint = 0;
+    limitBallisticRange = 0;
+}
+
+CMover::~CMover() {
+    if (riderBone) delete riderBone;
+    if (navigator) delete navigator;
+}
+
+int CMover::Setup() {
+    if (!CFloater::Setup()) return 0;
+    category |= kLayer01000000;
+    activeLOD = 2;
+    onGround = 0;
+    ts->scriptFlags &= ~TS_ON_GROUND;
+    gravity = defaultGravity;
+    ballistic.active = 0;
+    oldBallistic = 0;
+    attachment = 0;
+    if (hasAttributes) {
+        PropertyStream__OnRead(&gAttrReader);
+        AttribReader_BeginSection(&gAttrReader, "mover_info");
+        float height = Attr__ReadFloat(&gAttrReader, "mover_step_up", "stepup_height");
+        if (height != kNoSetting) CMover__SetStepUpHeight(this, height);
+    } else {
+        CMover__SetStepUpHeight(this, 0.0f);
+    }
+    riderBone = new ControlSurface("riderbone", ts->skeleton);
+    if (!riderBone->bone) {
+        if (riderBone) delete riderBone;
+        riderBone = 0;
+    }
+    friction = 2.0f;
+    groundSurface = -1;
+    frictionEnabled = 1;
+    density = 0.5f;
+    percentSubmerged = 0.0f;
+    avoidedSurfaces.Clear();
+    allowDisplace = 1;
+    ignoreGroundCol = 0;
+    keepAwayFromWall = 0;
+    noCliffFalls = 0;
+    positionLocked = 0;
+    planeFitAlwaysVertical = 0;
+    playerDisplace = 0;
+    pushedHint = 0;
+    noDisplace = 0;
+    return 1;
+}
+
+// Looks for the ground from 0.25 above the mover down. The mover is lifted when it is below the ground, and falls when it is
+// more than 0.1 above it.
+void CMover::PostSetup() {
+    CSimple::PostSetup();
+    if (IsStationary()) return;
+    CQueryXZ query;
+    query.includeMask = kLayerWorld;
+    query.Above(CActor::pos, 0.25f);
+    SetOnGround(this, CastQuery(&query) != 0);
+    if (onGround) {
+        float height = Y(CActor::pos);
+        float ground = query.end.y;
+        if (height < ground) {
+            SetHeight(this, ground);
+            groundY = Y(CActor::pos);
+        } else if (Y(CActor::pos) > ground + 0.1f) {
+            SetOnGround(this, 0);
+            groundY = Y(CActor::pos);
+        }
+    } else {
+        groundY = NO_GROUND;
+    }
+}
+
+static inline void SetBounds(ObbShape& shape, const Aabb& box) {
+    shape.box.lo = box.lo;
+    shape.box.hi = box.hi;
+    shape.radius = shape.box.hi.Length();
+    { Vec3f u, v, w; }              // unused, the original has their space on the stack
+}
+
+extern "C" {
+// Raises the bottom of the collision box to the height of the steps that the mover climbs. The top stays where it is.
+void CMover__SetStepUpHeight(CMover* self, float height) {
+    self->stepUpHeight = height;
+    Aabb bounds;
+    ObbShape* shape = &self->box;
+    bounds.hi = shape->box.hi;
+    Vec3f* center = &self->obbCenterLocal;
+    float up = (height - (center->y - bounds.hi.y)) * 0.5f;
+    bounds.hi.y -= up;
+    bounds.lo = -bounds.hi;
+    SetBounds(*shape, bounds);
+    center->y += up;
+}
+
+// Starts a jump to a point with the given upward speed. Returns 0 if that speed does not reach the height of the point.
+int CMover__JumpTo(CMover* self, Vec3f* target, float speedUp) {
+    Vec3f* vel = &self->vel;
+    vel->y = speedUp;
+    MathUtil__StartBallisticPathTo(&self->ballistic, &self->CActor::pos, target, vel, 0, 0, self->gravity);
+    self->oldBallistic = self->ballistic.active;
+    CSimple__UpdateCollisionMask(self);
+    return self->oldBallistic;
+}
+}
+
+// A mover that falls freely wakes up at once.
+void CMover::UpdateEnvActive() {
+    if (!onGround) {
+        int canMove = 0;
+        if (!IsStationary()) canMove = carrier == 0;
+        if (canMove && gravity < 0.0f && percentSubmerged == 0.0f && !followingPath) {
+            if (!envActiveLocked) {
+                envActive = 1;
+                CSimple__UpdateCollisionMask(this);
+            }
+            return;
+        }
+    }
+    CSimple::UpdateEnvActive();
+}
+
+// With gravity the move leaves the height alone.
+int CMover::MoveToPos(Vec3f* to, F32 seconds) {
+    if (gravity < 0.0f) return CFloater__MoveToPosOnAxes(this, to, seconds, MOVE_AXIS_X | MOVE_AXIS_Z);
+    return CFloater::MoveToPos(to, seconds);
+}
+
+void CMover::PreUpdate() {
+    CSimple::PreUpdate();
+    if (envActive) {
+        CActor* standsOn = (CActor*)CProtagonist__GetParent(this);
+        int now = ballistic.active;
+        int before = oldBallistic;
+        support = standsOn;
+        if (before != now) {
+            oldBallistic = now;
+            CSimple__UpdateCollisionMask(this);
+        }
+    }
+}
+
+void CMover::BeginStep() {
+    if (envActive) {
+        CFloater::BeginStep();
+        wallTouches = 0;
+    }
+}

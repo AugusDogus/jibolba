@@ -1,0 +1,746 @@
+// CPlant, a plant whose leaves are bone chains that swing in the wind and when something passes, and PlantParams, the settings
+// that all plants with the same model share.
+#include "game/functions.h"
+#include "game/camera.h"
+#include "game/chain.h"
+#include "game/devices.h"
+#include "game/engine.h"
+#include "game/files.h"
+#include "game/lodbounds.h"
+#include "game/query.h"
+#include "game/scene.h"
+#include "game/query_aabb.h"
+#include "game/script.h"
+#include "game/sound.h"
+#include "game/variables.h"
+#include "game/world.h"
+#include "math/mtx_times.h"
+
+extern "C" {
+extern S32 gShowPlants;                // 0 hides all plants
+}
+
+#define RANDOM(lo, hi) RandRange(&gRandom.seed, (lo), (hi))
+
+// The chain after c in the set of a plant.
+static inline ModelBoneChain* NextChain(ModelBoneChain* c)
+{
+    if (c->child) return (ModelBoneChain*)(BoneChain*)c->child;
+    return c->next;
+}
+
+static inline void SetCollisionLayers(CPlant* plant, Flags layers)
+{
+    plant->collisionLayers = layers.Only(kLayer1FBFFFFF.Plus(kLayer00400000));
+}
+
+static inline void SetRadius(ObbShape& shape) { shape.radius = shape.box.hi.Length(); }
+static inline void SetFrame(ObbShape& shape, Mtx33* rot, Vec3f* pos)
+{
+    shape.rot = rot;
+    shape.pos = pos;
+}
+
+F32 gPlantFeatherDelay = 5.0f;
+GP(PlantParams) gPlantParams = 0;
+
+CPlant::CPlant() : CSimple(kClass_Plant[0])
+{
+    params = 0;
+    pushHint = kHintImpotent;
+}
+
+CPlant::~CPlant()
+{
+    if (params) Plant__ReleaseReference(this);
+}
+
+// Setup from the level file. The collision box is the one of the bone "Trunk", or a small default one without collision.
+int CPlant::Setup()
+{
+    inflateTimeLeft = 0.0f;
+    plantScale = 1.0f;
+    sourceInstance = LoadContext__FindInstanceByName(&gDataPath, PropertyStream__ReadInstanceName(&gAttrReader), 0, 0);
+    if (!CSimple::Setup()) return 0;
+    category |= kLayer00000004;
+    CSimple__SetSurfaceTypeByName(this, "wood", 0);
+    GP(Bone) bone;
+    if (Skeleton__FindBoneByName(ts->skeleton, &bone, "Trunk")) {
+        F32 scaleX, scaleY, scaleZ;
+        F32 shearXY, shearXZ, shearYZ;
+        Mtx44 world(bone->def->bind.Times(ts->mtx));
+        Matrix__Decompose(&world, &trunkRotation, &obbCenter, &scaleX, &scaleY, &scaleZ, &shearXY, &shearXZ, &shearYZ);
+        Mtx33 stretch;
+        stretch.Set(scaleX, 0.0f, 0.0f, scaleY * shearXY, scaleY, 0.0f, scaleZ * shearXZ, scaleZ * shearYZ, scaleZ);
+        Vec3f lo = bone->def->box.lo;
+        Vec3f hi = bone->def->box.hi;
+        Vec3f min(lo * stretch);
+        Vec3f max(min);
+        AABB__IncludeTransformedPoint(&stretch, &min, &max, hi.x, lo.y, lo.z);
+        AABB__IncludeTransformedPoint(&stretch, &min, &max, lo.x, hi.y, lo.z);
+        AABB__IncludeTransformedPoint(&stretch, &min, &max, hi.x, hi.y, lo.z);
+        AABB__IncludeTransformedPoint(&stretch, &min, &max, lo.x, lo.y, hi.z);
+        AABB__IncludeTransformedPoint(&stretch, &min, &max, hi.x, lo.y, hi.z);
+        AABB__IncludeTransformedPoint(&stretch, &min, &max, lo.x, hi.y, hi.z);
+        AABB__IncludeTransformedPoint(&stretch, &min, &max, hi.x, hi.y, hi.z);
+        Vec3f center = (min + max) * 0.5f;
+        Aabb& bounds = box.box;
+        bounds.hi = max - center;
+        bounds.lo = -bounds.hi;
+        bounds.Grow(0.0f);
+        obbCenter += center * trunkRotation;
+        SetCollisionLayers(this, kLayerActors);
+        CSimple__UpdateCollisionMask(this);
+        trunk = bone;
+        showTrunkBox = 1;
+    } else {
+        trunk = 0;
+        SetCollisionLayers(this, kLayer00400000);
+        CSimple__UpdateCollisionMask(this);
+        obbCenter = pos;
+        trunkRotation.SetIdentity();
+        box.box.hi.Set(0.2f, 1.0f, 0.2f);
+        box.box.lo = -box.box.hi;
+        showTrunkBox = 0;
+        CProtagonist__DisableCollision(this);
+    }
+    SetRadius(box);
+    SetFrame(box, &trunkRotation, &obbCenter);
+    if (chains) {
+        ModelBoneChain* chain = chains->first;
+        if (!trunk) trunk = chain->links[0].bone;
+        for (; chain; chain = NextChain(chain)) {
+            Mtx44 frame;
+            frame.SetEulerZXY(params->boxRotation.last);
+            frame.SetPos(params->boxLocation.last);
+            DynamicBoneChain__SetBox(chain, PORT_ADDR(trunk), &frame);
+            chain->gravity.Set(0.0f, -9.81f, 0.0f);
+            chain->SetMass(0, 1.0f);
+            chain->SetControlMask(0, kChainMaskPinned);
+        }
+    }
+    hidden = 0;
+    outOfSight = 0;
+    toucher = 0;
+    soundDelay = 0.0f;
+    feathersDone = 0;
+    firstUpdate = 1;
+    return 1;
+}
+
+extern "C" {
+// Gives the settings to every chain of the plant. The values of a link go linearly from the base to the tip.
+void CPlant__ApplyParams(CPlant* self)
+{
+    if (!self->chains) return;
+    for (ModelBoneChain* chain = self->chains->first; chain; chain = NextChain(chain)) {
+        chain->iterationRate = self->params->iterationRate.last;
+        chain->globalDamping = self->params->globalDamping.last;
+        chain->showBox = self->params->boxDisplay.last;
+        Mtx44 frame;
+        frame.SetEulerZXY(self->params->boxRotation.last);
+        frame.SetPos(self->params->boxLocation.last);
+        DynamicBoneChain__SetBox(chain, PORT_ADDR(self->trunk), &frame);
+        chain->boxSize = self->params->boxExtent.last;
+        float step = 1.0f / (float)(chain->count - 1);
+        float massStep = step * (self->params->tipMass.last - self->params->baseMass.last);
+        float frequencyStep = step * (self->params->tipNatFreq.last - self->params->baseNatFreq.last);
+        float dampingStep = step * (self->params->tipDampFact.last - self->params->baseDampFact.last);
+        float dragStep = step * (self->params->tipDragCoeff.last - self->params->baseDragCoeff.last);
+        for (int i = 1; i < chain->Count(); i++) {
+            chain->SetMass(i, massStep * (float)(i - 1) + self->params->baseMass.last);
+            chain->SetSpring(i, frequencyStep * (float)(i - 1) + self->params->baseNatFreq.last,
+                      dampingStep * (float)(i - 1) + self->params->baseDampFact.last);
+            chain->SetDragCoefficient(i, dragStep * (float)(i - 1) + self->params->baseDragCoeff.last);
+            // Two variables, because the code needs the copy.
+            U32 motion = self->params->freeSwinging.last ? kChainMaskWind | kChainMaskGravity : kChainMaskWind | kChainMaskSpring;
+            U32 mask = motion;
+            if (self->params->boxActive.last) mask |= kChainMaskBox;
+            chain->SetControlMask(i, mask);
+        }
+    }
+    float scale = self->params->constraintScale.last;
+    if (self->inflateTimeLeft > 0.0f) scale *= 1.0f - self->inflateTimeLeft / self->params->obbInflateTime.last;
+    BoneChainSet__SetConstraintScale(self->chains, scale);
+}
+
+// Grows the box from lo to hi by the point (x, y, z) * m.
+void AABB__IncludeTransformedPoint(const Mtx33* m, Vec3f* lo, Vec3f* hi, float x, float y, float z)
+{
+    Vec3f point(x, y, z);
+    Vec3f& p = point;
+    point = point * *m;
+    if (p.x < lo->x) lo->x = p.x;
+    if (p.x > hi->x) hi->x = p.x;
+    if (p.y < lo->y) lo->y = p.y;
+    if (p.y > hi->y) hi->y = p.y;
+    if (p.z < lo->z) lo->z = p.z;
+    if (p.z > hi->z) hi->z = p.z;
+}
+}
+
+// Gives the plant its settings, which go by the name of its model.
+void CPlant::SetupChains()
+{
+    if (!params) {
+        if (ts->flags & kInstanceLods) {
+            if (ts->lods->models[0]->name && ts->lods->models[0]->name[0])
+                params = Plant__AcquireReference(this, ts->lods->models[0]->name, 0);
+        } else {
+            if (ts->model->name && ts->model->name[0]) params = Plant__AcquireReference(this, ts->model->name, 0);
+        }
+        if (!params) return;
+    }
+    CPlant__ApplyParams(this);
+}
+
+int CPlant::GetCollisionUse()
+{
+    int bits = collisionParticipating;
+    if (bits == -1) {
+        if (envActive == 0) return 0;
+        return 1;
+    }
+    return bits;
+}
+
+// Material of the ground that the ray hit, 0xFFFF if it is none.
+static inline U16 GroundMaterial(const RayShape* ray, PooledListChunk* result)
+{
+    if (ray->KeepsHit()) {
+        const CollisionPair* pair = ray->hit;
+        switch (pair->kind) {
+        case kPairRayMesh:
+            return ((const RayMeshPair*)pair)->Best()->triangle->material;
+        case kPairRayObb:
+            if (IsType(RayHit::FindContact(result, *ray)->b, kClass_Static))
+                return ((StaticBox*)(ObbShape*)((const RayObbPair*)pair)->box)->material;
+            break;
+        }
+    }
+    return 0xffff;
+}
+
+// The shapes near a plant, which its chains collide with.
+struct NearbyShapes : Colliders {
+    GP(CollisionShape) shapes[50];
+
+    NearbyShapes()
+    {
+        count = 0;
+        capacity = 50;
+        items = shapes;
+    }
+    void Collect(PooledListChunk* result)
+    {
+        if (!result) return;
+        for (Contact* c = result->items; c; c = c->next)
+            for (Touch* t = c->touches; t; t = t->next) {
+                if (count >= capacity) return;
+                items[count++] = t->b;
+            }
+    }
+};
+
+// The first update sets the light from the ground below. Later ones move the leaves of a visible plant: they collide with
+// what is near, and an avatar or another protagonist that passes makes a sound and may shake out some feathers.
+void CPlant::UpdateModel()
+{
+    toucher = 0;
+    if (firstUpdate) {
+        int lit = 0;
+        if ((ts->GetModel(0.0f)->flags & 0x100) && !(ts->flags & 0x80)) lit = 1;
+        if (lit) {
+            light.baseAmbient = SceneLights__GetAmbientColor();
+            CActor__SetLightSource(this, 1);
+            CQueryXZ query;
+            query.includeMask = kLayerWorld;
+            const RayShape* ray = &query.ray;
+            query.Above(pos, 1.0f);
+            PooledListChunk* result = CastQuery(&query);
+            if (result) CActor__SetFloorLightColor(this, GroundMaterial(ray, result));
+            else CActor__SetFloorLightColor(this, 0xffff);
+            CActor__SetLightSource(this, 2);
+        }
+        ts->fadeDistance = gActorLod->FARCAMERA - 5.0f;
+        if (!(ts->flags & 0x7008)) ts->flags |= 0x1400;
+        if (chains) {
+            BoneChainSet__SetStepTime(chains, gTime.dt);
+            if (WindMgr__CollectActive(0, 0x10)) WindMgr__TransformForces(0, 0);
+        }
+        if (ts->mixer) AnimMixer__Update(ts->mixer, (S16)(gTime.dt * 300.0f), 1);
+        ts->UpdateBounds();
+        firstUpdate = 0;
+        return;
+    }
+    if (!gShowPlants || hidden || gActorLod->ComputeLevel(pos) > 3) {
+        Hide(1);
+        outOfSight = 1;
+        return;
+    }
+    if (Abs(plantScale - 1.0f) >= 0.0000001f) {
+        outOfSight = 1;
+    } else {
+        if (outOfSight) {
+            outOfSight = 0;
+            inflateTimeLeft = params->obbInflateTime.last;
+        }
+        if (inflateTimeLeft > 0.0f) {
+            inflateTimeLeft -= gTime.dt;
+            if (chains) {
+                float constraintScale = params->constraintScale.last;
+                if (inflateTimeLeft > 0.0f) constraintScale *= 1.0f - inflateTimeLeft / params->obbInflateTime.last;
+                BoneChainSet__SetConstraintScale(chains, constraintScale);
+            }
+        }
+    }
+    if (ts->mixer && chains && ts->info->drawnFrame == gSceneMgr.frame && gActorLod->ComputeLevel(pos) <= 0 && !outOfSight) {
+        Vec3f lo, hi;
+        BoneChainSet__GetBounds(chains, &lo, &hi, 0);
+        CQueryAabb query;
+        query.box.Set(lo, hi);
+        gCollision->pool.Rewind();
+        query.excludeMask = kLayerTerrain.Plus(kLayer00000020).Plus(kLayer00000004).Plus(kLayer00800000);
+        query.Ignore(this);
+        PooledListChunk* result = gCollision->Find(&query);
+        NearbyShapes nearby;
+        nearby.Collect(result);
+        BoneChainSet__SetColliders(chains, &nearby);
+        if (result) {
+            for (Contact* c = result->items; c; c = c->next) {
+                if (!toucher) {
+                    if (IsType(c->b, kClass_Protagonist)) toucher = (CActor*)(CStageEntity*)c->b;
+                } else if (IsType(c->b, kClass_Avatar)) {
+                    toucher = (CActor*)(CStageEntity*)c->b;
+                    break;
+                }
+            }
+        }
+        Clock& clock = gTime;
+        BoneChainSet__SetStepTime(chains, clock.dt);
+        if (WindMgr__CollectActive(0, 0x10)) WindMgr__TransformForces(0, 0);
+        Approach(soundDelay, 0.0f, clock.dt);
+        if (feathersDone && !toucher) feathersDone = 0;
+        if (toucher) {
+            ModelBoneChain* chain = chains->first;
+            Vec3f tipVel = chain->Vel(chain->count - 1);
+            if (soundDelay == 0.0f && LenSq(tipVel) > 0.2f * 0.2f) {
+                float volume = tipVel.Length() * 0.25f;
+                if (volume > 1.0f) volume = 1.0f;
+                SfxPlayer* player = gWorld->plantSounds;
+                if (player) {
+                    VoiceHandle* voice = player->CreateVoiceForSound(params->touchedSound);
+                    if (voice) {
+                        Sfx3DPlayer__SetVoicePosition((Sfx3DPlayer*)player, voice, &pos);
+                        SfxPlayer__SetVoiceVolume(player, voice, volume);
+                        SfxPlayer__StartVoice(player, voice);
+                        VoiceHandle__Destroy(voice, 3);
+                    }
+                }
+                soundDelay = 0.4f;
+            }
+            if (IsType(toucher, kClass_Avatar) && gPlantFeatherDelay == 0.0f && LenSq(tipVel) > 1.5f * 1.5f && !feathersDone) {
+                feathersDone = 1;
+                if (Rand__FloatMax(&gRandom.seed, 100.0f) < 15.0f) {
+                    CPlant__DropFeathers(this, Rand__RangeInt(&gRandom.seed, 3, 6));
+                    gPlantFeatherDelay = RANDOM(0.75f, 1.0f) * 30.0f;
+                }
+            }
+        }
+        AnimMixer__Update(ts->mixer, (S16)(gTime.dt * 300.0f), 1);
+    }
+    Hide(0);
+}
+
+// Scales the model by plantScale.
+void CPlant::AdjustInstanceMatrix()
+{
+    Mtx44& m = ts->mtx;
+    m.m[0][0] *= plantScale;
+    m.m[0][1] *= plantScale;
+    m.m[0][2] *= plantScale;
+    m.m[1][0] *= plantScale;
+    m.m[1][1] *= plantScale;
+    m.m[1][2] *= plantScale;
+    m.m[2][0] *= plantScale;
+    m.m[2][1] *= plantScale;
+    m.m[2][2] *= plantScale;
+}
+
+// A coordinate moved by 0.5 to 1.5 to the side given by sign.
+static inline float Scatter(float v, float sign) { return v + RANDOM(0.5f, 1.5f) * sign; }
+
+// NormFast with one more inline call, which the code needs here.
+static inline float Sum(const Vec3f& v) { return v.Sum(); }
+static inline float Length(const Vec3f& v) { return sqrtf(Sum((v * v).Ref())); }
+static inline void ScaleToUnit_Plant(Vec3f& v)
+{
+    float length = Length(v);
+    v *= 1.0f / length;
+}
+
+extern "C" {
+// Drops feathers. With a bone chain they start at its end. Their direction is that away from the plant, turned by its own
+// heading and 2 to 4 radians more, so it can be any. Without a chain they start beside the plant. The sign is not set back between x and z, so a feather that is moved to -x is also moved to -z.
+void CPlant__DropFeathers(CPlant* self, int count)
+{
+    Sfx__Play2DDefault("plant_feathers", 0);
+    for (int i = 0; i < count; i++) {
+        Vec3f vel;
+        Vec3f at;
+        float sign = 1.0f;
+        Mtx33 turn;
+        turn.SetIdentity();
+        if (self->chains) {
+            ModelBoneChain* chain = self->chains->first;
+            vel = chain->Vel(chain->count - 1);
+            at = chain->Pos(chain->count - 1);
+            vel = at - self->pos;
+            ScaleToUnit_Plant(vel);
+            const Vec3f& dir = vel;
+            float yaw = Atan2(dir.x, dir.z);
+            yaw += RANDOM(2.0f, 4.0f);
+            turn.SetRotY(yaw);
+            vel = vel * turn;
+            vel *= RANDOM(2.0f, 3.0f);
+        } else {
+            vel.Set(RANDOM(-4.0f, 4.0f), RANDOM(1.0f, 5.0f), RANDOM(-4.0f, 4.0f));
+            if (RANDOM(0.0f, 1.0f) < 0.5f) sign = -1.0f;
+            at.x = Scatter(X(self->pos), sign);
+            if (RANDOM(0.0f, 1.0f) < 0.5f) sign = -1.0f;
+            at.z = Scatter(Z(self->pos), sign);
+            at.y = Y(self->pos) - 1.0f;
+        }
+        Pickup__SpawnFeather(at, vel, self->visibilitySet, -1, 10.0f);
+    }
+}
+}
+
+// Debug display: the box of the trunk, the box of the chains, and the chains. It changes every 1.5 seconds: the bones of all
+// chains, the nodes of all chains, nothing, then the bones and the nodes of one chain after the other.
+void CPlant::DebugDraw(Contact* contact)
+{
+    if (showTrunkBox) OrientedBox__DebugDraw(&box, 0);
+    if (!chains) return;
+    Vec3f lo, hi;
+    BoneChainSet__GetBounds(chains, &lo, &hi, 0);
+    DebugDraw__Box(lo, hi, 0, 0, 6);
+    int count = 0;
+    for (ModelBoneChain* chain = chains->first; chain; chain = NextChain(chain)) count++;
+    if (count == 0) return;
+    U32 phase = (gTime.prevMs / 1500) % (count * 2 + 3);
+    if (phase == 0) {
+        int i = 0;
+        for (ModelBoneChain* chain = chains->first; chain; chain = NextChain(chain)) BoneChain__DebugDraw(chain, i++, 0);
+    } else if (phase == 1) {
+        int i = 0;
+        for (ModelBoneChain* chain = chains->first; chain; chain = NextChain(chain)) DynamicBoneChain__DebugDraw(chain, i++, 0);
+    } else if (phase != 2) {
+        phase -= 3;
+        if ((phase & 1) == 0) {
+            phase >>= 1;
+            int i = 0;
+            for (ModelBoneChain* chain = chains->first; chain; chain = NextChain(chain)) {
+                if (phase == i) {
+                    BoneChain__DebugDraw(chain, i, 1);
+                    return;
+                }
+                i++;
+            }
+        } else {
+            phase >>= 1;
+            int i = 0;
+            for (ModelBoneChain* chain = chains->first; chain; chain = NextChain(chain)) {
+                if (phase == i) {
+                    DynamicBoneChain__DebugDraw(chain, i, 1);
+                    return;
+                }
+                i++;
+            }
+        }
+    }
+}
+
+const char* CPlant::GetTypeName() { return "Plant"; }
+
+void CPlant::AppendInstanceName(char* text) {}
+
+// The two copies of a vector are an array, whose empty constructor leaves this loop.
+static inline void ConstructVectorPair(PlantVec&)
+{
+    int n = 1;
+    do {
+    } while (n-- != 0);
+}
+
+extern "C" {
+PlantUser* PlantUser__ctor(PlantUser* user)
+{
+    user->plant = 0;
+    user->prev = 0;
+    user->next = 0;
+    return user;
+}
+
+PlantParams* Plant__ConstructEntry(PlantParams* params)
+{
+    ConstructVectorPair(params->boxLocation);
+    ConstructVectorPair(params->boxRotation);
+    ConstructVectorPair(params->boxExtent);
+    params->prev = 0;
+    params->next = 0;
+    params->users = 0;
+    params->name[0] = 0;
+    params->userCount = 0;
+    return params;
+}
+
+// Destructor: deletes the user records. It should take the settings out of the list, but prev is never set: only the first of
+// the list leaves it, by Plant__ReleaseReference.
+void PlantParams__dtor(PlantParams* params, int flags)
+{
+    if (params->prev) params->prev->next = params->next;
+    if (params->next) params->next->prev = params->prev;
+    PlantUser* user = params->users;
+    while (user) {
+        PlantUser* old = user;
+        PlantUser* after = user->next;
+        delete old;
+        user = after;
+    }
+    if (flags & 1) delete params;
+}
+
+// The settings for a plant with this model; loads them when it is the first one.
+PlantParams* Plant__AcquireReference(CPlant* plant, const char* modelName, const char* directory)
+{
+    PlantParams* params;
+    char name[16];
+
+    for (params = gPlantParams; params; params = params->next) {
+        if (PlantParams__HasUser(params, plant)) return params;
+    }
+    Plant__GetParameterName(modelName, name);
+    for (params = gPlantParams; params; params = params->next) {
+        if (strcmp(params->name, name) == 0) {
+            PlantParams__AddUser(params, plant);
+            return params;
+        }
+    }
+    params = Plant__ConstructEntry((PlantParams*)operator new(sizeof(PlantParams)));
+    params->prev = 0;
+    params->next = gPlantParams;
+    gPlantParams = params;
+    Plant__LoadParameters(params, name, directory);
+    PlantParams__AddUser(params, plant);
+    return params;
+}
+
+// The plant no longer uses its settings; they are deleted with the last user.
+void Plant__ReleaseReference(CPlant* plant)
+{
+    for (PlantParams* params = gPlantParams; params; params = params->next) {
+        if (PlantParams__HasUser(params, plant)) {
+            PlantParams__RemoveUser(params, plant);
+            if (params->userCount > 0) return;
+            if (params == gPlantParams) gPlantParams = params->next;
+            if (params) PlantParams__dtor(params, 3);
+            return;
+        }
+    }
+}
+
+S32 gPlantRefreshFrame = 0;             // frame of the last Plant__RefreshParameters
+
+// Applies changed settings, once per frame.
+void Plant__RefreshParameters()
+{
+    int frame = gTime.frame;
+    if (frame != gPlantRefreshFrame) {
+        PlantParams* params = gPlantParams;
+        gPlantRefreshFrame = frame;
+        while (params) {
+            Plant__ApplyParameters(params);
+            params = params->next;
+        }
+    }
+}
+
+// Name of the settings for a model: up to 8 characters after the prefixes "env" and "abt", up to a space or a bracket.
+void Plant__GetParameterName(const char* modelName, char* out)
+{
+    const char* s = modelName;
+    for (;;) {
+        if (*s == ' ' || *s == '_') {
+            s++;
+            continue;
+        }
+        if (!strncasecmp("env", s, 3) || !strncasecmp("abt", s, 3)) {
+            s += 3;
+            continue;
+        }
+        break;
+    }
+    int i;
+    for (i = 0; i < 8; i++) {
+        if (*s == 0 || *s == ' ' || *s == '(') break;
+        out[i] = *s++;
+    }
+    out[i] = 0;
+}
+
+// Sets the defaults, then loads the values from the .var file with this name, in `directory` if one is given. The values are
+// bound to a console section only while the file is read.
+void Plant__LoadParameters(PlantParams* params, char* name, const char* directory)
+{
+    char path[128];
+    strcpy(params->name, name);
+    params->iterationRate.value = 300.0f;
+    params->globalDamping.value = 1.0f;
+    params->freeSwinging.value = 0;
+    params->baseMass.value = 1.0f;
+    params->tipMass.value = 1.0f;
+    params->baseNatFreq.value = 10.0f;
+    params->tipNatFreq.value = 10.0f;
+    params->baseDampFact.value = 1.0f;
+    params->tipDampFact.value = 1.0f;
+    params->baseDragCoeff.value = 0.1f;
+    params->tipDragCoeff.value = 0.1f;
+    params->boxActive.value = 0;
+    params->boxDisplay.value = 0;
+    ZeroVec(params->boxLocation.value);
+    ZeroVec(params->boxRotation.value);
+    params->boxExtent.value.Set(0.5f, 0.5f, 0.5f);
+    params->obbInflateTime.value = 0.5f;
+    params->constraintScale.value = 1.0f;
+    strncpy(params->touchedSound, "plants", 15);
+    if (directory && directory[0]) {
+        strcpy(path, directory);
+        strcat(path, params->name);
+    } else {
+        strcpy(path, params->name);
+    }
+    char* section = params->name;
+    CmdCon__RemoveContext(gConsole, section);
+    CmdCon__SetContextScriptPath(gConsole, section, path);
+    CConsole__BindFloat(1.0f, gConsole, section, "IterationRate", &params->iterationRate.value, 0, 0, -1, 0);
+    CConsole__BindFloat(1.0f, gConsole, section, "GlobalDamping", &params->globalDamping.value, 0, 0, -1, 0);
+    VarBool__Create(gConsole, section, "FreeSwinging", &params->freeSwinging.value, 0, -1, 0);
+    CConsole__BindFloat(1.0f, gConsole, section, "BaseMass", &params->baseMass.value, 0, 0, -1, 0);
+    CConsole__BindFloat(1.0f, gConsole, section, "TipMass", &params->tipMass.value, 0, 0, -1, 0);
+    CConsole__BindFloat(1.0f, gConsole, section, "BaseNatFreq", &params->baseNatFreq.value, 0, 0, -1, 0);
+    CConsole__BindFloat(1.0f, gConsole, section, "TipNatFreq", &params->tipNatFreq.value, 0, 0, -1, 0);
+    CConsole__BindFloat(1.0f, gConsole, section, "BaseDampFact", &params->baseDampFact.value, 0, 0, -1, 0);
+    CConsole__BindFloat(1.0f, gConsole, section, "TipDampFact", &params->tipDampFact.value, 0, 0, -1, 0);
+    CConsole__BindFloat(1.0f, gConsole, section, "BaseDragCoeff", &params->baseDragCoeff.value, 0, 0, -1, 0);
+    CConsole__BindFloat(1.0f, gConsole, section, "TipDragCoeff", &params->tipDragCoeff.value, 0, 0, -1, 0);
+    VarBool__Create(gConsole, section, "BoxActive", &params->boxActive.value, 0, -1, 0);
+    VarBool__Create(gConsole, section, "BoxDisplay", &params->boxDisplay.value, 0, -1, 0);
+    VarVector__Create(gConsole, section, "BoxLocation", &params->boxLocation.value, 0, 0, -1, 0);
+    VarVector__Create(gConsole, section, "BoxRotation", &params->boxRotation.value, 0, 0, -1, 0);
+    VarVector__Create(gConsole, section, "BoxExtent", &params->boxExtent.value, 0, 0, -1, 0);
+    CConsole__BindFloat(1.0f, gConsole, section, "OBBInflateTime", &params->obbInflateTime.value, 0, 0, -1, 0);
+    CConsole__BindFloat(1.0f, gConsole, section, "ConstraintScale", &params->constraintScale.value, 0, 0, -1, 0);
+    VarString__Create(gConsole, section, "TouchedSound", params->touchedSound, 15, 0, -1, 0);
+    CConsole__ExecVarFile(gConsole, section);
+    CmdCon__RemoveContext(gConsole, section);
+    params->iterationRate.last = params->iterationRate.value;
+    params->globalDamping.last = params->globalDamping.value;
+    params->freeSwinging.last = params->freeSwinging.value;
+    params->baseMass.last = params->baseMass.value;
+    params->tipMass.last = params->tipMass.value;
+    params->baseNatFreq.last = params->baseNatFreq.value;
+    params->tipNatFreq.last = params->tipNatFreq.value;
+    params->baseDampFact.last = params->baseDampFact.value;
+    params->tipDampFact.last = params->tipDampFact.value;
+    params->baseDragCoeff.last = params->baseDragCoeff.value;
+    params->tipDragCoeff.last = params->tipDragCoeff.value;
+    params->boxActive.last = params->boxActive.value;
+    params->boxDisplay.last = params->boxDisplay.value;
+    params->boxLocation.last = params->boxLocation.value;
+    params->boxRotation.last = params->boxRotation.value;
+    params->boxExtent.last = params->boxExtent.value;
+    params->obbInflateTime.last = params->obbInflateTime.value;
+    params->constraintScale.last = params->constraintScale.value;
+}
+}
+
+// Macros, because an inline function would keep `changed` in memory.
+#define UPDATE(setting) \
+    if (setting.last != setting.value) { \
+        setting.last = setting.value; \
+        changed = 1; \
+    }
+#define UPDATE_VECTOR(setting) \
+    { \
+        int same = 0; \
+        Vec3f* last = &setting.last; \
+        Vec3f* value = &setting.value; \
+        same = (setting.last.x == setting.value.x) && (last->y == value->y) && (last->z == value->z); \
+        if (same == 0) { \
+            setting.last = setting.value; \
+            changed = 1; \
+        } \
+    }
+
+extern "C" {
+// Finds out which settings changed since the last call and gives them to all plants that use them.
+void Plant__ApplyParameters(PlantParams* params)
+{
+    int changed = 0;
+    UPDATE(params->iterationRate)
+    UPDATE(params->globalDamping)
+    UPDATE(params->freeSwinging)
+    UPDATE(params->baseMass)
+    UPDATE(params->tipMass)
+    UPDATE(params->baseNatFreq)
+    UPDATE(params->tipNatFreq)
+    UPDATE(params->baseDampFact)
+    UPDATE(params->tipDampFact)
+    UPDATE(params->baseDragCoeff)
+    UPDATE(params->tipDragCoeff)
+    UPDATE(params->boxActive)
+    UPDATE(params->boxDisplay)
+    UPDATE_VECTOR(params->boxLocation)
+    UPDATE_VECTOR(params->boxRotation)
+    UPDATE_VECTOR(params->boxExtent)
+    UPDATE(params->obbInflateTime)
+    UPDATE(params->constraintScale)
+    if (changed) {
+        for (PlantUser* user = params->users; user; user = user->next) CPlant__ApplyParams(user->plant);
+    }
+}
+
+int PlantParams__HasUser(PlantParams* params, CPlant* plant)
+{
+    for (PlantUser* user = params->users; user; user = user->next)
+        if (user->plant == plant) return 1;
+    return 0;
+}
+
+void PlantParams__AddUser(PlantParams* params, CPlant* plant)
+{
+    PlantUser* user = PlantUser__ctor((PlantUser*)operator new(sizeof(PlantUser)));
+    user->prev = 0;
+    user->next = params->users;
+    params->users = user;
+    user->plant = plant;
+    params->userCount++;
+}
+
+void PlantParams__RemoveUser(PlantParams* params, CPlant* plant)
+{
+    for (PlantUser* user = params->users; user; user = user->next) {
+        if (user->plant == plant) {
+            if (user == params->users) params->users = user->next;
+            if (user->prev) user->prev->next = user->next;
+            if (user->next) user->next->prev = user->prev;
+            delete user;
+            params->userCount--;
+            return;
+        }
+    }
+}
+}
+
+#undef RANDOM

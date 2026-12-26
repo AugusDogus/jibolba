@@ -1,0 +1,274 @@
+// A copy of the state AvatarUpdraftFan in which the stick sets a velocity. It keeps the avatar at one height over a small
+// rectangle; in the Wanderlands there are no limits, the avatar sinks and the flexible camera is used.
+#include "game/functions.h"
+#include "game/avatar.h"
+#include "game/avatar_modes.h"
+#include "game/camera.h"
+#include "game/engine.h"
+#include "game/level.h"
+#include "game/world.h"
+#include "math/geom.h"
+#include "game/inline/avatar_helpers.h"
+
+AvatarArenaUpdraft::AvatarArenaUpdraft(CAvatar* avatar, AvatarModeUpdraft* mode)
+    : AvatarUpdraftState(avatar, mode),
+      onStick(this, &AvatarArenaUpdraft::OnStick),
+      onThrust(this, &AvatarArenaUpdraft::ThrustOn),
+      onThrustEnd(this, &AvatarArenaUpdraft::ThrustOff),
+      onIgnored(this, &AvatarArenaUpdraft::IgnoreInput)
+{
+    accepted[0] = 5.0f;
+    accepted[1] = -6.0f;
+    accepted[2] = kQuarterPI;
+    accepted[3] = kQuarterPI * 0.5f;
+    accepted[4] = 0.25f;
+    accepted[5] = kQuarterPI;
+    accepted[6] = 5.0f;
+    unk_1B4 = kQuarterPI;
+    thrust = 0.0f;
+    inWanderlands = gWorld->setup->level == LEVEL_ANMLPZZL;
+}
+
+// B and L + B do nothing.
+void AvatarArenaUpdraft::IgnoreInput() {}
+
+// A pressed: forward thrust.
+void AvatarArenaUpdraft::ThrustOn() { thrust = FanUpdraftForwardThrust; }
+
+// A released.
+void AvatarArenaUpdraft::ThrustOff() { thrust = 0.0f; }
+
+// Registers a setting of the avatar with its default and its range.
+#define SETTING(name, value, lo, hi, flag) \
+    AvatarConfig__RegisterFloatSetting(&avatar->tuning, &name, #name, value, lo, hi, flag)
+
+// The settings have the names of those of AvatarUpdraftFan.
+void AvatarArenaUpdraft::Init()
+{
+    AvatarInputMap& map = inputs;
+    Bind(map, AVATAR_INPUT_B, AVATAR_INPUT_PRESSED, &onIgnored);
+    Bind(map, AVATAR_INPUT_L_B, AVATAR_INPUT_PRESSED, &onIgnored);
+    Bind(map, AVATAR_INPUT_B, AVATAR_INPUT_RELEASED, 0);
+    Bind(map, AVATAR_INPUT_L_B, AVATAR_INPUT_RELEASED, 0);
+    Bind(map, AVATAR_INPUT_B, AVATAR_INPUT_HELD, 0);
+    Bind(map, AVATAR_INPUT_L_B, AVATAR_INPUT_HELD, 0);
+    Bind(map, AVATAR_INPUT_A, AVATAR_INPUT_PRESSED, &onThrust);
+    Bind(map, AVATAR_INPUT_A, AVATAR_INPUT_RELEASED, &onThrustEnd);
+    map.stick = &onStick;
+    SETTING(FanUpdraftMaxAscent, 5.0f, 0.0f, 20.0f, 1);
+    SETTING(FanUpdraftMaxDescent, -6.0f, -20.0f, 0.0f, 1);
+    SETTING(FanUpdraftNeutralPitch, 0.785f, 0.0f, 1.57f, 1);
+    SETTING(FanUpdraftBreakpointHorizPitch, 0.393f, 0.0f, 1.57f, 1);
+    SETTING(FanUpdraftBreakpointHorizSpeed, 0.5f, 0.0f, 20.0f, 1);
+    SETTING(FanUpdraftPeakHorizPitch, 0.785f, 0.0f, 1.57f, 1);
+    SETTING(FanUpdraftPeakHorizSpeed, 5.0f, 0.0f, 20.0f, 1);
+    SETTING(FanUpdraftMaxPitchRate, 6.0f, 0.0f, 10.0f, 0);
+    SETTING(FanUpdraftPitchTimeConstant, 0.05f, 0.0f, 1.0f, 0);
+    SETTING(FanUpdraftMaxTurnRate, 6.0f, 0.0f, 10.0f, 0);
+    SETTING(FanUpdraftTimeConstant, 0.2f, 0.0f, 2.0f, 0);
+    SETTING(FanUpdraftForwardThrust, 20.0f, 0.0f, 100.0f, 0);
+    SETTING(FanUpdraftHorizontalTimeConstant, 1.0f, 0.0f, 2.0f, 0);
+    SETTING(FanUpdraftTurnTimeConstant, 0.0f, 0.0f, 2.0f, 0);
+    SETTING(FanUpdraftBottomSpeed, 0.5f, 0.0f, 5.0f, 1);
+    SETTING(FanUpdraftCushionHeight, 0.75f, 0.1f, 5.0f, 1);
+}
+
+// Fits the two curves of the settings. Settings that give no usable curve go back to the last accepted ones.
+// Climb over the pitch p: ascentCurve, (c0 * p + c1) * p * p + c2, is MaxAscent at pitch 0, 0 at NeutralPitch and MaxDescent at
+// a quarter turn. Horizontal speed: slowSpeedFactor * p * p up to the breakpoint, then the cubic speedCurve through the breakpoint
+// and the peak (where it is level) down to 0 at a quarter turn.
+void AvatarArenaUpdraft::TuningChanged()
+{
+    FanUpdraftMaxTurnRate = 6.0f;
+    if (FanUpdraftMaxAscent < 0.0f) FanUpdraftMaxAscent = 0.0f;
+    if (FanUpdraftMaxDescent > 0.0f) FanUpdraftMaxDescent = 0.0f;
+    if (FanUpdraftNeutralPitch < 0.0f) FanUpdraftNeutralPitch = 0.0f;
+    if (FanUpdraftNeutralPitch > kHalfPI) FanUpdraftNeutralPitch = kHalfPI;
+    {
+        float neutral = FanUpdraftNeutralPitch, end = kHalfPI, end2 = end * end, end3 = end2 * end;
+        float den = end2 * neutral * neutral * (neutral - end);
+        float m = (FanUpdraftMaxAscent - FanUpdraftMaxDescent) * neutral * neutral;
+        float c0 = m - end2 * FanUpdraftMaxAscent;
+        float c1 = end3 * FanUpdraftMaxAscent - m * neutral;
+        if (!IsZero(den, c0) && !IsZero(den, c1)) {
+            c0 /= den;
+            c1 /= den;
+            // It has to fall all the way.
+            if (c1 <= 0.0f && c1 <= -3.0f * kQuarterPI * c0) {
+                ascentCurve[0] = c0;
+                ascentCurve[1] = c1;
+                ascentCurve[2] = FanUpdraftMaxAscent;
+                accepted[0] = FanUpdraftMaxAscent;
+                accepted[1] = FanUpdraftMaxDescent;
+                accepted[2] = FanUpdraftNeutralPitch;
+            }
+        }
+    }
+    FanUpdraftMaxAscent = accepted[0];
+    FanUpdraftMaxDescent = accepted[1];
+    FanUpdraftNeutralPitch = accepted[2];
+
+    if (FanUpdraftBreakpointHorizPitch < 0.0f) FanUpdraftBreakpointHorizPitch = 0.0f;
+    if (FanUpdraftBreakpointHorizPitch > kHalfPI) FanUpdraftBreakpointHorizPitch = kHalfPI;
+    if (FanUpdraftBreakpointHorizSpeed < 0.0f) FanUpdraftBreakpointHorizSpeed = 0.0f;
+    if (FanUpdraftPeakHorizPitch < 0.0f) FanUpdraftPeakHorizPitch = 0.0f;
+    if (FanUpdraftPeakHorizPitch > kHalfPI) FanUpdraftPeakHorizPitch = kHalfPI;
+    if (FanUpdraftPeakHorizSpeed < 0.0f) FanUpdraftPeakHorizSpeed = 0.0f;
+    float slope = FanUpdraftBreakpointHorizPitch * FanUpdraftBreakpointHorizPitch;
+    if (!IsZero(slope, FanUpdraftBreakpointHorizSpeed)) {
+        F32 a[4][4], c[4], scale[4];
+        S32 perm[4];
+        float start = FanUpdraftBreakpointHorizPitch, peak = FanUpdraftPeakHorizPitch, end = kHalfPI;
+        slope = FanUpdraftBreakpointHorizSpeed / slope;
+        a[0][3] = 1.0f; a[0][2] = start; a[0][1] = start * start; a[0][0] = start * start * start;
+        a[1][3] = 1.0f; a[1][2] = peak; a[1][1] = peak * peak; a[1][0] = peak * peak * peak;
+        a[2][3] = 1.0f; a[2][2] = end; a[2][1] = end * end; a[2][0] = end * end * end;
+        a[3][3] = 0.0f; a[3][2] = 1.0f; a[3][1] = 2.0f * peak; a[3][0] = 3.0f * peak * peak;
+        c[0] = FanUpdraftBreakpointHorizSpeed; c[1] = FanUpdraftPeakHorizSpeed; c[2] = 0.0f; c[3] = 0.0f;
+        if (MathUtil__SolveLinearSystem(a[0], c, (int*)perm, scale, 4, 0.0001f)) {
+            float p = FanUpdraftBreakpointHorizPitch;
+            float startSlope = (3.0f * c[0] * p + 2.0f * c[1]) * p + c[2];
+            float endSlope = (3.0f * c[0] * end + 2.0f * c[1]) * end + c[2];
+            if (startSlope >= 2.0f * slope * p && endSlope <= 0.0f) {
+                slowSpeedFactor = slope;
+                speedCurve[0] = c[0];
+                speedCurve[1] = c[1];
+                speedCurve[2] = c[2];
+                speedCurve[3] = c[3];
+                accepted[3] = FanUpdraftBreakpointHorizPitch;
+                accepted[4] = FanUpdraftBreakpointHorizSpeed;
+                accepted[5] = FanUpdraftPeakHorizPitch;
+                accepted[6] = FanUpdraftPeakHorizSpeed;
+            }
+        }
+    }
+    FanUpdraftBreakpointHorizPitch = accepted[3];
+    FanUpdraftBreakpointHorizSpeed = accepted[4];
+    FanUpdraftPeakHorizPitch = accepted[5];
+    FanUpdraftPeakHorizSpeed = accepted[6];
+    cushionSlope = -FanUpdraftBottomSpeed / FanUpdraftCushionHeight;
+}
+
+static inline void SetBank(AvatarModeUpdraft* mode, float bank, float timeConstant)
+{
+    mode->bankTo.byAngle = 1;
+    mode->bankTo.want = bank;
+    mode->bankTo.timeConstant = timeConstant;
+}
+static inline void SetYaw(AvatarModeUpdraft* mode, float yaw, float timeConstant)
+{
+    mode->yawTo.byAngle = 1;
+    mode->yawTo.want = yaw;
+    mode->yawTo.timeConstant = timeConstant;
+}
+static inline void SetVelocity(AvatarModeUpdraft* mode, const Vec3f& velocity)
+{
+    mode->fixedVelocity = 1;
+    mode->velocity = velocity;
+}
+static inline CCameraMgr* PlayerCamera_ArenaUpdraftState(int player)
+{
+    // A sum of integers: with an index the compiler makes other code.
+    int address = player * sizeof(CCameraMgr);
+    address += (int)(CCameraMgr*)gCameraMgr;
+    return (CCameraMgr*)address;
+}
+static inline int CanPay_ArenaUpdraftState(AvatarInventory* inventory, float cost) { return AvatarInventory__GetAmount(inventory, AVATAR_ITEM_JUJU) >= cost; }
+
+// The stick: the avatar flies forward and to the side with 2 units per second, 4 while it pays with juju, and leans that way.
+// Outside the Wanderlands it stays at a height of 60 over a rectangle of 7.5 by 5.5 units.
+void AvatarArenaUpdraft::OnStick(float x, float y)
+{
+    float speed = 2.0f;
+    if (AvatarInventory__WantsPower(avatar->inventory)) {
+        if (CanPay_ArenaUpdraftState(avatar->inventory, avatar->tuning.jujuMoveCostPerSecond)) {
+            speed = 4.0f;
+            AvatarInventory__PayJuju(avatar->inventory, 0, avatar->tuning.jujuMoveCostPerSecond * gTime.dt);
+        }
+    }
+    SetPitch(mode, y * kHalfPI * 0.25f, FanUpdraftPitchTimeConstant);
+    Vec3f v = avatar->rot.Fwd() * y;
+    v += -avatar->rot.Right() * x;
+    v *= speed;
+    if (!inWanderlands) {
+        if (avatar->pos.x > -45.0f && v.x > 0.0f) v.x = 0.0f;
+        if (avatar->pos.x < -52.5f && v.x < 0.0f) v.x = 0.0f;
+        if (avatar->pos.z > -103.0f && Z(v) > 0.0f) SetZ(v, 0.0f);
+        if (avatar->pos.z < -108.5f && Z(v) < 0.0f) SetZ(v, 0.0f);
+        avatar->pos.y = 60.0f;
+    }
+    SetVelocity(mode, v);
+    SetBank(mode, x * kHalfPI * 0.25f, FanUpdraftPitchTimeConstant);
+}
+
+void AvatarArenaUpdraft::Begin()
+{
+    CAvatar__SetInputMap(avatar, &inputs);
+    CActor__SetAnimScriptVarInt(avatar, "underControl", 1, 0);
+    CAvatar__StartAnimation(avatar, 0x6700, 1, 1, 0, 1);
+    {
+        LazyValueBase* control = avatar->control;
+        S32 on = 1;
+        control->Set(&on);
+    }
+    thrust = ControllerMap__IsHeld((ControllerMap*)CAvatar__GetControllerMap(avatar), 0, 0) ? FanUpdraftForwardThrust : 0.0f;
+    if (inWanderlands) {
+        PlayerCamera_ArenaUpdraftState(avatar->playerIndex)->SetMode(kFlexibleCam);
+        SetYaw(mode, Rad(-90.0f), 0.001f);
+    } else {
+        avatar->tuning.Gravity = 0.0f;
+        SetYaw(mode, 0.0f, 0.001f);
+        avatar->heldWeapon = AVATAR_HOLDS_BOLAS;
+    }
+}
+
+// Wanted speeds. The climb from the curves is computed as in AvatarUpdraftFan but not used: the avatar sinks with 18
+// units per second in the Wanderlands and keeps its height elsewhere.
+void AvatarArenaUpdraft::BeginStep()
+{
+    float pitch = mode->pitch;
+    float p;
+    int back;
+    if (!(pitch < 0.0f)) {
+        p = pitch;
+        back = 0;
+    } else {
+        p = -pitch;
+        back = 1;
+    }
+    p = 1.57f;                          // in spite of the pitch
+    AvatarUpdraft updraft;
+    avatar->updraft->Get(&updraft);
+    float climb = (ascentCurve[0] * p + ascentCurve[1]) * p * p + ascentCurve[2];
+    climb = updraft.strength * climb - (1.0f - updraft.strength) * avatar->tuning.Gravity * FanUpdraftTimeConstant;
+    float cushion = cushionSlope * updraft.bottom + FanUpdraftBottomSpeed;
+    if (cushion > climb) climb = cushion;
+    if (inWanderlands) {
+        SetClimb(mode, -18.0f, FanUpdraftTimeConstant);
+        if (gCameraMgr[avatar->playerIndex].stack.CurrentId() != kFlexibleCam)
+            PlayerCamera_ArenaUpdraftState(avatar->playerIndex)->SetMode(kFlexibleCam);
+    } else {
+        SetClimb(mode, 0.0f, FanUpdraftTimeConstant);
+    }
+    if (!(pitch > FanUpdraftBreakpointHorizPitch)) {
+        SetSpeed(mode, slowSpeedFactor * p * pitch + thrust, FanUpdraftHorizontalTimeConstant);
+    } else {
+        float speed = ((speedCurve[0] * p + speedCurve[1]) * p + speedCurve[2]) * p + speedCurve[3] + thrust;
+        if (back) SetSpeed(mode, -speed, FanUpdraftHorizontalTimeConstant);
+        else SetSpeed(mode, speed, FanUpdraftHorizontalTimeConstant);
+    }
+    AvatarModeUpdraft__BeginStep(mode);
+}
+
+// Counts down the time for which the avatar is stunned. At the end it is visible again and the players get control back.
+void AvatarArenaUpdraft::UpdateAppear()
+{
+    if (avatar->stunTime > 0.0f) {
+        Approach(avatar->stunTime, 0.0f, gTime.dt);
+        if (avatar->stunTime == 0.0f) {
+            avatar->Hide(0);
+            CWorld__SetPlayerControl(gWorld, 1);
+            CAvatar__StartAnimation(avatar, 0x6700, 1, 1, 0, 1);
+        }
+    }
+}

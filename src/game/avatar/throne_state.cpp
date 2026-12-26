@@ -1,0 +1,143 @@
+// The state in which the avatar rides the throne CNutcracker down its path.
+#include "game/functions.h"
+#include "game/avatar.h"
+#include "game/avatar_modes.h"
+#include "game/camera.h"
+#include "game/devices.h"
+#include "game/floater.h"
+#include "math/geom.h"
+#include "game/inline/avatar_helpers.h"
+
+enum { kEventReset = EVENT_TO_AVATARS | EVENT_DISMOUNT };
+
+// Animations of the avatar.
+enum {
+    ANIM_JUMP_ThroneState = 0x300,
+    ANIM_THROWN_OFF_ThroneState = 0x2D00,
+    ANIM_RIDE_THRONE = 0x2E00
+};
+
+static inline CNutcracker* Throne(AvatarThroneState* self) { return (CNutcracker*)(CActor*)self->mode->mount; }
+
+AvatarThroneState::AvatarThroneState(CAvatar* avatar, AvatarModeMount* mode)
+    : AvatarMountState(avatar, mode), onGetOff(this, &AvatarThroneState::GetOff)
+{
+}
+
+// The B button lets the avatar get off.
+void AvatarThroneState::Init()
+{
+    firstThroneValue = 1;
+    throneValue.Init(this, &AvatarThroneState::ComputeThroneValue);
+    avatar->throneValue = &throneValue;
+    avatar->throneValue->Set(&firstThroneValue);
+    inputs.handlers[AVATAR_INPUT_B][AVATAR_INPUT_PRESSED] = &onGetOff;
+}
+
+// Every frame: the stick of the rider sets the two layers of the animation, and the avatar takes over the place and the
+// movement of the throne. The heading is the direction of travel, or that of the throne when it stands.
+void AvatarThroneState::FollowSupport()
+{
+    if (mode->mount) {
+        CActor__SetFrameFraction(avatar, 0, Throne(this)->leanBack);
+        CActor__SetFrameFraction1(avatar, Throne(this)->lean);
+        AvatarModeMount__GetMover(mode)->GetSeatPosition(&avatar->pos);
+        AvatarModeMount__GetMover(mode)->GetSeatRotation(&avatar->rot);
+        avatar->vel = Throne(this)->riderVelocity;
+        avatar->angVel = Throne(this)->angVel;
+        Vec3f dir = Throne(this)->moveVelocity;
+        if (dir.x != 0.0f || Z(dir) != 0.0f) {
+            dir = Unit(dir);
+            avatar->yaw = Yaw(dir);
+        } else {
+            avatar->yaw = Rad(Throne(this)->startHeading);
+        }
+    }
+}
+
+void AvatarThroneState::Begin()
+{
+    CAvatar__SetInputMap(avatar, &inputs);
+    CAvatar__StartAnimation(avatar, ANIM_RIDE_THRONE, 1, 1, 0, 1);
+    CProtagonist__AttachTo(avatar, (CProtagonist*)mode->mount);
+    CNutcracker* throne = Throne(this);
+    CNutcracker__StartRide(throne, CAvatar__GetControllerMap(avatar));
+    AvatarModeMount__GetMover(mode)->rider = (CMover*)(CActor*)avatar;
+    CameraStack* cameras = &avatar->camera->stack;
+    savedCameraDistance = ((FollowCamera*)CameraStack__Find(cameras, kFollowCam))->defaultDistance;
+    UserCamera* camera = (UserCamera*)CameraStack__Find(cameras, kUserCam);
+    UserCamera__OnRideThrone(camera);
+    camera->player = avatar;
+    UserCamera__Start(camera, kUserCamChaseFar);
+}
+
+void AvatarThroneState::End()
+{
+    CameraStack* cameras = &avatar->camera->stack;
+    UserCamera* camera = (UserCamera*)CameraStack__Find(cameras, kUserCam);
+    camera->player = avatar;
+    UserCamera__End(camera);
+    FollowCamera__Reset((FollowCamera*)CameraStack__Find(cameras, kFollowCam));
+}
+
+// As FollowSupport, without the animation. The ride ends when the throne goes back to its start.
+void AvatarThroneState::Step(F32 dt)
+{
+    if (mode->mount) {
+        AvatarModeMount__GetMover(mode)->GetSeatPosition(&avatar->pos);
+        AvatarModeMount__GetMover(mode)->GetSeatRotation(&avatar->rot);
+        avatar->vel = Throne(this)->moveVelocity;
+        avatar->angVel = Throne(this)->angVel;
+        Vec3f dir = Throne(this)->moveVelocity;
+        if (dir.x != 0.0f || Z(dir) != 0.0f) {
+            dir = Unit(dir);
+            avatar->yaw = Yaw(dir);
+        } else {
+            avatar->yaw = Rad(Throne(this)->startHeading);
+        }
+        if (Throne(this)->resetting) GetOff();
+    }
+    AvatarModeMount__Step(mode, dt);
+}
+
+// Gets off, also with the B button. If throwsRider is set the throne throws the avatar off to the side, 7 units per second and against
+// the direction of travel; otherwise the avatar keeps the velocity of the throne.
+void AvatarThroneState::GetOff()
+{
+    if (Throne(this)->throwsRider) CAvatar__StartAnimation(avatar, 0x2D00, 1, 1, 0, 1);
+    else CAvatar__StartAnimation(avatar, 0x300, 1, 1, 0, 1);
+    CNutcracker__EndRide(Throne(this));
+    if (Throne(this)->throwsRider) {
+        Vec3f side;
+        side = avatar->rot.Right();
+        float along = Dot(side, Unit(Throne(this)->vel));
+        if (along < 0.0f) side *= -1.0f;
+        SetY(side, 0.0f);
+        side *= 7.0f;
+        avatar->vel = Throne(this)->vel * -0.7f + side;
+        AddY(avatar->vel, 2.0f);
+        AddY(avatar->pos, 0.5f);
+    } else {
+        avatar->vel = Throne(this)->vel;
+        AddY(avatar->vel, 2.0f);
+        AddY(avatar->pos, 0.5f);
+    }
+    AvatarModeMount__SetMount(mode, 0);
+    CProtagonist__AttachTo(avatar, 0);
+}
+
+// What the avatar does not collide with: its throne.
+ActorInterface* AvatarThroneState::GetIgnoredInterface() { return AvatarModeMount__GetMover(mode); }
+
+// The method of throneValue: the value stays as it was set.
+void AvatarThroneState::ComputeThroneValue() { throneValue.valid = 1; }
+
+void AvatarThroneState::HandleEvent(int id, void* data, CActor* sender)
+{
+    if (id == kEventReset && mode->mount) {
+        LazyValueBase* control = avatar->control;
+        S32 on = 0;
+        control->Set(&on);
+        GetOff();
+    }
+}

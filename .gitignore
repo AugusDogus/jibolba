@@ -1,0 +1,51 @@
+# ---- Game data: NEVER commit anything from the disc ----
+orig/*/*
+!orig/*/.gitkeep
+*.iso
+*.ISO
+*.nkit.iso
+*.gcm
+*.rvz
+*.ciso
+*.gcz
+*.wbfs
+*.dol
+*.rel
+*.elf
+*.map
+*.MAP
+*.bin
+*.raw
+# files inside main.dol that the build extracts (config.yml, "extract")
+/include/game/data/*.inc
+LogoData.inc
+*.gci
+*.sav
+
+# ---- Builds, logs ----
+build/
+.ninja_*
+build.ninja
+objdiff.json
+compile_commands.json
+ctx.*
+*.ctx
+*.o
+*.obj
+*.a
+*.log
+/*.txt
+*.exe
+
+# ---- Tools / editors ----
+.venv
+__pycache__
+.mypy_cache
+.cache/
+.idea/
+.vs/
+.DS_Store
+
+# ---- Local agent / personal notes ----
+CLAUDE.md
+.claude/

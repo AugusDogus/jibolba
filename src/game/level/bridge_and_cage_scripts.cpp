@@ -1,0 +1,227 @@
+// Script natives of the woody bridge and the hanging bridge, the flies around Stink, the magic cage and the alchemy animals.
+#include "game/functions.h"
+#include "game/avatar.h"
+#include "game/avatar_modes.h"
+#include "game/camera.h"
+#include "game/devices.h"
+#include "game/enemy.h"
+#include "game/engine.h"
+#include "game/floater.h"
+#include "game/gfx.h"
+#include "game/scene.h"
+#include "game/script.h"
+#include "math/mtx.h"
+
+// Pins the first node of a rope to a point.
+static inline void Hang(CRope* rope, const Vec3f& pos) { rope->chain.SetControlPos(0, pos); }
+
+static inline bool WasDrawn(const CActor* actor) { return actor->ts->info->drawnFrame == gSceneMgr.frame; }
+static inline void SetEither(bool& result, bool a, bool b) { result = a | b; }
+
+extern "C" {
+// Hangs two ropes on the bones ropeleft and roperight of the bridge. Arguments: the names of the left and the right rope.
+// Pushes the positions of the right and the left bone, zeros for a rope that does not exist.
+void WoodyBridge__AdjustRopes(ts_Actor* ts, int thread)
+{
+    int ownsLeft, ownsRight;
+    char* leftName = ts_PopString(ts, thread, &ownsLeft);
+    char* rightName = ts_PopString(ts, thread, &ownsRight);
+    CActor* self = ts->actorInfo.actor;
+    U8 bone;
+    Vec3f right(0.0f, 0.0f, 0.0f);
+    CRope* rope = (CRope*)CActorMgr__FindSimpleByName(rightName);
+    if (rope) {
+        CActor__FindBoneId(self, "roperight", &bone);
+        right = CActor__GetBoneStartPos(self, bone);
+        Hang(rope, right);
+    }
+    Vec3f left(0.0f, 0.0f, 0.0f);
+    rope = (CRope*)CActorMgr__FindSimpleByName(leftName);
+    if (rope) {
+        CActor__FindBoneId(self, "ropeleft", &bone);
+        left = CActor__GetBoneStartPos(self, bone);
+        Hang(rope, left);
+    }
+    if (ownsLeft && leftName) delete[] leftName;
+    if (ownsRight && rightName) delete[] rightName;
+    PushVec(ts, thread, right);
+    PushVec(ts, thread, left);
+}
+
+// Arguments: the names of the left and the right rope, the points for the right and the left one.
+void WoodyBridge__SetRopes(ts_Actor* ts, int thread)
+{
+    int ownsLeft, ownsRight;
+    char* leftName = ts_PopString(ts, thread, &ownsLeft);
+    char* rightName = ts_PopString(ts, thread, &ownsRight);
+    Vec3f right;
+    Vec3f* r = &right;
+    r->x = ts_PopFloat(ts, thread);
+    r->y = ts_PopFloat(ts, thread);
+    r->z = ts_PopFloat(ts, thread);
+    Vec3f left;
+    left.x = ts_PopFloat(ts, thread);
+    left.y = ts_PopFloat(ts, thread);
+    left.z = ts_PopFloat(ts, thread);
+    CRope* rope = (CRope*)CActorMgr__FindSimpleByName(leftName);
+    if (rope) Hang(rope, left);
+    rope = (CRope*)CActorMgr__FindSimpleByName(rightName);
+    if (rope) Hang(rope, right);
+    if (ownsLeft && leftName) delete[] leftName;
+    if (ownsRight && rightName) delete[] rightName;
+}
+
+// Turns the bridge up to 5 degrees to each side and moves the ends of four ropes to its corners. Arguments: the names of the ropes
+// and the time; one swing takes 4 pi seconds.
+void HangingBridge__Advance(ts_Actor* ts, int thread)
+{
+    int owned[4];
+    char* names[4];
+    names[0] = ts_PopString(ts, thread, &owned[0]);
+    names[1] = ts_PopString(ts, thread, &owned[1]);
+    names[2] = ts_PopString(ts, thread, &owned[2]);
+    names[3] = ts_PopString(ts, thread, &owned[3]);
+    float time = ts_PopFloat(ts, thread);
+    CActor* self = ts->actorInfo.actor;
+    float swing = sinf(time * 0.5f);
+    CSimple__SetAngleY((CSimple*)self, swing * Rad(5.0f));
+    int i;
+    for (i = 0; i < 4; i++) {
+        CRope* rope = (CRope*)CActorMgr__FindSimpleByName(names[i]);
+        if (rope) {
+            static Vec3f corners[4] = {
+                Vec3f(1.8f, 0.0f, -1.0f), Vec3f(1.8f, 0.0f, 1.0f), Vec3f(-1.8f, 0.0f, -1.0f), Vec3f(-1.8f, 0.0f, 1.0f)
+            };
+            Vec3f pos = self->Pos() + corners[i] * self->Rot();
+            CRope__AttachTo(rope, &pos);
+        }
+    }
+    for (i = 0; i < 4; i++) {
+        if (owned[i] && names[i]) delete[] names[i];
+    }
+}
+
+// Creates a fly at most 0.4 units beside the point 0.5 units above the actor. Pushes the particle and its offset from the actor.
+void Stink__InitializeFly(ts_Actor* ts, int thread)
+{
+    CActor* self = ts->actorInfo.actor;
+    Vec3f center = self->pos;
+    Vec3f* c = &center;
+    float range = 0.4f;
+    float x = RANDOM(c->x - range, c->x + range);
+    float y = RANDOM(c->y - range, c->y + range);
+    float z = RANDOM(c->z - range, c->z + range);
+    y += 0.5f;
+    Vec3f pos(x, y, z);
+    Vec3f vel;
+    vel.x = RANDOM(-1.0f, 1.0f);
+    vel.y = RANDOM(-1.0f, 1.0f);
+    vel.z = RANDOM(-1.0f, 1.0f);
+    int fly = Particle__SpawnOwned("StinkFly", &pos, &vel, 0, 0, 0, 0, 1.0f, 1.0f);
+    x -= c->x;
+    y -= c->y;
+    z -= c->z;
+    ts_PushInt(ts, thread, fly);
+    ts_PushFloat(ts, thread, x);
+    ts_PushFloat(ts, thread, y);
+    ts_PushFloat(ts, thread, z);
+}
+
+static inline Vec3f Moved(Vec3f p, float x, float y, float z) { return Vec3f(p.x + x, p.y + y, p.z + z); }
+
+// Moves a fly with the actor. Arguments: the particle and its offset. It follows the height only by 5 to 30 percent.
+void Stink__UpdateFly(ts_Actor* ts, int thread)
+{
+    int fly = ts_PopInt(ts, thread);
+    float x = ts_PopFloat(ts, thread);
+    float y = ts_PopFloat(ts, thread);
+    float z = ts_PopFloat(ts, thread);
+    if (fly) {
+        CActor* self = ts->actorInfo.actor;
+        Vec3f old = Particle__GetOwnedWorldPosition(fly);
+        Vec3f* o = &old;
+        Vec3f pos = Moved(self->pos, x, y, z);
+        float rise = pos.y - o->y;
+        pos.y = rise * RANDOM(0.05f, 0.3f) + o->y;
+        Particle__SetOwnedWorldPosition(fly, &pos);
+    }
+}
+
+// Lets the effect Woody2Cage fly from the enemies of a group to the cage. When there is none and the time has come, it starts at the next
+// enemy within 50 units, if the cage or one of the enemies was drawn in this frame. It flies 1 to 8 units per second, slower
+// when it is near, and ends in the upper half of the cage; the next one starts a second later.
+// Arguments: the emitter or 0, the time of the next start, the index of the next enemy, the id of the group. Pushes the first
+// three again.
+void Cage__AdvanceMagicEmitter(ts_Actor* ts, int thread)
+{
+    int emitter = ts_PopInt(ts, thread);
+    float startTime = ts_PopFloat(ts, thread);
+    int index = ts_PopInt(ts, thread);
+    int groupId = ts_PopInt(ts, thread);
+    CProtagonist* self = (CProtagonist*)(CActor*)ts->actorInfo.actor;
+    if (!emitter) {
+        if (gTime.prevTime > startTime) {
+            bool drawn = WasDrawn(self);
+            EnemyGroup* group = EnemyGroup__Find(groupId);
+            if (group) {
+                if (group->members.Count() > 0) {
+                    for (int i = 0; !drawn && i < group->members.Count(); i++) {
+                        bool before = drawn;
+                        SetEither(drawn, before, WasDrawn(group->members.At(i).enemy));
+                    }
+                    if (drawn) {
+                        if (index >= group->members.Count()) index = 0;
+                        Vec3f* from = group->members.At(index).enemy->box.pos;
+                        index++;
+                        if (LenSq(self->pos - *from) <= 2500.0f)
+                            emitter = ParticleEmitter__Create("Woody2Cage", from, 0, 0, 0, 0, 1, 0, -1);
+                    }
+                }
+            }
+        }
+    }
+    if (emitter) {
+        Vec3f pos = Emitter__GetWorldPosition(emitter);
+        Vec3f goal = *self->box.pos;
+        goal.y += self->box.box.hi.y * 0.5f;
+        float distance = (goal - pos).Length();
+        if (distance > 2.0f) goal.y += distance * 0.6f;     // in an arc
+        float speed = 8.0f;
+        if (distance < 4.0f) {
+            if (distance < 1.0f) speed = 1.0f;
+            else speed = (distance - 1.0f) / 3.0f * 7.0f + 1.0f;
+        }
+        Vec3f vel = goal - pos;
+        vel.Normalize();
+        vel *= speed;
+        pos += vel * gTime.dt;
+        if (LenSq(goal - pos) < 0.25f * 0.25f) {
+            ParticleEmitter__Kill(emitter);
+            emitter = 0;
+            startTime = gTime.prevTime + 1.0f;
+        } else {
+            Emitter__SetWorldPosition(emitter, &pos);
+        }
+    }
+    ts_PushInt(ts, thread, emitter);
+    ts_PushFloat(ts, thread, startTime);
+    ts_PushInt(ts, thread, index);
+}
+
+void AlchemyAnimal_IsThisMyModelName(ts_Actor* ts, int thread)
+{
+    int owned;
+    char* name = ts_PopString(ts, thread, &owned);
+    int same = strcmp(name, ((CSimple*)(CActor*)ts->actorInfo.actor)->modelName) == 0;
+    if (owned && name) delete[] name;
+    ts_PushInt(ts, thread, same);
+}
+
+// Gives the avatar an amount of alchemy animals.
+void AlchemyAnimal__GiveAlchemyAmount(ts_Actor* ts, int thread)
+{
+    CAvatar* avatar = (CAvatar*)ts_PopInt(ts, thread);
+    float amount = ts_PopFloat(ts, thread);
+    if (avatar) AvatarInventory__AddItem(avatar->inventory, AVATAR_ITEM_ALCHEMY_ANIMAL, 0, amount);
+}
+}

@@ -1,0 +1,443 @@
+// Drawing of a scene: sorts its instances by distance into buckets, draws the buckets, the shadows and the particles in
+// order, lays a coloured overlay on the picture and chooses the partition volumes that are seen.
+#include "game/functions.h"
+#include "game/camera.h"
+#include "game/collision.h"
+#include "game/files.h"
+#include "game/gfx.h"
+#include "game/light.h"
+#include "game/model.h"
+#include "game/scene.h"
+
+// Scene::overlayFlags
+enum {
+    kOverlay_BlendMask = 3,         // 1 add, 2 blend mode 9, otherwise normal
+    kOverlay_UnderBucket = 0x10,    // kBucket_OverOverlay is drawn after it
+    kOverlay_AfterParticles = 0x20
+};
+
+#define VOLUMES(scene) ((DatabaseTable*)(scene)->partitions)
+static inline PartitionVolume* GetVolume(DatabaseTable* volumes, int i) { return (PartitionVolume*)dblGetItem(volumes, i); }
+
+// Distance of an instance in front of the camera.
+static inline float ViewDepth(const Instance* instance)
+{
+    return -(gViewMatrix.m[0][2] * instance->mtx.m[3][0] + gViewMatrix.m[1][2] * instance->mtx.m[3][1] +
+             gViewMatrix.m[2][2] * instance->mtx.m[3][2] + gViewMatrix.m[3][2]);
+}
+
+extern "C" int SceneMgr__IsBucketEnabled(int bucket)
+{
+    switch (gSceneMgr.bucketFilter) {
+    case kFilter_All:
+    default: return 1;
+    case kFilter_Normal: return bucket == kBucket_Normal;
+    case kFilter_Transparent: return bucket == kBucket_Transparent;
+    case kFilter_Presorted: return bucket == kBucket_Presorted;
+    case kFilter_PresortedLate: return bucket == kBucket_PresortedLate;
+    case kFilter_OverOverlay: return bucket == kBucket_OverOverlay;
+    }
+}
+
+// Puts the instance of a node into its bucket if the camera can see it.
+extern "C" void SceneMgr__QueueNode(SceneNode* node)
+{
+    Instance* instance = node->instance;
+    if (instance->flags & kInstanceHidden) return;
+    U8 crossed;      // always 0: the test does not set it to anything else
+    S32 unused;
+    if (!Frustum__IsSphereAndAABBVisible((const Sphere*)&instance->center, &instance->box, &crossed, &unused, (instance->flags >> 9) & 1)) {
+        if (gSceneMgr.current) gSceneMgr.current->stats.culled++;
+        return;
+    }
+    if (gSceneMgr.current) gSceneMgr.current->stats.drawn++;
+    if (crossed) {
+        instance->state |= kInstanceCrosses;
+        if (crossed == 2) instance->state |= kInstanceCrosses2;
+    } else {
+        instance->state &= ~(kInstanceCrosses | kInstanceCrosses2);
+    }
+    if ((instance->flags2 & kInstanceOverOverlay) && Scene__HasOverlay(gSceneMgr.current)) {
+        SceneMgr__AddNodeToBucket(node, instance, kBucket_OverOverlay);
+        return;
+    }
+    if (instance->flags & kInstanceSliceMask) {
+        int slice = ((instance->flags & kInstanceSliceMask) >> kInstanceSliceShift) - 1;
+        int bucket = instance->flags & kInstanceLate ? kBucket_PresortedLate : kBucket_Presorted;
+        node->nextInBucket = gSceneMgr.buckets[bucket][slice];
+        gSceneMgr.buckets[bucket][slice] = node;
+    } else if (instance->flags & kInstanceTransparent) {
+        SceneMgr__AddNodeToBucket(node, instance, kBucket_Transparent);
+    } else {
+        SceneMgr__AddNodeToBucket(node, instance, kBucket_Normal);
+    }
+}
+
+// Puts a node into the slice of a bucket that belongs to its distance. Billboards count as 1 farther away.
+extern "C" void SceneMgr__AddNodeToBucket(SceneNode* node, Instance* instance, int bucket)
+{
+    if (gSceneMgr.current->sliceCount[bucket] == 1) {
+        node->nextInBucket = gSceneMgr.buckets[bucket][0];
+        gSceneMgr.buckets[bucket][0] = node;
+    } else {
+        Vec3f pos = instance->mtx.Pos();
+        Vec3f d = gSceneMgr.current->pos - pos;
+        float dist = d.Length();
+        if (*(U32*)instance & (kInstanceBillboardY | kInstanceBillboard)) dist += 1.0f;
+        dist /= gSceneMgr.current->sliceDepth[bucket];
+        int slice = (int)dist;
+        if (slice >= gSceneMgr.current->sliceCount[bucket]) slice = gSceneMgr.current->sliceCount[bucket] - 1;
+        node->nextInBucket = gSceneMgr.buckets[bucket][slice];
+        gSceneMgr.buckets[bucket][slice] = node;
+    }
+}
+
+extern "C" void SceneMgr__SetSceneEnabled(unsigned handle, int enabled)
+{
+    Scene* scene = (Scene*)SceneMgr__GetScene(handle);
+    if (scene) scene->enabled = enabled;
+}
+
+extern "C" void SceneMgr__SetSceneLocked(unsigned handle, int locked)
+{
+    Scene* scene = (Scene*)SceneMgr__GetScene(handle);
+    if (scene) scene->locked = locked;
+}
+
+// Draws a scene. keepCamera: the caller has set cameraToWorld and pos (mirror images).
+extern "C" void Scene__Render(Scene* scene, int keepCamera)
+{
+    if (!scene->enabled) return;
+    if (!scene->root) return;
+    Mtx44* cameraToWorld = &scene->cameraToWorld;
+    if (!keepCamera) {
+        RenderStats__AddScene(scene);
+        Matrix__InvertAffine(scene->camera, cameraToWorld);
+        scene->pos = cameraToWorld->Pos();
+        ReflectionMgr__RenderAll(scene);
+    }
+    gSceneMgr.current = scene;
+    gViewMatrix = *scene->camera;
+    gCameraToWorld = *cameraToWorld;
+    if (gFrameHooks[kFrameHook_BeforeScene].enabled) gFrameHooks[kFrameHook_BeforeScene].func(gFrameHooks[kFrameHook_BeforeScene].arg);
+    View* view = &scene->view;
+    View__Apply(view);
+    View__Clear(view);
+    static Vec3f worldX(1.0f, 0.0f, 0.0f);
+    Vec3f xAxis;
+    RotateTo(xAxis, worldX, gViewMatrix);
+    gBillboardYaw = Atan2(Z(xAxis), X(xAxis));
+
+    Frustum* frustum = &scene->view.frustum;
+    Frustum__TransformToWorld(frustum, &gCameraToWorld);
+    memset(gSceneMgr.slices, 0, gSceneMgr.sliceCount * sizeof(SceneNode*));
+    SceneTree__SetFrustum(scene->root, frustum);
+    Frustum__SetCurrent(frustum);
+    Scene__UpdatePartitionVolumes(scene, 1);
+    Distort__UpdateAll(&gViewMatrix);
+    Profiler__Start(PROFILE_WALK_SCENE_TREE);
+    SceneTree__Render((SceneNode*)(void*)scene->root);
+    Profiler__Stop(PROFILE_WALK_SCENE_TREE);
+
+    HwLight__UpdateViewPositions();
+    RenderState__MarkAllDirty();
+    RenderState__SetDefaults();
+    Profiler__Start(PROFILE_RENDER_BUCKETS);
+    Scene__RenderBucket(scene, kBucket_Presorted);
+    Scene__RenderBucket(scene, kBucket_Normal);
+    if (Scene__HasOverlay(scene) && !(Scene__GetOverlayFlags(scene) & kOverlay_UnderBucket)) Scene__RenderBucket(scene, kBucket_OverOverlay);
+    Scene__RenderBucket(scene, kBucket_Transparent);
+    Scene__RenderBucket(scene, kBucket_PresortedLate);
+    Profiler__Stop(PROFILE_RENDER_BUCKETS);
+    Profiler__Start(PROFILE_RENDER_SHADOWS);
+    ShadowMgr__ProjectShadows(scene);
+    Profiler__Stop(PROFILE_RENDER_SHADOWS);
+    if (gFrameHooks[kFrameHook_AfterScene].enabled) gFrameHooks[kFrameHook_AfterScene].func(gFrameHooks[kFrameHook_AfterScene].arg);
+
+    if (Scene__HasOverlay(scene) && !(Scene__GetOverlayFlags(scene) & kOverlay_AfterParticles)) {
+        Scene__DrawOverlay(scene);
+        if (Scene__GetOverlayFlags(scene) & kOverlay_UnderBucket) Scene__RenderBucket(scene, kBucket_OverOverlay);
+    }
+    Profiler__Start(PROFILE_PARTICLE_RENDER);
+    ParticleMgr__Render(scene);
+    SwooshStreak__RenderAll();
+    Profiler__Stop(PROFILE_PARTICLE_RENDER);
+    if (Scene__HasOverlay(scene) && (Scene__GetOverlayFlags(scene) & kOverlay_AfterParticles)) {
+        Scene__DrawOverlay(scene);
+        if (Scene__GetOverlayFlags(scene) & kOverlay_UnderBucket) Scene__RenderBucket(scene, kBucket_OverOverlay);
+    }
+    SceneLights__RenderProjectedLights(scene);
+
+    RenderState__Unlock(0);
+    RenderState__SetDefaults();
+    MatrixStack__Select(kMatrixStack_Model);
+    MatrixStack__Load(&gViewMatrix);
+    DebugDraw__Flush();
+    VertexStream__OnSceneDrawn();
+    if (gRenderSettings.drawTreeBoxes) {
+        MatrixStack__Select(kMatrixStack_Model);
+        MatrixStack__Load(&gViewMatrix);
+        SceneTree__DebugDrawBounds((SceneNode*)(void*)scene->root);
+    }
+    SceneTree__SetFrustum(scene->root, 0);
+}
+
+// Dropped by the linker of the original, which kept its constants. The code is a guess.
+extern "C" void Scene__Dropped1(Scene* scene) { scene->overlayColor.w = 1.0f; }
+
+// Frees the overlay.
+extern "C" void Scene__FreeOverlay(Scene* scene)
+{
+    if (scene->overlayVertices) {
+        VertexBufferRef__dtor(scene->overlayVertices, 3);   // the destructor of VertexBufferRef
+        scene->overlayVertices = 0;
+    }
+    if (scene->overlayModel) {
+        delete scene->overlayModel;
+        scene->overlayModel = 0;
+    }
+}
+
+static inline void SetPos(VertexBufferRef* v, int i, float x, float y, float z)
+{
+    Vec3f& p = v->Pos(i);
+    p.x = x;
+    p.y = y;
+    p.z = z;
+}
+static inline void SetTexCoord(VertexBufferRef* v, int i, float s, float t)
+{
+    Vec2f& c = v->TexCoord(i);
+    c.x = s;
+    c.y = t;
+}
+
+// Makes the overlay: a rectangle over the whole screen.
+extern "C" void Scene__CreateOverlay(Scene* scene)
+{
+    if (!scene->overlayVertices) {
+        scene->overlayVertices = VertexBufferRef__ctor(new VertexBufferRef);
+        scene->overlayModel = (ProcModel*)ProcModel__Construct(operator new(sizeof(ProcModel)));
+        U32 texCoordType[8];
+        memset(texCoordType, 0, sizeof(texCoordType));
+        texCoordType[0] = 2;
+        VertexBufferRef__Create(scene->overlayVertices, 4, 1, texCoordType);
+        ProcModel__AllocateGeometry(scene->overlayModel, 0);
+        ProcModel__SetVertices(scene->overlayModel, scene->overlayVertices);
+        U16 strip[4] = { 0, 1, 2, 3 };
+        ProcModel__AddStrip(scene->overlayModel, strip, 4);
+        VertexBufferRef__BeginWrite(scene->overlayVertices);
+        SetTexCoord(scene->overlayVertices, 0, 0.0f, 0.0f);
+        SetTexCoord(scene->overlayVertices, 1, 1.0f, 0.0f);
+        SetTexCoord(scene->overlayVertices, 2, 0.0f, 1.0f);
+        SetTexCoord(scene->overlayVertices, 3, 1.0f, 1.0f);
+        SetPos(scene->overlayVertices, 0, -1.0f, -1.0f, -1.0f);
+        SetPos(scene->overlayVertices, 1, 1.0f, -1.0f, -1.0f);
+        SetPos(scene->overlayVertices, 2, -1.0f, 1.0f, -1.0f);
+        SetPos(scene->overlayVertices, 3, 1.0f, 1.0f, -1.0f);
+        VertexBufferRef__Flush(scene->overlayVertices);
+    }
+}
+
+// Draws the overlay over the picture.
+extern "C" void Scene__DrawOverlay(Scene* scene)
+{
+    Vec4f color;
+    U32 flags;
+    Scene__CreateOverlay(scene);
+    Scene__GetOverlay(scene, &color, &flags);
+    int blend;
+    switch (flags & kOverlay_BlendMask) {
+    case 1: blend = kBlend_Add; break;
+    case 2: blend = 9; break;
+    case 0: blend = kBlend_Alpha; break;
+    case 3: blend = kBlend_Alpha; break;
+    default: blend = kBlend_Alpha; break;
+    }
+    ProcModel__SetLayer(scene->overlayModel, 0, (S16)TextureMgr__GetDefaultTexture(), kTevMode_Decal, 0, 0, 0, blend);
+    Color bytes;
+    bytes.Set(color);
+    U32 word = bytes.Word();
+    VertexBufferRef__BeginWrite(scene->overlayVertices);
+    scene->overlayVertices->SetColor(0, word);
+    scene->overlayVertices->SetColor(1, word);
+    scene->overlayVertices->SetColor(2, word);
+    scene->overlayVertices->SetColor(3, word);
+    VertexBufferRef__Flush(scene->overlayVertices);
+    Mtx44 identity;
+    identity.SetIdentity();
+    RenderState__Change(kRenderState_Lighting, 0);
+    RenderState__Change(kRenderState_DepthWrite, 0);
+    RenderState__Change(kRenderState_DepthTest, 0);
+    ProcModel__DrawWithTextureMatrices(scene->overlayModel, &identity, &identity, &identity, 0);
+    RenderState__Change(kRenderState_DepthWrite, 1);
+    RenderState__Change(kRenderState_Lighting, 1);
+    RenderState__Change(kRenderState_DepthTest, 1);
+}
+
+// Dropped by the linker of the original, which kept its constants. The code is a guess.
+extern "C" void Scene__Dropped2(const Vec3f* pos, float size)
+{
+    Mtx44 mtx;
+    mtx.m[3][3] = 1.0f;
+    size *= 1.1f;
+    mtx.SetPos(pos->x + size * 0.5f, pos->y, pos->z + size * -0.5f);
+    MatrixStack__MultMatrix(&mtx);
+}
+
+// Draws the instances of a bucket: slices from far to near, or from near to far if sliceOrder is 1.
+extern "C" void Scene__RenderBucket(Scene* scene, int bucket)
+{
+    if (SceneMgr__IsBucketEnabled(bucket)) {
+        int start, end, step;
+        switch (scene->sliceOrder[bucket]) {
+        case 0:
+        default:
+            start = scene->sliceCount[bucket] - 1;
+            end = -1;
+            step = -1;
+            break;
+        case 1:
+            start = 0;
+            end = scene->sliceCount[bucket];
+            step = 1;
+            break;
+        }
+        for (int i = start; i != end; i += step) {
+            for (SceneNode* node = gSceneMgr.buckets[bucket][i]; node; node = node->nextInBucket) {
+                Instance* instance = node->instance;
+                RenderInstance__Draw(instance, ViewDepth(instance));
+            }
+        }
+    }
+}
+
+// Draws the instances of a bucket that a projected light or shadow falls on: those in `frustum` (0 for all), without `skip`.
+extern "C" void Scene__RenderBucketCulled(Scene* scene, int bucket, const Frustum* frustum, Instance* skip)
+{
+    if (!SceneMgr__IsBucketEnabled(bucket)) return;
+    int i, end, step;
+    switch (scene->sliceOrder[bucket]) {
+    case 0:
+    default:
+        i = scene->sliceCount[bucket] - 1;
+        end = -1;
+        step = -1;
+        break;
+    case 1:
+        i = 0;
+        end = scene->sliceCount[bucket];
+        step = 1;
+        break;
+    }
+    for (; i != end; i += step) {
+        SceneNode* next = gSceneMgr.buckets[bucket][i];
+        while (next) {
+            SceneNode* node = next;
+            next = next->nextInBucket;
+            Instance* instance = node->instance;
+            if (instance == skip) continue;
+            if (gShadowMgr.active && (instance->state & kInstanceNoReceiveShadows)) continue;
+            int seen = 1;
+            if (frustum) seen = Frustum__TestSphereAndAABBIn((Frustum*)frustum, (const Sphere*)&instance->center, &instance->box, 0, 0, (instance->flags >> 9) & 1);
+            if (!seen) continue;
+            // The texture coordinates come from the place in the world, so the texture matrix needs the place of the instance.
+            if (ProjectedTexture__IsActive()) {
+                TextureStageState__SelectStage(0);
+                MatrixStack__Select(kMatrixStack_Texture);
+                MatrixStack__Push();
+                MatrixStack__MultMatrix(&instance->mtx);
+            }
+            RenderInstance__Draw(instance, ViewDepth(instance));
+            if (ProjectedTexture__IsActive()) {
+                TextureStageState__SelectStage(0);
+                MatrixStack__Select(kMatrixStack_Texture);
+                MatrixStack__Pop();
+            }
+        }
+    }
+}
+
+// Debugging: all volumes are shown.
+static inline int ShowAllVolumes()
+{
+    int show = 0;
+    switch (gSceneMgr.partitionMode) {
+    case kPartitions_BlinkAll: show = (gSceneMgr.frame >> 2) & 1; break;
+    case kPartitions_All: show = 1; break;
+    }
+    return show;
+}
+
+// Turns on the partition volumes that hold the camera and their neighbours, and the others off. If the camera is in none,
+// those in the frustum are used if useFrustum is set.
+extern "C" void Scene__UpdatePartitionVolumes(Scene* scene, int useFrustum)
+{
+    if (!scene->partitions) return;
+    int i;
+    for (i = 0; i < VOLUMES(scene)->count; i++) PartitionVolume__SetActive(GetVolume(VOLUMES(scene), i), 0);
+    if (ShowAllVolumes()) {
+        if (scene->cullPartitions) {
+            Frustum__SetCurrent(&scene->view.frustum);
+            for (i = 0; i < VOLUMES(scene)->count; i++) {
+                PartitionVolume* volume = GetVolume(VOLUMES(scene), i);
+                if (Frustum__IsAABBVisible(&volume->bounds, 0)) PartitionVolume__SetActive(volume, 1);
+            }
+        } else {
+            for (i = 0; i < VOLUMES(scene)->count; i++) PartitionVolume__SetActive(GetVolume(VOLUMES(scene), i), 1);
+        }
+    }
+    int found = 0;
+    // The last volume is left out.
+    for (i = 0; i < VOLUMES(scene)->count - 1; i++) {
+        PartitionVolume* volume = GetVolume(VOLUMES(scene), i);
+        if (volume->flags & kVolumeSkipped) continue;
+        int inside = volume->box->Contains(scene->pos);
+        if (gSceneMgr.partitionMode == kPartitions_Probe) {
+            inside = volume->box->Contains(gSceneMgr.probe);
+            DebugDraw__Point(gSceneMgr.probe, kDebugWhite, 0.2f);
+        }
+        if (inside) {
+            PartitionVolume__SetActive(volume, 1);
+            found = 1;
+            if (gSceneMgr.partitionMode > kPartitions_All) PartitionVolume__DebugDrawBox(volume, kDebugWhite);
+            for (unsigned j = 0; j < volume->neighbourCount; j++) {
+                PartitionVolume__SetActive(volume->neighbours[j].volume, 1);
+                if (gSceneMgr.partitionMode > kPartitions_All) PartitionVolume__DebugDrawBox(volume->neighbours[j].volume, kDebugYellow);
+            }
+        }
+    }
+    if (!found && useFrustum) {
+        Frustum__SetCurrent(&scene->view.frustum);
+        for (i = 0; i < VOLUMES(scene)->count; i++) {
+            PartitionVolume* volume = GetVolume(VOLUMES(scene), i);
+            if (Frustum__IsAABBVisible(&volume->bounds, 0)) PartitionVolume__SetActive(volume, 1);
+        }
+    }
+}
+
+extern "C" int Scene__CullsPartitions(Scene* scene) { return scene->cullPartitions; }
+
+// Sets the overlay: a colour over the whole picture, nothing if its alpha is 0.
+extern "C" void Scene__SetOverlay(Scene* scene, const Vec4f* color, int flags)
+{
+    scene->overlayColor = *color;
+    scene->overlayFlags = flags;
+    float none = 0.0f;
+    scene->overlayOn = color->w != none;
+}
+
+extern "C" int Scene__GetOverlayFlags(Scene* scene) { return scene->overlayFlags; }
+
+extern "C" void Scene__GetOverlay(Scene* scene, Vec4f* color, U32* flags)
+{
+    *color = scene->overlayColor;
+    *flags = scene->overlayFlags;
+}
+
+extern "C" int Scene__HasOverlay(Scene* scene) { return scene->overlayOn; }
+
+// Four zeros at the end of the constants of this file. The function that used them was dropped by the linker of the original, and the code
+// is a guess.
+static const Color4 noOverlay = { 0.0f, 0.0f, 0.0f, 0.0f };
+extern "C" void Scene__Dropped3(Scene* scene) { Scene__SetOverlay(scene, (const Vec4f*)&noOverlay, 0); }

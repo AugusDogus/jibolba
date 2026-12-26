@@ -1,0 +1,133 @@
+// Font: bitmap fonts made of a glyph table (NAME.fnt) and a texture database (NAME.dbl), and the default font.
+#include "game/functions.h"
+#include "game/files.h"
+#include "game/text.h"
+
+Font gDefaultFont;
+
+const float kFixedToFloat = 1.0f / 65536.0f;    // the metrics of a .fnt file are 16.16 fixed point
+
+static inline char* Bytes(S16& v) { return (char*)&v; }
+
+// The .fnt files are little-endian.
+static inline void SwapBytes(S16& x) {
+    S16 from = x;
+    S16 to;
+    char* s = Bytes(from);
+    char* d = Bytes(to);
+    d[0] = s[1];
+    d[1] = s[0];
+    x = to;
+}
+
+static inline void SwapBytes(S32& x) {
+    S32 from = x;
+    S32 to;
+    char* s = (char*)&from;
+    char* d = (char*)&to;
+    d[0] = s[3];
+    d[1] = s[2];
+    d[2] = s[1];
+    d[3] = s[0];
+    x = to;
+}
+
+Font::Font() { textures = 0; }
+
+Font::~Font() { Release(); }
+
+extern "C" {
+
+// Loads the default font.
+void DefaultFont__Load(const char* name) { gDefaultFont.Load(name); }
+
+// Releases the default font.
+void DefaultFont__Release() { gDefaultFont.Release(); }
+
+// The default font.
+Font* DefaultFont__Get() { return &gDefaultFont; }
+
+}
+
+// Returns 1 if the texture was found. The old font is released first, also when the new one cannot be loaded.
+int Font::Load(const char* name) {
+    Release();
+    File stream;
+    File__Construct(&stream);
+    if (!File__OpenInto(&stream, CMenuItem__Printf("%s.fnt", name), File::kRead, 0)) {
+        File__Close(&stream, 2);
+        return 0;
+    }
+    FontFile* table = &file;
+    File__Read(&stream, table, sizeof(FontFile));
+    int loaded = 0;
+    File__Release(&stream);
+    int i;
+    for (i = 0; i < 256; i++) {
+        SwapBytes(file.glyphs[i].u0);
+        SwapBytes(file.glyphs[i].v0);
+        SwapBytes(file.glyphs[i].u1);
+        SwapBytes(file.glyphs[i].v1);
+        SwapBytes(file.glyphs[i].left);
+        SwapBytes(file.glyphs[i].top);
+        SwapBytes(file.glyphs[i].width);
+        SwapBytes(file.glyphs[i].height);
+        SwapBytes(file.glyphs[i].after);
+    }
+    SwapBytes(table->ascent);
+    SwapBytes(table->unusedMetrics[0]);
+    SwapBytes(table->unusedMetrics[1]);
+    SwapBytes(table->unusedMetrics[2]);
+    SwapBytes(table->descent);
+    textures = (void*)dblLoad(CMenuItem__Printf("%s.dbl", name), 0, 0);
+    if (textures) {
+        char* set = dblFindSection(0x82, "1000", (DatabaseFile*)textures, 0);
+        if (!set) set = dblFindSection(0x86, "1000", (DatabaseFile*)textures, 0);
+        if (set) {
+            int texture = TextureSet__GetTexture((TextureSet*)set, 0);
+            loaded = 1;
+            textureWidth = (unsigned)TexBind__GetWidth(texture);
+            textureHeight = (unsigned)TexBind__GetHeight(texture);
+        }
+    }
+    // Centres the digits in the space of the zero.
+    for (i = '0'; i <= '9'; i++) {
+        int shift = (file.glyphs['0'].width - file.glyphs[i].width) >> 1;
+        file.glyphs[i].left += shift;
+        file.glyphs[i].after += shift;
+    }
+    for (i = 0; i < 256; i++) {
+        glyphs[i].u0 = file.glyphs[i].u0 / textureWidth;
+        glyphs[i].u1 = file.glyphs[i].u1 / textureWidth;
+        glyphs[i].v0 = file.glyphs[i].v0 / textureHeight;
+        glyphs[i].v1 = file.glyphs[i].v1 / textureHeight;
+        glyphs[i].left = file.glyphs[i].left * kFixedToFloat;
+        glyphs[i].top = file.glyphs[i].top * kFixedToFloat;
+        glyphs[i].width = file.glyphs[i].width * kFixedToFloat;
+        glyphs[i].height = file.glyphs[i].height * kFixedToFloat;
+        glyphs[i].after = file.glyphs[i].after * kFixedToFloat;
+    }
+    image = 0;
+    ascent = file.ascent * kFixedToFloat;
+    unusedMetrics[0] = file.unusedMetrics[0] * kFixedToFloat;
+    unusedMetrics[1] = file.unusedMetrics[1] * kFixedToFloat;
+    unusedMetrics[2] = file.unusedMetrics[2] * kFixedToFloat;
+    descent = file.descent * kFixedToFloat;
+    File__Close(&stream, 2);
+    return loaded;
+}
+
+void Font::Release() {
+    if (textures) {
+        Database__UnloadFile((DatabaseFile*)textures, 0);
+        textures = 0;
+    }
+}
+
+float Font::GetAscent() { return ascent; }
+
+float Font::GetDescent() { return descent; }
+
+// Not in the game: SN's linker dropped these two, as nothing calls them, but kept a zero of each. The code is a guess.
+extern "C" float Font__Dropped1() { return 0.0f; }
+extern "C" float Font__Dropped2() { return 0.0f; }

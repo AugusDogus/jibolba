@@ -1,0 +1,334 @@
+// What the states of the enemies have in common: targets of a happy enemy, the ground below and ahead, wandering, flying, and the
+// helpers of a spawner.
+#include "game/functions.h"
+#include "game/actor_mgr.h"
+#include "game/actor_types.h"
+#include "game/enemy.h"
+#include "game/missile.h"
+#include "game/model.h"
+#include "game/pickups.h"
+#include "game/query.h"
+
+// Height above the ground, and the ground height, of an actor without ground below it.
+#define NO_GROUND 10000000.0f
+
+extern "C" {
+// Leaves nine dream manas in a grid around an angler or an angler spider. The z axis of a neck bone is added to the position of the
+// enemy; perhaps the place of the bone was meant.
+void CEnemy__DropDreamMana(CEnemy* self)
+{
+    Vec3f base;
+    if (self->kind == ENEMY_ANGLER) base = ((Bone*)CActor__GetBoneByName(self, "neck6"))->local.Fwd();
+    else base = ((Bone*)CActor__GetBoneByName(self, "neck5"))->local.Fwd();
+    float shiftX = RANDOM(-3.0f, 3.0f);
+    float shiftZ = RANDOM(-3.0f, 3.0f);
+    for (int i = -3; i <= 2; i += 2) {
+        for (int j = -3; j <= 2; j += 2) {
+            Vec3f at;
+            ZeroVec(at);
+            at.x = RANDOM(-1.0f, 1.0f) + (float)i + shiftX;
+            at.y = RANDOM(-0.25f, 0.75f);
+            at.z = RANDOM(-1.0f, 1.0f) + (float)j + shiftZ;
+            at = at + base;
+            at = at + self->Pos();
+            new CPickup(PICKUP_DREAM_MANA, at, self->visibilitySet);
+        }
+    }
+}
+
+// Makes the nearest hidden circuit gunk within alertDist the partner, unless another enemy of the group has it. Returns whether
+// there is one.
+int CEnemy__FindCircuitGunk(CEnemy* self)
+{
+    int found = 0;
+    float best = 3.39e38f;
+    for (ActorListNode* n = gActorMgr->nonProtagonists.head; n; n = n->next) {
+        CSimple* gunk = (CSimple*)(CActor*)n->actor;
+        if ((IsType(gunk, kClass_Exploder) || IsType(gunk, kClass_Simple)) && gunk->actorType == ACTOR_CIRCUITGUNK
+            && (gunk->ts->flags & kInstanceHidden)) {
+            Vec3f d = self->Pos() - gunk->Pos();
+            if (LenSq(d) < best) {
+                if (!self->group || !EnemyGroup__IsPartnerNameTaken(self->group, self, gunk->ts->info->name)) {
+                    best = LenSq(self->Pos() - gunk->Pos());
+                    if (best < self->alertDistSq) {
+                        self->partner = (CEnemy*)gunk;
+                        CEnemy__AimAt(self, gunk->CActor::pos);
+                        found = 1;
+                    }
+                }
+            }
+        }
+    }
+    return found;
+}
+
+// Makes the power tower that is nearest to the home of the enemy, and within alertDist, the partner. When the tower has taken
+// enough gunk (iGunkHits) the enemy aims at the point 10 above it and follows its path; with a negative number it gives up its
+// patrol. Returns whether there is a tower.
+int CEnemy__FindPowerTower(CEnemy* self)
+{
+    int found = 0;
+    self->partner = 0;
+    float best = 3.39e38f;
+    for (ActorListNode* n = gActorMgr->protagonists.head; n; n = n->next) {
+        CSimple* tower = (CSimple*)(CActor*)n->actor;
+        if (IsType(tower, kClass_Simple) && tower->actorType == ACTOR_POWERTOWER) {
+            Vec3f d = self->home - tower->Pos();
+            if (LenSq(d) < best) {
+                best = LenSq(self->home - tower->CActor::pos);
+                if (best < self->alertDistSq) {
+                    self->partner = (CEnemy*)tower;
+                    found = 1;
+                    int hits = ts_GetVarInt(tower->ts, TS_THREAD_AI, "numGunkHit");
+                    if (hits >= self->gunkHits) {
+                        Vec3f up;
+                        ZeroVec(up);
+                        SetY(up, 10.0f);
+                        CEnemy__AimAt(self, tower->CActor::pos + up);
+                        CEnemy__SetState(self, ENEMY_STATE_FOLLOW_PATH);
+                    } else if (hits < 0) {
+                        self->patrol = 0;
+                        CEnemy__SetState(self, ENEMY_STATE_IDLE);
+                    }
+                }
+            }
+        }
+    }
+    return found;
+}
+
+CEnemy* CEnemy__GetPartner(CEnemy* self) { return self->partner; }
+
+// Height of an actor above the ground, NO_GROUND if there is none.
+float CActor__GetHeightAboveGround(CActor* self)
+{
+    gCollision->pool.Rewind();
+    CQueryXZ query;
+    query.Ignore(self);
+    query.excludeMask = kLayer02000000;
+    Vec3f pos = self->pos;
+    query.Above(pos, 1.0f);
+    if (!gCollision->Find(&query)) return NO_GROUND;
+    CQueryXZ& found = query;    // this and the two zeros only change the choice of registers
+    float top = 0.0f;
+    float height = 0.0f;
+    top = pos.y;
+    height = top - query.end.y;
+    return height;
+}
+
+// Number of dream manas within a horizontal distance of an actor.
+int CActor__CountDreamManaNear(CActor* self, float range)
+{
+    int count = 0;
+    for (ActorListNode* n = gActorMgr->protagonists.Next(0); n; n = gActorMgr->protagonists.Next(n)) {
+        CSimple* pickup = (CSimple*)(CActor*)n->actor;
+        if (IsType(pickup, kClass_Pickup) && pickup->actorType == ACTOR_DREAM_MANA) {
+            Vec3f d = self->Pos() - pickup->Pos();
+            if (LenSqXZ(d) < range * range) count++;
+        }
+    }
+    return count;
+}
+
+// Height of the ground below an actor, NO_GROUND if there is none.
+float CActor__GetGroundHeight(CActor* self)
+{
+    gCollision->pool.Rewind();
+    CQueryXZ query;
+    query.Ignore(self);
+    query.excludeMask = kLayer02000000;
+    Vec3f pos = self->pos;
+    query.Above(pos, 1.0f);
+    if (!gCollision->Find(&query)) return NO_GROUND;
+    CQueryXZ& found = query;    // only for the register that holds the address of the query
+    return query.end.y;
+}
+}
+
+// The detour through Same only adds an inline level, which CActor__IsWayAheadBlocked needs.
+static inline RayShape& Same(RayShape& ray) { return ray; }
+static inline int Cast_EnemyActions(CQueryLine& query, RayHit& hit) { return hit.Fill(Same(query.GetRay()), gCollision->Find(&query)); }
+
+extern "C" {
+// Whether an actor cannot go straight to a point: something is in the way 0.2 above its feet, or there is no ground within 1.5 at the
+// end.
+int CActor__IsWayBlocked(CActor* self, const Vec3f to)
+{
+    Vec3f start = self->pos;
+    AddY(start, 0.2f);
+    Vec3f end = to;
+    end.y = Y(start) + 0.2f;
+    Segment line;
+    line.a = start;
+    line.b = end;
+    CQueryLine query;
+    query.GetRay().SetSegment(line.a, line.b);
+    query.excludeMask = kLayer02000000.Plus(kLayer00000800);
+    RayHit hit;
+    if (Cast_EnemyActions(query, hit)) {
+        return 1;
+    }
+    line.a = end;
+    line.b.y -= 1.5f;
+    query.GetRay().SetSegment(line.a, line.b);
+    if (Cast_EnemyActions(query, hit)) {
+        return 0;
+    }
+    return 1;
+}
+
+// The same for the point at a distance in front of an actor.
+int CActor__IsWayAheadBlocked(CActor* self, float distance)
+{
+    Vec3f end;
+    Vec3f start;
+    Segment line;
+    CQueryLine query;
+    RayHit hit;
+    start = self->Pos();
+    start.y += 0.2f;
+    end.Set(0.0f, 0.0f, distance);
+    end = end * self->Rot();
+    end = end + self->Pos();
+    SetY(end, self->Pos().y + 0.2f);
+    line.a = start;
+    line.b = end;
+    query.GetRay().SetSegment(line.a, line.b);
+    query.excludeMask = kLayer02000000.Plus(kLayer00000800).Plus(kLayer04000000);
+    int found = Cast_EnemyActions(query, hit);
+    if (found) return 1;
+    line.a = end;
+    line.b.y -= 1.5f;
+    query.GetRay().SetSegment(line.a, line.b);
+    query.excludeMask = kLayer00000800.Plus(kLayer04000000);
+    found = Cast_EnemyActions(query, hit);
+    return found ^ 1;
+}
+
+// Walks towards the start position. Nearer to it than maxDistance the direction is random, the more the nearer it is.
+void CEnemy__Wander(CEnemy* self)
+{
+    Vec3f d = self->startPos - self->CActor::pos;
+    CEnemy__AimAt(self, self->startPos);
+    float veer = 0.0f;
+    if (d.Length() < self->maxDistance) {
+        veer = (self->maxDistance - d.Length()) / self->maxDistance;
+        veer = RANDOM(-veer, veer) * kPI;
+    }
+    self->turnOn = 0;
+    self->wantedYaw = self->aimYaw + veer;
+    self->turnTime = 0.1f;
+    self->turnAbsolute = 1;
+    self->moveOn = 0;
+    self->wantedSpeed = self->settingSpeed;
+}
+
+// Starts the clock of a flight.
+void CEnemy__StartFlightClock(CEnemy* self)
+{
+    self->flightStarted = 1;
+    self->flightStart = gTime.prevTime;
+}
+
+// Seconds since the start of the flight.
+float CEnemy__GetFlightTime(CEnemy* self) { return gTime.prevTime - self->flightStart; }
+
+void CEnemy__Accelerate(CEnemy* self, float maxSpeed, float acceleration, float seconds)
+{
+    self->wantedSpeed += acceleration * seconds;
+    if (self->wantedSpeed > maxSpeed) self->wantedSpeed = maxSpeed;
+}
+
+void CEnemy__Decelerate(CEnemy* self, float minSpeed, float deceleration, float seconds)
+{
+    self->wantedSpeed -= deceleration * seconds;
+    if (self->wantedSpeed < minSpeed) self->wantedSpeed = minSpeed;
+}
+
+// The turn takes `seconds` at the speed `fullSpeed`, and in proportion to the speed otherwise: the faster, the longer.
+void CEnemy__ScaleTurnTime(CEnemy* self, float seconds, float fullSpeed) { self->turnTime = seconds * (self->wantedSpeed / fullSpeed); }
+
+// Rises to a height above the ground, and fades the two loop sounds in on the way. Returns whether it is there.
+int CEnemy__RiseToHeight(CEnemy* self, float height)
+{
+    Vec3f vel(0.0f, 0.0f, 0.0f);
+    float level = CActor__GetHeightAboveGround(self);
+    if (level <= height) {
+        level = height - level;
+        level /= height;
+        level = 1.0f - level;
+        Sound__SetHandleVolume(self->loopSounds[0], level);
+        Sound__SetHandleVolume(self->loopSounds[1], level);
+        SetY(vel, 0.2f);
+        self->gravity = 0.0f;
+        self->vel = vel;
+        return 0;
+    }
+    Sound__SetHandleVolume(self->loopSounds[0], 1.0f);
+    Sound__SetHandleVolume(self->loopSounds[1], 1.0f);
+    self->vel = vel;
+    self->gravity = -0.5f;
+    return 1;
+}
+
+// Removes the missiles that an actor has fired.
+void CActor__RemoveMissiles(CActor* self)
+{
+    for (ActorListNode* n = gActorMgr->protagonists.head; n; n = n->next) {
+        CMissile* missile = (CMissile*)(CActor*)n->actor;
+        if (IsType(missile, kClass_Missile) && missile->owner == self) CActor__MarkForDeath(missile, 0.0f);
+    }
+}
+}
+
+extern "C" {
+// A spawner makes a puffer at its place and is busy with the animation. It can make the next one after 4 seconds.
+void CEnemy__SpawnHelper(CEnemy* self)
+{
+    CActor__StartAnimation(self, 0x700, 1, 0, 0);
+    self->respawnTime = gTime.prevTime + 4.0f;
+    CEnemy* helper = (CEnemy*)Simple__CreateFromType("nightmarepuffer", "nightmarepuffer", "", "", self->CActor::pos, self->angles.y, -1);
+    if (helper) {
+        IgnoreActor(self, helper);
+        ActorInterface& interface = *self;
+        IgnoreActor(helper, &interface);
+        IgnoreActor(helper, (CSimple*)(CActor*)self->target);
+        CActor__StartAnimation(helper, 0x400, 1, 0, 0);
+        helper->madeBySpawner = 1;
+        helper->deathEvents |= EVENT_TO_ACTORS;
+        helper->health = 1.0f;
+        self->helpers[self->gunkHits] = helper;    // gunkHits is their number
+        self->gunkHits++;
+    }
+    CEnemy__SetPhase(self, kPhaseRun);
+    WaitForAnimation(self);
+}
+
+// Takes the helpers that have died (last step of their state) off the list of a spawner.
+void CEnemy__ForgetDeadHelpers(CEnemy* self)
+{
+    for (int i = 0; i < self->gunkHits; i++) {
+        if (self->helpers[i]->state == ENEMY_STATE_DEAD && self->helpers[i]->statePhase == kPhaseEnd) {
+            for (int j = i; j < self->gunkHits; j++) {
+                if (j == self->gunkHits - 1) self->helpers[j] = 0;
+                else self->helpers[j] = self->helpers[j + 1];
+            }
+            self->gunkHits--;
+            i--;
+        }
+    }
+}
+
+// Removes all helpers of a spawner.
+void CEnemy__RemoveHelpers(CEnemy* self)
+{
+    for (int i = self->gunkHits - 1; i >= 0; i--) {
+        if (self->helpers[i]) {
+            CActor__MarkForDeath(self->helpers[i], 0.0f);
+            self->helpers[i] = 0;
+            self->gunkHits--;
+        }
+    }
+}
+}

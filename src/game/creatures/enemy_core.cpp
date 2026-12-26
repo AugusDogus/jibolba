@@ -1,0 +1,888 @@
+// CEnemy, the parts that all kinds share: the update of each frame, contacts, events and hits, the level settings, the view of
+// the target, the weapon with its trail, the shield, and the groups.
+#include "game/functions.h"
+#include "game/actor_types.h"
+#include "game/collision.h"
+#include "game/enemy.h"
+#include "game/events.h"
+#include "game/files.h"
+#include "game/level.h"
+#include "game/missile.h"
+#include "game/weapons.h"
+#include "game/world.h"
+#include "game/inline/helpers.h"
+
+// ts_Actor::scriptFlags of event 0x20059, which the animations of an enemy send to it.
+enum EnemyAnimEvent {
+    kAnimMove = 0x2,
+    kAnimStopMoving = 0x4,
+    kAnimTurn = 0x8,
+    kAnimStopTurning = 0x10,
+    kAnimWeaponOn = 0x20,
+    kAnimWeaponOff = 0x40,
+    kAnimDone = 0x100,
+    kAnimSpiderReload = 0x200,
+    kAnimSpiderReloadEnd = 0x400
+};
+
+SIZE_CHECK(GatherTargets, 0x28);
+
+extern "C" {
+extern Vec3f kUpVector;              // up
+extern Vec3f kZeroVector;              // zero
+
+}
+
+static inline int PhasingState(const CEnemy* enemy) { return enemy->phasingState; }
+
+void CEnemy::PreUpdate()
+{
+    CFighter::PreUpdate();
+    if (!envActive) {
+        if (effectsShown) CEnemy__HideEffects(this);
+        return;
+    }
+    if (!effectsShown && state != ENEMY_STATE_DEAD && state != ENEMY_STATE_RESPAWN) CEnemy__ShowEffects(this);
+    if (group) EnemyGroup__Update(group);
+    if (percentSubmerged > 0.5f) CEnemy__SetState(this, ENEMY_STATE_DEAD);
+    if (state != ENEMY_STATE_START) {
+        // Fell off the level. In a group with a living shaman it dies at home, where the shaman can bring it back.
+        Vec3f* start = &home;
+        Vec3f* place = &this->CActor::pos;
+        if (start->y - place->y > gEnemyFallLimit) {
+            if (group) {
+                int shamans = EnemyGroup__CountKind(group, ENEMY_SHAMAN);
+                int alive = shamans - EnemyGroup__CountInState(group, ENEMY_STATE_DEAD, ENEMY_SHAMAN);
+                if (alive > 0) {
+                    *place = *start;
+                    CEnemy__SetState(this, ENEMY_STATE_DEAD);
+                } else {
+                    CActor__MarkForDeath(this, 0.0f);
+                }
+            } else {
+                CActor__MarkForDeath(this, 0.0f);
+            }
+        }
+    }
+    if (!startInactive) {
+        CEnemy__UpdateState(this);
+        CEnemy__ApplyMovement(this);
+    }
+    CEnemy__UpdatePhasing(this);
+}
+
+void CEnemy::BeginStep() { CMover::BeginStep(); }
+
+void CEnemy::Move(F32 dt) { CMover::Move(dt); }
+
+void CEnemy::EndStep(F32 dt)
+{
+    CMover::EndStep(dt);
+    int grounded = 0;
+    if (onGround || !(percentSubmerged <= 0.05)) grounded = 1;
+    ts_SetVarInt(ts, TS_THREAD_ANIM, "onGround", AsBool(grounded));
+    if (kind == ENEMY_GRUNT && hasEyeGlow) CEnemy__UpdateEyeGlow(this);
+}
+
+// A dead enemy stays awake, except in kPhaseRun of its death.
+void CEnemy::UpdateEnvActive()
+{
+    int awake = 1;
+    if (state == ENEMY_STATE_DEAD && statePhase != kPhaseRun) {
+        if (!envActiveLocked) {
+            envActive = awake;
+            CSimple__UpdateCollisionMask(this);
+        }
+    } else
+        CSimple::UpdateEnvActive();
+}
+
+// Puffers do not push each other, they only move 0.001 apart.
+int CEnemy::ResolveContact(CActor* other, Contact* contact, int arg)
+{
+    if (kind == ENEMY_PUFFER && IsType(other, kClass_Enemy) && ((CEnemy*)other)->kind == ENEMY_PUFFER) {
+        Vec3f point;
+        Vec3f normal;
+        float back, front;
+        if (!Contact__GetPlane(contact, &point, &normal)) return kContactIgnored;
+        Contact__GetDepths(contact, &point, &normal, &back, &front);
+        float step = 0.001f;
+        if (this == contact->b) Negate(normal);
+        CActor::pos += normal * step;
+        return kContactResolved;
+    }
+    return CMover::ResolveContact(other, contact, arg);
+}
+
+void CEnemy::OnTouched(CActor* other, Contact* contact) { CMover::OnTouched(other, contact); }
+
+// The number of helpers is in gunkHits.
+static inline void RemoveHelper(CEnemy* self, int i)
+{
+    for (; i < self->gunkHits; i++) {
+        if (i == self->gunkHits - 1) self->helpers[i] = 0;
+        else self->helpers[i] = self->helpers[i + 1];
+    }
+    self->gunkHits--;
+}
+
+void CEnemy::HandleEvent(int id, void* data, CActor* from)
+{
+    Vec3f v, away;
+    F32 f;
+    int i;
+    CSimple* sender = (CSimple*)from;
+    switch ((U32)id & 0xFFFF) {
+    case 0x101:         // the avatar puts on a guise: the boar makes a phasing spider solid
+        if (phasing && phasingState && kind == ENEMY_SPIDER && *(S32*)data == AVATAR_ITEM_BOAR) CEnemy__StartPhasing(this, ENEMY_OPAQUE);
+        break;
+    case EVENT_HIT_LANDED:  // it hit the avatar
+        switch (kind) {
+        case ENEMY_WARRIOR: case ENEMY_SPAWNER: case ENEMY_OCTOPUS:
+            if (sender && IsType(sender, kClass_Avatar)) event = 1;
+            break;
+        case ENEMY_ANGLER:
+            Sfx__Play3DDefault("angler_hit_tak", this, 0);
+            break;
+        case ENEMY_SPIDER:
+            if (state == ENEMY_STATE_ATTACK) Sfx__Play3DDefault("spider_hit_tak", this, 0);
+            break;
+        case ENEMY_SPIDER_ANG:
+            if (state == ENEMY_STATE_ATTACK) Sfx__Play3DDefault("spiderAngler_hit_tak", this, 0);
+            break;
+        case ENEMY_STALKER:
+            Sfx__Play3DDefault("stalker_hit_tak", this, 0);
+            break;
+        }
+        break;
+    case EVENT_TOUCHED: {   // a catapult rams it
+        Vec3f ramVel, dir;
+        if (state == ENEMY_STATE_RAMMED) break;
+        if (gWorld->setup->level == LEVEL_ARENA) break;
+        if (!sender || !IsType(sender, kClass_Catapult)) break;
+        keepMoving = 1;
+        envActive = 1;
+        envActiveLocked = 1;
+        CSimple__UpdateCollisionMask(this);
+        CEnemy__AimAt(this, sender->CActor::pos);
+        ramVel = sender->vel;
+        wantedYaw = aimYaw;
+        turnTime = 0.0f;
+        wantedSpeed = -10.0f;
+        moveOn = 0;
+        turnOn = 1;
+        turnAbsolute = 1;
+        dir = Pos() - sender->Pos();
+        dir.Normalize();
+        dir *= ramVel.Length() * 1.5f;
+        SetY(dir, 10.0f);
+        CActor::pos = CActor::pos + dir * gTime.dt;
+        SetVel(this, dir);
+        health -= 0.5f;
+        if (health > 0.0f) CEnemy__SetState(this, ENEMY_STATE_RAMMED);
+        else CEnemy__SetState(this, ENEMY_STATE_DEAD);
+        break;
+    }
+    case EVENT_GO:
+        if (startInactive) {
+            startInactive = 0;
+            Hide(0);
+            CProtagonist__EnableCollision(this);
+            CEnemy__AttachJointEffects(this, 0);
+            CSimple__AddShadow(this, 0.5f, 0.8f);
+        }
+        if (patrol && kind == ENEMY_WARRIOR) CEnemy__SetState(this, ENEMY_STATE_FOLLOW_PATH);
+        break;
+    case EVENT_BLAST: {
+        BlastEvent* blast = (BlastEvent*)data;
+        if (blast->kind == 4 && sender->actorType == ACTOR_EXPLODINGBARREL) blast->kind = 1;
+        CEnemy__HandleBlast(this, blast);
+        break;
+    }
+    case EVENT_FALL_DEATH:
+        if (kind == ENEMY_PUFFER || kind == ENEMY_HAPPY) break;
+        if (group) {
+            int shamans = EnemyGroup__CountKind(group, ENEMY_SHAMAN);
+            int alive = shamans - EnemyGroup__CountInState(group, ENEMY_STATE_DEAD, ENEMY_SHAMAN);
+            if (alive > 0) {
+                CActor::pos = home;
+                CEnemy__SetState(this, ENEMY_STATE_DEAD);
+                break;
+            }
+        }
+        CActor__MarkForDeath(this, 5.0f);
+        CEnemy__SetState(this, ENEMY_STATE_DEAD);
+        break;
+    case EVENT_ACTOR_REMOVED:
+        for (i = 0; i < gunkHits; i++) {
+            if (helpers[i] == sender) RemoveHelper(this, i);
+        }
+        break;
+    case 0x12F: {       // a pest (kWeaponPest) is near: burns
+        TargetSearch* search = (TargetSearch*)data;
+        if (state == ENEMY_STATE_RESPAWN || State(this) == ENEMY_STATE_DEAD) break;
+        if (ts->flags & 1) break;
+        if (kind == ENEMY_GRUNT && (state == 0x10 || State(this) == 0x11)) break;
+        away = Pos() - search->position;
+        f = LenSq(away);
+        hit.point = search->position;
+        away.Normalize();
+        hit.normal = away;
+        if (!(f >= search->bestDistanceSq + 0.5f)) {
+            if (kind == ENEMY_HAPPY) {
+                if (!(f >= 1.0f)) SetOnFire();
+            } else
+                SetOnFire();
+        }
+        break;
+    }
+    case 0x12E:         // a piranha looks for prey
+        if (state == ENEMY_STATE_DEAD) break;
+        if (ts->flags & 1) break;
+        if (phasingState == ENEMY_INVISIBLE || PhasingState(this) == 3) break;
+        if (state == ENEMY_STATE_RESPAWN) break;
+        if (kind == ENEMY_GRUNT && (state == 0x11 || State(this) == 0x10)) break;
+        if (numPiranhas >= maxPiranhas) break;
+        TargetSearch__Consider((TargetSearch*)data, this);
+        break;
+    case 0xE2:          // bolas look for a target
+        switch (state) {
+        case ENEMY_STATE_DEAD: case ENEMY_STATE_RESPAWN: case ENEMY_STATE_GRAPPLED: case ENEMY_STATE_MERV: case 0x19:
+        case ENEMY_STATE_CARRIED_OFF: case 0x1E:
+            break;
+        default:
+            if (phasingState == ENEMY_OPAQUE) TargetSearch__Consider((TargetSearch*)data, this);
+            break;
+        }
+        break;
+    case 0xD1:          // a MERV bola that explodes looks for up to five enemies
+        switch (state) {
+        case ENEMY_STATE_DEAD: case ENEMY_STATE_RESPAWN: case ENEMY_STATE_CARRIED_OFF:
+            break;
+        default: {
+            GatherTargets* gather = (GatherTargets*)data;
+            if (phasingState != ENEMY_OPAQUE) break;
+            if (gather->ignore == this) break;
+            away = Pos() - gather->position;
+            f = away.x * away.x + away.z * away.z;
+            if (!(f >= gather->range * gather->range)) {
+                for (int i = 0; i <= 4; i++) {
+                    if (gather->found[i] == 0) {
+                        gather->found[i] = this;
+                        break;
+                    }
+                }
+            }
+            break;
+        }
+        }
+        break;
+    case EVENT_ACTIVATE:
+        if (kind == ENEMY_HAPPY && state == 0x15) busy = 0;
+        break;
+    case EVENT_AREA_ATTACK:
+        if (state == ENEMY_STATE_DEAD || State(this) == ENEMY_STATE_RESPAWN || state == ENEMY_STATE_START ||
+            State(this) == ENEMY_STATE_HURT)
+            break;
+        CEnemy__HandleAreaAttack(this, (AreaAttackEvent*)data);
+        break;
+    case EVENT_FIND_TARGET:
+        if (state == ENEMY_STATE_DEAD) break;
+        if ((ts->flags & 1) && kind == ENEMY_SHAMAN) break;
+        if (FindTargetEvent__TestActor((FindTargetEvent*)data, this)) ((FindTargetEvent*)data)->found = this;
+        break;
+    case 0x59:          // from its animations
+        switch (ts->scriptFlags & 0xFFFFFF) {
+        case kAnimMove:
+            moveOn = 1;
+            break;
+        case kAnimStopMoving:
+            if (keepMoving == 0) {
+                v.Set(0.0f, 0.0f, 0.0f);
+                CMover__MoveForward(this, 0.0f);
+                vel = v;
+            }
+            moveOn = 0;
+            break;
+        case kAnimTurn:
+            turnOn = 1;
+            break;
+        case kAnimStopTurning:
+            CSimple__RotateToYAngleRelative(this, 0.0f, 0.0f, 0.0f);
+            turnOn = 0;
+            break;
+        case kAnimWeaponOn:
+            CEnemy__StartWeapon(this);
+            break;
+        case kAnimWeaponOff:
+            CEnemy__StopWeapon(this);
+            break;
+        case kAnimDone:
+            busy = 0;
+            break;
+        case kAnimSpiderReload: {
+            int head = CActor__GetBoneIdByName(this, "head");
+            Vec3f mouth;
+            ZeroVec(mouth);
+            SetY(mouth, 0.6f);
+            SetZ(mouth, 0.2f);
+            mouth = mouth * Rot();
+            mouth += CActor__GetBonePos(this, head);
+            Sfx__Play3DAtPos("spider_reload", &mouth, 0);
+            Vec3f up;
+            ZeroVec(up);
+            SetY(up, 3.0f);
+            effects[0] = ParticleEmitter__Create("SpiderShot", &mouth, 0, &up, 0, 0, 1, 0, -1);
+            SpawnEnemyEffect("BarrelExp", &mouth);
+            break;
+        }
+        case kAnimSpiderReloadEnd:
+            if (effects[0]) {
+                ParticleEmitter__Kill(effects[0]);
+                effects[0] = 0;
+            }
+            break;
+        }
+        break;
+    case 0xD9: {        // data: F32 damage. The direction to the sender is not used.
+        Vec3f dir = sender->Pos() - box.Pos();
+        if (!Normalize(dir)) dir = kUpVector;
+        health -= *(F32*)data;
+        ZeroVec(effectPos);
+        CEnemy__SetState(this, ENEMY_STATE_HURT);
+        break;
+    }
+    case 0xC8:          // rammed by a boar (Boar__RammedActor)
+        IgnoreActor(this, sender);
+        Sfx__Play3DAtPos("bamboo_gate_smash", &this->CActor::pos, 0);
+        SpawnEnemyEffect("BarrelExp", box.pos);
+        hit.by = 0;
+        if (kind == ENEMY_SHAMAN) CEnemy__SetState(this, 0x11);
+        else CEnemy__SetState(this, ENEMY_STATE_DEAD);
+        break;
+    case EVENT_FIND_PREY:   // the spirit eagle looks for prey
+        if (eagle) break;
+        switch (state) {
+        case ENEMY_STATE_START: case ENEMY_STATE_DEAD: case ENEMY_STATE_RESPAWN: case ENEMY_STATE_GRAPPLED: case ENEMY_STATE_HOLD_BRIDGE:
+        case ENEMY_STATE_JUMP_TO_POINT: case ENEMY_STATE_FROZEN: case ENEMY_STATE_MERV: case 0x19: case ENEMY_STATE_CATAPULT_DRIVER:
+            return;
+        case 0x10: case 0x11:
+            switch (kind) {
+            case ENEMY_GRUNT: case ENEMY_ANGLER: case ENEMY_PUFFER:
+                return;
+            }
+            break;
+        }
+        TargetSearch__Consider((TargetSearch*)data, this);
+        break;
+    case 0x140:         // the eagle has it: everything it does ends
+        CActor__StopAnimationById(this, -1, 0);
+        Instance__SetScriptPaused(ts, 1, -1);
+        ZeroVec(v);
+        vel = v;
+        moveOn = 0;
+        turnOn = 0;
+        turnAbsolute = 0;
+        if (phasing) CEnemy__StartPhasing(this, ENEMY_OPAQUE);
+        if (effects[0]) ParticleEmitter__Kill(effects[0]);
+        if (effects[1]) ParticleEmitter__Kill(effects[1]);
+        effects[0] = 0;
+        effects[1] = 0;
+        CEnemy__StopClubTrail(this);
+        if (group) {
+            EnemyGroup__ReleaseAttackPoint(group, this);
+            CEnemy__LeaveGroup(this);
+        }
+        if (loopSounds[0]) Sound__StopHandle(&loopSounds[0]);
+        CProtagonist__DisableCollision(this);
+        CSimple__DestroyShadow(this);
+        CEnemy__SetState(this, ENEMY_STATE_CARRIED_OFF);
+        switch (kind) {
+        case ENEMY_WARRIOR:
+            // Its helpers fall off to the back.
+            if (gunkHits > 0) {
+                for (i = 0; i < 5; i++) {
+                    if (trails[i]) {
+                        Attacher__FreeById((U32)trails[i]);
+                        trails[i] = 0;
+                    }
+                }
+                do {
+                    gunkHits--;
+                    CEnemy* helper = helpers[gunkHits];
+                    CActor__StartAnimation(helper, 0x1600, 1, 0, 0);
+                    AnimPlayer__SetRate(&helper->ts->players[0], 1.0f);
+                    helper->rot.Assign(rot);
+                    Vec3f push;
+                    ZeroVec(push);
+                    SetY(push, 3.0f);
+                    SetZ(push, -3.0f);
+                    push.x = RANDOM(-3.0f, 3.0f);
+                    push = push * helper->Rot();
+                    SetVel(helper, push);
+                } while (gunkHits > 0);
+            }
+            break;
+        case ENEMY_GRUNT:
+            CEnemy__HideEffects(this);
+            break;
+        case ENEMY_SHAMAN:
+            CEnemy__HideEffects(this);
+            break;
+        case ENEMY_PUFFER:
+            // It lets go of the head of the avatar.
+            if (holding) {
+                TargetAvatar(this)->headScale = 1.0f;
+                TargetAvatar(this)->headScaleRest = 1.0f;
+                TargetAvatar(this)->held = 0;
+                holding = 0;
+                if (trails[0]) Attacher__FreeById((U32)trails[0]);
+            }
+            break;
+        case ENEMY_STALKER: case ENEMY_ANGLER: case ENEMY_IMP: case ENEMY_SPAWNER: case ENEMY_OCTOPUS: case ENEMY_SPIDER:
+        case ENEMY_SPIDER_ANG: case ENEMY_HAPPY:
+            break;
+        }
+        CEnemy__GetAimPoint(this, &away);
+        v = eagle->vel;
+        v.Normalize();
+        f = 7.0f;
+        ParticleEffect__Spawn("saEagleGrab", &away, &v, &f, 0, 0.0f, 1.0f, 0, 1.0f, 1.0f, 0, -1, 0, 0);
+        // The script of the eagle owns the emitter.
+        effects[0] = ParticleEmitter__Create("saEagleGrabTrail", &this->CActor::pos, 0, 0, 0, 0, 0, 0, -1);
+        ts_SetVarInt(eagle->ts, TS_THREAD_AI, "hEmitterTarget", effects[0]);
+        effects[0] = 0;
+        break;
+    case EVENT_EAGLE_ATTACK:    // the eagle comes for it
+        eagle = sender;
+        break;
+    case 0x141:
+        eagle = 0;
+        break;
+    case EVENT_AVATAR_RESPAWN:  // in Hotfoot Rift these kinds start again at home too
+        if (kind == ENEMY_SPAWNER || Kind(this) == ENEMY_OCTOPUS || kind == ENEMY_PUFFER) {
+            if (gWorld->setup->level == LEVEL_ST2RWC) {
+                moveOn = 0;
+                vel = kZeroVector;
+                CActor::pos = home;
+                CEnemy__SetState(this, ENEMY_STATE_IDLE);
+                UpdateInstanceMatrix();
+                OnMoved();
+                if (envActiveLocked) envActiveLocked = 0;
+            }
+            if (kind == ENEMY_PUFFER && (holding || madeBySpawner)) {
+                CFighter__EnableWeapon(this, 0);
+                CEnemy__SetState(this, ENEMY_STATE_DEAD);
+            }
+        }
+        if (kind == ENEMY_SPAWNER) CEnemy__RemoveHelpers(this);
+        break;
+    default:
+        CSimple::HandleEvent(id, data, from);
+        break;
+    }
+}
+
+// Hit by a weapon. The state, the weapon, the attacker, the shield and the phasing may each take the hit; otherwise the enemy
+// is hurt.
+int CEnemy::HitByWeapon(CActor* by, Weapon* weapon, Vec3f* point, Vec3f* normal, F32 a, F32 b, char* xf, S32* result, int surface)
+{
+    Vec3f unused;       // takes room on the stack
+    CEnemy__RecordHit(this, by, normal, point, weapon);
+    if (eagle) return 1;
+    if (hit.kind == kWeaponJaguar && state != ENEMY_STATE_DEAD && state != ENEMY_STATE_RESPAWN) {
+        if (phasing && phasingState) CEnemy__StartPhasing(this, ENEMY_OPAQUE);
+        health = 0.0f;
+        CEnemy__SetState(this, ENEMY_STATE_DEAD);
+        stateFlags |= ENEMY_BURST_NOW;
+        return 1;
+    }
+    if (CEnemy__ReactByState(this)) return 1;
+    if (CEnemy__ReactToWeapon(this)) return 1;
+    if (IsType(by, kClass_Enemy)) {
+        if (CEnemy__ReactToEnemy(this, (CEnemy*)by)) return 1;
+    }
+    if (IsType(by, kClass_Avatar)) {
+        if (CEnemy__ReactToAvatar(this)) return 1;
+    }
+    if (CEnemy__HasShield(this)) {
+        if (CEnemy__BlockWithShield(this, point, normal)) return 1;
+    }
+    if (CEnemy__IsPhased(this)) return 1;
+    if (kind == ENEMY_SPIDER && TargetAvatar(this)->inventory->guise != AVATAR_ITEM_BOAR) CEnemy__StartPhasing(this, ENEMY_HALF);
+    CEnemy__StopWeapon(this);
+    if (busy) busy = 0;
+    CEnemy__SetState(this, ENEMY_STATE_HURT);
+    CEnemy__SetPhase(this, kPhaseStart);
+    return 1;
+}
+
+// Level settings. One that is missing leaves the member as it is.
+#define READ_INT(name, member) { int v = Attr__ReadInt(&gAttrReader, name, name); if (v != 0x7FFFFFFF) member = v; }
+#define READ_BOOL(name, member) { int v = Attr__ReadInt(&gAttrReader, name, name); if (v != 0x7FFFFFFF) member = v ? 1 : 0; }
+#define READ_FLOAT(name, member) { float v = Attr__ReadFloat(&gAttrReader, name, name); if (v != 3.39e38f) member = v; }
+#define READ_STRING(name, member) { char* v = Attr__ReadString(&gAttrReader, name, name); if (v) strcpy(member, v); }
+#define READ_POINT(name, member) \
+    { char* v = Attr__ReadString(&gAttrReader, name, "named_point_1"); if (strcmp(v, "")) member = &NamedPoint__FindByName(&gDataPath, v, 0)->pos; }
+
+extern "C" {
+// Sets the enemy up: the values of its kind, then the level settings. One that was not placed in a level has no settings.
+void CEnemy__ReadSettings(CEnemy* self)
+{
+    CEnemy__SetDefaultSettings(self);
+    if (self->hasAttributes) {
+        PropertyStream__SetArgs(&gAttrReader, self->readerArg0, self->readerArg1);
+        READ_INT("iEnemy_type", self->kind)
+        READ_INT("iIdleBehavior", self->idleBehavior)
+        READ_INT("iAlertType", self->alertType)
+        READ_FLOAT("fAlertDist", self->alertDist)
+        READ_FLOAT("fNearDist", self->nearDist)
+        READ_FLOAT("fFarDist", self->farDist)
+        READ_FLOAT("fAttackRange", self->attackRange)
+        READ_FLOAT("fHealth", self->health)
+        READ_INT("iGroupID", self->groupId)
+        READ_BOOL("bRanged", self->ranged)
+        READ_BOOL("bPatrol", self->patrol)
+        READ_BOOL("bStationary", self->isStationary)
+        READ_BOOL("bStartInactive", self->startInactive)
+        READ_BOOL("bShield", self->shield)
+        READ_BOOL("bTeleportPoints", self->teleportPoints)
+        READ_BOOL("bPhasing", self->phasing)
+        READ_BOOL("bRandomScale", self->randomScale)
+        READ_BOOL("bWander", self->wander)
+        READ_FLOAT("fMaxDistance", self->maxDistance)
+        READ_FLOAT("fSpeed", self->settingSpeed)
+        READ_FLOAT("fScaleHappy", self->scaleHappy)
+        self->alertDistSq = self->alertDist * self->alertDist;
+        self->nearDistSq = self->nearDist * self->nearDist;
+        self->farDistSq = self->farDist * self->farDist;
+        self->attackRangeSq = self->attackRange * self->attackRange;
+        self->effects[0] = 0;
+        self->effects[1] = 0;
+        self->gunkHits = 0;
+        for (int i = 0; i < 3; i++) self->helpers[i] = 0;
+        self->respawnTime = 0.0f;
+        self->phasingState = 0;
+        self->spawned = 0;
+        if (self->phasing)
+            self->phasingBehavior = Attr__ReadInt(&gAttrReader, "iPhasingBehavior", "iPhasingBehavior");
+        else
+            self->phasingBehavior = -1;
+        if (self->teleportPoints && self->kind != ENEMY_WARRIOR) {
+            for (int i = 0; i < 5; i++) self->namedPoints[i] = 0;
+            READ_POINT("named_point_1", self->namedPoints[0])
+            READ_POINT("named_point_2", self->namedPoints[1])
+            READ_POINT("named_point_3", self->namedPoints[2])
+            READ_POINT("named_point_4", self->namedPoints[3])
+            READ_POINT("named_point_5", self->namedPoints[4])
+        }
+        if (self->kind == ENEMY_HAPPY) {
+            READ_INT("iGunkHits", self->gunkHits)
+            READ_FLOAT("fRespawnTime", self->respawnTime)
+            READ_BOOL("bHappyAttacks", self->teleportPoints)
+            READ_STRING("sHappySpawner", self->happySpawner)
+        }
+        if (self->patrol) {
+            READ_STRING("sPatrolPath", self->patrolPath)
+            Path* path = PathManager__FindPath(GetPathMgr(), self->patrolPath, PathManager::kAllGroups);
+            self->SetPath(path);
+        }
+        for (int i = 0; i < 5; i++) self->trails[i] = 0;
+    } else {
+        CEnemy__UpdateTarget(self);
+        CSimple__RotateToYAngle(self, self->targetYaw, 0.0f, 0.0f);
+        self->spawned = 1;
+        self->activeLOD = 5;
+    }
+    if (self->kind == ENEMY_GRUNT) {
+        self->attackRange = 1.0f;
+        self->attackRangeSq = 1.0f;
+    }
+}
+
+static inline int HasBlackBars(const CutscenePlayer* player)
+{
+    int bars = 1;
+    if (player->bottomBar == 0) bars = 0;
+    return bars;
+}
+
+// Looks where the target is, the nearest avatar. During a cutscene the goal is a point far away.
+void CEnemy__UpdateTarget(CEnemy* self)
+{
+    Vec3f from = self->CActor::pos;
+    Vec3f d;
+    self->target = FindNearestAvatar(from);
+    self->goal = self->target->pos;
+    if ((gGame->cutscenePlayer->flags & 0x800) || HasBlackBars(gGame->cutscenePlayer)) self->goal.Set(5000.0f, 0.0f, 0.0f);
+    d = self->goal - from;
+    self->targetDistSq = d.x * d.x + d.z * d.z;
+    self->targetYaw = Atan2N(d.x, d.z);
+    self->targetTurn = WrapPiN(self->angles.y - self->targetYaw);
+    self->targetAnim = CurrentAnim(self->target);
+}
+
+// Starts the idle animation, for the grunt, the shaman and the stalker. Any variant but 0 does nothing.
+void CEnemy__PlayIdleAnimation(CEnemy* self, int variant)
+{
+    if (variant) return;
+    switch (self->kind) {
+    case ENEMY_GRUNT:
+    case ENEMY_SHAMAN:
+        CActor__StartAnimation(self, 0x100, 0, 0, 0);
+        break;
+    case ENEMY_STALKER:
+        CActor__StartAnimation(self, 0x100, 0, 0, 0);
+        break;
+    }
+}
+
+// Aims at a point. It does not turn: the caller sets wantedYaw.
+void CEnemy__AimAt(CEnemy* self, Vec3f point)
+{
+    Vec3f& aim = self->aim;
+    aim = point;
+    self->aimYaw = Atan2N(aim.x - self->CActor::pos.x, aim.z - self->CActor::pos.z);
+    self->aimTurn = WrapPiN(self->aimYaw - self->angles.y);
+    self->aimDistSq = LenSq(point - self->CActor::pos);
+}
+
+// The point where others aim at it: a bone of the body, a little lower.
+void CEnemy__GetAimPoint(CEnemy* self, Vec3f* out)
+{
+    Vec3f offset(0.0f, 0.0f, 0.0f);
+    const float small = -0.125f;    // the first constant after 0 in retail
+    int bone = 0xFF;
+    switch (self->kind) {
+    case ENEMY_SHAMAN:
+    case ENEMY_IMP:
+    case ENEMY_HAPPY:
+        bone = CActor__GetBoneIdByName(self, "head");
+        break;
+    case ENEMY_WARRIOR:
+    case ENEMY_STALKER:
+    case ENEMY_ANGLER:
+    case ENEMY_PUFFER:
+    case ENEMY_SPAWNER:
+    case ENEMY_OCTOPUS:
+    case ENEMY_SPIDER:
+    case ENEMY_SPIDER_ANG:
+        bone = CActor__GetBoneIdByName(self, "main");
+        break;
+    case ENEMY_GRUNT:
+        bone = CActor__GetBoneIdByName(self, "brow");
+        break;
+    }
+    *out = CActor__GetBonePos(self, bone);
+    switch (self->kind) {
+    case ENEMY_WARRIOR: offset.Set(0.0f, -0.75f, 0.0f); break;
+    case ENEMY_SHAMAN: offset.Set(0.0f, -0.25f, 0.0f); break;
+    case ENEMY_STALKER: offset.Set(0.0f, -0.25f, 0.0f); break;
+    case ENEMY_ANGLER: offset.Set(0.0f, -0.5f, 0.0f); break;
+    case ENEMY_IMP: offset.Set(0.0f, -0.25f, 0.0f); break;
+    case ENEMY_PUFFER: offset.Set(0.0f, -0.5f, 0.0f); break;
+    case ENEMY_SPAWNER: offset.Set(0.0f, -0.5f, 0.0f); break;
+    case ENEMY_OCTOPUS: offset.Set(0.0f, -0.25f, 0.0f); break;
+    case ENEMY_SPIDER: offset.Set(0.0f, -0.75f, 0.0f); break;
+    case ENEMY_SPIDER_ANG: offset.Set(0.0f, -0.5f, 0.0f); break;
+    case ENEMY_GRUNT:
+    case ENEMY_HAPPY: offset.Set(0.0f, small, 0.0f); break;
+    }
+    *out += offset;
+}
+
+// Adds the weapon to the inventory and takes it in the hand.
+#define TAKE_WEAPON(type) CFighter__AddWeapon(self, type); CFighter__SelectWeapon(self, type)
+
+// Gives the enemy the weapon of its kind. The two spiders have their shot too, but hold the claws.
+void CEnemy__TakeWeapon(CEnemy* self)
+{
+    self->weaponPart = kPartClub;
+    switch (self->kind) {
+    case ENEMY_WARRIOR:
+        self->weaponPart = kPartClub;
+        TAKE_WEAPON(kWeaponClub);
+        break;
+    case ENEMY_OCTOPUS:
+        self->weaponPart = kPartBicepLeft;
+        TAKE_WEAPON(kWeaponOctopus);
+        break;
+    case ENEMY_SPIDER_ANG:
+        CFighter__AddWeapon(self, kWeaponSpiderAnglerShot);
+        TAKE_WEAPON(kWeaponClaws);
+        break;
+    case ENEMY_ANGLER:
+        self->weaponPart = kPartHandLeft;
+        TAKE_WEAPON(kWeaponClaws);
+        break;
+    case ENEMY_SPIDER:
+        CFighter__AddWeapon(self, kWeaponSpiderShot);
+        TAKE_WEAPON(kWeaponClaws);
+        break;
+    case ENEMY_GRUNT:
+    case ENEMY_STALKER:
+    case ENEMY_IMP:
+    case ENEMY_PUFFER:
+        TAKE_WEAPON(kWeaponClaws);
+        break;
+    case ENEMY_HAPPY:
+        self->weaponPart = kPartTail1;
+        if (self->teleportPoints) {     // bHappyAttacks
+            TAKE_WEAPON(kWeaponHappyShot);
+        } else {
+            TAKE_WEAPON(kWeaponGunkShot);
+        }
+        break;
+    case ENEMY_SHAMAN:
+        TAKE_WEAPON(kWeaponShamanFire);
+        break;
+    case ENEMY_SPAWNER:
+        self->weaponPart = kPartBicepLeft;
+        TAKE_WEAPON(kWeaponSpawner);
+        break;
+    default:
+        TAKE_WEAPON(kWeaponClaws);
+        break;
+    }
+}
+
+// Starts the trail behind the club of a warrior. clubTrail is its id.
+void CEnemy__StartClubTrail(CEnemy* self)
+{
+    U8 bone = 0;
+    if (self->clubTrail) CEnemy__StopClubTrail(self);
+    if (self->kind == ENEMY_WARRIOR) {
+        if (!CActor__FindBoneId(self, "club3", &bone)) bone = 0;
+    }
+    if (bone && self->kind == ENEMY_WARRIOR)
+        self->clubTrail = Attacher__AttachEmitterToBone("WWMaceHeadTrail", self, (Bone*)CActor__GetBoneById(self, bone), 0.0f, 0.5f);
+}
+
+// Ends the trail behind the club.
+void CEnemy__StopClubTrail(CEnemy* self)
+{
+    if (self->clubTrail) Attacher__FreeById((U32)self->clubTrail);
+    self->clubTrail = 0;
+}
+
+// The attack begins: a ranged enemy shoots at its aim, the others arm their weapon.
+void CEnemy__StartWeapon(CEnemy* self)
+{
+    if (self->ranged) {
+        CEnemy__TakeWeapon(self);
+        CFighter__FireWeapon(self, &self->aim, 0, 4.0f);
+    } else {
+        self->armed = 1;
+        CFighter__EnableWeapon(self, 1);
+    }
+}
+
+void CEnemy__StopWeapon(CEnemy* self)
+{
+    self->armed = 0;
+    CFighter__EnableWeapon(self, 0);
+}
+
+// Gives the enemy a shield, if it has none.
+void CEnemy__GiveShield(CEnemy* self)
+{
+    int shield = self->shield;
+    if (shield) return;
+    int bone = CActor__GetBoneIdByName(self, "shield");
+    ParticleEffect__Spawn("TakAppear", &self->CActor::pos, 0, 0, 0, 0.0f, 1.0f, 0, 1.0f, 1.0f, 0, -1, (ParticlePlanes*)shield, (Path*)shield);
+    CActor__ShowBone(self, bone, 1);
+    self->shield = 1;
+}
+
+// Knocks the shield off: it flies up as a body of its own, whose time is set to never.
+void CEnemy__DropShield(CEnemy* self)
+{
+    if (self->shield == 0) return;
+    Vec3f vel, hand;
+    hand = CActor__GetBonePos(self, CActor__GetBoneIdByName(self, "shield"));
+    ZeroVec(vel);
+    SetY(vel, 5.0f);
+    SetZ(vel, -0.5f);
+    SetX(vel, 1.0f);
+    vel = vel * self->rot;
+    CEnemy__SpawnBodyPart(self, "TikimenGrunt_Shield", &hand, &vel);
+    self->pieces->pullTime = 3.39e38f;
+    SpawnEnemyEffect("rhino_hit", &self->CActor::pos);
+    if (self->shieldModel) Attacher__FreeById((U32)self->shieldModel);
+    self->shield = 0;
+}
+
+int CEnemy__HasShield(CEnemy* self) { return self->shield; }
+
+}
+
+Array<GP(EnemyGroup)> gEnemyGroups(32, 8);
+
+extern "C" {
+// The group with this id, or 0.
+EnemyGroup* EnemyGroup__Find(int id)
+{
+    if (!gEnemyGroups.count) return 0;
+    for (int i = 0; i < gEnemyGroups.count; i++) {
+        EnemyGroup* group = gEnemyGroups[i];
+        if (group->id == id) return group;
+    }
+    return 0;
+}
+
+// Takes the group out of the list of groups. It is not deleted.
+void EnemyGroup__Unlist(CEnemy*, int id)
+{
+    if (!gEnemyGroups.count) return;
+    for (int i = 0; i < gEnemyGroups.count; i++) {
+        if (gEnemyGroups[i]->id == id) {
+            gEnemyGroups.RemoveAt(i);
+            return;
+        }
+    }
+}
+
+// Joins the group of its groupId, which is made when it does not exist. 0 is no group.
+void CEnemy__JoinGroup(CEnemy* self)
+{
+    if (self->groupId == 0) return;
+    self->group = EnemyGroup__Find(self->groupId);
+    if (self->group == 0) {
+        self->group = new EnemyGroup(self->groupId);
+        gEnemyGroups.Add(self->group);
+    }
+    EnemyGroup__AddMember(self->group, self);
+}
+
+void CEnemy__SetGroup(CEnemy* self, int id)
+{
+    self->groupId = id;
+    CEnemy__JoinGroup(self);
+}
+
+// Leaves its group. The last one deletes it.
+void CEnemy__LeaveGroup(CEnemy* self)
+{
+    EnemyGroup__RemoveMember(self->group, self);
+    if (!self->group->members.count) {
+        EnemyGroup__Unlist(self, self->groupId);
+        delete self->group;
+    }
+    self->group = 0;
+}
+
+// Number of enemies that are left in a group. The dead ones count while a shaman lives, who can bring them back.
+int EnemyGroup__CountLeft(int id)
+{
+    EnemyGroup* group = EnemyGroup__Find(id);
+    if (!group) return 0;
+    int left = group->members.count;
+    int shamans = EnemyGroup__CountKind(group, ENEMY_SHAMAN);
+    if (shamans > 0) shamans -= EnemyGroup__CountInState(group, ENEMY_STATE_DEAD, ENEMY_SHAMAN);
+    if (!shamans) {
+        left -= EnemyGroup__CountInState(group, ENEMY_STATE_DEAD, -1);
+        if (left < 0) left = 0;
+    }
+    return left;
+}
+}

@@ -1,0 +1,8 @@
+Callback	Callback_80199A74
+SystemCallVector	__OSSystemCallVectorStart
+__builtin_new	Heap_New
+__builtin_vec_new	Heap_NewArray
+__builtin_delete	Heap_Delete
+__builtin_vec_delete	Heap_DeleteArray
+basefix.3	lbl_80377F08
+_ctors	_ctors_data
