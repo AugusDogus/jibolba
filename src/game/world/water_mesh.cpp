@@ -11,7 +11,7 @@
 #include "game/inline/water_helpers.h"
 
 // Size of a Material with six stages, without padding at its end.
-enum { kMaterialSize = 6 + 6 * sizeof(MaterialStage) };
+enum { kMaterialSize = OFFSET_IN(Material, stages) + 6 * sizeof(MaterialStage) };
 
 extern "C" {
 // Spreads the surface between the two paths of its settings; 0 if one is missing.
@@ -39,7 +39,7 @@ static inline Color MixColors(const S32* a, const S32* b, float t)
     t = Clamp(t, 0.0f, 1.0f);
     float red = Mix(a[0], b[0], t), green = Mix(a[1], b[1], t), blue = Mix(a[2], b[2], t), alpha = Mix(a[3], b[3], t);
     Color c;
-    c.Set((int)red, (int)green, (int)blue, (int)alpha);
+    c.Set(ToS32(red), ToS32(green), ToS32(blue), ToS32(alpha));
     return c;
 }
 
@@ -489,9 +489,9 @@ static inline void SetNormalColor(WaterCell* cell, const Vec3f& n)
     Self(one).Set(1.0f, 1.0f, 1.0f);
     Vec3f v = (n + Self(one)) * 0.5f * 255.0f;
     Color c;
-    c.r = (int)v.x;
-    c.g = (int)v.y;
-    c.b = (int)v.z;
+    c.r = ToS32(v.x);
+    c.g = ToS32(v.y);
+    c.b = ToS32(v.z);
     c.a = 0xff;
     for (int i = 0; i < 2; i++) if (cell->colors[i]) *cell->colors[i] = c;
 }
@@ -654,10 +654,10 @@ int WaterMesh::CastSegment(const Segment* seg, void* result, Vec3f* flow)
     t = cut.b.y; cut.b.y = cut.b.z; cut.b.z = t;
     if (cut.a.x > cut.b.x) { t = cut.a.x; cut.a.x = cut.b.x; cut.b.x = t; }
     if (cut.a.y > cut.b.y) { t = cut.a.y; cut.a.y = cut.b.y; cut.b.y = t; }
-    int x0 = (int)(cut.a.x * invDx);
-    int x1 = (int)(cut.b.x * invDx);
-    int y0 = (int)(cut.a.y * invDy);
-    int y1 = (int)(cut.b.y * invDy);
+    int x0 = ToS32(cut.a.x * invDx);
+    int x1 = ToS32(cut.b.x * invDx);
+    int y0 = ToS32(cut.a.y * invDy);
+    int y1 = ToS32(cut.b.y * invDy);
     if (x0 > 0) x0--;
     if (x1 < xPoints - 2) x1++;
     if (y0 > 0) y0--;
@@ -684,6 +684,10 @@ int WaterMesh__CastSegmentCell(WaterMesh* self, const Segment* seg, int x, int y
     int width = self->xPoints;
     int row = x + y * width;
     int nextRow = x + (y + 1) * width;
+#if __GNUC__ >= 3
+    // A segment that is cut at the edge can end in the last row of cells by rounding. The console reads behind the vertices then.
+    if (nextRow + 1 >= width * self->yPoints) return 0;
+#endif
     corners[0] = &self->vertices.Pos(row);
     corners[1] = &self->vertices.Pos(row + 1);
     corners[2] = &self->vertices.Pos(nextRow);

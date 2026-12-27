@@ -219,7 +219,12 @@ void WaterPoolSurface__SetVertex(WaterPoolSurface* self, int vertex, Vec3f* pos,
             alpha -= Bilinear__SampleByteGrid(&self->fadeMap, pos->x, pos->z);
         alpha *= self->layers[i].opacity;
         alpha = ClampLoose(alpha, 0.0f, 255.0f);
+#if __GNUC__ >= 3
+        Color color = { (U8)ToS32(alpha), 0xFF, 0xFF, 0xFF };      // the bytes that the console gets from the word
+        self->layerVertices[i].SetColor(vertex, color.Word());
+#else
         self->layerVertices[i].SetColor(vertex, ((int)alpha << 24) | 0xFFFFFF);
+#endif
     }
 }
 

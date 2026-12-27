@@ -33,7 +33,7 @@ struct TestObb {
         return box.Contains(p);
     }
 };
-SIZE_CHECK(TestObb, sizeof(ObbShape));
+HOST_SIZE_CHECK(TestObb, sizeof(ObbShape));
 
 static inline void SetXZ(Vec2f& v, const Vec3f& from) { float x = from.x, z = from.z; v.x = x; v.y = z; }
 // RingRef::Delete with the destructor of WaterRipple and the order of branches that this code has.

@@ -105,10 +105,15 @@ void WaterRipple__Step(WaterRipple* self, float dt)
     }
     if (self->timeLeft > self->fadeInEnd) self->alpha += self->fadeInRate * dt;
     else if (self->timeLeft < self->fadeOutStart) self->alpha += self->fadeOutRate * dt;
-    unsigned alpha = (unsigned)(self->alpha * 255.0f);
+    unsigned alpha = ToU32(self->alpha * 255.0f);
     alpha = Largest(alpha, 0u);
     alpha = Smallest(alpha, 255u);
+#if __GNUC__ >= 3
+    Color color = { (U8)alpha, 0xFF, 0xFF, 0xFF };     // the bytes that the console gets from the word
+    self->color = color.Word();
+#else
     self->color = (alpha << 24) | 0xFFFFFF;
+#endif
     if (changed) WaterRipple__UpdateMatrix(self);
 }
 }
