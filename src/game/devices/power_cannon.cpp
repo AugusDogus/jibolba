@@ -32,7 +32,7 @@ struct PowerCannonRecord {
     S32 fuses[kNumFuses];         // 0x10, CActor::saveKey, -1 for none
     S32 unk_1C;                         // never written
 };
-SIZE_CHECK(PowerCannonRecord, 0x20);
+HOST_SIZE_CHECK(PowerCannonRecord, 0x20);
 
 static inline void StopTurnSound(CPowerCannon* self)
 {
@@ -42,7 +42,12 @@ static inline void StopTurnSound(CPowerCannon* self)
     }
 }
 
-CPowerCannon::CPowerCannon() : CFighter(kClass_PowerCannon[0]) {}
+CPowerCannon::CPowerCannon() : CFighter(kClass_PowerCannon[0])
+{
+#if __GNUC__ >= 3
+    turnSound = 0;      // the destructor looks at it also when Setup has failed
+#endif
+}
 
 CPowerCannon::~CPowerCannon() { StopTurnSound(this); }
 

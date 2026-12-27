@@ -33,14 +33,25 @@ struct TriggerBoxRecord {
     U32 toucherKey;                     // 0x0C, CActor::saveKey, 0 for none
     S32 savedCameraMode;
     S32 protagonistsOn;
+#if __GNUC__ >= 3
+    // The same bits of the word as on the console, whose compiler starts at the high one.
+    unsigned : 26;
+    unsigned checkpointOnce : 1;
+    unsigned touchedNow : 1;
+    unsigned occupied : 1;
+    unsigned hasCamera : 1;
+    unsigned fired : 1;
+    unsigned enabled : 1;
+#else
     unsigned enabled : 1;               // 0x18
     unsigned fired : 1;
     unsigned hasCamera : 1;
     unsigned occupied : 1;
     unsigned touchedNow : 1;
     unsigned checkpointOnce : 1;
+#endif
 };
-SIZE_CHECK(TriggerBoxRecord, 0x1C);
+HOST_SIZE_CHECK(TriggerBoxRecord, 0x1C);
 
 extern "C" {
 extern Vec3f kZeroVector;              // zero

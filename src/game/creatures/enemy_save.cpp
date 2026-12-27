@@ -1,11 +1,37 @@
 // CEnemy in a saved game, its collision box, and the order of the enemy kinds as targets.
 #include "game/functions.h"
+#include "game/actor_mgr.h"
 #include "game/enemy.h"
 
 // CEnemy::height without a height: the center of the box stays where it is.
 #define NO_HEIGHT -100.0f
 
-// Parts of CEnemy that are saved as a whole.
+// Parts of CEnemy that are saved as a whole. Three of them have pointers, which the port replaces, so that
+// a record has the layout of the console everywhere.
+#if __GNUC__ >= 3
+struct EnemySettings {              // 0x824
+    S32 words[28];                  // kind to respawnTime
+    S32 gunkHits;                   // 0x70
+    S32 phasingState;               // 0x74
+    U32 helpers[3];                 // 0x78, 0 like all numbers of objects that are not saved
+    char patrolPath[0x34];          // 0x84
+    S32 effects[2];                 // 0xB8
+    S32 clubTrail;                  // 0xC0
+    U32 loopSounds[2];              // 0xC4
+    U32 eagle;                      // 0xCC
+    F32 swing[4];                   // 0xD0, swingPitch to swingRollRate
+    S32 holding;                    // 0xE0
+};
+struct EnemyStateBlock {            // 0x928
+    S32 words[9];                   // state to stateValue
+    U32 partnerKey;                 // 0x24, CActor::saveKey, 0 for none; an address in the files of the console
+    S32 rest[10];                   // 0x28, stateTime to stateFlags
+};
+struct EnemyHitBlock {              // 0xA38
+    U32 byKey;                      // the same of hit.by
+    S32 rest[15];                   // 0x04, hit.byAvatar to hit.point
+};
+#else
 struct EnemySettings {              // 0x824
     S32 kind;
     S32 idleBehavior;
@@ -23,11 +49,14 @@ struct EnemySettings {              // 0x824
     F32 swing[4];                   // 0xD0, swingPitch to swingRollRate
     S32 holding;                    // 0xE0
 };
-SIZE_CHECK(EnemySettings, 0xE4);
 struct EnemyStateBlock { S32 words[20]; };      // 0x928, state to stateFlags
+struct EnemyHitBlock { S32 words[16]; };        // 0xA38, hit
+#endif
 struct EnemyAimBlock { S32 words[6]; };         // 0x978, aim to aimDistSq
 struct EnemyMoveBlock { S32 words[6]; };        // 0xA20, moveOn to turnTime
-struct EnemyHitBlock { S32 words[16]; };        // 0xA38, hit
+HOST_SIZE_CHECK(EnemySettings, 0xE4);
+HOST_SIZE_CHECK(EnemyStateBlock, 0x50);
+HOST_SIZE_CHECK(EnemyHitBlock, 0x40);
 
 // Saved part of an enemy, before the part of CFighter.
 struct EnemyRecord {
@@ -45,11 +74,75 @@ struct EnemyRecord {
     S32 keepMoving;
     char happySpawner[0x38];        // 0x1D8
 };
-SIZE_CHECK(EnemyRecord, 0x210);
+HOST_SIZE_CHECK(EnemyRecord, 0x210);
 
 // These two are not the same to the compiler.
 static inline void SetObbCenter(CSimple* actor, const Vec3f& center) { actor->obbCenter = center; }
 static inline void MoveObbCenter(CSimple* actor) { actor->obbCenter = actor->obbCenterLocal * actor->rot + actor->pos; }
+
+#if __GNUC__ >= 3
+// Copies the members from `first` to `last`, all of them words, to or from an array of a record. An array of another size does not compile.
+template <int size, int wanted> struct SameSize;
+template <int size> struct SameSize<size, size> {};
+#define COPY_WORDS(first, last, words)                                                              \
+    {                                                                                               \
+        SameSize<OFFSET_IN(CEnemy, last) + 4 - OFFSET_IN(CEnemy, first), sizeof(words)> check;      \
+        if (save) memcpy(words, &self->first, sizeof(words));                                       \
+        else memcpy(&self->first, words, sizeof(words));                                            \
+    }
+
+// saveKey of an actor, 0 if it is gone: `partner` and hit.by may outlive their actor.
+static U32 KeyOf(const CActor* actor)
+{
+    for (ActorListNode* n = gActorMgr->all.Next(0); n; n = gActorMgr->all.Next(n))
+        if (n->actor == actor) return actor->saveKey;
+    return 0;
+}
+static CActor* ActorOf(U32 key) { return key ? CActorMgr__FindBySaveKey(key) : 0; }
+
+// The parts with pointers. What holds on to an effect or a sound is not saved.
+static void CopyBlocks(CEnemy* self, EnemyRecord* record, int save)
+{
+    EnemySettings& settings = record->settings;
+    COPY_WORDS(kind, respawnTime, settings.words)
+    COPY_WORDS(patrolPath, patrolPath[0x30], settings.patrolPath)
+    COPY_WORDS(swingPitch, swingRollRate, settings.swing)
+    COPY_WORDS(state, stateValue, record->state.words)
+    COPY_WORDS(stateTime, stateFlags, record->state.rest)
+    COPY_WORDS(hit.byAvatar, hit.point.z, record->hit.rest)
+    COPY_WORDS(aim, aimDistSq, record->aim.words)
+    COPY_WORDS(moveOn, turnTime, record->move.words)
+    int bound = self->state == ENEMY_STATE_BOUND;       // then partner is an effect
+    if (save) {
+        record->state.partnerKey = bound ? 0 : KeyOf(self->partner);
+        record->hit.byKey = KeyOf(self->hit.by);
+        settings.phasingState = self->phasingState;
+        return;
+    }
+    self->gunkHits = settings.gunkHits;
+    self->phasingState = settings.phasingState;
+    self->partner = bound ? 0 : (CEnemy*)ActorOf(record->state.partnerKey);
+    self->hit.by = ActorOf(record->hit.byKey);
+    for (int i = 0; i < 3; i++) self->helpers[i] = 0;
+    for (int i = 0; i < 2; i++) {
+        self->effects[i] = 0;
+        self->loopSounds[i] = 0;
+    }
+    self->clubTrail = 0;
+    self->eagle = 0;
+    self->holding = 0;
+}
+
+// These states use their partner without a test. The console goes on with the address from the file, whatever lies there now.
+static bool MissesPartner(const CEnemy* self)
+{
+    if (self->partner) return false;
+    switch (self->state) {
+    case ENEMY_STATE_HELP_PARTNER: case ENEMY_STATE_CAST: case ENEMY_STATE_ATTACK_ACTOR: case ENEMY_STATE_MERV: return true;
+    }
+    return false;
+}
+#endif
 
 extern "C" int CEnemy__GetRecordSize(CEnemy* self) { return sizeof(EnemyRecord); }
 
@@ -63,7 +156,11 @@ int CEnemy::SaveRestore(void* data, int save)
     EnemyRecord* record = (EnemyRecord*)data;
     if (save) {
         record->flightStart = flightStart;
+#if __GNUC__ >= 3
+        CopyBlocks(this, record, save);
+#else
         record->settings = (EnemySettings&)kind;
+#endif
         record->settings.holding = 0;
         record->settings.effects[0] = 0;
         record->settings.effects[1] = 0;
@@ -74,10 +171,12 @@ int CEnemy::SaveRestore(void* data, int save)
         if (kind == ENEMY_HAPPY) record->settings.gunkHits = gunkHits;
         else record->settings.gunkHits = 0;
         for (int i = 0; i < 3; i++) record->settings.helpers[i] = 0;
+#if __GNUC__ < 3
         record->hit = (EnemyHitBlock&)hit;
         record->move = (EnemyMoveBlock&)moveOn;
         record->state = (EnemyStateBlock&)state;
         record->aim = (EnemyAimBlock&)aim;
+#endif
         record->home = home;
         record->startPos = startPos;
         record->namedPoint = namedPoint;
@@ -87,11 +186,15 @@ int CEnemy::SaveRestore(void* data, int save)
         strcpy(record->happySpawner, happySpawner);
     } else {
         flightStart = record->flightStart;
+#if __GNUC__ >= 3
+        CopyBlocks(this, record, save);
+#else
         (EnemySettings&)kind = record->settings;
         (EnemyHitBlock&)hit = record->hit;
         (EnemyMoveBlock&)moveOn = record->move;
         (EnemyStateBlock&)state = record->state;
         (EnemyAimBlock&)aim = record->aim;
+#endif
         home = record->home;
         startPos = record->startPos;
         namedPoint = record->namedPoint;
@@ -140,6 +243,12 @@ int CEnemy::SaveRestore(void* data, int save)
         } else if (kind == ENEMY_WARRIOR && state == ENEMY_STATE_SPECIAL) {
             CEnemy__SetState(this, ENEMY_STATE_IDLE);
         }
+#if __GNUC__ >= 3
+        if (MissesPartner(this)) {
+            stateLocked = 0;
+            CEnemy__SetState(this, ENEMY_STATE_IDLE);
+        }
+#endif
     }
     return CEnemy::GetSaveSize();
 }
