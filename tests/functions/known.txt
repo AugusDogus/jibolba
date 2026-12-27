@@ -1,0 +1,14 @@
+# Functions whose results are not those of the console, with the reason. function_run fails on any other one.
+# The size of a saved record: it is that of the structure here until the saves have the console's layout (package C16).
+CEnemy__GetSaveSize
+CExploder__GetSaveSize
+CFighter__GetSaveSize
+CMover__GetSaveSize
+CMover__OwnSaveSize
+CPickup__GetSaveSize
+CPowerCannon__GetSaveSize
+# No return in the source yet, so the result is whatever a register held (packages B8 to B15).
+CAvatar__ResetDoorTimer
+CSimple__ScaleToTarget
+Quat__FromAxisAngle
+VertexBuffer__SetLayout

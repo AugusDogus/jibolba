@@ -1,0 +1,18 @@
+#include "case.h"
+
+ANY_METHOD(1, CRigidBody, BeginStep)
+ANY_METHOD(1, CRigidBody, EndStep)
+ANY_METHOD(1, CRigidBody, OnMoved)
+ANY(1, CRigidBody__ActorFromState)
+ANY_METHOD(1, CRigidBody, WorldToLocalPoint)
+ANY_METHOD(1, CRigidBody, LocalToWorldPoint)
+ANY_METHOD(1, CRigidBody, GetPointVelocity)
+ANY_METHOD(1, CRigidBody, WorldToLocalDir)
+ANY_METHOD(1, CRigidBody, LocalToWorldDir)
+ANY_METHOD(1, CRigidBody, GetState)
+ANY_METHOD(1, CRigidBody, SetVelocity)
+ANY(1, Math__SinCosTaylor)
+ANY(1, Math__SinCos)
+ANY_METHOD(1, CRigidBody, GetSaveSize)
+ANY_METHOD(1, RigidBodyInterface, GetVolumes)
+ANY_METHOD(1, CRigidBody, AddForce)

@@ -1,0 +1,15 @@
+#include "case.h"
+
+ANY(1, CEventDispatcher__Init)
+ANY(1, CEventDispatcher__Register)
+ANY(1, CEventDispatcher__Unregister)
+ANY(1, CEventDispatcher__LinkHandler)
+ANY(1, CEventDispatcher__UnlinkHandler)
+ANY(1, PartitionMgr__IsBusy)
+ANY(1, CameraLOD__SetCamera)
+ANY(1, CameraLOD__ComputeLevelForCamera)
+ANY_METHOD(1, CameraLOD, ComputeLevel)
+ANY_METHOD(1, CameraLOD, GetNearestCameraDistanceSq)
+ANY(1, TuningTableList__Add)
+ANY(1, TableSet__AddRecord)
+ANY(1, TableSet__ParsePairToken)

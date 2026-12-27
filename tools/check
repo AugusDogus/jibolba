@@ -11,8 +11,9 @@
 #             and with the reference's tapes also the way from the start through the menus,
 #             which has to be the reference's own run up to a retrace that is written down there
 #   threads   order, messages, mutexes and tasks, both clocks, the game's own tasks in a level, and a level whose retraces come in the middle of its loading
+#   functions about 1,200 single functions of the game against the console's program, and searches in levels if the reference's memory images are there
 #   quick     source, build of san, names of classes, libc with 200,000 calls, disc, heap and 300 pictures of each level with random input
-# Without a part: console, source, build, libc, disc, heap, levels, tape, threads.
+# Without a part: console, source, build, libc, disc, heap, levels, tape, threads, functions.
 # Environment: TAK2_DIR (default extern/tak2 or ../tak2), TAK2_ISO (default orig/G2FE78/game.iso of tak2), JOBS (default 6), INPUT (seed, default 7),
 #   LEVELS (default all). Output of the runs: build/native/levels. REF_TAPES (default ../../../reference/tapes, if it is there): more tapes to read and write.
 set -u
@@ -134,6 +135,19 @@ threads() {
     done
     return $a
 }
+functions() {
+    iso || return 1; local k a=0 l o=$L/functions m; mkdir -p "$o"
+    for k in opt san; do
+        ninja -C build/native/$k -j "$J" function_run > "$o/build_$k.txt" 2>&1 || { grep -E 'error:|undefined' "$o/build_$k.txt" | clean | cut -c1-240 | head; echo "$k: function_run was not built (tests/functions/README.md says what to do after a rename)"; return 1; }
+    done
+    run() { local n=$1 k=$2; shift 2; build/native/$k/function_run "$T/build/G2FE78/main.dol" "$T/config/G2FE78/symbols.txt" --jobs "$J" "$@" > "$o/$n.txt" 2> "$o/$n.err" || { grep -A1 -E '^BAD|did not reach' "$o/$n.txt" | cut -c1-240 | head -20; a=1; }; echo "$n: $(tail -1 "$o/$n.txt")"; }
+    run opt opt --known tests/functions/known.txt; run san san --known tests/functions/known.txt --times 300; run spoiled opt --spoil --times 100
+    for l in ST1D1 ST1N1 ST1RR2 ST2RAA ST2MJINT DRMFORT; do
+        m=${REF_TAPES:-$R/../../../reference/tapes}/../runs/$l/dumps/loaded_$l.mem
+        [ ! -r "$m" ] || run "$l" opt --level "$ISO" "$l" "$m"
+    done
+    return $a
+}
 export -f one_level one_tape clean; export L T ISO
 levels() { iso || return 1; run_levels idle 1500; local a=$?; run_levels "input${INPUT:-7}" 3000 --input "${INPUT:-7}" && [ $a = 0 ]; }
 quick() {
@@ -142,10 +156,10 @@ quick() {
     disc & local d=$!; run_levels quick 300 --input "${INPUT:-7}"; local a=$?; wait $d && [ $a = 0 ]
 }
 
-[ $# -gt 0 ] || set -- console source build libc disc heap levels tape threads
+[ $# -gt 0 ] || set -- console source build libc disc heap levels tape threads functions
 fail=0
 for part in "$@"; do
-    case $part in console|build|libc|disc|heap|levels|tape|threads|quick) f=$part;; source) f=source_;; *) echo "check: no part $part (console, source, build, libc, disc, heap, levels, tape, threads, quick)"; exit 2;; esac
+    case $part in console|build|libc|disc|heap|levels|tape|threads|functions|quick) f=$part;; source) f=source_;; *) echo "check: no part $part (console, source, build, libc, disc, heap, levels, tape, threads, functions, quick)"; exit 2;; esac
     s=$(date +%s); echo "== $part"
     if $f; then echo "== $part: good, $(( $(date +%s)-s )) s"; else echo "== $part: BAD, $(( $(date +%s)-s )) s"; fail=1; [ "$part" = build ] && break; fi
 done

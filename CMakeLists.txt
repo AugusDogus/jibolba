@@ -140,6 +140,7 @@ function(jibolba_program name)
 endfunction()
 
 include(extern/pictures.cmake)
+include(tests/functions/functions.cmake)
 
 jibolba_program(stream_run tests/tape/tape_run.cpp tests/disc/silent_voices.cpp)
 jibolba_program(level_run tests/levels/level_run.cpp tests/levels/probes.cpp tests/data/disc_chunks.cpp)
