@@ -20,6 +20,7 @@ extern "C" int _NSGetExecutablePath(char* buffer, uint32_t* size);
 #endif
 extern char** environ;
 
+#ifdef CAN_START_PROGRAMS
 namespace {
 std::string sSelf;
 std::vector<std::string> sArguments;
@@ -37,7 +38,6 @@ std::string FindSelf()
 #endif
 }
 
-#ifdef CAN_START_PROGRAMS
 // The program's own arguments for exec and posix_spawn. They have to be there before anything goes wrong.
 void Prepare(const std::vector<std::string>& arguments)
 {
@@ -88,8 +88,8 @@ void OnSignal(int number, siginfo_t* info, void*)
     sigfillset(&all);
     sigprocmask(SIG_UNBLOCK, &all, 0);
 }
-#endif
 }
+#endif
 
 namespace platform {
 std::vector<std::string> Arguments(int argc, char** argv) { return argc > 1 ? std::vector<std::string>(argv + 1, argv + argc) : std::vector<std::string>(); }

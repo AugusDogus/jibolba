@@ -80,7 +80,7 @@ b=build/opt/Jibolba.app; p=$b/Contents/MacOS/Jibolba; mkdir -p out/app cache
 codesign --verify --strict $b && plutil -lint -s $b/Contents/Info.plist || exit 1
 if otool -L $p | tail -n +2 | grep -vE '^[[:space:]]*(/System/|/usr/lib/)'; then echo "these libraries are not part of macOS"; exit 1; fi
 for i in 1 2; do        # the first run makes the pipelines
-    quiet $p "$ISO" --headless --cache cache --tape tapes/ST1D1.t2rec --goto ST1D1 1500 --until 3600 --pace-log out/app/pace > out/app/log 2>&1 || { tail -3 out/app/log; exit 1; }
+    quiet $p "$ISO" --folder out/app/player --headless --tape tapes/ST1D1.t2rec --goto ST1D1 1500 --until 3600 --pace-log out/app/pace > out/app/log 2>&1 || { tail -3 out/app/log; exit 1; }
 done
 python3 src/tests/shell/gaps.py out/app/pace --from 26 --least 95
 H
