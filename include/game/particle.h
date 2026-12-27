@@ -279,6 +279,9 @@ struct Particle {
     GP(void) onFreeArg;             // 0xBC
     GP(Particle) prev;              // 0xC0
     GP(Particle) next;              // 0xC4
+#if __GNUC__ >= 3
+    S32 owned;                      // made by Particle__SpawnOwned: its owner makes another one when it is gone (effects/side_particles.cpp)
+#endif
 };
 SIZE_CHECK(Particle, 0xC8);
 OFFSET_CHECK(Particle, pos, 0x10);

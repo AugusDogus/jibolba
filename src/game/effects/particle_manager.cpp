@@ -320,7 +320,7 @@ extern "C" unsigned Particle__SpawnOwned(const char* name, const Vec3f* pos, con
             p->onFreeArg = onFreeArg;
             p->life = 0.0f;
 #if __GNUC__ >= 3
-            p->flags |= kParticleOwned;
+            p->owned = 1;
 #endif
             return id;
         }

@@ -107,6 +107,7 @@ extern "C" unsigned Particle__Spawn(int library, const Vec3f* offset, const Vec3
     p->flags = flags | kParticleNew;
 #if __GNUC__ >= 3
     if (sideTurn) p->flags |= kParticleSide;
+    p->owned = 0;
 #endif
     if (view != -1) p->flags |= kParticleView0 << view;
     p->def = def;

@@ -19,7 +19,6 @@ enum {
 enum {
     kParticleSide = 0x4000000,
     kParticleDrawn = 0x8000000,                     // the picture shows it, kParticleSeen: a 4:3 picture would
-    kParticleOwned = 0x10000000,                    // of Particle__SpawnOwned: its owner makes another one when it is gone
     kEmitterSide = 0x200000                         // it follows a side particle
 };
 
@@ -139,7 +138,7 @@ static U32 CopyChild(const Particle* p, Particle* copy)
 // Before the game frees a particle that it did not see: makes a side particle of it if the picture showed it.
 static void SideParticles__TakeOver(const Particle* p)
 {
-    if (!IsWide() || !(p->flags & kParticleDrawn) || (p->flags & (kParticleSide | kParticleOwned)) || !freeSideParticles.head) return;
+    if (!IsWide() || !(p->flags & kParticleDrawn) || (p->flags & kParticleSide) || p->owned || !freeSideParticles.head) return;
     sideTurn = 1;
     Particle* copy = Particle__AllocEntry(p->library);
     U32 id = copy->id;
