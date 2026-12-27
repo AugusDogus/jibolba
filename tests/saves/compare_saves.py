@@ -35,7 +35,7 @@ def close(p, q):
 class Allowed:
     """Differences between the console's save and that of the port with a reason."""
     counts = collections.Counter()
-    def __call__(self, part, at, p, q, enemy=False):
+    def __call__(self, part, at, p, q, enemy=None):       # enemy: the record of a CEnemy
         why = None
         # What tests/state/known_differences.txt says of these members; the port sets them, so --filled does not find them.
         if part == 'mover' and at == 4 and q == 0xC7C35000: why = 'CMover::groundY before the mover looks for the ground'
@@ -44,6 +44,8 @@ class Allowed:
         if part == 'simple' and at == 0xDC and not (p ^ q) & ~0x06000000: why = 'CSimple::scaled and flat, old memory on the console'
         if part == 'simple' and at == 0xDC and not (p ^ q) & ~0x06010000 and (p ^ q) & 0x00010000: why = 'CSimple::touched, whether it touched something in this very frame'
         if enemy and part.startswith('type') and (at == 0 or 0xF0 <= at < 0x168): why = 'state, aim and movement of enemies, which begin with old memory on the console'
+        if enemy and part.startswith('type') and at == 0xB8 and p < 0x10000 and not q: why = 'the last two bytes of CEnemy::patrolPath, behind the 50 that are ever set'
+        if enemy and part.startswith('type') and at == 0x1C0 and not q and not any(enemy[0x1C4:0x1D0]): why = 'CEnemy::height without a box (CEnemy__SetBoxFromVector does not use it), old memory on the console'
         if enemy and part == 'thread state' and p < 0x100 and q < 0x100: why = 'numbers in the scripts of such enemies'
         if part == 'thread state' and 0 < p >> 16 < 0x200 and 0 < q >> 16 < 0x200 and abs((p & 0xFFFF) - (q & 0xFFFF)) < 16: why = 'handles, a number in a pool and a serial number: such enemies have taken more or fewer of them'
         if 0x7E000000 <= p < 0x81800000 and (q in (0, 1) or 0x80000000 < q < 0x80400000): why = 'addresses of the console'     # port/save_order.h, thread_state.cpp, enemy_save.cpp
@@ -64,7 +66,7 @@ def compare(a, b, show, allowed=None, filled=None):
             if x[f] != y[f] and not (allowed and f == 'phases' and x['kind'] == 1): found['head ' + f, x['type'], 0].append('%08x: %r %r' % (k, x[f], y[f]))
         px, py = parts(x), parts(y)
         if [p[0] for p in px] != [p[0] for p in py]: found['parts', x['type'], 0].append('%08x: %s, %s' % (k, [p[0] for p in px], [p[0] for p in py])); continue
-        enemy = any(p[0].startswith('type') and len(p[2]) == 0x210 for p in px)
+        enemy = next((p[2] for p in px if p[0].startswith('type') and len(p[2]) == 0x210), None)
         for (name, start, u), (_, _, v) in zip(px, py):
             if len(u) != len(v): found[name + ' size', x['type'], 0].append('%08x: %d %d' % (k, len(u), len(v))); continue
             u += bytes(-len(u) % 4); v += bytes(-len(v) % 4); words += len(u) // 4

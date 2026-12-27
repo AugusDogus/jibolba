@@ -14,6 +14,8 @@
 //   --card FILE             this memory card is in the slot (sdk/card.h); without it the slot is empty, as on the tapes of the reference
 //   --heap-fill BYTE        the value of new memory, 0 without this option; it must not change the run
 //   --gaps MS               prints each stretch of this length in which no thread could change and no callback come
+// tape_run_logged is the same with the logged units of the game (tests/scripts), but writes no script log, and has
+//   --old-memory N,N=P,...  what the console's memory held for these enemies after the warp (tests/scripts/old_memory.py)
 #include "game/functions.h"
 #include "game/engine.h"
 #include "game/game_mgr.h"
@@ -32,6 +34,9 @@
 #include "sound_file.h"
 #include "state_line.h"
 #include "tests/movies/show_movies.h"
+#ifdef WITH_SCRIPT_LOG
+#include "tests/scripts/old_memory.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
@@ -56,6 +61,7 @@ struct Options {
     bool real = false;
     double gaps = 0;
     const char* sound = 0;
+    const char* oldMemory = "";
 } sOptions;
 InputTape sTape, sRecorded;
 U32 sSeed;
@@ -82,6 +88,9 @@ void Parse(int argc, char** argv)
         else if (a == "--movies") { std::string how = next(); if (!ShowMovies__Set(how)) Fail("--movies wants decoded, blank or skipped, not " + how); }
         else if (a == "--gaps") o.gaps = atof(next());
         else if (a == "--sound") o.sound = next();
+#ifdef WITH_SCRIPT_LOG
+        else if (a == "--old-memory") o.oldMemory = next();
+#endif
         else if (a[0] == '-') Fail("unknown option " + a);
         else if (place == 0) { o.image = argv[i]; place++; }
         else if (place == 1) { o.tape = argv[i]; place++; }
@@ -187,6 +196,9 @@ int main(int argc, char** argv)
         if (!error.empty()) Fail(error);
         Pad__Play(&sTape);
     }
+#ifdef WITH_SCRIPT_LOG
+    if (std::string error = OldMemory__Set(sOptions.oldMemory, sOptions.warp); !error.empty()) Fail(error);
+#endif
     Disc__Open(sOptions.image);
     if (!gShowMovies) Disc__HideMovies();
     if (sOptions.card) {
