@@ -1,7 +1,9 @@
 // Runs the game from its own main with an input tape in place of the controllers, without a window, and writes what the reference writes about itself
 // (reference/README.md), so that a run can be compared with it and with a second run.
 //   tape_run IMAGE TAPE LAST_RETRACE OUT [options]          OUT/state.tsv: a line for each retrace
+// TAPE is a file, or random:SEED for sticks and buttons by chance.
 // Options:
+//   --level LEVEL           starts in this level instead of with the title
 //   --goto LEVEL RETRACE    changes to a level at this retrace, as the reference does; a warp is not on the tape
 //   --record FILE           writes what the game got from the controllers as a new tape
 //   --hash EVERY            OUT/hash.tsv: a hash of the arena every so many retraces. Equal only without address randomisation (setarch -R)
@@ -9,6 +11,7 @@
 #include "game/avatar.h"
 #include "game/engine.h"
 #include "game/game_mgr.h"
+#include "game/level.h"
 #include "game/random.h"
 #include "game/world.h"
 #include "port/arena.h"
@@ -24,6 +27,7 @@
 #include <unistd.h>
 
 extern "C" int Game__Main(int argc, char** argv);
+extern "C" S32 gSkipTitle;
 
 namespace {
 struct Options {
@@ -31,12 +35,14 @@ struct Options {
     const char* tape = 0;
     const char* out = 0;
     int last = 0;
+    const char* start = 0;
     const char* level = 0;
     int warp = -1;
     const char* record = 0;
     int hashEvery = 0;
 } sOptions;
 InputTape sTape, sRecorded;
+U32 sSeed;
 FILE* sState;
 FILE* sHash;
 
@@ -49,7 +55,8 @@ void Parse(int argc, char** argv)
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         auto next = [&] { if (++i == argc) Fail("a value is missing behind " + a); return argv[i]; };
-        if (a == "--goto") { o.level = next(); o.warp = atoi(next()); }
+        if (a == "--level") o.start = next();
+        else if (a == "--goto") { o.level = next(); o.warp = atoi(next()); }
         else if (a == "--record") o.record = next();
         else if (a == "--hash") o.hashEvery = atoi(next());
         else if (a[0] == '-') Fail("unknown option " + a);
@@ -59,7 +66,30 @@ void Parse(int argc, char** argv)
         else if (place == 3) { o.out = argv[i]; place++; }
         else Fail("one argument too many: " + a);
     }
-    if (!o.out || o.last <= 0) Fail("usage: tape_run IMAGE TAPE LAST_RETRACE OUT [--goto LEVEL RETRACE] [--record FILE] [--hash EVERY]");
+    if (!o.out || o.last <= 0) Fail("usage: tape_run IMAGE TAPE LAST_RETRACE OUT [--level LEVEL] [--goto LEVEL RETRACE] [--record FILE] [--hash EVERY]");
+}
+
+// Another direction and other buttons every 15 readings, START now and then.
+void RandomPads(PadState* pads)
+{
+    static int reading;
+    static PadState now;
+    auto next = [] { sSeed = sSeed * 1103515245u + 12345u; return sSeed >> 16 & 0x7FFF; };
+    if (reading++ % 15 == 0) {
+        now.stickX = (int)(next() % 201) - 100;
+        now.stickY = (int)(next() % 201) - 100;
+        now.button = next() % 3 ? 0 : 1 << (8 + next() % 4);
+        if (next() % 50 == 0) now.button = 0x1000;
+    }
+    Pads__SetIdle(pads);
+    pads[0] = now;
+}
+
+int FindLevel(const char* name)
+{
+    int level = CGameMgr__FindLevel(gGame, name);
+    if (level < 0) Fail(std::string("the game has no level ") + name);
+    return level;
 }
 
 FILE* Create(const char* name, const char* head)
@@ -111,8 +141,10 @@ void OnRetrace()
     WriteState();
     if (sHash && gRetraces % sOptions.hashEvery == 0) WriteHash();
     if (gGame) gGame->idleTime = 0;         // the title screen starts no movies by itself
+    if (gGame && !gWorld && sOptions.start) gGame->setup.state = SETUP_LEVEL;
     if (gRetraces == sOptions.warp) {
-        int level = CGameMgr__FindLevel(gGame, sOptions.level);
+        if (!gWorld) Fail("there is no world yet at the retrace of --goto");
+        int level = FindLevel(sOptions.level);
         SaveGame__CancelRestore(gGame->saveGame, level);
         CWorld__StartVolumeFade(gWorld, 1, 0.75f);
         CWorld__ChangeLevel(gWorld, level, 0);
@@ -126,17 +158,26 @@ int main(int argc, char** argv)
     UnitOrder__Check();
     Parse(argc, argv);
     setvbuf(stdout, 0, _IOLBF, 0);
-    std::string error = sTape.Load(sOptions.tape);
-    if (!error.empty()) Fail(error);
+    if (!strncmp(sOptions.tape, "random:", 7)) {
+        sSeed = strtoul(sOptions.tape + 7, 0, 0);
+        gPadSource = RandomPads;
+    } else {
+        std::string error = sTape.Load(sOptions.tape);
+        if (!error.empty()) Fail(error);
+        Pad__Play(&sTape);
+    }
     Disc__Open(sOptions.image);
     sState = Create("state.tsv", "retrace\tframe\tnow\tms\tgRandom\trand\tlevel\tx\ty\tz");
     if (sOptions.hashEvery > 0) sHash = Create("hash.tsv", "retrace\tarena");
-    Pad__Play(&sTape);
     if (sOptions.record) Pad__Record(&sRecorded);
     Retrace__On(kRetraceTest, OnRetrace);
     // Until the port has threads, this reads the controllers in place of EngineBase__SystemThread. The thread library sets the pointer anew.
     static void (*wait)() = gWaitForRetrace;
     gWaitForRetrace = [] { wait(); PADRead(gEngine->pads); };
+    if (sOptions.start) {
+        gSkipTitle = 1;
+        gLevelRequest.level = FindLevel(sOptions.start);
+    }
     char* game[] = { argv[0], 0 };
     Game__Main(1, game);
     Fail("the game's main has returned");
