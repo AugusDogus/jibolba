@@ -50,5 +50,21 @@ void VISetNextFrameBuffer(void* buffer);
 // GXSetArray with the length of the data in bytes, for SET_ARRAY.
 void Gx__SetArray(int attr, const void* data, unsigned size, int stride);
 void GXEnd();
+// The vertices behind GXBegin: indices and values that the console's program writes to the FIFO itself.
+void GXPosition1x16(unsigned short index);
+void GXNormal1x16(unsigned short index);
+void GXColor1x16(unsigned short index);
+void GXTexCoord1x16(unsigned short index);
+void GXTexCoord1x8(unsigned char index);
+void GXPosition3f32(float x, float y, float z);
+void GXColor4u8(unsigned char r, unsigned char g, unsigned char b, unsigned char a);
+// Pictures and palettes in a display list, with addresses of any width. `content` is another number for each content, never 0: equal numbers mean that the
+// picture need not be read again. `palette` is a slot of Gd__LoadPalette, one for each texture unit.
+void Gd__LoadTexture(int unit, const void* image, int width, int height, int format, int palette, int mipmaps, unsigned content);
+void Gd__LoadPalette(int slot, const void* colors, int count, int format, unsigned content);
+// The memory at `image` no longer holds what GXCopyTex put there.
+void Gx__ForgetCopy(const void* image);
+// The game has drawn a picture to its end.
+void Gx__EndPicture();
 }
 #endif

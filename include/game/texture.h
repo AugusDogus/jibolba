@@ -171,6 +171,9 @@ public:
     U16 state;                   // 0xA2, TexBindState
     U8 edgeLod;                  // 0xA4
     char unk_A5[3];
+#if __GNUC__ >= 3
+    U32 content;                 // the number of the content for Gd__LoadTexture, another one after each change of image or palette
+#endif
 };
 SIZE_CHECK(TexBind, 0xA8);
 OFFSET_CHECK(TexBind, gxFormat, 0x10);
