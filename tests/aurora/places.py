@@ -9,7 +9,7 @@ of 255, and at most 0.3 % of the pixels off by more than 8.
 
 place_run draws them: picture_run with the logged units, because only those know all random numbers and which enemies do not begin (picture_run.cpp).
 The pictures of the reference are made once, in a headless compositor, for all clones: 5 minutes. They belong to the game: keep them out of repositories.
-Environment: TAK2_ISO, REF (the folder of the reference), REFERENCE_PICTURES (default ~/.cache/jibolba/pictures), BUILD (default build/native/opt), JOBS (default 6).
+Environment: TAK2_ISO, REF (the folder of the reference), REFERENCE_PICTURES (default ~/.cache/jibolba/pictures), BUILD (default build/native/opt; with build/native/windows-x86_64 it runs under Wine), JOBS (default 6).
 Output: build/pictures/places/result.tsv, NAME/log, and for what is not good NAME/bad_RETRACE.png: the reference, this run, the difference times 8."""
 import concurrent.futures
 import fcntl
@@ -116,7 +116,10 @@ def play(place, shots):
     os.makedirs(place.out)
     cache = f"{ROOT}/build/pictures/cache/{place.name}"      # one for each program that runs at the same time
     os.makedirs(cache, exist_ok=True)
-    command = [BUILD + "/place_run", ISO, f"{REF}/tapes/{place.tape}.t2rec", str(max(shots) + AFTER + 2), place.out, "--size", "960", "720", "--cache", cache,
+    program = [BUILD + "/place_run"]
+    if os.path.exists(program[0] + ".exe"):         # a Windows build, under Wine; cmd, because Wine kills a program whose graphics driver takes long to end
+        program = ["wine", "cmd", "/c", program[0] + ".exe"]
+    command = [*program, ISO, f"{REF}/tapes/{place.tape}.t2rec", str(max(shots) + AFTER + 2), place.out, "--size", "960", "720", "--cache", cache,
                "--shots", ",".join(f"{s}-{s + AFTER}" for s in shots)]
     if place.warp:
         command += ["--goto", *place.warp]
@@ -124,6 +127,9 @@ def play(place, shots):
     if old:
         command += ["--old-memory", old]
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+    if program[0] == "wine":
+        command = program[:3] + ["Z:" + a.replace("/", "\\") if a.startswith("/") else a for a in command[3:]]
+        env.setdefault("WINEDEBUG", "-all")
     code = "none after 300 s"
     with open(place.out + "/log", "w") as log:
         try:
