@@ -133,15 +133,15 @@ void BoneChainSet__RegisterSkeletonCallback(BoneChainSet* self, ts_Actor* ts, in
         }
         AnimMixer* mixer = ts->mixer;
         self->mixer = mixer;
-        AnimMixer__AddAnimation(mixer, (AnimGroupFunc)BoneChainSet__AnimGroupCallback, (ArgValue)self, kChainPriority, groups, 0,
+        AnimMixer__AddAnimation(mixer, BoneChainSet__AnimGroupCallback, (ArgValue)self, kChainPriority, groups, 0,
             callback);
     }
 }
 
 // The callback of the mixer, an AnimGroupFunc whose first argument is the set.
-void BoneChainSet__AnimGroupCallback(BoneChainSet* self, Skeleton* skeleton, int group, AnimPlayer* player)
+void BoneChainSet__AnimGroupCallback(ArgValue chains, Skeleton* skeleton, int group, AnimPlayer* player, int ticks)
 {
-    BoneChainSet__UpdateGroup(self, group, player);
+    BoneChainSet__UpdateGroup((BoneChainSet*)chains, group, player);
 }
 
 // Steps the chain of a bone group. The others of the group are its children and are stepped with it.

@@ -411,8 +411,8 @@ int CWorld::Init() {
     CWorld__RespawnPlayers(this);
     if (gLevelRequest.level == LEVEL_INTRO) CWorld__SetPlayerControl(this, 0);
     LoadingScreen__End(&gGame->loadingScreen);
-    FrameHook__Set(kFrameHook_BeforeScene, (void (*)(void*))CWorld__SelectViewLighting, this);
-    FrameHook__Set(kFrameHook_AfterSprites, (void (*)(void*))CWorld__AfterSpritesHook, this);
+    FrameHook__Set(kFrameHook_BeforeScene, CWorld__SelectViewLighting, this);
+    FrameHook__Set(kFrameHook_AfterSprites, CWorld__AfterSpritesHook, this);
     for (int i = 0; i < numViews; i++) {
         if (((Scene*)SceneMgr__GetScene(views[i]))->type == kSceneTexture) SceneMgr__SetSceneEnabled(views[i], 0);
         else SceneMgr__SetSceneEnabled(views[i], 1);

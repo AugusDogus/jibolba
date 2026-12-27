@@ -144,7 +144,8 @@ extern "C" {
 int CWorld__LoadWeapons(CWorld* self) { return WeaponRegistry__AddLevelWeapons(&self->weapons); }
 
 // Frame hook before each scene is drawn: switches to the light of its view.
-int CWorld__SelectViewLighting(CWorld* self) {
+int CWorld__SelectViewLighting(void* world) {
+    CWorld* self = (CWorld*)world;
     int view = gSceneMgr.current->handle;
     int count = self->numViews;
     int i = 0;
@@ -163,7 +164,7 @@ void CWorld__ApplyLighting(CWorld* self, int view) {
 }
 
 // Frame hook after the sprites, does nothing.
-int CWorld__AfterSpritesHook() { return 1; }
+int CWorld__AfterSpritesHook(void*) { return 1; }
 }
 
 static inline int IsSplitScreen(int level) {

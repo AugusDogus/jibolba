@@ -21,7 +21,6 @@ enum {
 
 #define RADIANS_PER_DEGREE 0.017453292f
 
-typedef int (*ConsoleHandler)(CConsole* console, const char* command, const char* arguments);
 
 extern "C" {
 #if __GNUC__ < 3
@@ -65,7 +64,7 @@ static inline GP(VariableContext)& GlobalContext(CConsole* self) {
 
 static inline int RunCommand(CConsole* self, ConsoleCommand* command, const char* name, const char* arguments) {
     CConsole* target = (CConsole*)((char*)self + command->thisDelta);
-    return ((ConsoleHandler)command->handler)(target, name, arguments);
+    return command->handler(target, name, arguments);
 }
 
 // Passes a new variable to its context, which owns it from then on. Deletes it if the name is taken.
@@ -90,16 +89,16 @@ CConsole::CConsole() : contexts(300, 4, 0, 1) {
     line = 0;
     lineSize = 0;
     static ConsoleCommand consoleCommands[] = {
-        { 0, -1, (void*)Cmd_exec, "exec", "\t\t<scriptfile> Runs script file." },
-        { 0, -1, (void*)Cmd_global, "global", "\t\tRestores global context." },
-        { 0, -1, (void*)Cmd_context, "context", "\t<cnntext> Selects context." },
-        { 0, -1, (void*)Cmd_end, "end", "\t\tRestores global context." },
-        { 0, -1, (void*)CmdCon__Verbosity, "verbosity", "\t<none/error/notify/debug>Verbosity." },
-        { 0, -1, (void*)CmdCon__Help, "help", "\t\tShows help." },
-        { 0, -1, (void*)Cmd_contexts, "contexts", "\tList available contexts." },
-        { 0, -1, (void*)Cmd_list, "list", "\t\tLists variables in context." },
-        { 0, -1, (void*)Cmd_save, "save", "\t\t<outfile> Saves current context to outfile." },
-        { 0, -1, (void*)Cmd_echo, "echo", "\t\t<string> Echo the string." }
+        { 0, -1, Cmd_exec, "exec", "\t\t<scriptfile> Runs script file." },
+        { 0, -1, Cmd_global, "global", "\t\tRestores global context." },
+        { 0, -1, Cmd_context, "context", "\t<cnntext> Selects context." },
+        { 0, -1, Cmd_end, "end", "\t\tRestores global context." },
+        { 0, -1, CmdCon__Verbosity, "verbosity", "\t<none/error/notify/debug>Verbosity." },
+        { 0, -1, CmdCon__Help, "help", "\t\tShows help." },
+        { 0, -1, Cmd_contexts, "contexts", "\tList available contexts." },
+        { 0, -1, Cmd_list, "list", "\t\tLists variables in context." },
+        { 0, -1, Cmd_save, "save", "\t\t<outfile> Saves current context to outfile." },
+        { 0, -1, Cmd_echo, "echo", "\t\t<string> Echo the string." }
     };
     commandCount = sizeof(consoleCommands) / sizeof(consoleCommands[0]);
     commands = new ConsoleCommand[sizeof(consoleCommands) / sizeof(consoleCommands[0])];
@@ -549,7 +548,7 @@ int CmdCon__ExecuteLine(CConsole* self, const char* line) {
 
 int Cmd_exec(CConsole* self, const char* command, const char* file) { return CConsole__ExecFile(self, file); }
 
-int Cmd_global(CConsole* self) {
+int Cmd_global(CConsole* self, const char* command, const char* arguments) {
     self->current = GlobalContext(self);
     CmdCon__PrintNotify(self, "Setting global context.");
     return 1;
@@ -569,7 +568,7 @@ int Cmd_context(CConsole* self, const char* command, const char* name) {
 }
 
 // Last command of a .var file: back to the global context.
-int Cmd_end(CConsole* self) {
+int Cmd_end(CConsole* self, const char* command, const char* arguments) {
     CmdCon__PrintNotify(self, "Setting global context.");
     self->current = GlobalContext(self);
     return 1;
@@ -601,7 +600,7 @@ int CmdCon__Verbosity(CConsole* self, const char* command, const char* setting) 
     return 1;
 }
 
-int CmdCon__Help(CConsole* self) {
+int CmdCon__Help(CConsole* self, const char* command, const char* arguments) {
     CmdCon__Print(self, "Commmads:");
     for (int i = 0; i < self->commandCount; i++)
         CmdCon__Print(self, "%s %s", self->commands[i].name, self->commands[i].help);
@@ -609,7 +608,7 @@ int CmdCon__Help(CConsole* self) {
     return 1;
 }
 
-int Cmd_contexts(CConsole* self) {
+int Cmd_contexts(CConsole* self, const char* command, const char* arguments) {
     CmdCon__Print(self, "Contexts:");
     for (int i = 0; i < self->contexts.Count(); i++)
         CmdCon__Print(self, "    %s %s", self->contexts.At(i)->name,

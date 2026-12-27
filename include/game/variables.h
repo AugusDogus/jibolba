@@ -263,12 +263,14 @@ struct VariableContext {
 SIZE_CHECK(VariableContext, 0x34);
 OFFSET_CHECK(VariableContext, variables, 0x28);
 
+class CConsole;
+
 // Command of the console. The handler is a method of CConsole stored as a pointer to member: exec, global, context, end,
 // verbosity, help, contexts, list, save and echo.
 struct ConsoleCommand {
     S16 thisDelta;
     S16 vtableIndex;
-    GP(void) handler;         // 0x04, int (CConsole*, const char* command, const char* arguments)
+    GFN(int, handler, (CConsole* self, const char* command, const char* arguments)); // 0x04
     GP(const char) name;      // 0x08
     GP(const char) help;      // 0x0C
 };

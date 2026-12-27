@@ -665,10 +665,10 @@ enum FrameHookStage {
     kFrameHook_Count = 6
 };
 
-// Function that is called at a stage of the frame (set by FrameHook__Set).
+// Function that is called at a stage of the frame (set by FrameHook__Set). All of them return 1, which nobody reads.
 struct FrameHook {
     S32 enabled;
-    GFN(void, func, (void*));
+    GFN(int, func, (void*));
     GP(void) arg;
 };
 SIZE_CHECK(FrameHook, 0x0C);

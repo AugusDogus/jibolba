@@ -214,7 +214,7 @@ void Animal__InitHeadControl(ts_Actor* ts, int thread)
 {
     CSimple* self = Self(ts);
     PointerBits handle = 0;
-    AnimMixer__AddAnimation(self->ts->mixer, (AnimGroupFunc)Animal__UpdateHeadControl, (ArgValue)self, 3, 8, 0, (GP(AnimMixerEntry)*)&handle);
+    AnimMixer__AddAnimation(self->ts->mixer, Animal__UpdateHeadControl, (ArgValue)self, 3, 8, 0, (GP(AnimMixerEntry)*)&handle);
     self->ts->scriptFlags &= ~kHeadControl;
     switch (self->actorType) {
     case ACTOR_FROG:
@@ -272,7 +272,7 @@ static inline AnimMixerEntry* FindHeadControl(AnimMixer* mixer)
 {
     AnimMixerEntry* entry = 0;
     for (unsigned i = 0; i < mixer->count; i++) {
-        if (mixer->entries[i].func == (void*)Animal__UpdateHeadControl) {
+        if (mixer->entries[i].func == Animal__UpdateHeadControl) {
             entry = &mixer->entries[i];
             break;
         }
@@ -307,9 +307,10 @@ void Animal__EnableHeadControl(ts_Actor* ts, int thread)
 }
 
 // Turns the head to the actor in the script variable pWatchTarget, relative to the spine and within the limits of the type.
-// Called by the animation mixer.
-void Animal__UpdateHeadControl(CSimple* self)
+// Called by the animation mixer, an AnimGroupFunc whose first argument is the animal.
+void Animal__UpdateHeadControl(ArgValue animal, Skeleton* skeleton, int group, AnimPlayer* player, int ticks)
 {
+    CSimple* self = (CSimple*)animal;
     int head = 0xff, spine = 0xff;
     Mtx44* rest = 0;
     int targetVar = -1, framesVar = -1, lastYawVar = -1;

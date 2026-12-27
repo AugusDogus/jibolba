@@ -88,7 +88,7 @@ void EngineBase__InitializeSystem(EngineBase* self, int argc, char** argv) {
     self->mainThread = OSGetCurrentThread();
     char* stack = new char[kThreadStackSize];
     self->threadStack = stack;
-    OSCreateThread(self->thread, (void*)EngineBase__SystemThread, self, stack + kThreadStackSize, kThreadStackSize, 1, 1);
+    OSCreateThread(self->thread, EngineBase__SystemThread, self, stack + kThreadStackSize, kThreadStackSize, 1, 1);
     OSInitMessageQueue(self->queue, self->messages, 2);
     OSResumeThread(self->thread);
 }
@@ -99,7 +99,8 @@ void EngineBase__RequestReset(EngineBase* self, int* request) { OSSendMessage(se
 // The thread, once per retrace: carries out requests for a reset, reads the controllers, checks the disc drive and
 // watches the reset button, which works when it is let go. The reset combo of the first controller works after 750 ms,
 // but not if it is held when the thread starts: it must be up for 500 ms first. `held` has no value until then.
-void EngineBase__SystemThread(EngineBase* self) {
+void* EngineBase__SystemThread(void* engine) {
+    EngineBase* self = (EngineBase*)engine;
     int buttonWasDown = 0;
     unsigned last = Timer__GetMilliseconds();
     int pending = 0;

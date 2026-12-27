@@ -179,7 +179,7 @@ LoadingScreen::~LoadingScreen() {}
 
 // Starts the drawing thread, which waits for the first message.
 extern "C" void LoadingScreen__StartThread(LoadingScreen*) {
-    OSCreateThread(gLoadingThread, (void*)LoadingScreen__ThreadMain, 0, gLoadingThreadStack + kThreadStackSize, kThreadStackSize, kThreadPriority, 1);
+    OSCreateThread(gLoadingThread, LoadingScreen__ThreadMain, 0, gLoadingThreadStack + kThreadStackSize, kThreadStackSize, kThreadPriority, 1);
     OSInitMessageQueue(gLoadingStartQueue, gLoadingStartMessages, 2);
     OSInitMessageQueue(gLoadingStopQueue, gLoadingStopMessages, 2);
     OSInitMessageQueue(gLoadingStoppedQueue, gLoadingStopMessages, 2);      // the same buffer as the queue above
@@ -290,7 +290,7 @@ void* LoadingScreen__ThreadMain(void*) {
 }
 
 // Hook at the end of a frame: gives the database lookup back its state, which the drawing thread saved.
-int LoadingScreen__EndFrameHook() {
+int LoadingScreen__EndFrameHook(void*) {
     Database__RestoreQuery();
     return 1;
 }
@@ -380,7 +380,7 @@ extern "C" void LoadingScreen__Begin(LoadingScreen* self, float loadTime) {
     SceneMgr__SetSceneLocked(gLoadingScene, 1);
     ShadowMgr__Disable();
     CGfxContext__Reset(gGfxContext, 0xF);
-    FrameHook__Set(kFrameHook_AfterSprites, (void (*)(void*))LoadingScreen__EndFrameHook, self);
+    FrameHook__Set(kFrameHook_AfterSprites, LoadingScreen__EndFrameHook, self);
     void* message = 0;
     gTime.SetMode(Clock::kNormal);
     gLastFrameTime = Timer__GetMilliseconds();
@@ -693,7 +693,7 @@ void LoadingScreen__DrawFrame() {
             gProgressCorners.corners[3].x = gProgressCorners.corners[0].x = gLoadingTime / gLoadTime * 0.39999998f + 0.3f;
         }
     }
-    FrameHook__Set(kFrameHook_AfterScene, (void (*)(void*))LoadingScreen__DrawSpritesHook, 0);
+    FrameHook__Set(kFrameHook_AfterScene, LoadingScreen__DrawSpritesHook, 0);
     MenuItem__ClearDrawQueue();
     gDiscMessage->background.Draw();
     MenuItem__DrawQueued();
@@ -703,7 +703,7 @@ void LoadingScreen__DrawFrame() {
 }
 
 // Hook in the middle of a frame: draws only the quads of the loading screen, and leaves the others for the end.
-int LoadingScreen__DrawSpritesHook() {
+int LoadingScreen__DrawSpritesHook(void*) {
     EffectHandle__ShowGroup(kLoadingSprites);
     EffectHandle__HideGroup(0);
     EffectHandle__DrawAll();

@@ -361,7 +361,7 @@ int CGameMgr__StartOtherwise(CGameMgr*) { return 1; }
 void DiscErrorThread__Start(char* stack, unsigned int size)
 {
     DefaultFont__Load("fonts\\karavan");
-    OSCreateThread(gDiscErrorThread, (void*)DiscErrorThread__Main, 0, stack + size, size, 3, 1);
+    OSCreateThread(gDiscErrorThread, DiscErrorThread__Main, 0, stack + size, size, 3, 1);
     OSResumeThread(gDiscErrorThread);
 }
 

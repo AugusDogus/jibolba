@@ -192,7 +192,7 @@ extern "C" int MoviePlayer__Play(void* self, const char* name, S32* failed, Skip
     gMovieStarted = 0;
 
     char* stack = (char*)MemAlloc(kThreadStackSize, 8);
-    if (!OSCreateThread(&thread, (void*)MoviePlayer__ThreadMain, 0, stack + kThreadStackSize, kThreadStackSize, kThreadPriority, 0)) {
+    if (!OSCreateThread(&thread, MoviePlayer__ThreadMain, 0, stack + kThreadStackSize, kThreadStackSize, kThreadPriority, 0)) {
         MemFree(stack);
         *failed = 1;
         return 0;
@@ -225,7 +225,7 @@ extern "C" int MoviePlayer__Play(void* self, const char* name, S32* failed, Skip
 
 // The movie thread: draws the movie as a textured quad, in the middle of the screen if it is smaller, until it ends or the
 // skip test stops it. After a read error it shows a message until the drive is ready, then plays the movie from the start.
-extern "C" int MoviePlayer__ThreadMain()
+extern "C" void* MoviePlayer__ThreadMain(void*)
 {
     RenderSettings__SetFrameRetraces(1);        // up to 60 frames per second; the start of a level sets it back to 2
     gMovie = BinkOpen(gMoviePath, 0);

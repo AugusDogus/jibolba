@@ -52,7 +52,7 @@ extern "C" void RenderSettings__SetClearScreen(int clear) { gRenderSettings.clea
 extern "C" void RenderSettings__SetDatabase(void* database) { gRenderSettings.database = database; }
 
 // Sets and removes the function that is called at a FrameHookStage.
-extern "C" void FrameHook__Set(int stage, void (*func)(void*), void* arg)
+extern "C" void FrameHook__Set(int stage, int (*func)(void*), void* arg)
 {
     gFrameHooks[stage].enabled = 1;
     gFrameHooks[stage].func = func;
