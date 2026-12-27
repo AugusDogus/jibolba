@@ -8,7 +8,8 @@
 |---|---|---|
 | `GXReadDrawSync` always gives 0. The game sets a token at the end of each picture and waits for the one of the picture before. | Functions of our own. Aurora keeps its versions under another name, like those of the OS. | `src/sdk/gx_idle.cpp`, names in `extern/CMakeLists.txt` |
 | `__GDCurrentDL`, the display list being written, is a variable of each thread. The game declares it as a plain variable. | The game's name leads to Aurora's variable. All its threads run on one thread of the host. | `include/game/gx.h`, `src/sdk/gx_textures.cpp` |
-| 5 MiB for the vertices of a picture and 2 MiB for its indices; more ends the program without a message. D_KrashKourse has 4.1 and 3.5 MB. | 8 MiB each. A header in front of Aurora's files gives the constants another value. | `extern/picture_room.h` |
+| 5 MiB for the vertices of a picture and 2 MiB for its indices; more ends the program without a message. D_KrashKourse has 5.2 and 5.3 MB in a very wide picture. For uniforms, arrays and textures there is far more room than needed, and all of it five times. | 8 MiB each, less for the others, and three times. A header in front of Aurora's files gives the constants another value. The program needs 390 MB in place of 1,000. | `extern/picture_room.h` |
+| Each strip of a model is read by itself, and each display list wakes the thread that reads them: 20,000 and 4,000 in a picture. | Strips are joined when a model is loaded, and lists are handed over in pieces of 16 KB. | `HostList` in `src/data/chunk_converter.cpp`, `src/sdk/gx_lists.cpp` |
 | A vertex array is copied again whenever the game comes back to it: 15 to 37 MB in one picture. | One name of a function in one file of Aurora leads to ours, which remembers the copies of a picture: less than 2 MB. | `src/sdk/gx_arrays.cpp` |
 | Light at the corners of a triangle only. | The function of WebGPU that makes shaders leads to ours, which adds light by the pixel to the text of the shader. | `src/sdk/gx_lighting.cpp` |
 
@@ -26,7 +27,7 @@ The last three depend on names or texts inside Aurora. When a new version change
 
 ## What could be offered to Aurora
 
-Nothing of this has been posted. The patches in `docs/aurora/` are for commit f77492f, in Aurora's style, and independent of each other but for their context lines: apply them in order.
+Nothing of this has been posted. The patches in `docs/aurora/` are for commit f77492f, in Aurora's style. They are independent of each other but for their context lines: apply them in order.
 
 1. **0001, larger buffers.** `AURORA_VERTEX_BUFFER_SIZE`, `AURORA_INDEX_BUFFER_SIZE` and `AURORA_STORAGE_BUFFER_SIZE` can be defined by the build; the defaults stay. When a buffer is full, the program ends with a message in the log instead of a bare `abort()`. Takes the place of `picture_room.h`.
 2. **0002, each array once.** The command processor remembers by address which arrays of the frame are in the storage buffer. Before, two models drawn in turn uploaded their arrays at each change. `GXInvalidateVtxCache` and the end of the frame forget them, as the console's vertex cache would. It asks one thing of a game: an array that changes within a frame needs `GXInvalidateVtxCache`, which the console needs too. Takes the place of `gx_arrays.cpp`.

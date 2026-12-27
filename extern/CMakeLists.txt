@@ -51,7 +51,7 @@ endif()
 # The room for one picture (picture_room.h).
 foreach(target aurora_core aurora_gx)
   target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/picture_room.h>")
-  target_compile_definitions(${target} PRIVATE AURORA_RESOURCES="${aurora}/lib/gfx/resources.hpp")
+  target_compile_definitions(${target} PRIVATE AURORA_RESOURCES="${aurora}/lib/gfx/resources.hpp" AURORA_FRAME="${aurora}/lib/gfx/frame.hpp")
 endforeach()
 # The reader of the commands copies a vertex array again each time the game comes back to it. src/sdk/gx_arrays.cpp gives it the copy that is there.
 set_property(SOURCE ${aurora}/lib/gx/command_processor.cpp TARGET_DIRECTORY aurora_gx APPEND PROPERTY COMPILE_DEFINITIONS push_storage=push_storage_once)
