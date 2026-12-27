@@ -270,7 +270,7 @@ void Threads__Print()
 extern "C" {
 char* OSGetCurrentThread() { return (char*)Current()->object; }
 
-int OSCreateThread(void* object, void* entry, void* argument, void*, unsigned, int priority, unsigned short detached)
+int OSCreateThread(void* object, void* (*entry)(void*), void* argument, void*, unsigned, int priority, unsigned short detached)
 {
     Current();
     for (auto at = sThreads.begin(); at != sThreads.end(); ++at) {
@@ -281,7 +281,7 @@ int OSCreateThread(void* object, void* entry, void* argument, void*, unsigned, i
     }
     auto t = std::make_unique<Thread>();
     t->object = object;
-    t->entry = (void* (*)(void*))entry;
+    t->entry = entry;
     t->argument = argument;
     t->priority = priority;
     t->detached = detached & 1;

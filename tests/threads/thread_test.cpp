@@ -27,7 +27,7 @@ typedef char ThreadMemory[0x318];
 typedef char SmallObject[0x20];
 void Create(ThreadMemory& thread, void* (*entry)(void*), void* argument, int priority, int detached = 1)
 {
-    OSCreateThread(thread, (void*)entry, argument, 0, 0, priority, detached);
+    OSCreateThread(thread, entry, argument, 0, 0, priority, detached);
 }
 bool InArena(const void* p) { return p >= gArena && p < gArena + kArenaSize; }
 
