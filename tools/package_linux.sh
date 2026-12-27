@@ -36,6 +36,7 @@ T=$(mktemp -d "$(dirname "$O")/.package.XXXXXX"); trap 'rm -rf "$T"' EXIT; A=$T/
 cp "$B/jibolba" "$B/initial_pipeline_cache.db" "$R/assets/linux/AppRun" "$R/assets/linux/jibolba.desktop" "$A/"; strip --strip-debug "$A/jibolba"
 cp "$R/assets/icon.svg" "$A/jibolba.svg"; ln -s jibolba.svg "$A/.DirIcon"
 "$R/tools/package_licences.py" "$B" "$A/licences"
+[ "${O%.AppImage}" = "$O" ] || cp "$R/assets/linux/licence_uruntime.txt" "$A/licences/uruntime_LICENSE.txt"
 # FFmpeg's libraries for the movies stay replaceable (LGPL), so they lie beside the program under the names it looks for
 needs() { readelf -d "$@" | sed -n 's/.*NEEDED.*\[\(.*\)\]/\1/p' | sort -u; }
 for name in $(needs "$B/jibolba" | grep '^libav'); do cp -L "$(ldd "$B/jibolba" | awk -v n="$name" '$1 == n { print $3 }')" "$A/$name"; done
