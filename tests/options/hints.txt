@@ -1,0 +1,119 @@
+# What the game shows of the player's device: pictures of its buttons, "Press START", and a message with a pause when a controller is pulled out.
+device keyboard
+wait 520
+press DOWN
+wait 28
+shot card
+press A             # "Continue without save"
+wait 240
+pictures 9          # with the two sticks
+shot title
+device xbox
+wait 4
+pictures 7
+shot title_xbox
+device keyboard
+press START
+wait 100
+shot main
+press RIGHT
+press DOWN          # Options
+wait 30
+press A
+wait 60
+to Controls
+press A
+wait 60
+to Button_Keys
+press A
+wait 60
+shot button_keys
+press A             # another key for A: the pictures follow
+key Left_Shift
+wait 4
+shot shift
+press B
+wait 60
+
+level ST1D1
+wait 900
+message -
+page none
+hint 11
+wait 10
+shot hint_keyboard
+hint 23
+wait 10
+shot stick_keyboard
+hint 58
+wait 10
+shot juju_keyboard
+hint 22
+wait 10
+shot jibolba_keyboard
+device xbox
+wait 4
+shot jibolba_xbox
+hint 58
+wait 10
+shot juju_xbox
+hint 23
+wait 10
+shot stick_xbox
+device playstation
+hint 58
+wait 10
+shot juju_playstation
+device nintendo
+hint 58
+wait 10
+shot juju_nintendo
+device console
+hint 58
+wait 10
+pictures 0
+shot juju_console
+hint 0
+
+# ---- A controller is pulled out ----
+device xbox
+lost 2              # that of somebody who does not play
+wait 60
+page none
+message -
+lost 1
+wait 60
+page pause
+message Controller_disconnected
+shot lost
+lost 0
+wait 4
+message -
+page pause          # until the player goes on
+shot found
+press START
+wait 60
+page none
+wait 60
+page none
+device keyboard
+lost 1
+wait 60
+page pause
+press START         # with the controller still away: he goes on by other means, and no second pause comes
+wait 120
+page none
+message Controller_disconnected
+shot lost_keyboard
+lost 0
+wait 4
+press START
+wait 60
+page pause
+press DOWN 3
+press A             # Control Information
+wait 60
+shot controls_keyboard
+device playstation
+wait 4
+shot controls_playstation

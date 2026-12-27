@@ -4,6 +4,7 @@
 #include "game/level.h"
 #include "game/menu.h"
 #include "game/world.h"
+#include "port/hints.h"
 
 void PauseMenu::Setup() {
     OnSetup();
@@ -72,6 +73,9 @@ void PauseMenu::Setup() {
 void PauseMenu::Draw() {
     GameSetup* setup = gWorld->setup;
     if (setup->state == SETUP_LEVEL && setup->level == LEVEL_INTRO) MenuPage__GetFirst()->Clear();
+#if __GNUC__ >= 3
+    Hints__UpdateMessage();
+#endif
     MenuItem::Draw();
 }
 

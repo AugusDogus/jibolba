@@ -49,6 +49,7 @@ void ProvideInput()
     options::Provide("key_look_left", SetKeyOf<input::kCLeft>);
     options::Provide("key_look_right", SetKeyOf<input::kCRight>);
     input::OnEscape(Escape);
+    input::OnKeyA([] { return gWorld && gWorld->setup->state == SETUP_TITLE; });
     options::ProvideKeys([](bool on) { input::CatchKey(on ? options::Key : 0); });
 }
 

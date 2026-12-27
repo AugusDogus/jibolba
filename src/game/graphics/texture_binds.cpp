@@ -610,6 +610,12 @@ enum { kHostListSize = 256 };
 
 static void WriteTexture(TexBind* bind, int unit, int second)
 {
+    if (const HostPicture* p = bind->picture) {
+        enum { kRgba8InRows = 0x46 };       // GX_TF_RGBA8_PC of Aurora
+        GDSetTexLookupMode(unit, bind->gxWrapS, bind->gxWrapT, GX_LIN_MIP_LIN, GX_LINEAR, 0.0f, (float)(p->levels - 1), 0.0f, 0, 1, 0);
+        Gd__LoadTexture(unit, second ? p->mask : p->pixels, p->width, p->height, kRgba8InRows, unit, p->levels > 1, bind->content + second);
+        return;
+    }
     int palette = bind->flags & kTexBind_Palette;
     // A palette texture has one image and two palettes.
     char* image = second && !palette ? bind->image + bind->imageSize : bind->image;
@@ -630,7 +636,8 @@ static int WriteList(TexBind* bind, int unit, int coord, char* list)
     GDSetOverflowCallback(TexBind__ListOverflow);
     WriteTexture(bind, unit, 0);
     if (bind->state & kTexBind_SecondImage) WriteTexture(bind, unit + 1, 1);
-    GDSetTexCoordScale2(coord, bind->width, bind->wrapS == 1, 0, bind->height, bind->wrapT == 1, 0);
+    const HostPicture* p = bind->picture;
+    GDSetTexCoordScale2(coord, p ? p->width : bind->width, bind->wrapS == 1, 0, p ? p->height : bind->height, bind->wrapT == 1, 0);
     GDPadCurr32();
     GDFlushCurrToMem();
     int used = __GDCurrentDL->ptr - __GDCurrentDL->start;
@@ -646,19 +653,32 @@ void TexBind__BuildList(TexBind* bind, int unit, int coord)
     bind->lists[unit] = list;
 }
 
-// Before a picture: writes all lists again, each in its place, if the player has changed the anisotropy since the last picture.
+// Before a picture: writes the lists of a texture again, each in its place, so that nothing moves in the game's heap.
+static void WriteListsAgain(TexBind* bind)
+{
+    for (int unit = 0; unit < 8; unit++) {
+        if (gBoundTextures[unit] == bind) gBoundTextures[unit] = 0;     // so that the list is sent again
+        if (bind->lists[unit]) bind->listSizes[unit] = WriteList(bind, unit, bind->coords[unit], bind->lists[unit]);
+    }
+}
+
+void TexBind__SetPicture(int id, const HostPicture* picture)
+{
+    TexBind* bind = gTexBinds ? FindTexBind(gTexBinds, id) : 0;
+    if (!bind || !(bind->flags & kTexBind_Used) || bind->picture == picture) return;
+    bind->picture = picture;
+    NEW_CONTENT(bind);
+    WriteListsAgain(bind);
+}
+
+// The same for all textures, if the player has changed the anisotropy since the last picture.
 void TexBind__CheckAnisotropy()
 {
     static S32 last;
     int now = Gx__Anisotropy(0);
     if (now == last || !gTexBinds) return;
     last = now;
-    for (int unit = 0; unit < 8; unit++) gBoundTextures[unit] = 0;      // so that each list is sent again
-    for (int id = NextUsed(0); id; id = NextUsed(id)) {
-        TexBind* bind = FindTexBind(gTexBinds, id);
-        for (int unit = 0; unit < 8; unit++)
-            if (bind->lists[unit]) bind->listSizes[unit] = WriteList(bind, unit, bind->coords[unit], bind->lists[unit]);
-    }
+    for (int id = NextUsed(0); id; id = NextUsed(id)) WriteListsAgain(FindTexBind(gTexBinds, id));
 }
 #else
 // Builds the display list that loads a texture into a unit, and its second image or palette into the next one.

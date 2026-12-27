@@ -75,6 +75,11 @@ void Gx__ForgetCopy(const void* image);
 int Bink__IsReady();
 // graphics/texture_binds.cpp: the image of this texture was written over.
 void TexBind__ImageChanged(int id);
+// Before the first command of a picture: another picture for a texture, 0: its own again. The game goes on with the size of its own. RGBA of 8 bits, the top row
+// first, each level behind the one before and half as wide and high. The structure and its pixels have to stay. `mask` has the alpha in all four channels, for
+// textures whose alpha is a second image.
+struct HostPicture { int width, height, levels; const void* pixels; const void* mask; };
+void TexBind__SetPicture(int id, const HostPicture* picture);
 // The mode for the pictures from the next one on. The structure is read when that one begins.
 void Gx__SetNextMode(const _GXRenderModeObj* mode);
 // The solid things of a view are drawn, and what is blended over them follows. again: more of them have come since the first call for this view.

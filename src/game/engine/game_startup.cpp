@@ -14,6 +14,7 @@
 #include "game/text.h"
 #include "game/world.h"
 #include "game/data/built_in_files.h"
+#include "port/hints.h"
 
 struct DiscMessage_GameStartup {
     TextItem text;
@@ -283,7 +284,11 @@ void CGameMgr__LoadPermanentData(CGameMgr* self)
     CGameMgr__LoadPersistentDatabase(self, "MiscObj\\BoneInfo.dbl");
     LoadContext__Clear(&gDataPath);
     LoadContext__SetBasePath(&gDataPath, "\0");     // not the "" above: the game has a second empty text here
+#if __GNUC__ >= 3
+    Hints__FindPictures(CGameMgr__LoadPersistentDatabase(self, "shell\\gadgets.dbl"));
+#else
     CGameMgr__LoadPersistentDatabase(self, "shell\\gadgets.dbl");
+#endif
     CGameMgr__LoadPersistentDatabase(self, "Shell\\shell.dbl");
     CGameMgr__LoadPersistentDatabase(self, "fluff\\Loading.dbl");
     CGameMgr__LoadPersistentDatabase(self, "fluff\\inventoryicons_gcn.dbl");

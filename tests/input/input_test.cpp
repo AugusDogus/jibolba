@@ -4,10 +4,14 @@
 //   input_test IMAGE TAPE LAST_RETRACE OUT DEVICE   plays the first controller of a tape on DEVICE: "controller", "third" (the last of three),
 //                                                   "keyboard" or "touch", as events of SDL, and writes OUT/state.tsv and what the game got, OUT/tape.t2rec
 //   input_test IMAGE TAPE LAST_RETRACE OUT two      the tape on a controller; behind it a game for two, in which only the second player moves, whose controller is
-//                                                   pulled out and put back. OUT/players.tsv: retrace, ports without their controller, number of players, and of each player the place and whether the motor runs
+//                                                   pulled out, which pauses the game, and put back, and the first player goes on by START. OUT/players.tsv: retrace, ports without their
+//                                                   controller, number of players, of each player the place and whether the motor runs, and whether the pause menu is open
 #include "game/functions.h"
 #include "game/engine.h"
 #include "game/game_mgr.h"
+#include "game/level.h"
+#include "game/menu.h"
+#include "game/world.h"
 #include "sdk/dvd.h"
 #include "sdk/os_thread.h"
 #include "sdk/pad.h"
@@ -154,6 +158,7 @@ static void TestControllers()
         EXPECT(p[0].buttons == 0 && p[1].buttons == 0);
     }
     // names
+    EXPECT(StyleOf(0) == kXboxStyle && StyleOf(1) == kPlayStationStyle && StyleOf(2) == kNintendoStyle && StyleOf(3) == kConsoleStyle);
     EXPECT(Name(0, kB) == "X" && Name(0, kX) == "B" && Name(0, kZ) == "Right Bumper" && Name(0, kStart) == "Menu");
     EXPECT(Name(1, kB) == "Square" && Name(1, kX) == "Circle" && Name(1, kY) == "Triangle" && Name(1, kR) == "R2" && Name(1, kStickUp) == "Left Stick");
     EXPECT(Name(2, kStart) == "+" && Name(2, kL) == "ZL" && Name(2, kA) == "B" && Name(2, kB) == "Y");
@@ -229,6 +234,7 @@ static void TestKeyboard()
     SetKeyboardPort(0);
     Next(); EXPECT(Connected() == 1);
     EXPECT(Name(0, kA) == "Return" && Name(0, kStickUp) == "W" && Name(1, kA) == "" && Key(kStart) == "Space");
+    EXPECT(StyleOf(0) == kKeyStyle && StyleOf(1) == kConsoleStyle && KeyboardPort() == 0);
     Key(SDL_SCANCODE_W, true); Key(SDL_SCANCODE_RETURN, true); Key(SDL_SCANCODE_J, true); Next();
     EXPECT(p[0].stickX == 0 && p[0].stickY == 100 && p[0].cX == -100 && p[0].buttons == 1u << kA && LastDevice(0) == kKeyboard);
     Key(SDL_SCANCODE_D, true); Next(); EXPECT(p[0].stickX == 71 && p[0].stickY == 71);
@@ -248,6 +254,9 @@ static void TestKeyboard()
     v.Button(SDL_GAMEPAD_BUTTON_SOUTH, true); v.Axis(SDL_GAMEPAD_AXIS_LEFTX, 0.3f); Key(SDL_SCANCODE_Q, true); Next();
     EXPECT(p[0].buttons == (1u << kA | 1u << kL) && p[0].stickX == 30);
     Key(SDL_SCANCODE_W, true); Next(); EXPECT(p[0].stickX == 0 && p[0].stickY == 100);
+    v.Unplug(); Next(); EXPECT(Lost() == 0 && p[0].connected);         // he plays with the keys: nobody misses it
+    v.Plug(0x045e, 0x02ea, "Xbox One Controller"); Next();
+    v.Button(SDL_GAMEPAD_BUTTON_SOUTH, true); Next(); EXPECT(LastDevice(0) == kController);
     v.Unplug(); Next(); EXPECT(Lost() == 1 && p[0].connected);
     Key(SDL_SCANCODE_W, false); Key(SDL_SCANCODE_Q, false); Next();
     Key(SDL_SCANCODE_E, true); Next(); EXPECT(Lost() == 0); Key(SDL_SCANCODE_E, false); Wait();
@@ -274,6 +283,14 @@ static void TestKeyboard()
     escape = kStart; Next(); EXPECT(p[0].buttons == 1u << kB);
     Key(SDL_SCANCODE_ESCAPE, false); Wait(); EXPECT(p[0].buttons == 0);
     Key(SDL_SCANCODE_ESCAPE, true); Next(); EXPECT(p[0].buttons == 1u << kStart); Key(SDL_SCANCODE_ESCAPE, false); Wait();
+    // on the title the key for A is START, and stays it until it goes up
+    static bool isTitle;
+    isTitle = true;
+    OnKeyA([] { return isTitle; });
+    Key(SDL_SCANCODE_RETURN, true); Next(); EXPECT(p[0].buttons == 1u << kStart);
+    isTitle = false; Wait(); EXPECT(p[0].buttons == 1u << kStart);
+    Key(SDL_SCANCODE_RETURN, false); Wait(); EXPECT(p[0].buttons == 0);
+    Key(SDL_SCANCODE_RETURN, true); Next(); EXPECT(p[0].buttons == 1u << kA); Key(SDL_SCANCODE_RETURN, false); Wait(); EXPECT(p[0].buttons == 0);
     CatchKey(keep); CatchKey(0); Key(SDL_SCANCODE_W, true); Next(); EXPECT(caught == "" && p[0].stickY == 100);
     Key(SDL_SCANCODE_W, false); Wait();
 }
@@ -320,7 +337,7 @@ static void TestTouch()
     const touch::Screen s = screens[2];
     SetTouchScreen(s);
     ShowTouch(false); EXPECT(TouchShapes().empty()); Next(); EXPECT(Connected() == 0);
-    ShowTouch(true); Next(); EXPECT(Connected() == 1 && Name(0, kStart) == "START");
+    ShowTouch(true); Next(); EXPECT(Connected() == 1 && Name(0, kStart) == "START" && StyleOf(0) == kConsoleStyle);
     // the stick is where the finger comes down
     Finger(1, SDL_EVENT_FINGER_DOWN, 0.2f, 0.7f); Next(); EXPECT(p[0].stickX == 0 && p[0].stickY == 0 && TouchShapes().size() == 14);
     Finger(1, SDL_EVENT_FINGER_MOTION, 0.2f, 0.2f); Next(); EXPECT(p[0].stickX == 0 && p[0].stickY == 100);
@@ -371,13 +388,14 @@ const struct { unsigned bit; Control control; SDL_GamepadButton button; SDL_Scan
 };
 
 // Behind the tape: a game for two, d_Frenzy. The second controller alone presses A until both can walk, then goes right. It is pulled out and put back, and the game shakes it for half a second.
-enum { kTwoAt = 3100, kWalks = 1500, kPulled = 1560, kBack = 1680, kShakes = 1740 };
+enum { kTwoAt = 3100, kWalks = 1500, kPulled = 1560, kBack = 1680, kGoesOn = 1690, kShakes = 1740 };
 void ActForTwo(int n)
 {
     static FILE* out;
     Virtual& second = sRun.pads[1];
     if (n == 0) {
         gGame->twoPlayers = 1;
+        gWorld->setup->state = SETUP_LEVEL;             // as the main menu does it; otherwise START does not pause
         CWorld__ChangeLevel(gWorld, CGameMgr__FindLevel(gGame, "d_Frenzy"), 0);
         out = fopen((sRun.out + "/players.tsv").c_str(), "w");
     }
@@ -386,6 +404,7 @@ void ActForTwo(int n)
     if (n == kPulled) second.Unplug();
     if (n == kBack) second.Plug(0x054c, 0x0ce6, "Controller");
     if (n == kBack + 2) second.Axis(SDL_GAMEPAD_AXIS_LEFTX, -1);
+    if (n == kGoesOn || n == kGoesOn + 5) sRun.pads[0].Button(SDL_GAMEPAD_BUTTON_START, n == kGoesOn);
     if (n == kShakes) gInput->GetPlayerDevice(1)->StartRumbleFor(500, 200, 0);
     fprintf(out, "%d\t%u\t%d", n, Lost(), gWorld ? (int)gWorld->numPlayers : -1);
     for (int i = 0; i < 2; i++) {
@@ -393,7 +412,7 @@ void ActForTwo(int n)
         const Vec3f at = there ? gWorld->players[i]->CActor::pos : Vec3f();
         fprintf(out, "\t%.1f\t%.1f\t%.1f\t%d", at.x, at.y, at.z, sRun.pads[i].low > 0);
     }
-    fprintf(out, "\n");
+    fprintf(out, "\t%d\n", gWorld && gWorld->hud && gWorld->hud->pauseList.isOpen);
     if (gRetraces == sRun.last - 1) fclose(out);
 }
 

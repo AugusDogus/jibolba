@@ -82,6 +82,8 @@ int sKeyboardPort = 0, sTouchPort = 0;
 void (*sOnKey)(const char* key);
 Control (*sOnEscape)();
 unsigned sEscape;               // the button that Escape holds down
+bool (*sIsStart)();
+unsigned sKeyA;                 // the button that the key for A holds down
 
 // ---- Motors ----
 
@@ -228,7 +230,12 @@ void OnKey(const SDL_KeyboardEvent& key)
     if (key.repeat || (key.down && IsShortcut(key.mod))) return;
     const int control = (int)(std::find(sKeys, sKeys + kControls, key.scancode) - sKeys);
     if (control == kControls || key.scancode == SDL_SCANCODE_UNKNOWN) return;
-    sKeyboard.Set(key.down ? sKeyboard.down | 1u << control : sKeyboard.down & ~(1u << control));
+    unsigned pressed = 1u << control;
+    if (control == kA) {
+        if (key.down) sKeyA = 1u << (sIsStart && sIsStart() ? kStart : kA);
+        pressed = sKeyA;
+    }
+    sKeyboard.Set(key.down ? sKeyboard.down | pressed : sKeyboard.down & ~pressed);
     if (key.down) Played(sKeyboardPort, kKeyboard);
 }
 
@@ -391,6 +398,7 @@ void Rest(bool on)
 }
 
 void SetKeyboardPort(int port) { sKeyboardPort = port >= 0 && port < kPorts ? port : kNoPort; }
+int KeyboardPort() { return sKeyboardPort; }
 void SetTouchPort(int port) { sTouchPort = port >= 0 && port < kPorts ? port : kNoPort; }
 void SetRumble(float strength)
 {
@@ -423,13 +431,14 @@ bool SetKey(Control control, const char* key)
     return true;
 }
 void OnEscape(Control (*control)()) { sOnEscape = control; }
+void OnKeyA(bool (*isStart)()) { sIsStart = isStart; }
 void CatchKey(void (*function)(const char* key)) { sOnKey = function; }
 std::string Key(Control control) { return SDL_GetScancodeName(sKeys[control]); }
 
 unsigned Lost()
 {
     unsigned ports = 0;
-    for (int i = 0; i < kPorts; i++) ports |= (unsigned)sGone[i].lost << i;
+    for (int i = 0; i < kPorts; i++) ports |= (unsigned)(sGone[i].lost && sLast[i] == kController) << i;
     return ports;
 }
 
@@ -437,12 +446,21 @@ unsigned Lost()
 
 Device LastDevice(int port) { return sLast[port]; }
 
+static Style PadStyle(const Pad& pad)
+{
+    if (pad.clicks) return kConsoleStyle;
+    switch (SDL_GetGamepadType(pad.gamepad)) {
+    case SDL_GAMEPAD_TYPE_PS3: case SDL_GAMEPAD_TYPE_PS4: case SDL_GAMEPAD_TYPE_PS5: return kPlayStationStyle;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO: case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT: case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT: return kNintendoStyle;
+    default: return kXboxStyle;         // SDL gives a controller that it does not know these letters
+    }
+}
+
 static std::string PadName(const Pad& pad, Control control)
 {
     const SDL_GamepadType type = SDL_GetGamepadType(pad.gamepad);
-    const bool sony = type == SDL_GAMEPAD_TYPE_PS3 || type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5;
-    const bool nintendo = type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO || type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR
-        || type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT || type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT;
+    const bool sony = PadStyle(pad) == kPlayStationStyle, nintendo = PadStyle(pad) == kNintendoStyle;
     for (const auto& b : kPadButtons) {
         if (b.control != control) continue;
         switch (SDL_GetGamepadButtonLabel(pad.gamepad, b.button)) {
@@ -472,12 +490,29 @@ static std::string PadName(const Pad& pad, Control control)
     }
 }
 
+// The device that the names in a port are for. *pad: the controller, 0 for the others.
+static Device Named(int port, const Pad** pad)
+{
+    *pad = InPort(port);
+    const Device device = sLast[port] == kController && !*pad ? kNobody : sLast[port];
+    if (!*pad && device == kNobody && port == LowestFreePort()) for (const Pad& p : sPads) if (p.port == kNoPort) { *pad = &p; break; }    // the next who presses something
+    if (device == kController || (device == kNobody && *pad)) return kController;
+    *pad = 0;
+    return device == kNobody && port == sKeyboardPort ? kKeyboard : device;
+}
+
+Style StyleOf(int port)
+{
+    const Pad* pad;
+    const Device device = Named(port, &pad);
+    return pad ? PadStyle(*pad) : device == kKeyboard ? kKeyStyle : kConsoleStyle;
+}
+
 std::string Name(int port, Control control)
 {
-    const Pad* pad = InPort(port);
-    const Device device = sLast[port] == kController && !pad ? kNobody : sLast[port];
-    if (!pad && device == kNobody && port == LowestFreePort()) for (const Pad& p : sPads) if (p.port == kNoPort) { pad = &p; break; }    // the next who presses something
-    if (device == kController || (device == kNobody && pad)) return PadName(*pad, control);
+    const Pad* pad;
+    const Device device = Named(port, &pad);
+    if (pad) return PadName(*pad, control);
     if (device == kTouch) {
         static const char* const kNames[kButtons] = { "Left", "Right", "Down", "Up", "Z", "R", "L", "A", "B", "X", "Y", "START" };
         return control < kButtons ? kNames[control] : "";

@@ -3,6 +3,7 @@
 #include "game/effect.h"
 #include "game/text.h"
 #include "game/texture.h"
+#include "port/hints.h"
 #include "math/color.h"
 
 // Vertex arrays of a quad.
@@ -121,6 +122,9 @@ void MenuItem::UpdateSprites()
 
     Vec3f place[4];
     GetCorners(&props.matrix, place);
+#if __GNUC__ >= 3
+    Hints__FitCorners(this, place);
+#endif
     Vec3f pos[4];
     Vec2f uv[4];
     Color colors[4];

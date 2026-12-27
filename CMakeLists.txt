@@ -144,7 +144,7 @@ target_link_options(sound_test PRIVATE ${SANITIZE_FLAGS})
 file(GLOB port_sources CONFIGURE_DEPENDS src/data/*.cpp src/sdk/*.cpp src/options/*.cpp src/clib/console_*.cpp src/probe/*.cpp)
 list(FILTER port_sources EXCLUDE REGEX "/(gx_|null_)[^/]*$")
 add_library(port OBJECT ${port_sources})
-set_source_files_properties(src/options/options_menu.cpp PROPERTIES COMPILE_OPTIONS -fno-sized-deallocation)    # the game's heap has the plain delete only
+set_source_files_properties(src/options/options_menu.cpp src/options/lost_message.cpp PROPERTIES COMPILE_OPTIONS -fno-sized-deallocation)    # the game's heap has the plain delete only
 target_include_directories(port PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/gen)
 target_compile_definitions(port PUBLIC ${GAME_DEFINES})
 target_compile_options(port PUBLIC -std=gnu++20 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fno-exceptions -fno-rtti -fwritable-strings -w)

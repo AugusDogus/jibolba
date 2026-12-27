@@ -39,6 +39,7 @@ void Rest(bool on);
 
 // Settings
 void SetKeyboardPort(int port);             // 0 to 3, or -1: the keyboard does not play. At first 0
+int KeyboardPort();
 void SetTouchPort(int port);                // the same for the touch screen
 void SetRumble(float strength);             // 0 to 1, at first 0.5. The game has its own switch for each player
 void SetMotors(unsigned ports);             // the motors that shall run from now on, bit 0 for the first port
@@ -48,9 +49,11 @@ std::string Key(Control control);           // that name, "" if there is none
 void CatchKey(void (*function)(const char* key));   // the next key goes there by its name, "" for Escape, and not into the game; 0: no longer
 // What Escape presses: asked each time it goes down, since "back" and "pause" are two buttons of the console. Without a function it does nothing.
 void OnEscape(Control (*control)());
+// Whether the key for A presses START now, asked each time it goes down: on the title screen, where START is all that does something, Return is the key one tries.
+void OnKeyA(bool (*isStart)());
 
-// The ports whose controller was pulled out, as bits, until one takes its place or somebody plays on there by keyboard or touch. The game itself does not notice: Tak
-// just stands there.
+// The ports whose controller was pulled out while somebody played with it, as bits, until one takes its place or he plays on by keyboard or touch. The game itself does
+// not notice; options/hints.h pauses it and tells the player.
 unsigned Lost();
 
 // For hints
@@ -59,6 +62,10 @@ Device LastDevice(int port);                // with what somebody played in this
 // What is written on it: "Cross", "Right Bumper", "Return". The names are those of LastDevice, and change with it; before anybody has played, those of a controller, if
 // one is there, or of the keyboard. "" if there is no such button.
 std::string Name(int port, Control control);
+
+// Whose buttons Name names. The touch screen has the signs of the console, and so has a GameCube controller.
+enum Style { kConsoleStyle, kKeyStyle, kXboxStyle, kPlayStationStyle, kNintendoStyle };
+Style StyleOf(int port);
 
 // The buttons on the screen, for whoever draws over the picture. Empty while the last player has not used his fingers.
 std::vector<touch::Shape> TouchShapes();            // in the coordinates of the window

@@ -4,6 +4,7 @@
 #include "game/level.h"
 #include "game/menu.h"
 #include "game/world.h"
+#include "port/hints.h"
 #include "port/options.h"
 
 PauseMenu::PauseMenu() {
@@ -26,6 +27,7 @@ PauseMenu::~PauseMenu() {
     if (warps) MemFree(warps);
 #if __GNUC__ >= 3
     OptionsMenu__Delete();
+    Hints__DeleteMessage();
 #endif
 }
 

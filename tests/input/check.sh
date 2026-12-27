@@ -5,7 +5,7 @@
 #   2. The game from its start through the menus, the way of the reference's tape "menu": the same presses on a controller, on the last of three, on the
 #      keyboard and on the touch screen. Each has to be the reference's own run, and what the game got has to be the tape.
 #   3. What the game got, played by tape_run, is this run again.
-#   4. A Dinky Game for two: the second controller moves the second player, is pulled out and put back, and shakes when the game wants it.
+#   4. A Dinky Game for two: the second controller moves the second player, is pulled out, which pauses the game, and put back, and shakes when the game wants it.
 # Environment: TAK2_ISO, REF as in tools/check. Exit code 0: all good.
 set -u
 R=$(cd "$(dirname "$0")/../.." && pwd); cd "$R" || exit 1
@@ -18,12 +18,13 @@ for v in san opt; do
 done
 tape=$REF/tapes/menu.t2rec state=$REF/runs/menu/state.tsv
 [ -r "$tape" ] && [ -r "$state" ] || { echo "the runs of the game are left out: no reference in $REF"; exit $fail; }
-two() {     # FILE: the second player walks from 1500 on, stands without a controller from 1560 to 1680 and then goes on; the first never moves by himself
-    awk -F'\t' '{ lost[$1] = $2; number[$1] = $3; one[$1] = $4 " " $6; x[$1] = $8; at[$1] = $8 " " $10; shake1 += $7; shake2 += $11 }
+two() {     # FILE: the second player walks from 1500 on, has no controller from 1560 to 1680, in a pause that START of the first ends at 1690, and then goes on; the first never moves by himself
+    awk -F'\t' '{ lost[$1] = $2; number[$1] = $3; one[$1] = $4 " " $6; x[$1] = $8; at[$1] = $8 " " $10; paused[$1] = $12; shake1 += $7; shake2 += $11 }
         function off(a, b) { return a > b ? a - b : b - a }
         END { if (number[1500] != 2 || off(x[1560], x[1500]) < 1) why = "the second player does not walk"
             else if (one[1560] != one[1500]) why = "the first player moves"
             else if (lost[1559] != 0 || lost[1561] != 2 || lost[1679] != 2 || lost[1682] != 0) why = "the lost controller is not known"
+            else if (paused[1559] || !paused[1580] || !paused[1689] || paused[1730]) why = "the game does not pause while the controller is away, or does not go on by START"
             else if (at[1600] != at[1680]) why = "the second player walks without a controller"
             else if (off(x[1730], x[1680]) < 1) why = "the second player does not go on"
             else if (shake1 != 0 || shake2 < 20 || shake2 > 40) why = "the motors run for " shake1 + 0 " and " shake2 + 0 " retraces"

@@ -173,6 +173,7 @@ public:
     char unk_A5[3];
 #if __GNUC__ >= 3
     U32 content;                 // the number of the content for Gd__LoadTexture, another one after each change of image or palette
+    const struct HostPicture* picture;      // shown in place of the image, see TexBind__SetPicture; 0: none
 #endif
 };
 SIZE_CHECK(TexBind, 0xA8);

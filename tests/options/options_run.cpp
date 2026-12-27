@@ -9,19 +9,25 @@
 //   to LABEL          moves down to the entry with this label, _ for a space
 //   level NAME        goes to this level
 //   shot NAME         writes the next picture
-//   key NAME          this key of the keyboard is pressed; - for Escape.
+//   key NAME          this key of the keyboard is pressed, _ for a space; - for Escape.
 //   listens ON        whether the menu waits for a key: on, off
 //   page NAME         this page is open: menu picture look controls game quit button_keys stick_keys, sound (the game's own screen), pause (the pause menu), none
 //   inside N          for so many retraces the border of the open page never leaves the screen; its movement begins again after 360
-//   is KEY VALUE      the setting has this value, and it was carried out
+//   is KEY VALUE      the setting has this value, _ for a space, and it was carried out
 //   kept KEY VALUE    this value was the last one to be kept; - for none
 //   set KEY VALUE     as if a key of the keyboard changed the setting
+//   device NAME       the player holds this from now on: keyboard, xbox, playstation, nintendo, console
+//   lost PORTS        the controllers of these players are pulled out, as bits
+//   pictures N        so many pictures of the console's buttons are replaced
+//   hint N            the game shows this one of its hints (level/hint_table.cpp), 0 takes it away
+//   message TEXT      the first line of the message about a lost controller, _ for a space; - for none
 //   done NAME         this action was chosen, since the last such line
 #include "game/functions.h"
 #include "game/engine.h"
 #include "game/game_mgr.h"
 #include "game/level.h"
 #include "game/world.h"
+#include "options/hints.h"
 #include "options/option_table.h"
 #include "probe/unit_order.h"
 #include "sdk/dvd.h"
@@ -41,6 +47,7 @@
 #include <vector>
 
 extern "C" int Game__Main(int argc, char** argv);
+extern "C" const char* kHintTexts[];
 
 namespace {
 struct Command { int line; std::string name, a, b; };
@@ -53,12 +60,36 @@ InputTape sTape;
 std::map<std::string, std::string> sApplied, sKept;
 bool sListens, sWatches;
 float sOutside;
+hints::Family sFamily;
+unsigned sLost;
 
 [[noreturn]] void Fail(const std::string& why) { fprintf(stderr, "options_run: %s\n", why.c_str()); _exit(2); }
+
+std::string WithSpaces(std::string word)
+{
+    std::replace(word.begin(), word.end(), '_', ' ');
+    return word;
+}
 
 const std::map<std::string, int> kButtons = { { "LEFT", 1 }, { "RIGHT", 2 }, { "DOWN", 4 }, { "UP", 8 }, { "A", 0x100 }, { "B", 0x200 }, { "X", 0x400 }, { "Y", 0x800 }, { "START", 0x1000 } };
 const std::map<std::string, int> kPageNames = { { "menu", options::kMenuPage }, { "picture", options::kPicturePage }, { "look", options::kLookPage }, { "controls", options::kControlsPage },
     { "game", options::kGamePage }, { "quit", options::kQuitPage }, { "button_keys", options::kButtonKeysPage }, { "stick_keys", options::kStickKeysPage } };
+
+const std::map<std::string, hints::Family> kFamilies = { { "keyboard", hints::kKeyboard }, { "xbox", hints::kXbox }, { "playstation", hints::kPlayStation }, { "nintendo", hints::kNintendo },
+    { "console", hints::kConsole } };
+
+std::string ButtonName(int, hints::Control control)
+{
+    static const char* const kNames[][hints::kControls] = { {}, { "Return", "Backspace", "X", "C", "Q", "E", "V", "Space", "Up", "Left", "Down", "Right", "W", "A", "S", "D" },
+        { "A", "X", "B", "Y", "Left Trigger", "Right Trigger", "Right Bumper", "Menu", "", "", "", "", "Left Stick" }, { "Cross", "Square", "Circle", "Triangle", "L2", "R2", "R1", "Options", "", "", "", "", "Left Stick" },
+        { "B", "Y", "A", "X", "ZL", "ZR", "R", "+", "", "", "", "", "Left Stick" } };
+    const char* name = kNames[sFamily][control];
+    if (sFamily == hints::kKeyboard && control <= hints::kZ) {          // as the pages with the keys have set them
+        static const char* const kKeys[] = { "key_a", "key_b", "key_x", "key_y", "key_l", "key_r", "key_z" };
+        name = options::Get(kKeys[control]);
+    }
+    return name ? name : "";
+}
 
 void ReadScript(const char* path)
 {
@@ -76,7 +107,7 @@ void Check(const Command& c, const std::string& found)
 {
     sChecks++;
     const std::string& expected = c.name == "is" || c.name == "kept" ? c.b : c.a;
-    if (found == expected) return;
+    if (WithSpaces(found) == WithSpaces(expected)) return;
     printf("wrong: line %d, retrace %lld: %s %s %s, but it is \"%s\"\n", c.line, gRetraces, c.name.c_str(), c.a.c_str(), c.b.c_str(), found.c_str());
     sWrong++;
 }
@@ -131,8 +162,7 @@ void RunScript()
         static int moves;
         const Command& c = sScript[sNext++];
         if (c.name == "to") {
-            std::string label = c.a;
-            std::replace(label.begin(), label.end(), '_', ' ');
+            const std::string label = WithSpaces(c.a);
             if (label == options::SelectedLabel()) { moves = 0; continue; }
             if (++moves > 20) { Check(c, options::SelectedLabel()); moves = 0; continue; }
             sButton = kButtons.at("DOWN");
@@ -160,7 +190,19 @@ void RunScript()
         else if (c.name == "kept") Check(c, sKept.count(c.a) ? sKept[c.a] : "-");
         else if (c.name == "set") options::Set(c.a.c_str(), c.b.c_str());
         else if (c.name == "listens") Check(c, sListens ? "on" : "off");
-        else if (c.name == "key") { if (sListens) { sListens = false; options::Key(c.a == "-" ? "" : c.a.c_str()); } }
+        else if (c.name == "key") { if (sListens) { sListens = false; options::Key(c.a == "-" ? "" : WithSpaces(c.a).c_str()); } }
+        else if (c.name == "device" && kFamilies.count(c.a)) sFamily = kFamilies.at(c.a);
+        else if (c.name == "lost") sLost = atoi(c.a.c_str());
+        else if (c.name == "hint") {
+            HintTable__Clear(&gGame->hints);
+            if (atoi(c.a.c_str())) HintTable__ShowCustom(&gGame->hints, 0, kHintTexts[atoi(c.a.c_str())], 1);     // locked, or the avatar takes it away
+        }
+        else if (c.name == "pictures") Check(c, std::to_string(hints::PicturesShown()));
+        else if (c.name == "message") {
+            std::string message = hints::Message();
+            message = message.empty() ? "-" : message.substr(0, message.find('\n'));
+            Check(c, message);
+        }
         else if (c.name == "done") { Check(c, sApplied.count(c.a) ? c.a : "nothing"); sApplied.erase(c.a); }
         else if (c.name == "level") {
             int level = CGameMgr__FindLevel(gGame, c.a.c_str());
@@ -190,6 +232,7 @@ void ReadPads(PadState* pads)
 {
     Pads__SetIdle(pads);
     if (sIsDown) pads[0].button = sButton;
+    hints::PressPause(pads);
 }
 
 void OnEndPicture()
@@ -240,6 +283,7 @@ int main(int argc, char** argv)
     ProvideAll(only, std::make_integer_sequence<int, 64>());
     options::ProvideKeys([](bool on) { sListens = on; });
     options::ShowPages();
+    hints::Use({ [](int) { return sFamily; }, ButtonName, [] { return sLost; }, [](int) { return sFamily == hints::kKeyboard; } });
     gPadSource = ReadPads;
     Pad__Record(&sTape);
     Disc__Open(argv[1]);

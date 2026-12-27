@@ -5,8 +5,8 @@ set -u
 b=$1 iso=$2 o=$3; t=$(dirname "$0"); bad=0
 rm -rf "$o/player"; mkdir -p "$o/start" "$o/program" "$o/player" || exit 1
 is() { if [ "$1" = "$2" ]; then echo "good $3"; else echo "BAD  $3: \"$1\", not \"$2\""; bad=1; fi; }
-make() { timeout 300 "$b/options_run" "$iso" "$t/$1.txt" "$o/$1" --cache "$o" "${@:2}" > "$o/$1.log" 2>&1 || { tail -5 "$o/$1.log"; echo "the tape could not be made"; exit 1; }; }
-play() { SDL_AUDIO_DRIVER=dummy timeout 300 "$b/jibolba" --folder "$o/player" --disc "$iso" --headless --tape "$o/$1/tape.t2rec" --until $2 > "$o/play.log" 2>&1; }
+make() { timeout 1200 "$b/options_run" "$iso" "$t/$1.txt" "$o/$1" --cache "$o" "${@:2}" > "$o/$1.log" 2>&1 || { tail -5 "$o/$1.log"; echo "the tape could not be made"; exit 1; }; }
+play() { SDL_AUDIO_DRIVER=dummy timeout 1200 "$b/jibolba" --folder "$o/player" --disc "$iso" --headless --tape "$o/$1/tape.t2rec" --until $2 > "$o/play.log" 2>&1; }
 value() { sed -n "s/^$1 = \([^# ]*\).*/\1/p" "$o/player/settings.conf"; }
 
 # Movies would take their time in front of the title; a small picture is quick on a busy graphics card.

@@ -9,6 +9,7 @@
 #include "game/save.h"
 #include "game/sound.h"
 #include "game/world.h"
+#include "port/hints.h"
 #include "port/options.h"
 
 // Ids of the entries of the pause menu and of the answers to its questions.
@@ -814,6 +815,9 @@ extern "C" void PauseMenu__OpenHintBox(PauseMenu* menu, const char* text) {
     const char* places[kMaxIcons];
     char before[100];
     int i;
+#if __GNUC__ >= 3
+    text = Hints__Text(text);
+#endif
     menu->hintBox.Init(0, kNoImage, 0, 1, 1);
     menu->hintBox.SetPivot(0.5f, 0.5f);
     menu->hintBox.SetColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -885,6 +889,9 @@ extern "C" void PauseMenu__OpenHintBox(PauseMenu* menu, const char* text) {
         menu->hintBox.SetItemIcons(i, gWorld->hud->textures, images[i], -1);
         entries[i]->icons[0].SetOffset(x - GetScreenWidthF() * 0.5f, y);
     }
+#if __GNUC__ >= 3
+    menu->hintBox.SetMessage(Hints__WithoutSigns(text));        // smaller pictures would not cover them
+#endif
     menu->hintBox.Open(0.0f, 1);
 }
 

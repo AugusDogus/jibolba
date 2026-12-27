@@ -14,7 +14,9 @@ The game looks for it in this order:
 
 ## Controls
 
-Every controller that SDL knows works, also several at once. A button on it, pressed for the first time, makes it the next player's. The buttons go by their place: A is the lower one, B the left, X the right, Y the upper one, Z the right bumper, L and R the triggers. The game's own hints show the buttons of the GameCube.
+Every controller that SDL knows works, also several at once. A button on it, pressed for the first time, makes it the next player's. The buttons go by their place: A is the lower one, B the left, X the right, Y the upper one, Z the right bumper, L and R the triggers. The game's own hints show the keys, or the buttons of an Xbox, PlayStation or Nintendo controller, whichever you used last.
+
+If a controller is pulled out in a level, the game pauses and says so. Connect it again, press a button on another one, or go on with the keyboard.
 
 | | Key |
 |---|---|
@@ -25,7 +27,7 @@ Every controller that SDL knows works, also several at once. A button on it, pre
 | Y: throw | `C` |
 | Z: ready Jibolba | `V` |
 | L: juju, R: select a weapon | `Q`, `E` |
-| Start: pause | `Space` |
+| Start: pause | `Space`, on the title screen also `Return` |
 | Pause, or back in a menu | `Escape` |
 | The original look and yours | `F9` |
 | Full screen | `F11`, or `Alt` and `Enter` |

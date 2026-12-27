@@ -10,6 +10,7 @@
 #endif
 #include "math/color.h"
 #include "port/between.h"
+#include "port/hints.h"
 
 enum { VI_NTSC = 0, VI_PAL = 1, VI_MPAL = 2 };
 
@@ -245,6 +246,7 @@ extern "C" int Gfx__BeginFrame()
     TextureMgr__OnBeginFrame();
 #if __GNUC__ >= 3
     TexBind__CheckAnisotropy();
+    Hints__BeforePicture();
 #endif
     gDisplay.frame++;
     GXInvalidateVtxCache();

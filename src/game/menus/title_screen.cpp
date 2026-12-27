@@ -4,6 +4,7 @@
 #include "game/level.h"
 #include "game/menu.h"
 #include "game/world.h"
+#include "port/hints.h"
 
 void TitleScreen::Setup() {
     MenuPage::Setup();
@@ -70,6 +71,10 @@ void TitleScreen::Update() {
     if (state != SETUP_TITLE) {
         if (state != SETUP_TITLE_CLOSING) return;
     }
+#if __GNUC__ >= 3
+    const char* text = Hints__StartText();
+    if (strcmp(pressStart.text.GetString(), text)) pressStart.SetText(text);
+#endif
     if (hideTime > 0.0f) {
         hideTime -= gTime.dt;
         if (hideTime <= 0.0f) {
