@@ -4,7 +4,7 @@ The game's C++ source from [tak2](https://github.com/AugusDogus/tak2), compiled 
 
 | Folder | What it has |
 |---|---|
-| `src/data` | conversion of the disc's data, script cells, the game's heap |
+| `src/data` | conversion of the disc's data, script cells, the game's heap and stacks |
 | `src/sdk` | the console's libraries, one file for each; `null_*.cpp` are stubs for what is still missing (`null_functions.h` says how they work) |
 | `src/libc` | names that C and C++ parts of the game share, the console's C library where its results matter |
 | `src/probe` | check of the order in which the game's units start |

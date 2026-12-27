@@ -248,6 +248,7 @@ void Release(void* memory)
 {
     U32 block = BlockOf(memory, "free");
     Head* h = At(block);
+    Verify(Behind(block), block);
     Count((Owner)(h->ownerAndAlign >> 5), -(int)h->size, -1);
     CountExtent(-(int)(h->room + kUnit));
     POISON(memory, h->room);
