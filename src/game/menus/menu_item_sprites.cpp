@@ -224,10 +224,10 @@ int MenuItem::SetSpriteCount(int n)
     if (!quads) return 0;
     int count = sprites.count;
     if (count < n) {
-        if (sprites.quads) memcpy(quads, sprites.quads, count * 4);
+        if (sprites.quads) memcpy(quads, sprites.quads, count * sizeof(S32));
         for (int i = sprites.count; i < n; i++) quads[i] = 0;
     } else {
-        if (sprites.quads) memcpy(quads, sprites.quads, n * 4);
+        if (sprites.quads) memcpy(quads, sprites.quads, n * sizeof(S32));
         for (int i = n; i < sprites.count; i++) {
             if (sprites.quads[i]) EffectHandle__Release((int)sprites.quads[i]);
         }

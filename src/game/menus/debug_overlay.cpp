@@ -115,10 +115,10 @@ void DebugOverlay::Draw() {
             gPolygonsPerSecond = gPolygonCount;
             gPolygonCount = 0;
         }
-        statLines[2].SetText(CMenuItem__Printf("Strips/Plys/APPS/PPS: %5ld/%8ld/%3.1f/%8ld", strips, gRenderStats.total.polygons,
-                                              averageStrip, gPolygonsPerSecond));
-        statLines[3].SetText(CMenuItem__Printf("Bones Comp/Updt/Rend: %4ld/%4ld/%4ld", gRenderStats.total.bonesComputed,
-                                              gRenderStats.total.bonesUpdated, gRenderStats.total.bonesRendered));
+        statLines[2].SetText(CMenuItem__Printf("Strips/Plys/APPS/PPS: %5ld/%8ld/%3.1f/%8ld", (long)strips, (long)gRenderStats.total.polygons,
+                                              averageStrip, (long)gPolygonsPerSecond));
+        statLines[3].SetText(CMenuItem__Printf("Bones Comp/Updt/Rend: %4ld/%4ld/%4ld", (long)gRenderStats.total.bonesComputed,
+                                              (long)gRenderStats.total.bonesUpdated, (long)gRenderStats.total.bonesRendered));
         if (gWorld->showHeap) {
             if (!gRuntimeInfo.heapBase) {
                 statLines[2].SetText("Not using Avalanche memory manager");
@@ -126,7 +126,7 @@ void DebugOverlay::Draw() {
                 S32 freeBytes, freeHandles, usedBytes, usedHandles, highWater;
                 MainHeap__GetStats(&freeBytes, &freeHandles, &usedBytes, &usedHandles);
                 MainHeap__GetLowWaterMark(0, &highWater);
-                statLines[0].SetText(CMenuItem__Printf("Heap:  0x%08x, %d, %d handles", gRuntimeInfo.heapBase, MainHeap__GetSize(),
+                statLines[0].SetText(CMenuItem__Printf("Heap:  0x%08x, %d, %d handles", (unsigned)(AddrBits)gRuntimeInfo.heapBase, MainHeap__GetSize(),
                                                       gRuntimeInfo.heapHandles));
                 statLines[1].SetText(CMenuItem__Printf("Free:  %d bytes, %d handles", freeBytes, freeHandles));
                 statLines[2].SetText(CMenuItem__Printf("Alloc: %d bytes, %d handles", usedBytes, usedHandles));

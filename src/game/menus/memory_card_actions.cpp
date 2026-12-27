@@ -151,8 +151,11 @@ void MemoryCardMenu::ResetToConsoleMenu() {
     message[1] = 0;
     message[2] = 1;
     EngineBase__RequestReset(engine, message);
-    for (;;)
-        ;
+    for (;;) {
+#if __GNUC__ >= 3
+        VIWaitForRetrace();         // here a thread runs until it waits, and the system thread has to get its turn
+#endif
+    }
 }
 
 // The slot of the picked game counts as invalid until the new save is written.
