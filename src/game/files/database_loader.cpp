@@ -225,6 +225,9 @@ union ChunkData {
 // file. Returns 0 when it is not a database.
 // keepBuffer: the caller goes on owning the buffer. filter: may be 0, returns 0 for a chunk to skip.
 DatabaseFile* Database__ParseFile(const char* name, int keepBuffer, DatabaseChunkFilter filter, GP(char)* outFirst) {
+#if __GNUC__ >= 3
+    Database__CheckFile(name, gDBFileMgr.cur, gDBFileMgr.available);
+#endif
     DatabaseFile* file = DatabaseFile__Create(name, gDBFileMgr.data);
     gDBFileMgr.firstFile = file;
     gDBFileMgr.currentFile = file;

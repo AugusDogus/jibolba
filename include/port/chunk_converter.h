@@ -7,6 +7,8 @@
 
 // The converted chunk; chunk->size becomes its size. The block belongs to `owner` and is freed with it.
 char* Chunk__ToHost(DatabaseFile* owner, DatabaseChunk* chunk, const char* data);
+// Checks the heads of a database file and of its chunks before the first of them is read. Reports a fault as Chunk__ToHost does.
+void Database__CheckFile(const char* name, const char* data, int size);
 // Frees the blocks of a file.
 void Chunk__FreeBlocks(DatabaseFile* owner);
 // Frees the last converted chunk, which its loader has copied or dropped.
