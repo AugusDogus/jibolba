@@ -199,11 +199,12 @@ struct Model {
     S32 vertexCount;                // 0x70: in all display lists; one without any is not faded
     S32 batchCount;                 // 0x74
     GP(ModelBatch) batches;         // 0x78
-    char unk_7C[0xC];
+    char unk_7C[8];
+    S32 normalCount;                // 0x84: 0 in models without light, whose normals lead to another array
     GP(void) normals;               // 0x88: 3 bytes each
     S32 texCoordCount;              // 0x8C
     GP(void) texCoords;             // 0x90: 8 bytes each
-    char unk_94[4];
+    S32 colorCount;                 // 0x94: in each set; 256 in the file can stand for any number
     U32 colorSetCount;              // 0x98
     GP(GP(void)) colorSets;         // 0x9C
 
