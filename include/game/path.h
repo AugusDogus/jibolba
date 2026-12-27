@@ -97,6 +97,17 @@ public:
     virtual void DebugDraw();                                                       // slot 7, 0x8026E448
 
     PathSegment& Segment(int i) { return segments[i]; }
+#if __GNUC__ >= 3
+    // Distance along the path of a knot. No segment starts at the last knot of an open path; the console reads behind the array then.
+    float KnotDistance(int knot) const
+    {
+        if (knot < segmentCount) return segments[knot].start;
+        const PathSegment& last = segments[segmentCount - 1];
+        return last.start + last.length;
+    }
+#else
+#define KnotDistance(knot) segments[knot].start
+#endif
 };
 SIZE_CHECK(SplinePath, 0x54);
 OFFSET_CHECK(SplinePath, pointCount, 0x18);

@@ -16,8 +16,8 @@ TrackPath::TrackPath(const char* name, Vec3f* points, int count, SplinePath* alo
     track = along;
     firstTrackPoint = SplinePath__FindNearestControlPoint(along, this->points[0]);
     lastTrackPoint = SplinePath__FindNearestControlPoint(track, this->points[pointCount - 1]);
-    float end = track->segments[lastTrackPoint].start;
-    float begin = track->segments[firstTrackPoint].start;
+    float end = track->KnotDistance(lastTrackPoint);
+    float begin = track->KnotDistance(firstTrackPoint);
     float span = end - begin;
     int i;
     for (i = 0; i < segmentCount; i++) {

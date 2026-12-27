@@ -98,8 +98,8 @@ SplinePath::~SplinePath()
     }
 }
 
-// Distance along the path of the knot at which a segment starts.
-extern "C" float SplinePath__GetSegmentStart(SplinePath* self, int segment) { return self->segments[segment].start; }
+// Distance along the path of the knot at which a segment starts. The callers ask for every knot, also for the last one of an open path.
+extern "C" float SplinePath__GetSegmentStart(SplinePath* self, int segment) { return self->KnotDistance(segment); }
 
 Vec3f SplinePath::EvaluateAtDistance(float distance)
 {
