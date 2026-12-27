@@ -21,7 +21,7 @@ licenses; the GPL-3.0 is compatible with each license named here.
 | Build tools downloaded by `configure.py` (decomp-toolkit, objdiff, wibo, binutils, compilers) | `build/` | their own licenses; the SN ProDG and Metrowerks compilers are proprietary and fetched from the usual decomp mirrors, not redistributed here |
 | Aurora, for the native build | downloaded by CMake (`extern/CMakeLists.txt`), not in this repository; `patches/aurora-head/` changes it | MIT (Luke Street), https://github.com/encounter/aurora |
 | nlohmann/json | downloaded by CMake for the native build | MIT (Niels Lohmann) |
-| newlib 1.8.2, maths functions by SunPro | `src/libc/console_math.cpp`, rewritten after them | permissive notice of Sun Microsystems, in the file |
-| Tcl 8.4.0, `compat/strtod.c` | `Game__Atof` in `src/libc/console_text.cpp`, rewritten after it | Tcl licence, BSD-style: `src/libc/licence_tcl.txt` |
-| [emoose/re4](https://github.com/emoose/re4), `src/game/vfprintf.c` | `FormatFloat` in `src/libc/console_text.cpp`, rewritten after it | CC0 1.0 |
+| newlib 1.8.2, maths functions by SunPro | `src/clib/console_math.cpp`, rewritten after them | permissive notice of Sun Microsystems, in the file |
+| Tcl 8.4.0, `compat/strtod.c` | `Game__Atof` in `src/clib/console_text.cpp`, rewritten after it | Tcl licence, BSD-style: `src/clib/licence_tcl.txt` |
+| [emoose/re4](https://github.com/emoose/re4), `src/game/vfprintf.c` | `FormatFloat` in `src/clib/console_text.cpp`, rewritten after it | CC0 1.0 |
 | [minicoro](https://github.com/edubart/minicoro), commit 02dad0f8 | `src/third_party/minicoro.h`, unchanged | public domain / MIT No Attribution (Eduardo Bart) |

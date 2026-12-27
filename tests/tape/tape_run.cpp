@@ -19,7 +19,7 @@
 #include "game/world.h"
 #include "port/arena.h"
 #include "data/heap.h"
-#include "libc/rand.h"
+#include "clib/rand.h"
 #include "probe/unit_order.h"
 #include "sdk/dvd.h"
 #include "sdk/null_functions.h"

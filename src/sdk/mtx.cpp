@@ -1,6 +1,6 @@
 // The functions of the matrix library that the game calls, with the rounding steps of the console's versions. Angles are in degrees.
 #include "game/functions.h"
-#include "libc/game_libc.h"
+#include "clib/game_libc.h"
 
 static float Cotangent(float fovY) { return 1.0f / Game__Tanf(0.5f * fovY * 0.017453293f); }
 

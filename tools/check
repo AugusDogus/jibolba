@@ -79,7 +79,7 @@ HOST_LIBC='a?(sin|cos|tan)h?f?|atan2f?|sincosf?|(exp|log)(2|10|1p|m1)?f?|powf?|f
 libc() {        # [san]
     local v=${1:-opt} n=5000000 used; [ "$v" = san ] && n=200000
     used=$(find "build/native/$v" -path "*src/game/units/*.o" -print0 | xargs -0 nm -A -u | sed 's#.*/units/##' | grep -E "[ _]($HOST_LIBC)$")
-    [ -z "$used" ] || { echo "$used" | head -10; echo "these units use functions of the host whose results differ between systems: add the console's to src/libc/game_libc.h"; return 1; }
+    [ -z "$used" ] || { echo "$used" | head -10; echo "these units use functions of the host whose results differ between systems: add the console's to src/clib/game_libc.h"; return 1; }
     "build/native/$v/libc_test" tests/libc/sums.txt $n
 }
 

@@ -417,7 +417,7 @@ int Game__Sscanf(const char* text, const char* format, ...)
             if (to && kind == 's') *to = 0;
             if (skip) continue;
         } else {
-            fprintf(stderr, "sscanf: \"%%%c\" is not supported (src/libc/console_text.cpp). The rest of \"%.40s\" was not read.\n", kind, start);
+            fprintf(stderr, "sscanf: \"%%%c\" is not supported (src/clib/console_text.cpp). The rest of \"%.40s\" was not read.\n", kind, start);
             break;
         }
         assigned++;

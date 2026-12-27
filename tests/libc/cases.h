@@ -1,7 +1,7 @@
 #pragma once
 // The arguments with which the console's C library is tested: the same in libc_test (this port alone, against recorded sums) and in reference_libc
 // (this port against the translated program, call by call).
-#include "libc/game_libc.h"
+#include "clib/game_libc.h"
 #include <bit>
 #include <cmath>
 #include <stdint.h>

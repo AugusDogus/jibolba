@@ -8,7 +8,7 @@
 #include "data/chunk_converter.h"
 #include "data/chunk_layouts.h"
 #include "data/cell.h"
-#include "libc/rand.h"
+#include "clib/rand.h"
 #include "sdk/dvd.h"
 #include "sdk/vi.h"
 #include <algorithm>

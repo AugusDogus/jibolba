@@ -8,7 +8,7 @@
 #include "game/script.h"
 #include "game/world.h"
 #include "port/arena.h"
-#include "libc/rand.h"
+#include "clib/rand.h"
 #include "sdk/vi.h"
 #include "script_log.h"
 #include <deque>

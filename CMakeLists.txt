@@ -69,7 +69,7 @@ set(TAK2_DEFINES BUILD_VERSION=0 VERSION_G2FE78 Z_PREFIX)
 
 # Flags of everything that is written in the C++ of the game.
 set(GAME_FLAGS -std=gnu++98 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fwritable-strings -fno-exceptions -fno-rtti -fno-threadsafe-statics
-  "SHELL:-include ${TAK2_DIR}/include/port/game_new.h" "SHELL:-include ${CMAKE_SOURCE_DIR}/src/libc/game_libc.h" -Wno-everything -Werror=class-varargs -Werror=int-conversion -Werror=return-type -Wno-return-type-c-linkage
+  "SHELL:-include ${TAK2_DIR}/include/port/game_new.h" "SHELL:-include ${CMAKE_SOURCE_DIR}/src/clib/game_libc.h" -Wno-everything -Werror=class-varargs -Werror=int-conversion -Werror=return-type -Wno-return-type-c-linkage
   -Werror=int-to-pointer-cast -Werror=int-to-void-pointer-cast)
 
 # ---- The units of the game, in the console's order ----
@@ -107,7 +107,7 @@ target_compile_definitions(game_units PRIVATE ${TAK2_DEFINES} main=Game__Main)
 target_compile_options(game_units PRIVATE ${GAME_FLAGS} "SHELL:-include ${CMAKE_SOURCE_DIR}/src/probe/unit_probe.h")
 
 # ---- What the game expects around its units ----
-add_library(game_glue OBJECT ${TAK2_DIR}/src/libsn/commons.cpp src/libc/c_names.cpp src/libc/cxx_names.cpp)
+add_library(game_glue OBJECT ${TAK2_DIR}/src/libsn/commons.cpp src/clib/c_names.cpp src/clib/cxx_names.cpp)
 target_include_directories(game_glue PRIVATE ${TAK2_INCLUDES})
 target_compile_definitions(game_glue PRIVATE ${TAK2_DEFINES})
 target_compile_options(game_glue PRIVATE ${GAME_FLAGS})
@@ -120,13 +120,13 @@ set_source_files_properties(${TAK2_DIR}/src/libc/ctype_.c ${TAK2_DIR}/src/libc/q
 set_property(SOURCE ${TAK2_DIR}/src/libc/ctype_.c APPEND PROPERTY COMPILE_DEFINITIONS _ctype_=Game__CharacterClasses)     # the name in game/string.h
 
 # The console's C library alone, without the game: its results are the same on every system.
-add_executable(libc_test tests/libc/libc_test.cpp src/libc/console_math.cpp src/libc/console_text.cpp ${TAK2_DIR}/src/libc/qsort.c)
+add_executable(libc_test tests/libc/libc_test.cpp src/clib/console_math.cpp src/clib/console_text.cpp ${TAK2_DIR}/src/libc/qsort.c)
 target_include_directories(libc_test PRIVATE ${CMAKE_SOURCE_DIR}/src ${TAK2_DIR}/include)
 target_compile_options(libc_test PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++20> ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -w)
 target_link_options(libc_test PRIVATE ${SANITIZE_FLAGS})
 
 # ---- The port ----
-file(GLOB port_sources CONFIGURE_DEPENDS src/data/*.cpp src/sdk/*.cpp src/libc/console_*.cpp src/probe/*.cpp)
+file(GLOB port_sources CONFIGURE_DEPENDS src/data/*.cpp src/sdk/*.cpp src/clib/console_*.cpp src/probe/*.cpp)
 list(FILTER port_sources EXCLUDE REGEX "/(gx_main|null_)[^/]*$")
 add_library(port OBJECT ${port_sources})
 target_include_directories(port PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR} ${TAK2_INCLUDES} ${CMAKE_BINARY_DIR}/gen)

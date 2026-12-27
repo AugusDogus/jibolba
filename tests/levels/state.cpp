@@ -8,7 +8,7 @@
 #include "game/level.h"
 #include "game/random.h"
 #include "game/world.h"
-#include "libc/rand.h"
+#include "clib/rand.h"
 #include <math.h>
 #include <set>
 #include <stdio.h>

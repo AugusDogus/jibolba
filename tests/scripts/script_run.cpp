@@ -12,7 +12,7 @@
 #include "game/scene.h"
 #include "game/random.h"
 #include "game/world.h"
-#include "libc/rand.h"
+#include "clib/rand.h"
 #include "probe/unit_order.h"
 #include "call_counts.h"
 #include "script_log.h"
