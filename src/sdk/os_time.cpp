@@ -24,10 +24,9 @@ long long HostTicks()
     return ns / 2000 * 81 + ns % 2000 * 81 / 2000;
 }
 long long NextRetrace() { return (gRetraces + 1) * kTicksPerRetrace; }
-void Sleep(double seconds) { std::this_thread::sleep_for(std::chrono::duration<double>(seconds)); }
 }
 
-void (*gSleep)(double) = Sleep;
+void (*gWaitForDueTime)();
 
 void Time__UseHostClock()
 {
@@ -53,9 +52,10 @@ bool Time__IsRetraceDue()
 
 void Time__WaitForRetrace()
 {
+    if (!sReal && gWaitForDueTime) gWaitForDueTime();
     while (sReal && !Time__IsRetraceDue()) {
         long long left = NextRetrace() - (HostTicks() - sStart);
-        if (left > 0) gSleep((double)left / kTicksPerSecond);
+        if (left > 0) std::this_thread::sleep_for(std::chrono::duration<double>((double)left / kTicksPerSecond));
     }
 }
 

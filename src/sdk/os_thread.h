@@ -10,6 +10,10 @@ enum class GameEnd { kFinished, kRestart, kConsoleMenu };       // its main retu
 GameEnd Threads__Run(void (*game)());
 [[noreturn]] void Threads__Leave(GameEnd end);                  // from any thread, back to the caller of Threads__Run
 
+// Calls the function on the stack of the caller of Threads__Run, the first of the program: for the system's window and graphics, which may need more room than
+// a stack of the game has, and on some systems accept no other. It must not wait for a thread of the game.
+void Threads__OnHostStack(void (*function)());
+
 // Goes on with another stack inside the present thread, and says which one was left: for tasks.
 StackContext* Threads__CurrentStack();
 void Threads__SwitchStack(StackContext* to);

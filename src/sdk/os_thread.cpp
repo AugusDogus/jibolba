@@ -48,6 +48,8 @@ bool sInterrupts = true;                                    // of the present th
 std::vector<void (*)()> sOnPoll;
 StackContext* sHost;                                        // of the caller of Threads__Run
 GameEnd sEnd;
+void (*sHostCall)();                                        // for sHost to call, and
+StackContext* sHostCaller;                                  // where to go on afterwards
 
 // The game's constructors already make mutexes, before those of this file have run.
 std::unordered_map<const void*, Mutex>& Mutexes() { static std::unordered_map<const void*, Mutex> mutexes; return mutexes; }
@@ -219,7 +221,23 @@ GameEnd Threads__Run(void (*game)())
     sHost = first->stack;
     first->stack = first->running = StackContext__Create([](void*) { sGame(); Threads__Leave(GameEnd::kFinished); }, 0, "the game's first thread");
     StackContext__Switch(sHost, first->running);
+    while (sHostCall) {
+        void (*function)() = sHostCall;
+        StackContext* caller = sHostCaller;
+        sHostCall = 0;
+        function();
+        StackContext__Switch(sHost, caller);
+    }
     return sEnd;
+}
+
+void Threads__OnHostStack(void (*function)())
+{
+    if (!sHost) return function();
+    if (sHostCall) Stop("Threads__OnHostStack is called by itself", 0);
+    sHostCall = function;
+    sHostCaller = sCurrent->running;
+    StackContext__Switch(sHostCaller, sHost);
 }
 
 void Threads__Leave(GameEnd end)
