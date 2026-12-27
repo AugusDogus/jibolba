@@ -121,6 +121,10 @@ CRope.autoSwingStrength	*	*	set to 0 on the host; the console does not set it be
 CRope.targetHeading	*	*	set to 0 on the host; the console does not set it before it is needed
 AvatarRoamTuning.air	*	*	set to 0 on the host; the console does not set it before it is needed
 ButtonHint.on	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarModeRoam.surface	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarModeRoam.oldSurface	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarModeRoam.groundNormal.*	*	*	set to 0 on the host; the console does not set it before it is needed
+CPowerCannon.gunnerVelocity.*	*	*	set to 0 on the host; the console does not set it at all
 DinkyTemple.*	*	*	set to 0 on the host; the console does not set it before it is needed
 MoverNavigator.unk_58	*	*	never set in this object: leftover of the memory or the stack from which it was copied
 AnimMixerEntry.handle[]	*	*	never set in this object: leftover of the memory or the stack from which it was copied
@@ -145,6 +149,7 @@ Bone.world.m[]	*	ST1D1/*,ST2RAA/*	rounding: a rope that is too short for its two
 ChainNode.vel.*	number<0.35	*	rounding: a velocity is the small difference of two places
 ClothVertex.vel.*	number<0.35	*	rounding: a velocity is the small difference of two places
 SoundListener.vel.*	number<0.35	*	rounding: a velocity is the small difference of two places
+SoundListener.speed	number<0.35	*	rounding: the length of that velocity
 CActor.angVel.*	number<0.35	*	rounding: a velocity is the small difference of two places
 ClothVertex.next.*	number<0.25	ST2MJINT/*	rounding: a curtain that is still swinging; at 3000 it hangs in the same place again
 Instance.box.*	number<0.06	ST2MJINT/*	rounding: the box around that curtain
@@ -163,6 +168,7 @@ CCameraMgr.view.m[]	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair
 DynamicBoneChain.boxInverse.m[]	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
 FollowCamera.angles.*	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
 FollowCamera.heading	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
+Frustum.skyBounds.*	number<3	ST1N1/f3000	rounding: the same angle of the camera, 2,400 units away
 Frustum.*	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
 gViewMatrix.m[]	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
 MatrixStack.base[][].m[]	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
