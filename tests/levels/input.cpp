@@ -162,9 +162,11 @@ void Scenes(int reading)
     names.erase(std::remove(names.begin(), names.end(), "takrift"), names.end());
     started = ended = reading;
     if (names.empty()) return;
-    const std::string& name = names[next++ % names.size()];
-    printf("scene %d: %s\n", reading, name.c_str());
-    CutscenePlayer__Play(player, name.c_str(), 0, 0, 1);
+    char name[32] = "";         // letter by letter, or MemorySanitizer takes what the library of the host has written for unwritten (cmake/msan_ignore.txt)
+    const std::string& chosen = names[next++ % names.size()];
+    for (size_t i = 0; i < chosen.size() && i < sizeof name - 1; i++) name[i] = chosen[i];
+    printf("scene %d: %s\n", reading, name);
+    CutscenePlayer__Play(player, name, 0, 0, 1);
 }
 }
 

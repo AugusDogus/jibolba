@@ -24,5 +24,3 @@ src/game/graphics/matrix_stack.cpp: reads unwritten memory in MatrixStack__Uploa
 src/game/level/cutscene_player.cpp: reads unwritten memory in ReadCommand(CutsceneCommand*, char const*, char const*, CutsceneCommand*, CutscenePlayer*)
 src/game/math/matrix.cpp: reads unwritten memory in Matrix__Invert
 src/game/models/anim_player.cpp: reads unwritten memory in AnimPlayer__FinishBlend
-src/libc/console_text.cpp: reads unwritten memory in (anonymous namespace)::Print(char*, unsigned long, char const*, __va_list_tag*)
-src/libc/console_text.cpp: reads unwritten memory in Game__Strcasecmp
