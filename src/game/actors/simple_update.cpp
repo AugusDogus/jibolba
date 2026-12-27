@@ -496,6 +496,11 @@ void CSimple::BeginStep()
         oldScale = scale;
         oldScaleDelay = scaleDelay;
         oldAlpha = ts->alpha;
+#if __GNUC__ >= 3
+        // PreUpdate has set the support, but what comes between can delete it (the death of the avatar) or wake up an actor whose
+        // support is of long ago (a script). The parent is always that of now, and Move takes the support only if it is the parent.
+        if (support && support != CProtagonist__GetParent(this)) support = 0;
+#endif
         if (support) {
             posOnSupport = support->rot * (pos - support->Pos());
             supportYaw = IsType(support, kClass_Simple) ? ((CSimple*)(CActor*)support)->angles.y : support->angVel.y;

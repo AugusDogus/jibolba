@@ -186,6 +186,32 @@ void Plants()
         Check(gPlantParams == before, "the list of settings is as before", "Plants");
     }
 }
+
+// What a mover stands on is deleted after the mover has begun the picture. That is when the actors of the checkpoint come back after a death: the avatar
+// dies in its PreUpdate, and the actors that are not saved go at once (CAvatar__Die).
+template <class F> bool Supports(F run)
+{
+    CMover *mover = 0, *under = 0;
+    for (CActor* a : Actors()) {
+        if (!IsType(a, kClass_Mover) || !a->active || a->dying || a->holdCount > 0) continue;
+        CMover* m = (CMover*)a;
+        if (!m->envActive || !m->groupNode || !CProtagonist__IsUnattached(m)) continue;
+        if (!mover) mover = m;
+        else { under = m; break; }
+    }
+    if (!under) return false;
+    CProtagonist__AttachTo(mover, under);
+    run(1);
+    if (CProtagonist__GetParent(mover) != under) return false;
+    mover->PreUpdate();
+    if (!mover->envActive) return false;
+    Check(mover->support == under, "a mover knows what it stands on", mover->ts->Name());
+    under->dying = 1;
+    ActorList__DeleteDying(&gActorMgr->all);
+    mover->BeginStep();
+    Check(!mover->support, "a mover forgets what it stood on when that is deleted", mover->ts->Name());
+    return true;
+}
 }
 
 int main(int argc, char** argv)
@@ -222,6 +248,7 @@ int main(int argc, char** argv)
     for (CActor* a : Actors())
         if (IsType(a, kClass_Enemy) || IsType(a, kClass_Plant)) CActor__MarkForDeath(a, 0.0f);
     run(30);
+    if (Supports(run)) seen["movers on another"]++;
     int left = 0;
     for (CActor* a : Actors()) if (IsType(a, kClass_Plant)) left++;
     Check(left == 0 && !gPlantParams, "all plants are gone with their settings", "world");
