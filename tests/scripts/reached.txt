@@ -5,6 +5,7 @@ ST1N1 level 8802
 ST1RR2 level 1189
 ST2MJINT level 3123
 ST2RAA level 13750
+ST1RR2 level_rounded 1273
 boot whole 2468
 DRMFORT whole 13573
 menu whole 5954
@@ -14,3 +15,4 @@ ST1N1 whole 12208
 ST1RR2 whole 4595
 ST2MJINT whole 6529
 ST2RAA whole 17156
+ST1RR2 whole_rounded 4679
