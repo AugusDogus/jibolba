@@ -115,6 +115,8 @@ AvatarBoardState.boostStrength	*	*	set to 0 on the host; the console does not se
 AvatarBoardState.boostTime	*	*	set to 0 on the host; the console does not set it before it is needed
 AvatarTrickTracker.labelTime	*	*	set to 0 on the host; the console does not set it before it is needed
 FollowCamera.crumb	*	*	the host sets it to no index; the console has old memory there until the first detour
+AvatarModeUpdraft.bankTo.byAngle	*	*	set to 0 on the host; the console has old memory there until the updraft of the arena sets it. The bank is 0 either way until then
+BoneGroup.boundAnimation	null	*/f*	the host forgets the animations of a cutscene at its end; the console keeps the address in the freed file until the next animation of the bones
 FollowCamera.crumbRaw.*	*	*	set to 0 on the host; the console does not set it before it is needed
 AvatarModeRope.swingState	*	*	the host sets it to no RopeSwing; the console has old memory there until the avatar takes a rope
 AvatarModeRope.shownSegment	*	*	set to 0 on the host; the console does not set it before it is needed
