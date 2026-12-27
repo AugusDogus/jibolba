@@ -1,8 +1,13 @@
 #include "input.h"
 #include "game/functions.h"
 #include "game/avatar.h"
+#include "game/cutscene.h"
+#include "game/game_mgr.h"
 #include "game/world.h"
+#include "sdk/dvd.h"
 #include "sdk/pad.h"
+#include <ctype.h>
+#include <stdio.h>
 #include <string.h>
 
 namespace {
@@ -65,12 +70,34 @@ void Mash(int reading)
         if ((pad.button & kResetButtons) == kResetButtons) pad.button &= ~kStart;       // held together they restart the console
     }
 }
+
+// Called by the thread of the game that reads the controllers, while its first thread waits for the retrace.
+void Scenes(int reading)
+{
+    enum { kFirst = 120, kLongest = 900, kBetween = 60 };
+    static int started = -kLongest, ended;
+    static U32 next = sSeed;
+    if (reading < kFirst || !gWorld || (AppState*)gWorld != gGame->state || !gWorld->players[0]) { ended = reading; return; }
+    CutscenePlayer* player = (CutscenePlayer*)gGame->cutscenePlayer;
+    if (player->flags & CUTSCENE_RUNNING) ended = reading;
+    if (reading < started + kLongest && reading < ended + kBetween) return;
+    std::string folder = std::string("data_gcn/cutscene/") + CWorld__GetLevelDir(gWorld) + "/";      // another one after a change of the level
+    for (char& c : folder) c = tolower(c);
+    std::vector<std::string> names;
+    for (const std::string& file : Disc__Names())
+        if (!file.compare(0, folder.size(), folder) && file.size() > 4 && !file.compare(file.size() - 4, 4, ".cut")) names.push_back(file.substr(folder.size(), file.size() - 4 - folder.size()));
+    started = ended = reading;
+    if (names.empty()) return;
+    const std::string& name = names[next++ % names.size()];
+    printf("scene %d: %s\n", reading, name.c_str());
+    CutscenePlayer__Play(player, name.c_str(), 0, 0, 1);
+}
 }
 
 InputKind Input__Kind(const char* name)
 {
     return !strcmp(name, "idle") ? INPUT_IDLE : !strcmp(name, "random") ? INPUT_RANDOM : !strcmp(name, "walk") ? INPUT_WALK :
-        !strcmp(name, "mash") ? INPUT_MASH : INPUT_NONE;
+        !strcmp(name, "mash") ? INPUT_MASH : !strcmp(name, "scenes") ? INPUT_SCENES : INPUT_NONE;
 }
 
 void Input__Begin(InputKind kind, U32 seed)
@@ -86,6 +113,7 @@ void Input__Read(PadState* pads)
     if (sKind == INPUT_RANDOM) Wander(reading);
     else if (sKind == INPUT_WALK) Walk(reading);
     else if (sKind == INPUT_MASH) Mash(reading);
+    else if (sKind == INPUT_SCENES) Scenes(reading);
     reading++;
     memcpy(pads, sPads, sizeof sPads);
 }

@@ -3,7 +3,7 @@
 //   level_run IMAGE --disc                          converts every chunk of the disc and compares it with the console's bytes
 // Options:
 //   --input KIND SEED       the game's own main, with its threads, from the start of the program: PICTURES counts retraces then. KIND is idle, random,
-//                           walk or mash (input.h); a number alone is the seed of random. Without --input only the world is updated, picture by picture
+//                           walk, mash or scenes (input.h); a number alone is the seed of random. Without --input only the world is updated, picture by picture
 //   --actors FROM TO        every actor with all digits in these pictures, to find where two runs part
 //   --heap-fill BYTE        value of new memory
 //   --heap-wait             freed memory waits as long as under AddressSanitizer before it is used again
@@ -80,7 +80,7 @@ Options Parse(int argc, char** argv)
         else if (a == "--input") {
             const char* kind = next();
             o.input = isdigit(*kind) ? INPUT_RANDOM : Input__Kind(kind);
-            if (o.input == INPUT_NONE) Usage(("there is no input " + std::string(kind) + ", only idle, random, walk and mash").c_str());
+            if (o.input == INPUT_NONE) Usage(("there is no input " + std::string(kind) + ", only idle, random, walk, mash and scenes").c_str());
             o.seed = strtoul(isdigit(*kind) ? kind : next(), 0, 0);
         }
         else if (a == "--actors") { o.actorsFrom = atoi(next()); o.actorsTo = atoi(next()); }
