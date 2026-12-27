@@ -48,6 +48,9 @@ void AvatarModeUpdraft::Init()
     avatar->updraft->Set(&none);
     fixedVelocity = 0;
     velocity.Set(0.0f, 0.0f, 0.0f);
+#if __GNUC__ >= 3
+    bankTo.byAngle = 0;     // only the updraft of the arena sets it, and every step reads it
+#endif
     fan.Init();
     chicken.Init();
     squirrel.Init();
