@@ -4,6 +4,18 @@
 set(JIBOLBA_IDENTIFIER io.github.jibolba CACHE STRING "How macOS tells this program from others")
 set(JIBOLBA_VERSION 0.1.0 CACHE STRING "Version shown by the Finder")
 set(contents ${CMAKE_BINARY_DIR}/Jibolba.app/Contents)
+# FFmpeg's libraries lie in the folder where the program looks for them, so that a player can replace them (LGPL). The place where they were built, which the
+# linker has noted too, is taken out: with it nobody would see on this computer that one is missing. A signature covers those of the libraries, so theirs come first.
+set(movie_files)
+if(JIBOLBA_MOVIE_LIBRARIES)
+  list(TRANSFORM JIBOLBA_MOVIE_LIBRARIES REPLACE ".*/" "${contents}/Frameworks/" OUTPUT_VARIABLE copies)
+  set(movie_files
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${contents}/Frameworks
+    COMMAND ${CMAKE_COMMAND} -E copy ${JIBOLBA_MOVIE_LIBRARIES} ${contents}/Frameworks
+    COMMAND ${CMAKE_COMMAND} -E copy ${ffmpeg_dir}/COPYING.LGPLv2.1 ${contents}/Resources/FFmpeg_COPYING.LGPLv2.1
+    COMMAND install_name_tool -delete_rpath ${ffmpeg_dir}/built/lib ${contents}/MacOS/Jibolba
+    COMMAND codesign --force --sign - ${copies})
+endif()
 configure_file(${CMAKE_SOURCE_DIR}/src/shell/macos/Info.plist.in ${CMAKE_BINARY_DIR}/gen/Info.plist @ONLY)
 add_custom_target(app
   COMMAND ${CMAKE_COMMAND} -E rm -rf ${CMAKE_BINARY_DIR}/Jibolba.app
@@ -11,5 +23,6 @@ add_custom_target(app
   COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_BINARY_DIR}/gen/Info.plist ${contents}
   COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/LICENSE ${CMAKE_SOURCE_DIR}/THIRD_PARTY.md ${contents}/Resources
   COMMAND strip -S -o ${contents}/MacOS/Jibolba $<TARGET_FILE:jibolba>      # without what a debugger needs; the names of functions stay for the log
+  ${movie_files}
   COMMAND codesign --force --sign - ${CMAKE_BINARY_DIR}/Jibolba.app
   DEPENDS jibolba VERBATIM)
