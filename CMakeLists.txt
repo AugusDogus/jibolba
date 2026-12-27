@@ -118,6 +118,12 @@ target_include_directories(libc_test PRIVATE ${GAME_INCLUDES})
 target_compile_options(libc_test PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++20> ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -w)
 target_link_options(libc_test PRIVATE ${SANITIZE_FLAGS})
 
+# What waits between the game and the sound device, with clocks that differ. No device is opened.
+add_executable(sound_test tests/sound/queue_test.cpp src/shell/sound_queue.cpp)
+target_include_directories(sound_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_options(sound_test PRIVATE -std=gnu++20 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -w)
+target_link_options(sound_test PRIVATE ${SANITIZE_FLAGS})
+
 # ---- The port ----
 file(GLOB port_sources CONFIGURE_DEPENDS src/data/*.cpp src/sdk/*.cpp src/clib/console_*.cpp src/probe/*.cpp)
 list(FILTER port_sources EXCLUDE REGEX "/(gx_|null_)[^/]*$")

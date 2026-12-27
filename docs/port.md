@@ -36,7 +36,7 @@ The data of the disc is converted while a file loads, chunk by chunk (`src/data/
 
 Threads and tasks of the game have stacks of their own in the arena and take turns on one thread of the host (`src/sdk/os_thread.h`). A program starts the game with `Threads__Run`. Time is counted, not measured, until `Time__UseHostClock` (`src/sdk/os_time.h`): every run is then the same. `tape_run` has `--real` for the clock of the host, `--retrace-every N` to let threads change in the middle of things, and `--gaps MS` to find stretches in which they cannot.
 
-The sound comes in ticks of 5 ms with the retraces (`src/sdk/ai.h`): music, voices and movies add their samples up, and a sound device or a file gets the sum. The game's clock never waits for the device. `tape_run` with `--sound FILE` writes all that is played. `tools/check sound` compares the music with the reference; it is the same in every sample.
+The sound comes in ticks of 5 ms with the retraces (`src/sdk/ai.h`): music, voices and movies add their samples up, and a sound device or a file gets the sum. The game never waits for the device: about 60 ms of sound lie in between (`src/shell/sound_queue.h`), and they are played up to 1.5 % faster or slower, so that the two clocks stay together. `tape_run` with `--sound FILE` writes all that is played. `tools/check sound` compares the music with the reference; it is the same in every sample.
 
 The build needs clang and nothing from the disc: the program reads the image when it starts.
 

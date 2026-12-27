@@ -11,6 +11,7 @@
 extern RenderDefaults gRenderDefaults;
 bool gResetButton;
 bool gStereo = true;
+void (*gOnStereo)(bool);
 
 extern "C" {
 // The game calls LoadIdleCallback again and again while it loads or saves, and leaves the pointer for it unused. Here it is the place where
@@ -39,7 +40,12 @@ int OSReport(const char* format, ...)
 void OSResetSystem(int, int, int forceMenu) { Threads__Leave(forceMenu ? GameEnd::kConsoleMenu : GameEnd::kRestart); }
 int OSGetResetButtonState() { return gResetButton; }
 int OSGetSoundMode() { return gStereo; }
-void OSSetSoundMode(int stereo) { gStereo = stereo != 0; }
+void OSSetSoundMode(int stereo)
+{
+    if (gStereo == (stereo != 0)) return;
+    gStereo = stereo != 0;
+    if (gOnStereo) gOnStereo(gStereo);
+}
 
 // The auxiliary memory as an extension of the main one: the game's second heap, which lies in the arena here.
 void VMInit(int, char*, int) {}
