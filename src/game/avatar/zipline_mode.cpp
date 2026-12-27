@@ -29,7 +29,7 @@ struct ZiplineSaveRecord {
     F32 regrabTime;
     S32 unused;
 };
-SIZE_CHECK(ZiplineSaveRecord, 0x10);
+HOST_SIZE_CHECK(ZiplineSaveRecord, 0x10);
 
 extern "C" {
 // The hands from the position of the avatar.

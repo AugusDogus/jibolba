@@ -54,13 +54,10 @@ struct SwimRecord {
     S32 state;
     S32 buoyancy;
     S32 yawInput;               // the bits of the F32
-    U32 yawIsTarget : 1;        // 0x80
-    U32 swimming : 1;
-    U32 atSurface : 1;
-    U32 dragStep : 1;
-    U32 wasDragStep : 1;
+    BITS2(U32 yawIsTarget : 1,  // 0x80
+        BITS5(U32 swimming : 1, U32 atSurface : 1, U32 dragStep : 1, U32 wasDragStep : 1, U32 unusedBits : 27))
 };
-SIZE_CHECK(SwimRecord, 0x84);
+HOST_SIZE_CHECK(SwimRecord, 0x84);
 
 // Is the water at pos deep enough? The ground is searched from pos down, or from the height 20 down if nothing is below pos, and the
 // ceiling from pos up.

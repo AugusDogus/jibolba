@@ -19,12 +19,10 @@ struct RoamStandardSave {
     Vec3f goal;                         // 0x10
     S32 unk_30C;                        // 0x1C
     S32 unk_310;
-    U32 jumping : 1;                    // 0x24
-    U32 canDoubleJump : 1;
-    U32 unused : 30;
+    BITS3(U32 jumping : 1, U32 canDoubleJump : 1, U32 unused : 30)     // 0x24
     S32 unk_28[2];
 };
-SIZE_CHECK(RoamStandardSave, 48);
+HOST_SIZE_CHECK(RoamStandardSave, 48);
 
 static inline int CurrentAnimationOf(CAvatar* avatar) { return (S16)ts_GetCurrentScript(avatar->ts, TS_THREAD_ANIM); }
 static inline void SetForm(AvatarRoamTuning& tuning, AvatarRoamForm& form)

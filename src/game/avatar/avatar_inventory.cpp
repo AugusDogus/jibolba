@@ -34,7 +34,7 @@ struct AvatarInventorySave {
     S32 scrollHintShown;
     S32 unk_1B8[2];
 };
-SIZE_CHECK(AvatarInventorySave, 0x1C0);
+HOST_SIZE_CHECK(AvatarInventorySave, 0x1C0);
 
 // What the items are, in the order of AvatarItem.
 static const AvatarItemDef kAvatarItemDefs[AVATAR_ITEM_COUNT] = {

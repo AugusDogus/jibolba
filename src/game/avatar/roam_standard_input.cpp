@@ -34,7 +34,7 @@ struct ItemWheelEntry {
     S32 icon;                           // -1 for none
     F32 cost;                           // juju mana
 };
-SIZE_CHECK(ItemWheelEntry, 0xC);
+HOST_SIZE_CHECK(ItemWheelEntry, 0xC);
 
 static inline void Bind(AvatarInputMap& map, int input, Functor* pressed, Functor* held, Functor* released)
 {

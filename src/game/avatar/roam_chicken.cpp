@@ -332,7 +332,7 @@ struct ChickenRecord {
     S32 gliding, cameraMoved, onGround, eggFalling; // 0x28, bits of the flags
     S32 unk_1C8;                            // 0x38
 };
-SIZE_CHECK(ChickenRecord, 0x3C);
+HOST_SIZE_CHECK(ChickenRecord, 0x3C);
 
 // AvatarRoamChicken::flags as bits.
 struct ChickenFlags {

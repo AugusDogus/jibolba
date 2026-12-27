@@ -47,7 +47,7 @@ struct BoardSave {
     Vec3f modelAngles;                  // 0x64
     Vec3f velocity;                     // 0x70
 };
-SIZE_CHECK(BoardSave, 0x7C);
+HOST_SIZE_CHECK(BoardSave, 0x7C);
 
 static inline int AnimationKind(CAvatar* avatar) { return (U8)avatar->ts->threads[TS_THREAD_ANIM]->label; }
 

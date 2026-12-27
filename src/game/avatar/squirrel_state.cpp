@@ -42,7 +42,7 @@ struct SquirrelRecord {
     S32 unk_200;                            // 0x30
     char unk_34[0xC];
 };
-SIZE_CHECK(SquirrelRecord, 0x40);
+HOST_SIZE_CHECK(SquirrelRecord, 0x40);
 
 // The avatar stands, and the ground is too steep.
 static inline int OnSteepGround_SquirrelState(AvatarModeRoam* mode)

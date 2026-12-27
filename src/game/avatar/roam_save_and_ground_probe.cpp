@@ -31,21 +31,14 @@ struct RoamSave {
     S32 harmfulSurface;
     U8 toesLeftBone;
     U8 toesRightBone;
-    U32 rotationLocked : 1;             // 0x9A
-    U32 translationLocked : 1;
-    U32 onGround : 1;
-    U32 wasOnGround : 1;
-    U32 onGroundLastFrame : 1;
-    U32 landed : 1;
-    U32 leftGround : 1;
-    U32 jumpStarted : 1;
-    U32 trackFeet : 1;
-    U32 footFire : 1;                   // the feet burn
-    U32 thrown : 1;
-    U32 thrownForward : 1;
+    BITS4(                              // 0x9A
+        BITS4(U32 rotationLocked : 1, U32 translationLocked : 1, U32 onGround : 1, U32 wasOnGround : 1),
+        BITS4(U32 onGroundLastFrame : 1, U32 landed : 1, U32 leftGround : 1, U32 jumpStarted : 1),
+        BITS4(U32 trackFeet : 1, U32 footFire : 1, U32 thrown : 1, U32 thrownForward : 1),      // footFire: the feet burn
+        U32 unusedBits : 4)
     S32 unk_9C;                         // never written
 };
-SIZE_CHECK(RoamSave, 0xA0);
+HOST_SIZE_CHECK(RoamSave, 0xA0);
 
 // Cosine and sine of the steepest slope that counts as ground, 35 degrees.
 #define COS_35 0.819152f

@@ -74,10 +74,10 @@ struct RopeModeRecord {
     S16 segment;
     S16 shownSegment;
     S16 oldSegment;                     // 0x68
-    unsigned atEnd : 1;
+    BITS2(U32 atEnd : 1, U32 unusedBits : 15)
     S32 unk_6C;
 };
-SIZE_CHECK(RopeModeRecord, 0x70);
+HOST_SIZE_CHECK(RopeModeRecord, 0x70);
 
 static inline Vec3f NodeVelocity(CRope* rope, int i) { return rope->chain.Vel(i); }
 

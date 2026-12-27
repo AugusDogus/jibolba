@@ -22,7 +22,7 @@ struct UpdraftSaveRecord {
     F32 pitchRate;
     S32 unused[4];
 };
-SIZE_CHECK(UpdraftSaveRecord, 0x20);
+HOST_SIZE_CHECK(UpdraftSaveRecord, 0x20);
 
 enum { ANIM_HIT_IN_ARENA = 0x6D00 };
 

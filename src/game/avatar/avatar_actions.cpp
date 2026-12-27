@@ -65,9 +65,7 @@ struct AvatarRecord {
     S32 safeUsed[20];                   // 0x23C
     S32 actors[4];                      // 0x28C, save keys of held, carried, usedDevice and unk_64E0, 0 for none
     S32 unk_29C;
-    U32 isOnGround : 1;                 // 0x2A0
-    U32 inWater : 1;
-    U32 control : 1;
+    BITS4(U32 isOnGround : 1, U32 inWater : 1, U32 control : 1, U32 unusedBits : 29)       // 0x2A0
     F32 floorHeight;                    // 0x2A4
     F32 ceilingHeight;                  // 0x2A8
     F32 waterHeight;                    // 0x2AC
