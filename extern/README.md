@@ -8,6 +8,9 @@
 tests/aurora/check.sh             # an empty picture, then pictures recorded from the reference, drawn and compared
 ```
 
+For Windows Aurora is built with llvm-mingw like the rest, and SDL, FreeType and the other libraries go into the program. `extern/windows` has the few headers that this needs.
+Under Wine `BUILD=build/native/windows-x86_64 tests/aurora/places.py ST1D1` compares pictures with the reference.
+
 Rules that this test found:
 
 - GX functions may only be called between `gx_main::BeginPicture` and `EndPicture`. That holds for the start of the engine, too: `gfxInitVideo` waits in `GXDrawDone`, and a viewport outside of a picture ends the program.

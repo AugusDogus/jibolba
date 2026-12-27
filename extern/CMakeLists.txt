@@ -25,6 +25,16 @@ else()
 endif()
 unset(JIBOLBA_DEPENDENCY_KEY)
 
+if(WIN32)
+  # One program without DLLs of its own, but for Dawn: that is made with MSVC, and only its C interface fits to the C++ of this program.
+  # extern/windows has what Aurora takes from its C++ interface.
+  set(BUILD_SHARED_LIBS OFF)
+  set(AURORA_SDL3_PROVIDER vendor CACHE STRING "" FORCE)
+  set(AURORA_SDL3_LINKAGE static CACHE STRING "" FORCE)
+  set(AURORA_DAWN_PROVIDER package CACHE STRING "" FORCE)
+  set(AURORA_DAWN_PACKAGE_URL https://github.com/encounter/dawn/releases/download/v20260807.225922/dawn-windows-amd64.tar.gz CACHE STRING "" FORCE)
+endif()
+
 set(AURORA_ENABLE_DVD OFF CACHE BOOL "" FORCE)      # src/sdk/dvd.cpp reads the image
 set(AURORA_ENABLE_THP OFF CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
@@ -53,3 +63,20 @@ foreach(name OSInit OSGetTime OSGetTick OSGetSystemTime OSGetArenaLo OSGetArenaH
   add_compile_definitions(${name}=Aurora__${name})
 endforeach()
 add_subdirectory(${aurora} aurora EXCLUDE_FROM_ALL SYSTEM)
+
+if(WIN32)
+  target_include_directories(aurora_core BEFORE PRIVATE windows)
+  target_include_directories(aurora_os BEFORE PRIVATE windows)
+  # names of MSVC libraries: comsuppw is a part of mingw headers, the others have other files
+  foreach(property LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+    get_target_property(libraries aurora_core ${property})
+    list(TRANSFORM libraries REPLACE "comsuppw\\.lib" "oleaut32")
+    list(TRANSFORM libraries REPLACE "(wbemuuid|ntdll|DXGI)\\.lib" "\\1")
+    list(TRANSFORM libraries REPLACE "DXGI" "dxgi")
+    set_target_properties(aurora_core PROPERTIES ${property} "${libraries}")
+  endforeach()
+  # Dawn and the compiler of Direct3D 12, which Dawn loads by itself, stand beside the programs.
+  get_target_property(dll dawn::webgpu_dawn IMPORTED_LOCATION_RELEASE)
+  cmake_path(GET dll PARENT_PATH dlls)
+  file(COPY ${dll} ${dlls}/dxcompiler.dll ${dlls}/dxil.dll DESTINATION ${CMAKE_BINARY_DIR})
+endif()

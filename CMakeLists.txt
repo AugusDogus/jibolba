@@ -20,7 +20,7 @@ if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR MSVC)
 endif()
 
 set(JIBOLBA_SANITIZE OFF CACHE STRING "ON: AddressSanitizer and UndefinedBehaviorSanitizer; memory: MemorySanitizer; strict: every check of UndefinedBehaviorSanitizer")
-if(CMAKE_CROSSCOMPILING)
+if(CMAKE_CROSSCOMPILING AND NOT WIN32)
   option(JIBOLBA_AURORA "Build Aurora, which draws the pictures" OFF)      # not tried yet for other systems
 else()
   option(JIBOLBA_AURORA "Build Aurora, which draws the pictures" ON)
