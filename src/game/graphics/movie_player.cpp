@@ -35,6 +35,9 @@ struct OSThread { char data[0x318]; };
 struct DVDFileInfo { char data[0x3C]; };
 
 // The message about the disc drive, on a black screen.
+#if __GNUC__ >= 3
+#define DiscMessage DiscMessage_MoviePlayer      // two files have a class of this name
+#endif
 struct DiscMessage {
     MenuItem background;
     TextItem text;

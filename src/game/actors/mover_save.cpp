@@ -52,6 +52,13 @@ static inline int NormalizeXYZ(Vec3f& v)
 }
 
 // CQueryXZ with the vtable pointers as members: the constructors of the shared class store in another order.
+#if __GNUC__ >= 3
+// The console's copies of the classes store their vtable pointers by hand. The PC uses the classes themselves.
+typedef CQueryXZ LocalQueryXZ;
+#define LAYERS(flags) (flags)
+#define GROUND_POINT(query) (query).end
+#else
+#define GROUND_POINT(query) (query).ray.end
 struct Layers {
     U32 v;
     Layers& operator=(const Layers& o) { v = o.v; return *this; }
@@ -202,7 +209,7 @@ struct LocalQueryXZ : LocalQueryXZBase {
     }
 };
 SIZE_CHECK(LocalQueryXZ, sizeof(CQueryXZ));
-
+#endif
 static inline void SetUnitX(Vec3f& v) { v.x = 1.0f; v.y = 0.0f; v.z = 0.0f; }
 
 // Pushes the mover sideways out of every floater whose box overlaps its own, by the size of both boxes, and puts it
@@ -231,9 +238,11 @@ extern "C" void CMover__PushOutOfOthers(CMover* self)
             ground.excludeMask = LAYERS(kLayer02000000);
             ground.Ignore(self);
             ground.Above(self->Pos(), 1.0f);
-            if (gCollision->Find((CStageEntity*)(void*)&ground)) SetY(self->CActor::pos, ground.ray.end.y);
+            if (gCollision->Find((CStageEntity*)(void*)&ground)) SetY(self->CActor::pos, GROUND_POINT(ground).y);
             self->UpdateObbCenter();
+#if __GNUC__ < 3
             CQueryXZ__dtor(&ground, 2);
+#endif
         }
     }
 }

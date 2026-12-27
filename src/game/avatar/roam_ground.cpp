@@ -39,6 +39,10 @@ static inline void SetGroundHit(CAvatar* avatar, RayHit* hit) { avatar->groundHi
 
 // The searches for the ground cast rays in a loop. There CCollisionMgr::Find and RayHit::Fill give other code, so these are the
 // same with small changes. RayResult is a PooledListChunk that stores its vtable after the pool.
+#if __GNUC__ >= 3
+// The console's copies of the classes store their vtable pointers by hand. The PC uses the classes themselves.
+typedef PooledListChunk RayResult;
+#else
 struct RayResult {
     MarkPool* pool;
     S32 prev, self, end;
@@ -50,6 +54,7 @@ struct RayResult {
     RayResult(MarkPool* p) { pool = p; vtable = PooledListChunk__vtable; items = 0; }
 };
 SIZE_CHECK(RayResult, 0x18);
+#endif
 static inline PooledListChunk* NewRayResult(MarkPool* p)
 {
     if (p) return (PooledListChunk*)new (p) RayResult(p);

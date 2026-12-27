@@ -67,7 +67,7 @@ int Database__LoadScript(ts_Script* script, DatabaseChunk* chunk, GP(ts_Script)*
             RELOCATE(char, script->stringText);
             for (i = 0; i < script->stringCount; i++) {
                 Swap(script->strings[i]);
-                script->strings[i] = (U32)(FileBits)script->stringText + script->strings[i];
+                script->strings[i] = (U32)(ScriptBits)script->stringText + script->strings[i];
             }
         }
         // The initial value of a string variable is the index of the string, -1 for none.
@@ -83,7 +83,7 @@ int Database__LoadScript(ts_Script* script, DatabaseChunk* chunk, GP(ts_Script)*
             RELOCATE(char, script->labelText);
             for (i = 0; i < script->labelCount; i++) {
                 Swap(script->labels[i]);
-                script->labels[i] = (U32)(FileBits)script->labelText + script->labels[i];
+                script->labels[i] = (U32)(ScriptBits)script->labelText + script->labels[i];
             }
         }
     } else {

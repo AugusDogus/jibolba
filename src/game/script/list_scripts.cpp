@@ -104,11 +104,11 @@ void List__Clear(ts_Actor* ts, int thread) {
 
 // Adds the model instances of the level whose names start with a text. Arguments: list, text. Pushes how many there are.
 void List__FillWithIntancesFromBaseName(ts_Actor* ts, int thread) {
-    int list = ts_PopInt(ts, thread);
+    ScriptValue list = ts_PopInt(ts, thread);
     int count = 0;
     int owned;
     char* name = ts_PopString(ts, thread, &owned);
-    if (name && strcasecmp(name, "")) count = LoadContext__FindInstancesByPrefix(&gDataPath, (Array<GP(Instance)>*)list, name, 0, 0);
+    if (name && strcasecmp(name, "")) count = LoadContext__FindInstancesByPrefix(&gDataPath, ARRAY_FROM_LIST(Instance, list), name, 0, 0);
     if (owned && name) delete[] name;
     ts_PushInt(ts, thread, count);
 }
@@ -119,7 +119,7 @@ void List__FillWithEnvActorsFromBaseName(ts_Actor* ts, int thread) {
     int count = 0;
     int owned;
     char* name = ts_PopString(ts, thread, &owned);
-    if (name && strcasecmp(name, "")) count = CActorMgr__FindSimplesByPrefix((Array<CActor*>*)list, name);
+    if (name && strcasecmp(name, "")) count = CActorMgr__FindSimplesByPrefix(ARRAY_FROM_LIST(CActor, list), name);
     if (owned && name) delete[] name;
     ts_PushInt(ts, thread, count);
 }
@@ -130,7 +130,7 @@ void List__FillWithNamedPointsFromBaseName(ts_Actor* ts, int thread) {
     int count = 0;
     int owned;
     char* name = ts_PopString(ts, thread, &owned);
-    if (name && strcasecmp(name, "")) count = NamedPoint__FindAllByPrefix(&gDataPath, (Array<NamedPoint*>*)list, name, 0);
+    if (name && strcasecmp(name, "")) count = NamedPoint__FindAllByPrefix(&gDataPath, ARRAY_FROM_LIST(NamedPoint, list), name, 0);
     if (owned && name) delete[] name;
     ts_PushInt(ts, thread, count);
 }

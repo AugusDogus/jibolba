@@ -47,6 +47,7 @@ static inline float ScriptCell__Bits(const void* p)
     __builtin_memcpy(&f, &cell, 4);
     return f;
 }
+#define PORT_CELL_OF(p) ((int)ScriptCell__From(p))
 #define PORT_PTR(T, v) ((T*)ScriptCell__Pointer((U32)(v)))
 #define PORT_CELL(T, c) PORT_PTR(T, *(U32*)&(c))
 #define PORT_SET_CELL(T, c, p) (*(U32*)&(c) = ScriptCell__From(p))

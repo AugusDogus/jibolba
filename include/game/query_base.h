@@ -128,7 +128,7 @@ inline void CQuery::Ignore(CActor* actor)
         ignored = 0;
         ownsIgnored = 0;
     } else {
-        ignored = MakeIgnoreList(gCollisionPool, actor, 0);
+        ignored = MakeIgnoreList(gCollisionPool, actor, (CActor*)0);
         MarkPool* p = gCollisionPool;
         ownsIgnored = 1;
         mark.Set(p);

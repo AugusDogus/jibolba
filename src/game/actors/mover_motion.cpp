@@ -14,6 +14,14 @@ extern char CStageEntity__vtable[], CQuery__vtable[], CQueryLine__vtable[];
 }
 
 // CQueryLine once more, for the feelers of CMover__AvoidWalls, which need the constructors to store in this order.
+#if __GNUC__ >= 3
+// The console's copies of the classes store their vtable pointers by hand. The PC uses the classes themselves.
+struct Feeler : CQueryLine {
+    float T() const { return ray.t; }
+    float Length() const { return ray.dir.Length(); }
+    int GetNormal(Vec3f& out) const { return GetHitNormal(ray, out); }
+};
+#else
 struct FeelerType {
     S32 value, mask, childMask, childShift;
     FeelerType& operator=(const FeelerType& o)
@@ -101,6 +109,7 @@ struct Feeler : FeelerLine {
     ~Feeler() { CQueryLine__dtor(this, 0); }
 };
 SIZE_CHECK(Feeler, 0x90);
+#endif
 static inline int HasLayer(const Flags& layers, const Flags& layer)
 {
     int r = 1;
@@ -313,7 +322,7 @@ void CMover::PostUpdate()
             if (GetVelocity()->y < gravity * 0.1f) height -= GetVelocity()->y * gTime.dt;
             gCollision->pool.Rewind();
             CQueryXZ query;
-            query.SetIgnored((IgnoreList*)CCollisionMgr__MakeIgnoreList(this, ignoreSupport, 0), 0);
+            query.SetIgnored((IgnoreList*)CCollisionMgr__MakeIgnoreList(this, ignoreSupport, (CActor*)0), 0);
             query.excludeMask = kLayer02000000;
             query.Above(CActor::pos, height);
             RayHit hit;

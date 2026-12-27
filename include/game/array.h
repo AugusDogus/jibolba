@@ -135,4 +135,7 @@ template <class T> struct Array {
 typedef Array<S32> ArrayS32;
 SIZE_CHECK(ArrayS32, 0x18);
 OFFSET_CHECK(ArrayS32, owns, 0x14);
+#if __GNUC__ >= 3
+#include "port/script_list.h"
+#endif
 #endif

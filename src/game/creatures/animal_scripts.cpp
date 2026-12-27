@@ -213,7 +213,7 @@ void Animal__CheckCollision(ts_Actor* ts, int thread)
 void Animal__InitHeadControl(ts_Actor* ts, int thread)
 {
     CSimple* self = Self(ts);
-    int handle = 0;
+    PointerBits handle = 0;
     AnimMixer__AddAnimation(self->ts->mixer, (AnimGroupFunc)Animal__UpdateHeadControl, (ArgValue)self, 3, 8, 0, (GP(AnimMixerEntry)*)&handle);
     self->ts->scriptFlags &= ~kHeadControl;
     switch (self->actorType) {

@@ -32,7 +32,7 @@ static inline int IsRemoved(CAvatar* avatar)
 
 static inline void SetMountShape(CAvatar* avatar, int x)
 {
-    S32 v = x;
+    PointerBits v = x;
     avatar->mountShape->Set(&v);
 }
 

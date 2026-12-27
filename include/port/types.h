@@ -119,6 +119,9 @@ typedef __SIZE_TYPE__ USize;              // what sizeof gives: unsigned int on 
 #define PORT_BITS(p) (*(float*)&(p))           // a pointer as the value of such a cell
 #define PORT_FN(F, v) ((F)(v))                 // a function from its value in the table of the natives
 #define PORT_FN_ADDR(f) (f)
+#define PORT_CELL_OF(p) (*(int*)&(p))          // the value that stands for a pointer
+#define LIST_OF(T) Array<T*>                   // a list of a script whose items are pointers
+#define ARRAY_FROM_LIST(T, list) ((Array<T*>*)(list))     // a list of a script as an array of pointers
 #else
 #include "port/script_cell.h"
 #endif

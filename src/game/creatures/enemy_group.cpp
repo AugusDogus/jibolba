@@ -16,6 +16,13 @@ static inline const Vec3f& Position(const CEnemy* enemy) { return enemy->CActor:
 extern "C" {
 extern char CStageEntity__vtable[], CQuery__vtable[], CQueryLine__vtable[], SingleShapeInterface__vtable[], PooledListChunk__vtable[];
 }
+#if __GNUC__ >= 3
+// The console's copies of the classes store their vtable pointers by hand. The PC uses the classes themselves.
+typedef CQueryLine EnemyLineQuery;
+#define RAY_OF(query) (query).GetRay()
+typedef PooledListChunk LineQueryResult;
+#else
+#define RAY_OF(query) (query).GetRay().Ref()
 struct LineRay : CollisionShape {
     Vec3f start, dir;
     Bits flags;
@@ -131,6 +138,7 @@ struct LineQueryResult {
     LineQueryResult(MarkPool* p) { pool = p; vtable = PooledListChunk__vtable; items = 0; }
 };
 SIZE_CHECK(LineQueryResult, 0x18);
+#endif
 static inline LineQueryResult* NewResult(MarkPool* p)
 {
     if (p) return new (p) LineQueryResult(p);
@@ -150,7 +158,7 @@ static inline LineQueryResult* Find(CCollisionMgr* world, EnemyLineQuery* query)
 }
 static inline int Cast_EnemyGroup(EnemyLineQuery& query, RayHit& hit)
 {
-    return hit.Fill((RayShape&)query.GetRay().Ref(), (PooledListChunk*)Find(gCollision, &query));
+    return hit.Fill((RayShape&)RAY_OF(query), (PooledListChunk*)Find(gCollision, &query));
 }
 
 extern "C" {

@@ -9,7 +9,7 @@ CActorSoundEmitter::CActorSoundEmitter(CActor* actor, int group)
 {
     voice = 0;
     owner = actor;
-    player = (ActorSfxPlayer*)Audio__CreateActorSfxPlayer(gSound, actor->ts->actorInfo.name, (const char*)group);
+    player = (ActorSfxPlayer*)Audio__CreateActorSfxPlayer(gSound, actor->ts->actorInfo.name, PORT_PTR(const char, group));
     Sfx3DPlayer__SetFrame(player, &owner->rot, &owner->pos);
     Sfx3DPlayer__SetFrameVelocity(player, &owner->vel);
 }

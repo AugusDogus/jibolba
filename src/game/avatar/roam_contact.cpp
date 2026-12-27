@@ -409,7 +409,7 @@ void AvatarModeRoam__Hit(AvatarModeRoam* self, const Vec3f* pos, const Vec3f* di
     int b)
 {
     // The state may take the hit itself; it gets the same arguments.
-    if (self->state->OnHit((int)(ArgBits)pos, (int)(ArgBits)dir, kind, a, speed, damage, (U32*)b) != 0) return;
+    if (self->state->OnHit((int)(ArgBits)pos, (int)(ArgBits)dir, kind, a, speed, damage, PORT_PTR(U32, b)) != 0) return;
     if (AvatarModeRoam__GetStateId(self) == AVATAR_ROAM_SHEEP) return;
     if (AvatarModeRoam__GetStateId(self) == AVATAR_ROAM_CARRY) AvatarRoamBoomDust__BreakBarrel(&self->carry);
     if (AvatarModeRoam__GetStateId(self) == AVATAR_ROAM_FLEA) {

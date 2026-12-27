@@ -32,7 +32,7 @@ static inline int HasType(const CSimple* actor, int type) { return actor->actorT
 extern "C" {
 // Adds the tentacles and tentacle cannons whose strParent names this actor to an array and pushes their number.
 void Nightmare__FillSrLacList(ts_Actor* ts, int thread) {
-    Array<CActor*>* list = (Array<CActor*>*)ts_PopInt(ts, thread);
+    LIST_OF(CActor)* list = (LIST_OF(CActor)*)ts_PopInt(ts, thread);
     int count = 0;
     int owned1;
     CActor* found1;
@@ -68,7 +68,7 @@ void Nightmare__FillSrLacList(ts_Actor* ts, int thread) {
 
 // Adds the actors of type nightmare_object to an array and pushes their number.
 void Nightmare__FillListWithNightmareObjects(ts_Actor* ts, int thread) {
-    Array<CActor*>* list = (Array<CActor*>*)ts_PopInt(ts, thread);
+    LIST_OF(CActor)* list = (LIST_OF(CActor)*)ts_PopInt(ts, thread);
     int count = 0;
     CActor* found1;
     CActor* found2;

@@ -327,7 +327,7 @@ extern "C" int MoverNavigator__ProbeDirection(MoverNavigator* nav, float yaw, fl
     CQueryLine query;
     query.GetRay().Set(from, dir);
     query.GetRay().SetMode(kRayAny);
-    query.SetIgnored((IgnoreList*)CCollisionMgr__MakeIgnoreList(nav->owner, (CActor*)nav->ignore[0], (CActor*)nav->ignore[1], (CActor*)nav->ignore[2], 0), 0);
+    query.SetIgnored((IgnoreList*)CCollisionMgr__MakeIgnoreList(nav->owner, (CActor*)nav->ignore[0], (CActor*)nav->ignore[1], (CActor*)nav->ignore[2], (CActor*)0), 0);
     bool hit = gCollision->Find(&query) != 0;
     nav->probed |= bit;
     if (hit) nav->blocked |= bit;

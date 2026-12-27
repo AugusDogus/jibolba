@@ -15,6 +15,9 @@
 #include "game/world.h"
 #include "game/data/built_in_files.h"
 
+#if __GNUC__ >= 3
+#define DiscMessage DiscMessage_GameStartup      // two files have a class of this name
+#endif
 struct DiscMessage {
     TextItem text;
 

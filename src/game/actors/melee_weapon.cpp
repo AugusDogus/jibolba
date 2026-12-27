@@ -175,6 +175,15 @@ struct IgnoredActors {
     }
 };
 
+#if __GNUC__ >= 3
+// The console's copies of the classes store their vtable pointers by hand. The PC uses the classes themselves.
+typedef CQuery HitQuery;
+typedef CQueryLine LineQuery;
+class BoxQuery : public CQueryObb {
+public:
+    OwnedObbShape& Box() { return box; }
+};
+#else
 // CQuery.
 class HitQuery : public CStageEntity {
 public:
@@ -279,7 +288,7 @@ SIZE_CHECK(BoxQuery, 0xB4);
 #if __GNUC__ < 3
 __asm__(".set _vt.8BoxQuery,_vt.9CQueryObb");     // the vtable of the real class, which this file has too
 #endif
-
+#endif
 // CCollisionMgr::Find.
 static inline PooledListChunk* Find(HitQuery* query)
 {
@@ -294,10 +303,12 @@ static inline PooledListChunk* Find(HitQuery* query)
     }
     return result;
 }
+#if __GNUC__ < 3
 static inline int Cast(LineQuery& query, RayHit& hit)
 {
     return hit.Fill(query.GetRay(), Find(&query));
 }
+#endif
 
 // Copies the box and the frame that `from` points to.
 static inline void SetBox(OwnedObbShape& box, const ObbShape& from)

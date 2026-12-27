@@ -504,7 +504,7 @@ extern "C" int WeaponRegistry__Load(WeaponRegistry* self, WeaponRecord* records,
                     ModelRef* ref;
                     if (r->inReplaceDir) ref = Model__LoadFromDirectory("Replace\\", r->model, 0, 0);
                     else ref = Model__LoadFromDirectory("Weapons\\", r->model, 0, 0);
-                    r->params.modelId = *(int*)ref;
+                    r->params.modelId = PORT_CELL_OF(ref->model);
                 } else {
                     r->params.modelId = (int)(ArgBits)r->model;
                 }

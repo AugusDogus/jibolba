@@ -651,7 +651,7 @@ static inline void Ignore(CQuery& q, CActor* actor)
         q.ownsIgnored = 0;
         return;
     }
-    q.ignored = CQuery::MakeIgnoreList(gCollisionPool, actor, 0);
+    q.ignored = CQuery::MakeIgnoreList(gCollisionPool, actor, (CActor*)0);
     q.ownsIgnored = 1;
     MarkPool* p = gCollisionPool;
     Release(q.mark);

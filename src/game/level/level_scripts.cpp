@@ -103,7 +103,7 @@ void Avatar__SetUseEvent(ts_Actor* ts, int thread) {
 
 // Fills the second array with the script variable ID, modulo 100, of each actor of the first.
 void AnmlTmpl__CreateCollLayerList(ts_Actor* ts, int thread) {
-    Array<CActor*>* actors = (Array<CActor*>*)ts_PopInt(ts, thread);
+    LIST_OF(CActor)* actors = (LIST_OF(CActor)*)ts_PopInt(ts, thread);
     Array<int>* layers = (Array<int>*)ts_PopInt(ts, thread);
     layers->Clear();
     int count = actors->count;
