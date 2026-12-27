@@ -1,0 +1,21 @@
+# The native port
+
+The game's C++ source from [tak2](https://github.com/AugusDogus/tak2), compiled for this computer. The older app in `runtime/` runs translated machine code; it stays the reference until this one replaces it.
+
+| Folder | What it has |
+|---|---|
+| `src/data` | conversion of the disc's data, script cells, the game's heap |
+| `src/sdk` | the console's libraries, one file for each |
+| `src/libc` | names that C and C++ parts of the game share, the console's C library where its results matter |
+| `src/probe` | check of the order in which the game's units start |
+| `tests` | programs and data of the checks |
+| `tools/check` | builds and checks everything |
+
+```sh
+cmake -S . -B build/native/san -G Ninja -DJIBOLBA_SANITIZE=ON     # or build/native/opt without the option
+cmake --build build/native/san
+build/native/san/level_run IMAGE ST1D1 1500 --input 7
+tools/check quick
+```
+
+The build looks for tak2 in `extern/tak2`, then beside this folder (`../tak2`), or at `-DTAK2_DIR=`. It needs clang, and three files that tak2's own build takes from your `main.dol`.
