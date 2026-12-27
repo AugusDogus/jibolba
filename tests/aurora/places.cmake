@@ -3,7 +3,7 @@
 if(NOT TARGET script_run OR NOT TARGET picture_run)
   return()
 endif()
-add_executable(place_run EXCLUDE_FROM_ALL tests/aurora/picture_run.cpp tests/scripts/script_log.cpp $<TARGET_OBJECTS:port>)
+add_executable(place_run EXCLUDE_FROM_ALL tests/aurora/picture_run.cpp tests/scripts/script_log.cpp tests/scripts/old_memory.cpp $<TARGET_OBJECTS:port>)
 foreach(property INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
   get_target_property(value script_run ${property})
   set_property(TARGET place_run PROPERTY ${property} "${value}")

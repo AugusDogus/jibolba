@@ -15,7 +15,7 @@
 //                           picture at the size of --size. light highlights anisotropy occlusion=N bloom=N sharpening=N natural=N vivid=N warm=N resolution=N msaa=N
 //   --change-look RETRACE WORDS     another Look from this retrace on (msaa stays)
 // place_run is the same with the logged units of the game (tests/scripts), for comparisons with the reference (places.py): state.tsv has all random numbers, and
-//   --old-memory N,N,...    these enemies (CActor::serial) do not begin, because on the console old memory was in their state (tests/state/state_run.cpp); N=P: it was P in their phase
+//   --old-memory N,N=P,...  what the console's memory held for these enemies after the warp (tests/scripts/old_memory.py)
 #include "game/functions.h"
 #include "game/actor.h"
 #include "game/engine.h"
@@ -34,12 +34,12 @@
 #include "tests/aurora/measure.h"
 #include "tests/movies/show_movies.h"
 #ifdef WITH_SCRIPT_LOG
+#include "tests/scripts/old_memory.h"
 #include "tests/scripts/script_log.h"
 #else
 #include "tests/tape/state_line.h"
 #endif
 #include <algorithm>
-#include <map>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
@@ -68,7 +68,6 @@ gx_main::Look sOtherLook;
 [[noreturn]] void Fail(const std::string& why) { fprintf(stderr, "picture_run: %s\n", why.c_str()); _exit(2); }
 
 #ifdef WITH_SCRIPT_LOG
-std::map<int, int> sOldMemory;
 void StartState() { ScriptLog__Start(sOut); }
 void WriteState() { ScriptLog__Retrace(); }
 void WriteWarp(bool begins) { if (begins) ScriptLog__Event("goto", sLevel); gScriptLogQuiet = begins; }     // one event, not the one of the call
@@ -225,14 +224,6 @@ void OnRetrace()
 }
 }
 
-#ifdef WITH_SCRIPT_LOG
-void ScriptLog__OldMemory(CActor* enemy, S32& phase)
-{
-    if (phase != 0 || gRetraces < sWarp) return;
-    if (auto old = sOldMemory.find(enemy->serial); old != sOldMemory.end()) phase = old->second;
-}
-#endif
-
 int main(int argc, char** argv)
 {
     UnitOrder__Check();
@@ -241,7 +232,7 @@ int main(int argc, char** argv)
     sLast = atoi(argv[3]);
     sOut = argv[4];
     gx_main::Settings settings;
-    const char* card = 0;
+    const char *card = 0, *oldMemory = "";
     settings.headless = settings.wait_for_pipelines = true;
     ReadLook("original", settings.look, settings.msaa);
     for (int i = 5; i < argc; i++) {
@@ -264,19 +255,15 @@ int main(int argc, char** argv)
         else if (a == "--look") ReadLook(next(), settings.look, settings.msaa);
         else if (a == "--change-look") { sChangeLook = atoi(next()); unsigned msaa; sOtherLook = settings.look; ReadLook(next(), sOtherLook, msaa); }
 #ifdef WITH_SCRIPT_LOG
-        else if (a == "--old-memory") { 
-            for (char* p = next(); *p; ) {
-                int& phase = sOldMemory[strtol(p, &p, 10)] = -1;
-                if (*p == '=') phase = strtol(p + 1, &p, 10);
-                if (*p == ',') p++;
-                else if (*p) Fail("--old-memory wants numbers");
-            }
-        }
+        else if (a == "--old-memory") oldMemory = next();
 #endif
         else Fail("unknown option " + a);
     }
     std::string error = sTape.Load(argv[2]);
     if (!error.empty()) Fail(error);
+#ifdef WITH_SCRIPT_LOG
+    if (!(error = OldMemory__Set(oldMemory, sWarp)).empty()) Fail(error);
+#endif
     Pad__Play(&sTape);
     StartState();
     Disc__Open(argv[1]);

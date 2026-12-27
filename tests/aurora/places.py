@@ -28,6 +28,8 @@ from PIL import Image
 import tapes
 
 HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE + "/../scripts")
+from old_memory import old_memory  # noqa: E402
 ROOT = os.path.realpath(os.path.join(HERE, "../.."))
 CACHE = os.path.expanduser("~/.cache/jibolba")
 REF = os.path.realpath(os.environ.get("REF", CACHE + "/reference"))
@@ -63,18 +65,6 @@ def read_places():
         place = next(p for p in places if p.name == name)
         place.known.append((None if retrace == "*" else int(retrace), [int(x) for x in rectangle.split(",")]))
     return places
-
-
-def old_memory(image):
-    """The enemies that do not begin in the reference, because CEnemy::Setup finds old memory in their state (tests/state/state_run.cpp): they are still in
-    state 0, and the phase, which is also old memory, or the one before it is not 0. The offsets are those of the console (enemy_class.h, actor_base.h)."""
-    vtable = int(re.search(r"^CEnemy__vtable = \S+:0x(\w+);", open(ROOT + "/config/G2FE78/symbols.txt").read(), re.M)[1], 16)
-    words = np.fromfile(image, dtype=">u4")
-    objects = np.nonzero(words == vtable)[0] - 0x30 // 4
-    objects = objects[(objects >= 0) & (objects + 0x940 // 4 < len(words))]
-    serial, state, phase, before = (words[objects + offset // 4] for offset in (0x110, 0x928, 0x934, 0x93C))
-    old = (state == 0) & ((phase != 0) | (before != 0))
-    return ",".join(f"{n}={int(p)}" if p else str(n) for n, p in sorted(zip(serial[old], phase[old].astype(np.int32))))
 
 
 def read_state(path):
