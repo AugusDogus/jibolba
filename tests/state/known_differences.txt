@@ -91,7 +91,6 @@ EnemyGroupMember.statePhase	*	*	CEnemy::CEnemy sets these members to 0 on the ho
 EnemyGroupMember.since	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
 EnemyGroup.updateTime	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
 FloatingBody.hovering	*	*	set to 0 on the host; the console does not set it before it is needed
-FollowCamera.crumb	*	*	no breadcrumb (-1) on the host until the first detour; the console has old memory there
 AvatarUpdraftSquirrel.excessAngle	*	*	set to 0 on the host; the console does not set it before it is needed
 CExploder.spawnFloaters	*	*	set to 0 on the host; the console does not set it before it is needed
 CRope.autoSwingStrength	*	*	set to 0 on the host; the console does not set it before it is needed
