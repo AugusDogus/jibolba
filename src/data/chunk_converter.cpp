@@ -1130,6 +1130,13 @@ std::string Database__FindFault(const char* data, U32 size)
     return "";
 }
 
+void Database__ReportMissingItem(const DatabaseTable* table, int index)
+{
+    char text[120];
+    snprintf(text, sizeof(text), "a loaded file has a table of %d items, and item %d of it is wanted", table->count, index);
+    Report(text);
+}
+
 void Database__CheckFile(const char* name, const char* data, int size)
 {
     std::string fault = Database__FindFault(data, size);

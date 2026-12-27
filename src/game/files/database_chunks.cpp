@@ -138,6 +138,12 @@ void* dblGetItem(DatabaseTable* table, int index)
 {
     if (!table) return 0;
     index &= 0xFFFFFF;
+#if __GNUC__ >= 3
+    if (index >= table->count) {
+        Database__ReportMissingItem(table, index);
+        return 0;
+    }
+#endif
     switch (table->flags & (kTablePointers | kTableRecords)) {
     case kTablePointers:
         return table->items[index];

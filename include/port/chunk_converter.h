@@ -9,6 +9,8 @@
 char* Chunk__ToHost(DatabaseFile* owner, DatabaseChunk* chunk, const char* data);
 // Checks the heads of a database file and of its chunks before the first of them is read. Reports a fault as Chunk__ToHost does.
 void Database__CheckFile(const char* name, const char* data, int size);
+// A loaded table is asked for an item that it does not have. Reports a fault as Chunk__ToHost does.
+void Database__ReportMissingItem(const DatabaseTable* table, int index);
 // Frees the blocks of a file.
 void Chunk__FreeBlocks(DatabaseFile* owner);
 // Frees the last converted chunk, which its loader has copied or dropped.
