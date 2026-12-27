@@ -19,3 +19,4 @@ licenses; the GPL-3.0 is compatible with each license named here.
 | XML reader | `src/xml/` | written for this project, partly after [thebabyhippo303/dbzsagas-decomp](https://github.com/thebabyhippo303/dbzsagas-decomp) (CC0 1.0) |
 | Picture at the top of the README | `assets/banner.jpg` | screenshot of the game's title screen; the logo and the art belong to the game's rights holders and are not covered by this project's licence |
 | Build tools downloaded by `configure.py` (decomp-toolkit, objdiff, wibo, binutils, compilers) | `build/` | their own licenses; the SN ProDG and Metrowerks compilers are proprietary and fetched from the usual decomp mirrors, not redistributed here |
+| [minicoro](https://github.com/edubart/minicoro), commit 02dad0f8 | `src/third_party/minicoro.h`, unchanged | public domain / MIT No Attribution (Eduardo Bart) |
