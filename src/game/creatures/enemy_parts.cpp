@@ -296,12 +296,19 @@ static inline void SetMass(CRigidBody* body, float mass)
 }
 
 extern "C" {
+#if __GNUC__ >= 3
+int Cast__Has(CActorMgr* self, const CActor* actor);
+#endif
+
 // Lets go of all body parts, which then fade out.
 void CEnemy__ReleaseBodyParts(CEnemy* self, float fadeTime)
 {
     if (!self->pieces) return;
     do {
         EnemyPiece* next = self->pieces->next;
+#if __GNUC__ >= 3
+        if (self->pieces->body && !Cast__Has(gActorMgr, self->pieces->body)) self->pieces->body = 0;
+#endif
         if (self->pieces->body && !IsGone(self->pieces->body)) FadeOut(self->pieces->body, fadeTime);
         MemFree(self->pieces);
         self->pieces = next;

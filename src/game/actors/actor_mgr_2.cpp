@@ -107,6 +107,17 @@ void Cast__Clear(CActorMgr* self)
     ActorList__Clear(&self->all);
 }
 
+#if __GNUC__ >= 3
+// Is there still such an actor? A world that ends deletes its actors in the order of their list and tells nobody, so one may outlive another whose
+// address it holds. The console then reads and writes freed memory.
+int Cast__Has(CActorMgr* self, const CActor* actor)
+{
+    for (ActorListNode* node = self->all.head; node; node = node->next)
+        if (node->actor == actor) return 1;
+    return 0;
+}
+#endif
+
 // Adds an active actor that collides with others.
 void Cast__AddProtagonist(CActorMgr* self, CProtagonist* actor)
 {
