@@ -2,10 +2,12 @@
 #include "game/functions.h"
 #include "game/files.h"
 #include "ar.h"
+#include "disc_image.h"
 #include "dvd.h"
 #include "os_thread.h"
 #include "vi.h"
 #include <map>
+#include <mutex>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -15,13 +17,18 @@ DiscStream gDiscStream;
 
 namespace {
 struct DiscFile { std::string name; U32 offset, size; bool directory; };
-FILE* sDisc;
+std::unique_ptr<DiscImage> sDisc;
+std::mutex sDiscLock;                   // sound and movies may read on threads of their own
 std::map<std::string, int> sEntries;    // by path, in lower case, with /
 std::vector<DiscFile> sFiles;           // in the order of the disc's table
 int sDriveStatus;                       // -1 after a read that failed, as on the console: only a restart helps
 
 U32 Big(const U8* p) { return (U32)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
-bool ReadImage(FILE* image, void* to, U32 offset, U32 size) { return !fseek(image, (long)offset, SEEK_SET) && fread(to, 1, size, image) == size; }
+bool ReadDisc(void* to, U32 offset, U32 size)
+{
+    std::lock_guard<std::mutex> lock(sDiscLock);
+    return sDisc && sDisc->Read(to, offset, size);
+}
 std::string Lower(std::string s)
 {
     for (char& c : s) c = c == '\\' ? '/' : c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c;
@@ -29,7 +36,7 @@ std::string Lower(std::string s)
 }
 
 // The table of files: 12 bytes for each entry, then the names. A directory has the number of the entry behind its last one.
-bool ReadTable(const std::vector<U8>& table)
+bool ReadTable(const std::vector<U8>& table, std::vector<DiscFile>* filesOut, std::map<std::string, int>* entriesOut)
 {
     if (table.size() < 12) return false;
     U32 count = Big(&table[8]);
@@ -60,9 +67,18 @@ bool ReadTable(const std::vector<U8>& table)
             entries[path + Lower(file.name)] = i;
         }
     }
-    sFiles.swap(files);
-    sEntries.swap(entries);
+    filesOut->swap(files);
+    entriesOut->swap(entries);
     return true;
+}
+
+// The name of a disc for the player, from its head.
+std::string TitleOf(const U8* head)
+{
+    std::string id, title;
+    for (int i = 0; i < 6; i++) id += head[i] > ' ' && head[i] < 0x7F ? (char)head[i] : '?';
+    for (int i = 0x20; i < 0x60 && head[i]; i++) title += head[i] >= ' ' && head[i] < 0x7F ? (char)head[i] : '?';
+    return title.empty() ? id : title + ", " + id;
 }
 
 // The port's part of a command block, in the 0x2C bytes that belong to the library.
@@ -92,34 +108,55 @@ int ReadInPieces(int entry, unsigned offset, char* to, unsigned size)
 
 std::string Disc__TryOpen(const char* path)
 {
-    std::string p = path;
-    FILE* image = fopen(path, "rb");
-    if (!image) return "The disc image " + p + " is not there or cannot be read.";
-    std::string problem;
+    const std::string p = path;
+    std::unique_ptr<DiscImage> image = gOpenFile(p);
     U8 head[0x440];
-    std::vector<U8> table;
+    if (!image || !image->Read(head, 0, 1)) return "The disc image " + p + " is not there or cannot be read.";
+    auto isDisc = [&] { return image->Read(head, 0, sizeof(head)) && Big(head + 0x1C) == 0xC2339F3D; };
+    bool packed = false;
+    if (!isDisc()) {
+        std::string reason;
+        if (gUnpackImage) image = gUnpackImage(std::move(image), &reason);
+        if (!gUnpackImage || !image || !isDisc()) {
+            if (!reason.empty()) fprintf(stderr, "%s: %s\n", path, reason.c_str());
+            return p + " is not a GameCube disc image, or it is damaged." + (gUnpackImage ? "" :
+                " Files of the kinds .rvz, .ciso and .gcz have to be converted to .iso first, for example with Dolphin.");
+        }
+        packed = true;
+    }
+    if (memcmp(head, "G2FE78", 6)) {
+        bool region = !memcmp(head, "G2F", 3);
+        return p + (region ? " is this game for another part of the world (" : " is another disc (") + TitleOf(head) + ").";
+    }
+    if (head[6] || head[7]) return p + " is another edition of the game (disc " + std::to_string(head[6] + 1) + ", revision " + std::to_string(head[7]) + "), which this app does not know.";
+
     const std::string cut = p + " is not complete. Copy it again.";
-    if (!ReadImage(image, head, 0, sizeof(head)) || Big(head + 0x1C) != 0xC2339F3D)
-        problem = p + " is not a GameCube disc image. Files of the kinds .rvz, .ciso and .gcz have to be converted to .iso first, for example with Dolphin.";
-    else if (memcmp(head, "G2FE78\0\0", 8))
-        problem = p + " is another disc (" + std::string((const char*)head, 6) + "). The game needs Tak 2: The Staff of Dreams, USA (G2FE78).";
-    else {
-        U32 size = Big(head + 0x428);
-        if (size <= 1 << 24) table.resize(size);
-        if (!ReadImage(image, table.data(), Big(head + 0x424), table.size()) || !ReadTable(table)) problem = cut;
+    std::vector<U8> table;
+    std::vector<DiscFile> files;
+    std::map<std::string, int> entries;
+    U32 size = Big(head + 0x428);
+    if (size <= 1 << 24) table.resize(size);
+    if (!image->Read(table.data(), Big(head + 0x424), table.size()) || !ReadTable(table, &files, &entries)) return cut;
+    // A copy that was cut short has the program and the table, which lie in front, but not all levels. The size of a packed image is only what it says of itself.
+    long long end = 0;
+    for (const DiscFile& file : files) if (!file.directory && (long long)file.offset + file.size > end) end = (long long)file.offset + file.size;
+    U8 last;
+    if (image->Size() < end || (packed && end && !image->Read(&last, end - 1, 1))) return cut;
+
+    {
+        std::lock_guard<std::mutex> lock(sDiscLock);
+        sDisc.swap(image);
     }
-    if (problem.empty()) {
-        // A copy that was cut short has the program and the table, which lie in front, but not all levels.
-        long long end = 0;
-        for (const DiscFile& file : sFiles) if (!file.directory && (long long)file.offset + file.size > end) end = (long long)file.offset + file.size;
-        if (fseek(image, 0, SEEK_END) || ftell(image) < end) problem = cut;
+    const std::string problem = Program__TakeFiles();
+    if (!problem.empty()) {
+        std::lock_guard<std::mutex> lock(sDiscLock);
+        sDisc.swap(image);
+        return p + problem;
     }
-    if (!problem.empty()) { fclose(image); return problem; }
-    if (sDisc) fclose(sDisc);
-    sDisc = image;
+    sFiles.swap(files);
+    sEntries.swap(entries);
     sDriveStatus = 0;
-    problem = Program__TakeFiles();
-    return problem.empty() ? problem : p + problem;
+    return "";
 }
 
 void Disc__Open(const char* path)
@@ -147,7 +184,7 @@ int Disc__ReadFile(int entry, unsigned offset, void* to, unsigned size)
     const DiscFile& file = sFiles[entry];
     unsigned rest = offset < file.size ? file.size - offset : 0;
     if (size > rest) size = rest;
-    if (ReadImage(sDisc, to, file.offset + offset, size)) return size;
+    if (ReadDisc(to, file.offset + offset, size)) return size;
     fprintf(stderr, "The disc image cannot be read (file %s, %u bytes from %u). It was changed, or its drive is gone. Start the game again when it is back.\n",
         file.name.c_str(), size, offset);
     return kFatalError;
@@ -166,12 +203,12 @@ std::vector<char> Disc__Read(const std::string& name)
 std::vector<unsigned char> Disc__ReadProgram(unsigned address, unsigned size)
 {
     U8 place[4], head[18 * 3 * 4];
-    if (!ReadImage(sDisc, place, 0x420, 4) || !ReadImage(sDisc, head, Big(place), sizeof(head))) return {};
+    if (!ReadDisc(place, 0x420, 4) || !ReadDisc(head, Big(place), sizeof(head))) return {};
     for (int i = 0; i < 18; i++) {
         U32 start = Big(head + 72 + i * 4), length = Big(head + 144 + i * 4);
         if (address < start || address - start > length || size > length - (address - start)) continue;
         std::vector<unsigned char> data(size);
-        if (!ReadImage(sDisc, data.data(), Big(place) + Big(head + i * 4) + (address - start), size)) return {};
+        if (!ReadDisc(data.data(), Big(place) + Big(head + i * 4) + (address - start), size)) return {};
         return data;
     }
     return {};

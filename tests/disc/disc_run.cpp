@@ -179,7 +179,9 @@ void TestDamaged(const char* image)
     long program = place[0] << 24 | place[1] << 16 | place[2] << 8 | place[3];
     long table = place[4] << 24 | place[5] << 16 | place[6] << 8 | place[7];
     CHECK(Damaged(image, folder, 0, 0, 0, length).empty());
-    CHECK(Damaged(image, folder, 0, "GALE01", 6, length).find("another disc (GALE01)") != std::string::npos);
+    CHECK(Damaged(image, folder, 0, "GALE01", 6, length).find("another disc (Tak 2: The Staff of Dreams, GALE01)") != std::string::npos);
+    CHECK(Damaged(image, folder, 0, "G2FP78", 6, length).find("another part of the world") != std::string::npos);
+    CHECK(Damaged(image, folder, 7, "\1", 1, length).find("revision 1") != std::string::npos);
     CHECK(Damaged(image, folder, 0x1C, "\0\0\0\0", 4, length).find("not a GameCube disc") != std::string::npos);
     CHECK(Damaged(image, folder, 0, 0, 0, 100).find("not a GameCube disc") != std::string::npos);
     CHECK(Damaged(image, folder, 0, 0, 0, table + 100).find("not complete") != std::string::npos);
