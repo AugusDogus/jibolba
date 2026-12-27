@@ -26,7 +26,7 @@
 #             and arm64 Linux (QEMU)
 #   pictures  not in m1: the picture tests of Aurora (tests/aurora/check.sh), which need a graphics card; PLACES=none leaves out the comparison with the reference
 #   m1        all of the above but pictures: what milestone 1 of the port has to reach. The same without a part
-#   quick     source, stubs, build of san and of the program of "functions", names of classes, libc with 200,000 calls, disc, heap and 300 pictures of each level with random input
+#   quick     source, stubs, build of san, names of classes, libc with 200,000 calls, 20 calls of each of the single functions, disc, heap and 300 pictures of each level with random input
 # Environment: TAK2_DIR (default extern/tak2 or ../tak2), TAK2_ISO (default orig/G2FE78/game.iso of tak2), JOBS (default 6), INPUT (seed, default 7),
 #   LEVELS (default all), WINDOWS=0 (levels without Wine). Output of the runs: build/native/levels. REF_TAPES (default ../../../reference/tapes, if it is there): more tapes to read and write.
 set -u
@@ -209,8 +209,13 @@ state() { iso && reference && TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J SHOW=12 tests/st
 systems() { iso && TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J tools/cross --run; }
 pictures() { iso && TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J tests/aurora/check.sh; }
 stubs() { TAK2_DIR=$T JOBS=$J tools/stubs --prototypes | sed "s/; not used by a unit:.*//"; return "${PIPESTATUS[0]}"; }
+single_functions() {    # a short run of "functions", for quick
+    local o=$L/functions/quick.txt
+    build/native/san/function_run "$T/build/G2FE78/main.dol" "$T/config/G2FE78/symbols.txt" --jobs "$J" --known tests/functions/known.txt --times 20 > "$o" 2> "$o.err" && ! grep -q 'runtime error:' "$o.err" && { tail -1 "$o"; return; }
+    grep -A1 -E '^BAD|did not reach' "$o" | cut -c1-240 | head -20; grep 'runtime error:' "$o.err" | clean | sort -u | cut -c1-200 | head -5; tail -1 "$o"; return 1
+}
 quick() {
-    source_ && stubs && build_one san && names && libc san && iso && function_run san || return 1
+    source_ && stubs && build_one san && names && libc san && iso && function_run san && single_functions || return 1
     heap san || return 1
     disc & local d=$!; run_levels quick 300 --input "${INPUT:-7}"; local a=$?; wait $d && [ $a = 0 ]
 }
