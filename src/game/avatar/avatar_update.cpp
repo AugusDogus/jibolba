@@ -607,8 +607,8 @@ void CAvatar::PostUpdate()
     if (feathers) {
         // The second half of the frames is for the other color.
         unsigned count = (U32)feathers->file->count >> 1;
-        if (hasFeatherColor) TextureAnim__SetFrame(feathers, (U16)(health / maxHealth * (float)(count - 1) + (float)count));
-        else TextureAnim__SetFrame(feathers, (U16)(health / maxHealth * (float)(count - 1)));
+        if (hasFeatherColor) TextureAnim__SetFrame(feathers, (U16)ToS32(health / maxHealth * (float)(count - 1) + (float)count));
+        else TextureAnim__SetFrame(feathers, (U16)ToS32(health / maxHealth * (float)(count - 1)));
     }
     state->AfterSteps();
     CActor__PostUpdate(this);

@@ -78,10 +78,10 @@ int AvatarModeFloat__TouchSurface(AvatarModeFloat* mode, int surface, const Vec3
 // a line of the character; the line of the character that is played has a prefix. animation is -1 for none.
 void AvatarModeFloat__PlayEvent(AvatarModeFloat* mode, const char* name, int animation, float damage)
 {
-    if ((int)(damage * 100.0f) > 0) {
+    if (ToS32(damage * 100.0f) > 0) {
         float change = -damage;
         CAvatar__AdjustHealth(mode->avatar, change);
-        CEventDispatcher__SendToAll(&gEvents, EVENT_TO_ACTORS | 0xDB, (void*)(IdBits)(int)(change * 100.0f), mode->avatar);
+        CEventDispatcher__SendToAll(&gEvents, EVENT_TO_ACTORS | 0xDB, (void*)(IdBits)ToS32(change * 100.0f), mode->avatar);
     }
     if (name) {
         float volume = 1.0f;

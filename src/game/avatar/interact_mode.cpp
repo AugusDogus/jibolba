@@ -421,7 +421,7 @@ static inline void SendAnimationAngle(AvatarInteractState* self)
     unsigned frame = AnimPlayer__GetTicks(&self->avatar->ts->players[0]);
     float a = WrapPi((float)frame / (float)Animation__GetLength(self->avatar->ts->players[0].current) * kTwoPI);
     S32 angle;
-    angle = (int)(a * 1000.0f);
+    angle = ToS32(a * 1000.0f);
     CEventDispatcher__Send(&gEvents, EVENT_TO_ACTORS | EVENT_NEW_STATE, &angle, (CActor*)self, (CSimple*)(CActor*)self->avatar->usedDevice);
 }
 

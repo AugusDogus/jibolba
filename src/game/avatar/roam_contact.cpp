@@ -428,7 +428,7 @@ void AvatarModeRoam__Hit(AvatarModeRoam* self, const Vec3f* pos, const Vec3f* di
         return;
     }
     damage = -damage;
-    if (kind == kWeaponGroundLightning) CEventDispatcher__SendToAll(&gEvents, EVENT_TO_ACTORS | 0xDB, (void*)(IdBits)(int)damage, (CActor*)self);
+    if (kind == kWeaponGroundLightning) CEventDispatcher__SendToAll(&gEvents, EVENT_TO_ACTORS | 0xDB, (void*)(IdBits)ToS32(damage), (CActor*)self);
     CAvatar__AdjustHealth(self->avatar, damage);
     self->avatar->invulnerableTime = 0.5f;
     Vec3f v = -*dir;

@@ -253,12 +253,12 @@ int AvatarInventory__TurnWheel(AvatarInventory* self, int step)
     self->selectedB = b;
     self->selectedA = a;
     if (b) {
-        ItemDisplay__ShowPicture(self->avatar, self->avatar->playerIndex, kItemWheelB[b].icon, (U32)kItemWheelB[b].cost, gItemWheelNamesB[self->selectedB], 0);
-        ItemDisplay__ShowIcon(self->avatar, self->avatar->playerIndex, kAvatarItemDefs[AVATAR_ITEM_FEATHERS].icon, (U32)self->slots[AVATAR_ITEM_FEATHERS].amount, 1);
+        ItemDisplay__ShowPicture(self->avatar, self->avatar->playerIndex, kItemWheelB[b].icon, ToU32(kItemWheelB[b].cost), gItemWheelNamesB[self->selectedB], 0);
+        ItemDisplay__ShowIcon(self->avatar, self->avatar->playerIndex, kAvatarItemDefs[AVATAR_ITEM_FEATHERS].icon, ToU32(self->slots[AVATAR_ITEM_FEATHERS].amount), 1);
         self->showTime = 5.0f;
     } else if (a) {
-        ItemDisplay__ShowPicture(self->avatar, self->avatar->playerIndex, kItemWheelA[a].icon, (U32)kItemWheelA[a].cost, gItemWheelNamesA[self->selectedA], 0);
-        ItemDisplay__ShowIcon(self->avatar, self->avatar->playerIndex, kAvatarItemDefs[AVATAR_ITEM_FEATHERS].icon, (U32)self->slots[AVATAR_ITEM_FEATHERS].amount, 1);
+        ItemDisplay__ShowPicture(self->avatar, self->avatar->playerIndex, kItemWheelA[a].icon, ToU32(kItemWheelA[a].cost), gItemWheelNamesA[self->selectedA], 0);
+        ItemDisplay__ShowIcon(self->avatar, self->avatar->playerIndex, kAvatarItemDefs[AVATAR_ITEM_FEATHERS].icon, ToU32(self->slots[AVATAR_ITEM_FEATHERS].amount), 1);
         self->showTime = 5.0f;
     }
     int any = 0;
@@ -307,8 +307,8 @@ void AvatarInventory__SelectItemB(AvatarInventory* self, int item)
 // Shows an item of row B in the HUD.
 void AvatarInventory__ShowItemB(AvatarInventory* self, int item)
 {
-    ItemDisplay__ShowPicture(self->avatar, self->avatar->playerIndex, kItemWheelB[item].icon, (U32)kItemWheelB[item].cost, gItemWheelNamesB[item], 0);
-    ItemDisplay__ShowIcon(self->avatar, self->avatar->playerIndex, kAvatarItemDefs[AVATAR_ITEM_FEATHERS].icon, (U32)self->slots[AVATAR_ITEM_FEATHERS].amount, 1);
+    ItemDisplay__ShowPicture(self->avatar, self->avatar->playerIndex, kItemWheelB[item].icon, ToU32(kItemWheelB[item].cost), gItemWheelNamesB[item], 0);
+    ItemDisplay__ShowIcon(self->avatar, self->avatar->playerIndex, kAvatarItemDefs[AVATAR_ITEM_FEATHERS].icon, ToU32(self->slots[AVATAR_ITEM_FEATHERS].amount), 1);
     self->showTime = 5.0f;
     self->shownB = item;
     self->showDelayB = 10.0f;
@@ -328,8 +328,8 @@ void AvatarInventory__SelectItemA(AvatarInventory* self, int item)
 // Shows an item of row A in the HUD.
 void AvatarInventory__ShowItemA(AvatarInventory* self, int item)
 {
-    ItemDisplay__ShowPicture(self->avatar, self->avatar->playerIndex, kItemWheelA[item].icon, (U32)kItemWheelA[item].cost, gItemWheelNamesA[item], 0);
-    ItemDisplay__ShowIcon(self->avatar, self->avatar->playerIndex, kAvatarItemDefs[AVATAR_ITEM_FEATHERS].icon, (U32)self->slots[AVATAR_ITEM_FEATHERS].amount, 1);
+    ItemDisplay__ShowPicture(self->avatar, self->avatar->playerIndex, kItemWheelA[item].icon, ToU32(kItemWheelA[item].cost), gItemWheelNamesA[item], 0);
+    ItemDisplay__ShowIcon(self->avatar, self->avatar->playerIndex, kAvatarItemDefs[AVATAR_ITEM_FEATHERS].icon, ToU32(self->slots[AVATAR_ITEM_FEATHERS].amount), 1);
     self->showTime = 5.0f;
     self->shownA = item;
     self->showDelayA = 10.0f;
@@ -439,7 +439,7 @@ int AvatarInventory__Update(AvatarInventory* self)
     }
     if (self->pending != self->shown || !(__builtin_fabsf(Amount(self, self->pending) - self->shownAmount) < 1e-7f)) {
         ItemDisplay__ShowIcon(self->avatar, self->avatar->playerIndex, kAvatarItemDefs[self->pending].icon,
-            (self->defs[self->pending].flags & AVATAR_ITEM_SHOW) ? (U32)Amount(self, self->pending) : 0, 0);
+            (self->defs[self->pending].flags & AVATAR_ITEM_SHOW) ? ToU32(Amount(self, self->pending)) : 0, 0);
         self->shown = self->pending;
         self->shownAmount = Amount(self, self->pending);
     }

@@ -133,7 +133,7 @@ void AvatarWeapons__UpdateWeapon(AvatarWeapons* self)
 {
     Weapon* weapon = CurrentWeapon(self);
     if (weapon) {
-        short ticks = (short)(gTime.dt * (float)kScriptTicksPerSecond);
+        short ticks = (short)ToS32(gTime.dt * (float)kScriptTicksPerSecond);
         weapon->Update(self->avatar, self->hand, self->collisionEnabled, &self->shotDirection, ticks, &self->launch,
                        self->scale, self->hasTarget ? &self->target : 0, 0);
         if (self->launch) {

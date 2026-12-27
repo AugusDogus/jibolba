@@ -136,7 +136,7 @@ extern "C" void AvatarBoardState__Reset(AvatarBoardState* self)
     self->yawRate = 0.0f;
     self->airTilt = 0.0f;
     self->liftDistance = 0.1f;
-    self->feathers = (int)self->avatar->inventory->slots[AVATAR_ITEM_FEATHERS].amount;
+    self->feathers = ToS32(self->avatar->inventory->slots[AVATAR_ITEM_FEATHERS].amount);
 
     self->warningText.SetShadow(1, 255, 2, 2);
     self->warningText.SetColorRGBA8(255, 32, 32, 255);

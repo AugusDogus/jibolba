@@ -315,10 +315,10 @@ void AvatarBoardState::Think()
         }
     }
     float time = totalAirTime;
-    int minutes = (int)(time * (1.0f / 60.0f));
+    int minutes = ToS32(time * (1.0f / 60.0f));
     time -= (float)(minutes * 60);
-    int seconds = (int)time;
-    int hundredths = (int)((time - (float)seconds) * 100.0f);
+    int seconds = ToS32(time);
+    int hundredths = ToS32((time - (float)seconds) * 100.0f);
     if (isJujuJunior == 0 && gDinkyModalShown == 0 && CAvatar__IsControlEnabled(avatar)) {
         char text[64];
         switch (gWorld->setup->level) {
@@ -501,8 +501,8 @@ void AvatarBoardState::Step(F32 dt)
             if (hasBeenGrounded) {
                 char timeText[16];
                 airTime += dt;
-                int seconds = (int)airTime;
-                sprintf(timeText, "%d:%02d", seconds, (int)((airTime - (float)seconds) * 100.0f));
+                int seconds = ToS32(airTime);
+                sprintf(timeText, "%d:%02d", seconds, ToS32((airTime - (float)seconds) * 100.0f));
                 TextItem* text = &airTimeText;
                 CMenuItem__SetColorRGBA8(text, 0xff, 0xff, 0x20, 0xff);
                 if (gWorld->setup->level == LEVEL_D_SNOWTRICK) CTextItem__SetText(text, timeText);
@@ -534,7 +534,7 @@ void AvatarBoardState::Step(F32 dt)
                 CMenuItem__Draw(text);
             }
             if (airTime > 0.0f) {
-                airTime = (float)(int)(airTime * 100.0f);
+                airTime = (float)ToS32(airTime * 100.0f);
                 totalAirTime += airTime * 0.01f;
                 TextItem* text = &airTimeText;
                 CMenuItem__SetColorRGBA8(text, 0x20, 0xff, 0x20, 0xff);

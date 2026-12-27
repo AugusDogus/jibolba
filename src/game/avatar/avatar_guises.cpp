@@ -114,7 +114,7 @@ int AvatarGuises__Change(AvatarGuises* self, int guise)
             self->avatar->ts->textureAnim->frameTime = -1;
             float share = self->avatar->health / self->avatar->maxHealth;
             TextureAnim__SetFrame(self->avatar->ts->textureAnim,
-                (U16)(share * (float)((U32)self->avatar->ts->textureAnim->file->count - 1)));
+                (U16)ToS32(share * (float)((U32)self->avatar->ts->textureAnim->file->count - 1)));
         }
     }
     CAvatar__FindBones(self->avatar);

@@ -138,13 +138,13 @@ extern "C" int AvatarTrickTracker__ScoreCombo(AvatarTrickTracker* self, int land
         int sumZ = 0, sumY = 0, sumX = 0;
         n = first;
         while (1) {
-            int d = (int)TrickScore__Difference((float)doneX, n->from.x);
+            int d = ToS32(TrickScore__Difference((float)doneX, n->from.x));
             sumX += d;
             doneX += d;
-            d = (int)TrickScore__Difference((float)doneY, n->from.y);
+            d = ToS32(TrickScore__Difference((float)doneY, n->from.y));
             sumY += d;
             doneY += d;
-            d = (int)TrickScore__Difference((float)doneZ, n->from.z);
+            d = ToS32(TrickScore__Difference((float)doneZ, n->from.z));
             sumZ += d;
             doneZ += d;
             if (n == end) break;
@@ -269,7 +269,7 @@ extern "C" int AvatarTrickTracker__ScoreCombo(AvatarTrickTracker* self, int land
                     } else {
                         tricks += 1.0f;
                     }
-                    score += (int)((float)n->trick->points * n->time);
+                    score += ToS32((float)n->trick->points * n->time);
                     if (more) TrickText__Append(" + ");
                     TrickText__Append(n->trick->name);
                     more = 1;
@@ -298,7 +298,7 @@ extern "C" int AvatarTrickTracker__ScoreCombo(AvatarTrickTracker* self, int land
         float height = self->text->GetTextHeight();
         self->text->SetText("1\n2");
         if (height > self->text->GetTextHeight() + 5.0f) gTrickTextTooLong = 1;
-        total = (int)((float)score * TrickScore__GetFactor((float)feathers * 0.25f + tricks));
+        total = ToS32((float)score * TrickScore__GetFactor((float)feathers * 0.25f + tricks));
         if (gTrickTextTooLong) {
             if (final) strcpy(gTrickText, TrickText__GetRandomRemark());
             else strcpy(gTrickText, kTrickRemarkRunning);

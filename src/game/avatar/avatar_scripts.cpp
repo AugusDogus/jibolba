@@ -410,7 +410,7 @@ void Avatar__GetInventoryItemCount(ts_Actor* ts, int thread) {
     CAvatar* avatar = PopAvatar(ts, thread);
     int item = ts_PopInt(ts, thread);
     int count = 0;
-    if (avatar->inventory->Has(item)) count = (int)Amount(avatar->inventory, item);
+    if (avatar->inventory->Has(item)) count = ToS32(Amount(avatar->inventory, item));
     ts_PushInt(ts, thread, count);
 }
 
