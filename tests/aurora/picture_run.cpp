@@ -10,7 +10,7 @@
 //   --cache FOLDER          for compiled pipelines; must exist
 //   --movies HOW            decoded, blank or skipped (tests/movies/show_movies.h); without it there are none
 // place_run is the same with the logged units of the game (tests/scripts), for comparisons with the reference (places.py): state.tsv has all random numbers, and
-//   --old-memory N,N,...    these enemies (CActor::serial) do not begin, because on the console old memory was in their state (tests/state/state_run.cpp)
+//   --old-memory N,N,...    these enemies (CActor::serial) do not begin, because on the console old memory was in their state (tests/state/state_run.cpp); N=P: it was P in their phase
 #include "game/functions.h"
 #include "game/actor.h"
 #include "game/engine.h"
@@ -31,7 +31,7 @@
 #else
 #include "tests/tape/state_line.h"
 #endif
-#include <set>
+#include <map>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
@@ -57,7 +57,7 @@ bool sSixty;
 [[noreturn]] void Fail(const std::string& why) { fprintf(stderr, "picture_run: %s\n", why.c_str()); _exit(2); }
 
 #ifdef WITH_SCRIPT_LOG
-std::set<int> sOldMemory;
+std::map<int, int> sOldMemory;
 void StartState() { ScriptLog__Start(sOut); }
 void WriteState() { ScriptLog__Retrace(); }
 void WriteWarp(bool begins) { if (begins) ScriptLog__Event("goto", sLevel); gScriptLogQuiet = begins; }     // one event, not the one of the call
@@ -187,7 +187,8 @@ void OnRetrace()
 #ifdef WITH_SCRIPT_LOG
 void ScriptLog__OldMemory(CActor* enemy, S32& phase)
 {
-    if (phase == 0 && gRetraces >= sWarp && sOldMemory.count(enemy->serial)) phase = -1;
+    if (phase != 0 || gRetraces < sWarp) return;
+    if (auto old = sOldMemory.find(enemy->serial); old != sOldMemory.end()) phase = old->second;
 }
 #endif
 
@@ -216,7 +217,14 @@ int main(int argc, char** argv)
         else if (a == "--movies") { std::string how = next(); if (!ShowMovies__Set(how)) Fail("--movies wants decoded, blank or skipped, not " + how); }
         else if (a == "--shots") AddShots(next());
 #ifdef WITH_SCRIPT_LOG
-        else if (a == "--old-memory") { for (char* p = next(); *p; ) { sOldMemory.insert(strtol(p, &p, 10)); if (*p == ',') p++; else if (*p) Fail("--old-memory wants numbers"); } }
+        else if (a == "--old-memory") { 
+            for (char* p = next(); *p; ) {
+                int& phase = sOldMemory[strtol(p, &p, 10)] = -1;
+                if (*p == '=') phase = strtol(p + 1, &p, 10);
+                if (*p == ',') p++;
+                else if (*p) Fail("--old-memory wants numbers");
+            }
+        }
 #endif
         else Fail("unknown option " + a);
     }

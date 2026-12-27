@@ -39,10 +39,9 @@ CELLS, PIXELS = float(os.environ.get("CELLS", "1")), 0.3
 
 
 class Place:
-    def __init__(self, name, tape, warp, retraces, note=""):
+    def __init__(self, name, tape, warp, retraces):
         self.name, self.tape, self.warp = name, tape, warp.split()
         self.retraces = [int(r) for r in retraces.split(",")]
-        self.columns = STATE[:6] if note else STATE
         self.reference, self.out = os.path.join(STORE, name), os.path.join(OUT, name)
         self.known = []         # (retrace or None, rectangle)
 
@@ -62,20 +61,21 @@ def read_places():
 
 def old_memory(image):
     """The enemies that do not begin in the reference, because CEnemy::Setup finds old memory in their state (tests/state/state_run.cpp): they are still in
-    state 0 and phase 0, and the phase before is not 0. The offsets are those of the console (enemy_class.h, actor_base.h)."""
+    state 0, and the phase, which is also old memory, or the one before it is not 0. The offsets are those of the console (enemy_class.h, actor_base.h)."""
     vtable = int(re.search(r"^CEnemy__vtable = \S+:0x(\w+);", open(ROOT + "/config/G2FE78/symbols.txt").read(), re.M)[1], 16)
     words = np.fromfile(image, dtype=">u4")
     objects = np.nonzero(words == vtable)[0] - 0x30 // 4
     objects = objects[(objects >= 0) & (objects + 0x940 // 4 < len(words))]
     serial, state, phase, before = (words[objects + offset // 4] for offset in (0x110, 0x928, 0x934, 0x93C))
-    return ",".join(str(n) for n in sorted(serial[(state == 0) & (phase == 0) & (before != 0)]))
+    old = (state == 0) & ((phase != 0) | (before != 0))
+    return ",".join(f"{n}={int(p)}" if p else str(n) for n, p in sorted(zip(serial[old], phase[old].astype(np.int32))))
 
 
-def read_state(path, columns):
+def read_state(path):
     """retrace -> what is compared of it"""
     with open(path) as f:
         head = f.readline().rstrip("\n").split("\t")
-        where = [head.index(c) for c in columns]
+        where = [head.index(c) for c in STATE]
         lines = [line.rstrip("\n").split("\t") for line in f]
     return {int(cells[0]): [cells[w] for w in where] for cells in lines if len(cells) == len(head)}
 
@@ -98,7 +98,7 @@ def record(place):
         command += ["--goto-level", *place.warp, "--ref-dumps", "loaded:" + place.warp[0]]
     subprocess.run(command, env=dict(os.environ, REF=REF, TAK2_ROUNDING="unfused", LIMIT="300"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     missing = [r for r in place.retraces if not os.path.exists(f"{folder}/s{r:05d}.png")]
-    if missing or place.retraces[-1] not in read_state(folder + "/state.tsv", STATE):
+    if missing or place.retraces[-1] not in read_state(folder + "/state.tsv"):
         return f"{place.name}: the reference has not come to its end, pictures are missing at {missing or 'no retrace'}; see {folder}/log"
     with open(folder + "/old_memory", "w") as f:
         f.write(old_memory(f"{folder}/dumps/loaded_{place.warp[0]}.mem") if place.warp else "")
@@ -173,7 +173,7 @@ def check(place):
     fault = play(place, place.retraces)
     if fault:
         return [(place.name, "-", "BAD", fault)]
-    theirs, ours = (read_state(folder + "/state.tsv", place.columns) for folder in (place.reference, place.out))
+    theirs, ours = (read_state(folder + "/state.tsv") for folder in (place.reference, place.out))
     shifts = {r: shift(theirs, ours, r) for r in place.retraces}
     if any(shifts.values()):        # once more, with the pictures at the right time
         fault = play(place, [r + (shifts[r] or 0) for r in place.retraces])

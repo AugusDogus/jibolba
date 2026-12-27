@@ -7,17 +7,17 @@ newgame     | newgame | | 1000,1160,1240,1300,1600,2000,2400,3000
 *           | ST1D1   | * 1500 | 1750,2150,2330,2700,3150,3600
 # After a warp its script reads a character that nobody has chosen; the menu chooses one.
 d_Tmpl      | menu    | | 2650,2700,2850,2990,3200,3390
-# These runs part from the reference later: by the last digit of a place, which grows, or in the script of the chicken (d_Frenzy from 1868 on, d_Tennis from 1906 on).
+# These runs part from the reference later, by the last digit of a place, which grows: a reference that rounds at random (reference/README.md) parts in the same retraces.
 D_Kualifier | ST1D1   | D_Kualifier 1500 | 1600,1750,1950,2150,2330,2500
+d_Arena     | ST1D1   | d_Arena 1500 | 1600,1750,2150,2330,2700,2800
 ST1RR1      | ST1D1   | ST1RR1 1500 | 1600,1750,1850,1950,2150,2250
-ST2RR3      | ST1D1   | ST2RR3 1500 | 1650,1750,1850,1950,2050,2150
-d_Arena     | ST1D1   | d_Arena 1500 | 1600,1750,2150,2330,2400,2540
-d_Frenzy    | ST1D1   | d_Frenzy 1500 | 1600,1650,1700,1750,1800,1850
-d_Head      | ST1D1   | d_Head 1500 | 1600,1650,1750,1900,2150,2330
-d_Tennis    | ST1D1   | d_Tennis 1500 | 1600,1650,1750,1800,1850,1900
+d_Frenzy    | ST1D1   | d_Frenzy 1500 | 1600,1750,1850,1950,2150,2230
+d_Head      | ST1D1   | d_Head 1500 | 1600,1750,2150,2330,2400,2540
+d_Tennis    | ST1D1   | d_Tennis 1500 | 1600,1750,1900,2150,2250,2350
+# From 2087 on it draws other numbers for particles: old memory decides there whether the pieces of what breaks have an effect (CExploder::useAsPieceEffect).
 d_Vine      | ST1D1   | d_Vine 1500 | 1600,1650,1750,1850,1950,2050
-# While it loads, the reference takes four random numbers for particles less. The rest of the state is the same, so these are places without many particles.
-ANMLTMPL    | ST1D1   | ANMLTMPL 1500 | 1750,1950,2050,2400,3000 | other particles
+# ST2RR3 parts at 2193 by old memory: the surface under the avatar before he has stood on one, 0 there and none here (src/game/avatar/roam_mode.cpp).
+ST2RR3      | ST1D1   | ST2RR3 1500 | 1650,1750,1850,1950,2050,2150
 
 # Where the picture of the reference is wrong: known | name | retraces, * for all | left, top, right, bottom in a picture of 960 x 720. Nothing is compared there.
 # The second player's half: clearing the first half wipes the whole picture, while the console clears only the rectangle that it copies.
