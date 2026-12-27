@@ -10,13 +10,26 @@ static inline StickCamera* FindStickCamera(CameraStack* stack) { return (StickCa
 
 extern "C" {
 
-// These two are for the current camera, which has to be the path camera.
+// These two are for the current camera, which has to be the path camera. A cutscene of ST2RR3 sets the speed of the flexible camera: on the console
+// that empties a list which is empty anyway, on the host it would spoil a pointer.
 void PathCamera__GetSpeed(ts_Actor* ts, int thread) {
+#if __GNUC__ >= 3
+    if (gCameraMgr->stack.cur->id == kFlexibleCam) {
+        ts_PushFloat(ts, thread, 0.0f);
+        return;
+    }
+#endif
     ts_PushFloat(ts, thread, ((PathCamera*)(Camera*)gCameraMgr->stack.cur)->speed);
 }
 
 void PathCamera__SetSpeed(ts_Actor* ts, int thread) {
     PathCamera* camera = (PathCamera*)(Camera*)gCameraMgr->stack.cur;
+#if __GNUC__ >= 3
+    if (camera->id == kFlexibleCam) {
+        ts_PopFloat(ts, thread);
+        return;
+    }
+#endif
     camera->speed = ts_PopFloat(ts, thread);
 }
 
