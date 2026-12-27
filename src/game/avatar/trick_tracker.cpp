@@ -16,7 +16,7 @@ struct TrickChannels {
     GP(void) rail;
     F32 angle[3];                       // 0x08, AvatarTrickTracker::angles
     F32 goal[3];                        // 0x14, goalAngles: `angle` follows it
-    char unk_20[0x148];
+    char unk_20[OFFSET_IN(AvatarTrickTracker, lastTurn) - OFFSET_IN(AvatarTrickTracker, owner)];
     F32 lastTurn[3];                    // 0x168, angles at which the last half turn was reported
 };
 
