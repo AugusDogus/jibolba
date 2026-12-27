@@ -6,7 +6,8 @@
 #   libc      the console's maths, printing and reading give the recorded results, 5 million calls each; no unit of the game uses the host's
 #   disc      the drive, its callbacks and the auxiliary memory, against the reference if it is there; every chunk of the disc converted, put back into the console's layout and compared
 #   heap      the game's heap, its stacks and the table of script cells: random calls, and faults that have to be found
-#   levels    44 levels from the game's own main with 4 kinds of input, 3,000 retraces each: under the sanitizers, and the same run in every build
+#   levels    44 levels from the game's own main with 4 kinds of input and its cutscenes, 3,000 retraces each: under the sanitizers, and the same run
+#             in every build and on Windows (Wine)
 #   memory    44 levels in which nothing new may read memory that nobody has written
 #   strict    three levels with every check for undefined behaviour, nothing new allowed
 #             (these three are tools/levels, which can also play single levels and find where two runs part)
@@ -20,7 +21,7 @@
 #   quick     source, build of san, names of classes, libc with 200,000 calls, disc, heap and 300 pictures of each level with random input
 # Without a part: console, source, build, libc, disc, heap, levels, memory, strict, tape, threads, functions, menus, creatures.
 # Environment: TAK2_DIR (default extern/tak2 or ../tak2), TAK2_ISO (default orig/G2FE78/game.iso of tak2), JOBS (default 6), INPUT (seed, default 7),
-#   LEVELS (default all). Output of the runs: build/native/levels. REF_TAPES (default ../../../reference/tapes, if it is there): more tapes to read and write.
+#   LEVELS (default all), WINDOWS=0 (levels without Wine). Output of the runs: build/native/levels. REF_TAPES (default ../../../reference/tapes, if it is there): more tapes to read and write.
 set -u
 R=$(cd "$(dirname "$0")/.." && pwd); cd "$R" || exit 1
 T=${TAK2_DIR:-}; [ -n "$T" ] || { [ -d extern/tak2/src/game ] && T=$R/extern/tak2 || T=$(cd .. && pwd)/tak2; }
@@ -157,8 +158,13 @@ functions() {
 }
 export -f one_level one_tape clean; export L T ISO
 matrix() { TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J tools/levels --seed "${INPUT:-7}" "$@" ${LEVELS:-}; }
-levels() { matrix --runs "san late opt"; }
-memory() { matrix --runs memory --inputs mash --pictures 1500; }
+levels() {
+    local w=" windows"
+    if [ "${WINDOWS:-1}" = 0 ]; then w=; echo "WINDOWS=0: the Windows program is left out"
+    elif [ -z "${LLVM_MINGW:-}" ] || ! command -v wine > /dev/null; then echo "The levels of Windows need LLVM_MINGW (see cmake/toolchains/windows-x86_64.cmake) and wine. WINDOWS=0 leaves them out."; return 1; fi
+    matrix --runs "san late opt$w"
+}
+memory() { matrix --runs memory --inputs "walk mash scenes" --pictures 1500; }
 strict() { LEVELS="ST1D1 ST1RR2 d_Skee" matrix --runs strict --pictures 1500; }
 one_menu() {    # LEVEL
     local o=$L/menus.$1.txt rc found

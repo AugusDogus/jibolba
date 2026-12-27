@@ -6,6 +6,7 @@
 #include "game/world.h"
 #include "sdk/dvd.h"
 #include "sdk/pad.h"
+#include <algorithm>
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -86,6 +87,9 @@ void Scenes(int reading)
     std::vector<std::string> names;
     for (const std::string& file : Disc__Names())
         if (!file.compare(0, folder.size(), folder) && file.size() > 4 && !file.compare(file.size() - 4, 4, ".cut")) names.push_back(file.substr(folder.size(), file.size() - 4 - folder.size()));
+    // The script of ANMLPZZL hides Pinz when this one starts. She is in the level only when the story has come that far; without her the game,
+    // and the console, call a function of an actor at address 0.
+    names.erase(std::remove(names.begin(), names.end(), "takrift"), names.end());
     started = ended = reading;
     if (names.empty()) return;
     const std::string& name = names[next++ % names.size()];
