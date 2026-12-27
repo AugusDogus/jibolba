@@ -20,7 +20,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-TIMEOUT_SECONDS = 60
+TIMEOUT_SECONDS = 600     # the largest unit takes 90 s on a busy computer
 ATTEMPTS = 2
 
 
