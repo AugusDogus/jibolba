@@ -75,11 +75,13 @@ void Mash(int reading)
 
 bool InPlay() { return gWorld && (AppState*)gWorld == gGame->state && gWorld->players[0]; }
 
-// Written for the review of the folder `avatar`. Left out: the jaguar, whose player model only its own levels load,
-// and changes during a cutscene.
+void Scenes(int reading);
+
+// Written for the review of the folder `avatar`. From the middle of a run of 3,000 on it also plays the cutscenes of the level, in which the
+// guise changes too. Left out: the jaguar, whose player model only its own levels load.
 void Tour(int reading)
 {
-    enum { kFirst = 180, kEvery = 45 };       // not while the scripts of the level are still starting
+    enum { kFirst = 180, kEvery = 45, kScenes = 1500 };       // not while the scripts of the level are still starting
     PadState& pad = sPads[0];
     if (reading % 15 == 0) {
         pad.stickX = Stick();
@@ -93,9 +95,10 @@ void Tour(int reading)
         }
         pad.triggerL = pad.button & 0x40 ? 255 : 0;
     }
-    if (reading < kFirst || reading % kEvery || !InPlay() || ((CutscenePlayer*)gGame->cutscenePlayer)->IsRunning()) return;
+    if (reading >= kScenes) Scenes(reading);
+    if (reading < kFirst || reading % kEvery || !InPlay()) return;
     CAvatar* tak = gWorld->players[0];
-    if (tak->mode >= AVATAR_MODE_NONE || tak->mode == AVATAR_MODE_IDLE) return;
+    if (tak->mode >= AVATAR_MODE_NONE) return;
     AvatarInventory* inv = tak->inventory;
     tak->powerLevel = 8;
     tak->health = tak->maxHealth;
@@ -103,6 +106,7 @@ void Tour(int reading)
     static const int guises[] = { AVATAR_ITEM_BEAR, AVATAR_ITEM_SQUIRREL, AVATAR_ITEM_FROG, AVATAR_ITEM_BOAR, AVATAR_ITEM_CHICKEN_SUIT, AVATAR_ITEM_GUARDIAN };
     AvatarModeRoam* roam = (AvatarModeRoam*)tak->modes[AVATAR_MODE_ROAM];
     int what = Next() % 16;
+    if (tak->mode == AVATAR_MODE_IDLE && what < 15) what = 0;       // a cutscene moves him: only guises and deaths
     printf("tour %d: %d, mode %d\n", reading, what, tak->mode);
     switch (what) {
     case 0: case 1: case 2: case 3:
