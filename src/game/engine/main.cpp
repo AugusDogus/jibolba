@@ -88,7 +88,7 @@ void EngineBase__InitializeSystem(EngineBase* self, int argc, char** argv) {
     self->mainThread = OSGetCurrentThread();
     char* stack = new char[kThreadStackSize];
     self->threadStack = stack;
-    OSCreateThread(self->thread, EngineBase__SystemThread, self, stack + kThreadStackSize, kThreadStackSize, 1, 1);
+    OSCreateThread(self->thread, (void*)EngineBase__SystemThread, self, stack + kThreadStackSize, kThreadStackSize, 1, 1);
     OSInitMessageQueue(self->queue, self->messages, 2);
     OSResumeThread(self->thread);
 }

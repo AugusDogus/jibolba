@@ -17,7 +17,7 @@ struct GuiseInfo {
 };
 
 extern "C" {
-void* memset(void*, int, unsigned);
+void* memset(void*, int, USize);
 }
 
 static const GuiseInfo kGuises[GUISE_COUNT] = {

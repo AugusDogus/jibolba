@@ -4805,6 +4805,7 @@ void GlobalCtor__GameMgrAndLayers();
 void GlobalDtor__GameMgrAndLayers();
 #endif
 // acosf: see math/geom.h
+#if __GNUC__ < 3
 float asinf(float);
 // atan2f: see math/geom.h
 float expf(float);
@@ -4832,6 +4833,7 @@ void strncat(char*, const char*, int);
 char* strncpy(char*, const char*, unsigned);
 char* strstr(const char*, const char*);
 void fflush(void*);
+#endif
 long long __ashldi3(long long, ...);
 long long __udivdi3(...);
 void PPCSync();
@@ -5363,7 +5365,7 @@ int VarVector__Create(CConsole* self, const char* contextName, const char* name,
 void CmdCon__RemoveAllContexts(CConsole* self);
 void CmdCon__Output(CConsole* self, const char* text);
 void CmdCon__PrintLevel(CConsole* self, int level, const char* text);
-void CmdCon__VPrint(CConsole* self, int level, const char* format, struct __va_list_tag* args);
+void CmdCon__VPrint(CConsole* self, int level, const char* format, VaList args);
 int CmdCon__FindContextIndex(CConsole* self, const char* name);
 void CmdCon__OnContextAdded(CConsole*);
 int CmdCon__ExecuteLine(CConsole* self, const char* line);
@@ -8701,8 +8703,8 @@ DebugSession* DebugSession__ctor(DebugSession* self);
 void DebugSession__dtor(DebugSession* self, int flags);
 void DebugSession__Close(DebugSession* self);
 void DebugSession__Printf(DebugSession* self, const char* format, ...);
-void DebugSession__VPrintf(DebugSession* self, const char* format, struct __va_list_tag* args);
-char* DebugSession__Format(DebugSession* self, char* buffer, const char* format, struct __va_list_tag* args);
+void DebugSession__VPrintf(DebugSession* self, const char* format, VaList args);
+char* DebugSession__Format(DebugSession* self, char* buffer, const char* format, VaList args);
 void DebugWindowGroup__Destroy(DebugWindowGroup* self, int flags);
 void DebugWindowGroup__Release(DebugWindowGroup* group);
 void DebugWindowGroup__Activate(DebugWindowGroup* group);
@@ -9700,6 +9702,7 @@ void WorldSpaceDistortion__Draw(char*, int, void*);
 void Distort__ConstructStatics();
 void Distort__DestroyStatics();
 #endif
+#if __GNUC__ < 3
 float logf(float);
 float log10f(float);
 float ceilf(float);
@@ -9710,9 +9713,12 @@ int atexit(void*);
 int rand();
 void free(void*);
 char* strchr(const char*, int);
+#endif
 void strlwr(char*);
+#if __GNUC__ < 3
 int strncmp(const char*, const char*, unsigned);
 char* strrchr(const char*, int);
+#endif
 void __main();
 void PSMTXInvXpose(void*, void*);
 void C_MTXLightPerspective(void*, float, float, float, float, float, float);

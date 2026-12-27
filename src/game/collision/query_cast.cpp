@@ -8,6 +8,7 @@ enum { kProfileCollision = 4 };
 
 // The argument list of CCollisionMgr__MakeIgnoreList and CQuery::MakeIgnoreList. The game was built with an older va_arg than that of
 // newlib/stdarg.h (src/libc/vfiprintf_va.h has it): the counters are signed.
+#if __GNUC__ < 3
 typedef struct __va_list_tag {
     S8 gpr;                         // number of general registers that are used up, 8 at most
     S8 fpr;
@@ -30,6 +31,7 @@ typedef struct __va_list_tag {
         (args)->overflow_arg_area += sizeof(T); \
     } \
     p; }))
+#endif
 
 static inline bool IsQuery(const CStageEntity* entity) { return ((entity->type.value & kClass_Query->mask) ^ kClass_Query->value) == 0; }
 

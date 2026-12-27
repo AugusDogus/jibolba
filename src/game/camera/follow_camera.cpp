@@ -103,8 +103,8 @@ struct CastResult {
     void* vtable;           // 0x10
     void* contacts;
 
-    void* operator new(unsigned n) { return ::operator new(n); }
-    void* operator new(unsigned n, MarkPool* p) throw() { return p->Alloc(n); }
+    void* operator new(USize n) { return ::operator new(n); }
+    void* operator new(USize n, MarkPool* p) throw() { return p->Alloc(n); }
     CastResult(MarkPool* p) { vtable = PooledListChunk__vtable; pool = p; contacts = 0; }
 };
 static inline PooledListChunk* NewResult_FollowCamera(MarkPool* p)

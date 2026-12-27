@@ -68,7 +68,7 @@ extern "C" int CBeeSwarm__AddBee(CBeeSwarm* self, int index)
     else self->bees[index].velocity = way;
     self->bees[index].speed = 0.0f;
     self->bees[index].particle = Particle__SpawnOwned("BeeSwarm", &self->bees[index].position, &self->bees[index].velocity,
-                                              &self->bees[index].speed, 0, CBeeSwarm__OnParticleFreed, self, 1.0f, 1.0f);
+                                              &self->bees[index].speed, 0, (void (*)(void*, unsigned))CBeeSwarm__OnParticleFreed, self, 1.0f, 1.0f);
     if ((index & 1) == 0) {
         float orbitSpeed = Particle__GetOwnedOrbitSpeed(self->bees[index].particle);
         Particle__SetOwnedOrbitSpeed(self->bees[index].particle, -orbitSpeed);

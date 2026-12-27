@@ -4,12 +4,16 @@
 #include "game/check.h"
 #include "game/heap.h"
 
+#if __GNUC__ >= 3
+inline void* CopyBytes(void* to, const void* from, USize size) { return memcpy(to, from, size); }
+#else
 extern "C" {
 void* memset(void*, int, unsigned int);
 void* memcpy(void*, const void*, ...);   // most files of the original call it without a prototype (crclr cr1eq)
 void* CopyBytes(void* to, const void* from, unsigned size) asm("memcpy");   // the others have one
 void* memmove(void*, const void*, unsigned int);
 }
+#endif
 #define ARR_NEW(T, n) PORT_NEW_ARR(T, n)
 #define ARR_DEL(p) PORT_DELETE(p)
 

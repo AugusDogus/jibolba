@@ -278,7 +278,7 @@ struct SwooshGenerator {
     GP(F32) swooshTimes;            // 0x94, time left, 0 for one that ends at the top
     F32 firstAngle;                 // 0x98
 
-    void* operator new(unsigned, void* at) { return at; }
+    void* operator new(USize, void* at) { return at; }
     SwooshGenerator();
     ~SwooshGenerator();                                                 // 0x802A179C
 };

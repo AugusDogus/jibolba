@@ -591,7 +591,7 @@ int CExploder::ReadRiver3Settings()
 
 // The pieces come from the current heap, ~CExploder frees them.
 struct HeapBreakPiece : BreakPiece {
-    void* operator new(unsigned size) { return MemAlloc(size, 8); }
+    void* operator new(USize size) { return MemAlloc(size, 8); }
 };
 
 extern "C" {

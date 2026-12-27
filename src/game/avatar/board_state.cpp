@@ -40,7 +40,7 @@ AvatarBoardState::AvatarBoardState(CAvatar* avatar, AvatarModeBoard* mode)
     sounds[BOARD_LOOP_TURBO] = 0;
     justBegan = 0;
     pathCameraSeen = 1;
-    AvatarRegisterScriptFunction(this->avatar, ScriptThunk_BoardJumpLaunch, "BoardJumpLaunch", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_BoardJumpLaunch, "BoardJumpLaunch", this, 0);
     AvatarRegisterScriptMethod(this->avatar, onBoardWallSplatFreeze.Set(this, &AvatarBoardState::BoardWallSplatFreeze),
         "BoardWallSplatFreeze", 0);
     AvatarRegisterScriptMethod(this->avatar, onBoardWallSplatRepel.Set(this, &AvatarBoardState::BoardWallSplatRepel),

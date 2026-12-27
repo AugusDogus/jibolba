@@ -6,7 +6,9 @@
 GP(PathRemap) gPathRemaps = 0;
 
 extern "C" {
+#if __GNUC__ < 3
 char* __builtin_saveregs();         // with this type va_start copies in place, without a call of memcpy
+#endif
 
 // Makes an empty file.
 File* File__Construct(File* file) {

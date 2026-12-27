@@ -11,7 +11,7 @@
 
 enum { kMixerEntries = 7 };
 
-extern "C" void* memset(void*, int, unsigned);
+extern "C" void* memset(void*, int, USize);
 
 S32 gActorSerial = 0;
 S32 gEventActorRemoved = 0;

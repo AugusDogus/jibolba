@@ -929,12 +929,14 @@ void SecondaryModel__DebugDraw(SecondaryModel* self)
 
 // Writes a cloth to a file. The linker of the original dropped the function but kept its strings; the code is a guess.
 extern "C" {
+#if __GNUC__ < 3
 void* fopen(const char* name, const char* mode);
 int fprintf(void* file, const char* format, ...);
+#endif
 
 void SecondaryModel__Dropped1(SecondaryModel* self)
 {
-    void* file = fopen("mesh.dat", "w");
+    StdFile* file = fopen("mesh.dat", "w");
     if (!file) return;
     const ClothDef* def = self->def;
     int i, j, k;

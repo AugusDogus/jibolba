@@ -156,7 +156,9 @@ struct DebugFrame {
 };
 
 extern "C" {
+#if __GNUC__ < 3
 char* __builtin_saveregs();                         // with this type va_start copies in place, without a call of memcpy
+#endif
 }
 
 static DebugClock debugClock;
@@ -246,7 +248,7 @@ void DebugSession::Close()
 {
     Printf("Debug session closed.\n");
     if (log) {
-        fclose(log);
+        fclose((StdFile*)log);
         log = 0;
     }
     if (windows) {
@@ -269,8 +271,8 @@ void DebugSession::VPrintf(const char* format, va_list args)
     Format(text, format, args);
     if (windows) windows->head->Print(text, 1, kAttributeGrey);
     if (log) {
-        fputs(text, log);
-        if (flushLog) fflush(log);
+        fputs(text, (StdFile*)log);
+        if (flushLog) fflush((StdFile*)log);
     }
 }
 

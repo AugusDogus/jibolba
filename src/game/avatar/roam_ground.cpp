@@ -45,8 +45,8 @@ struct RayResult {
     char* vtable;
     Contact* items;
 
-    void* operator new(unsigned n) { return ::operator new(n); }
-    void* operator new(unsigned n, MarkPool* p) throw() { return p->Alloc(n); }
+    void* operator new(USize n) { return ::operator new(n); }
+    void* operator new(USize n, MarkPool* p) throw() { return p->Alloc(n); }
     RayResult(MarkPool* p) { pool = p; vtable = PooledListChunk__vtable; items = 0; }
 };
 SIZE_CHECK(RayResult, 0x18);

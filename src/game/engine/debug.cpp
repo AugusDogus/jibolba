@@ -15,13 +15,15 @@ enum { kMessageBufferWords = 0x140 };
 static char sUnusedText[0x80];                      // nothing uses it
 
 const char* gMissingFileName;                       // argument of the last Debug__ReportMissingFile
-Task* gCurrentTask;                                 // the running task, 0 outside of tasks
+extern "C" { Task* gCurrentTask; }                                 // the running task, 0 outside of tasks
 S32 gDebugMessageBuffer[kMessageBufferWords];       // message buffer
 U8 gDebugMessageValue;                               // first argument of Debug__InitializeMessageBuffer
 char gDebugStream[0x200];                           // text of the last DebugPrintf
 
 extern "C" {
+#if __GNUC__ < 3
 char* __builtin_saveregs();                         // with this type va_start copies in place, without a call of memcpy
+#endif
 
 void Platform__Startup() { Platform__StartupHook(); }
 

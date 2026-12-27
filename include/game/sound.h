@@ -569,7 +569,7 @@ struct VoiceHandle {
 
     VoiceHandle(Voice* voice);
     ~VoiceHandle();                         // 0x8026A5CC
-    void* operator new(unsigned size);    // from gVoiceHandlePool
+    void* operator new(USize size);    // from gVoiceHandlePool
     void operator delete(void* p);          // 0x8026A9B0, back to gVoiceHandlePool
 };
 SIZE_CHECK(VoiceHandle, 0x4);

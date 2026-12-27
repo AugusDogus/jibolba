@@ -3,7 +3,9 @@
 #include "newlib/stdarg.h"
 
 extern "C" {
+#if __GNUC__ < 3
 char* __builtin_saveregs();             // with this type va_start copies in place, without a call of memcpy
+#endif
 }
 
 U32 gPrintfCount = 0;                   // number of texts so far

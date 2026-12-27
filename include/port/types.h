@@ -12,6 +12,28 @@ typedef int S32;
 typedef unsigned int U32;
 typedef float F32;
 typedef double F64;
+#if __GNUC__ >= 3
+#include <stdarg.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+typedef va_list VaList;
+typedef FILE StdFile;
+#else
+typedef struct __va_list_tag* VaList;
+typedef void StdFile;
+#endif
+typedef __SIZE_TYPE__ USize;              // what sizeof gives: unsigned int on the console
+// "named return value" of g++ 2.95: T f() NAMED_RESULT(T, r) ... } with r.member set in the body and no return at its end
+#if __GNUC__ >= 3
+#define NAMED_RESULT(T, r) { T r;
+#define NAMED_RESULT_END(r) return r;
+#else
+#define NAMED_RESULT(T, r) return r; {
+#define NAMED_RESULT_END(r)
+#endif
 #define GP(T) T*                         // a pointer in memory
 #define PORT_F(T, p, off) (*(T*)((char*)(void*)(p) + (off)))   // typed view of the field at byte offset `off` of the object at p (T: a scalar or a pointer type)
 // a function pointer stored at byte offset `off` of the object at p, callable: PORT_FNAT(void, (void*, int), vt, 0xc)(obj, 2)
@@ -23,7 +45,11 @@ typedef double F64;
 #define PORT_ADDR(p) (p)                         // the address in pointer p, as an integer: (int)PORT_ADDR(p)
 #define PORT_PTR(T, v) ((T*)(v))               // an integer holding an address, as a pointer: (Zone*)PORT_PTR(char, fn_802AB650(a, b))
 // an optimisation barrier on a float (keeps g++ from fusing or reordering around it)
+#if __GNUC__ >= 3
+static inline float port_opaque(float x) { return x; }
+#else
 static inline float port_opaque(float x) { __asm__("" : "+f"(x)); return x; }
+#endif
 #define PORT_OPAQUE(x) port_opaque(x)
 // a temporary that is passed by address to a callee: PORT_TEMP(Vec3f, d)(-x, -y, -z);  PORT_TEMP0(Vec3f, d);
 #define PORT_TEMP(T, name) T name

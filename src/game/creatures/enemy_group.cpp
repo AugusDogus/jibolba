@@ -126,8 +126,8 @@ struct LineQueryResult {
     char* vtable;
     Contact* items;
 
-    void* operator new(unsigned n) { return ::operator new(n); }
-    void* operator new(unsigned n, MarkPool* p) throw() { return p->Alloc(n); }
+    void* operator new(USize n) { return ::operator new(n); }
+    void* operator new(USize n, MarkPool* p) throw() { return p->Alloc(n); }
     LineQueryResult(MarkPool* p) { pool = p; vtable = PooledListChunk__vtable; items = 0; }
 };
 SIZE_CHECK(LineQueryResult, 0x18);

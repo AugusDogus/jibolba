@@ -33,7 +33,7 @@ S32 gNumMainTimings = kNumMainTimings;
 
 S32 gUnusedEngineValue = 0;       // only cleared by CEngine::Init
 S32 gControllersCreated = 0;      // the controllers exist
-MemoryCard* gMemoryCard = 0;
+extern "C" { MemoryCard* gMemoryCard = 0; }
 CInputMgr* gInput = 0;
 
 // Dropped by the linker of the original, which kept the string, the title of the display. The function is a guess.

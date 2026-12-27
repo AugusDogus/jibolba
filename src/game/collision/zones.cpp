@@ -46,14 +46,14 @@ ZoneSphere::ZoneSphere(int id, const Vec3f& center, float radius) : Zone(id)
 
 // The square around the circle that is sqrt(2) times as large.
 // (Named return value of g++: the result is written in place.)
-RectXZ ZoneSphere::GetBoundsXZ() return r;
-{
+RectXZ ZoneSphere::GetBoundsXZ() NAMED_RESULT(RectXZ, r)
     float d = radius * 1.4142f;
     float minX = center.x - d;
     float minZ = center.z - d;
     float maxX = center.x + d;
     float maxZ = center.z + d;
     r.Set(minX, minZ, maxX, maxZ);
+    NAMED_RESULT_END(r)
 }
 
 // Whether the centre is in the rectangle or a side of it touches the circle.
@@ -325,8 +325,7 @@ void ZoneGrid__GetClampedCell(ZoneGrid* self, float px, float pz, S32* x, S32* z
 }
 
 // The rectangle of a cell.
-RectXZ ZoneGrid__GetCellBounds(ZoneGrid* self, int x, int z) return r;
-{
+RectXZ ZoneGrid__GetCellBounds(ZoneGrid* self, int x, int z) NAMED_RESULT(RectXZ, r)
     float size = self->cellSize;
     float minX = (float)x * size + self->rect.minX;
     float minZ = (float)z * size + self->rect.minZ;
@@ -334,6 +333,7 @@ RectXZ ZoneGrid__GetCellBounds(ZoneGrid* self, int x, int z) return r;
     r.minZ = minZ;
     r.maxX = minX + size;
     r.maxZ = minZ + size;
+    NAMED_RESULT_END(r)
 }
 
 // The cells that the rectangle touches.

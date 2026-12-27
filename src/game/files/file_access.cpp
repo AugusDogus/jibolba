@@ -2,7 +2,7 @@
 #include "game/functions.h"
 #include "game/files.h"
 
-inline void* operator new[](unsigned, void* at) { return at; }
+inline void* operator new[](USize, void* at) { return at; }
 
 // Nothing uses these.
 static S32 sUnused1 = 0;

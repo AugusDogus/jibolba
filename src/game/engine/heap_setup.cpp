@@ -31,7 +31,9 @@ char gHexTexts[kHexTextCount][9] = { "00000000", "00000000", "00000000", "000000
 S32 gNextHexText = 0;                               // next of the texts of MemHeap__FormatHex
 
 extern "C" {
+#if __GNUC__ < 3
 char* __builtin_saveregs();                         // with this type va_start copies in place, without a call of memcpy
+#endif
 
 // Prints one line about a block: a text in the given color (an escape sequence), address, size and alignment. indent: 0 to 10.
 void MemHeap__PrintBlock(int indent, MemBlock* block, const char* color, const char* format, ...) {

@@ -82,7 +82,7 @@ template <class T> struct NodePool {
     }
 };
 // new (pool) T: with throw(), so that the constructor is only called if the pool had a node.
-template <class T> inline void* operator new(unsigned, NodePool<T>& pool) throw() { return pool.Alloc(); }
+template <class T> inline void* operator new(USize, NodePool<T>& pool) throw() { return pool.Alloc(); }
 typedef NodePool<PoolLink> NodePoolLink;
 SIZE_CHECK(NodePoolLink, 0x10);
 
@@ -91,10 +91,10 @@ template <class T> struct PoolList : List<T> {
     NodePool<T> pool;
 
     PoolList(int perBlock, int initial) : List<T>(0), pool(perBlock, initial) {}
-    ~PoolList() { while (head) Free(head); }
+    ~PoolList() { while (this->head) Free(this->head); }
     void Free(T* n)
     {
-        Remove(n);
+        this->Remove(n);
         pool.Free(n);
     }
 };
@@ -210,9 +210,9 @@ struct PooledObject {
     S32 end;              // 0x0C, offset of the end
     // vtable pointer at 0x10, vtable 0x80344EA0
 
-    void* operator new(unsigned n);
-    void* operator new(unsigned n, MarkPool* p) throw();
-    void* operator new(unsigned n, void* at) { return at; }
+    void* operator new(USize n);
+    void* operator new(USize n, MarkPool* p) throw();
+    void* operator new(USize n, void* at) { return at; }
     PooledObject() {}
     PooledObject(MarkPool* p);   // 0x80181434; derived constructors set `pool` themselves
     virtual ~PooledObject() {}                // slot 0, 0x80004328
@@ -247,8 +247,8 @@ inline void MarkPool::Free(PooledObject* n)
         if (n->prev != -1) ((PooledObject*)(base + n->prev))->next = n->next;
     }
 }
-inline void* PooledObject::operator new(unsigned n) { return ::operator new(n); }
-inline void* PooledObject::operator new(unsigned n, MarkPool* p) throw() { return p->Alloc(n); }
+inline void* PooledObject::operator new(USize n) { return ::operator new(n); }
+inline void* PooledObject::operator new(USize n, MarkPool* p) throw() { return p->Alloc(n); }
 inline void PoolMark::Release()
 {
     if (node) {

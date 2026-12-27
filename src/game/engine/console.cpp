@@ -24,7 +24,9 @@ enum {
 typedef int (*ConsoleHandler)(CConsole* console, const char* command, const char* arguments);
 
 extern "C" {
+#if __GNUC__ < 3
 char* __builtin_saveregs();                 // with this type va_start copies in place, without a call of memcpy
+#endif
 }
 
 GP(CConsole) gConsole = 0;
@@ -369,18 +371,18 @@ int VarRealUnit__CreateWithUnit(CConsole* self, const char* context, const char*
     float inverseDegrees;
     switch (unit) {
     case UNIT_REAL:
-        return VarRealUnit__Create(self, context, name, target, "real", VarConvert__Identity, VarConvert__Identity, flags,
+        return VarRealUnit__Create(self, context, name, target, "real", (void*)VarConvert__Identity, (void*)VarConvert__Identity, flags,
                                    changeEvent, listener);
     case UNIT_INVERSE_REAL:
-        return VarRealUnit__Create(self, context, name, target, "1/real", VarConvert__Reciprocal, VarConvert__Reciprocal, flags,
+        return VarRealUnit__Create(self, context, name, target, "1/real", (void*)VarConvert__Reciprocal, (void*)VarConvert__Reciprocal, flags,
                                    changeEvent, listener);
     case UNIT_DEGREES:
         degrees = RADIANS_PER_DEGREE;
-        return VarRealUnit__CreateScaled(self, context, name, target, "deg", VarConvert__Multiply, VarConvert__Divide,
+        return VarRealUnit__CreateScaled(self, context, name, target, "deg", (void*)VarConvert__Multiply, (void*)VarConvert__Divide,
                                          *(S32*)&degrees, flags, changeEvent, listener);
     case UNIT_INVERSE_DEGREES:
         inverseDegrees = RADIANS_PER_DEGREE;
-        return VarRealUnit__CreateScaled(self, context, name, target, "1/deg", VarConvert__ScaledReciprocal, VarConvert__ScaledReciprocal,
+        return VarRealUnit__CreateScaled(self, context, name, target, "1/deg", (void*)VarConvert__ScaledReciprocal, (void*)VarConvert__ScaledReciprocal,
                                          *(S32*)&inverseDegrees, flags, changeEvent, listener);
     }
     return 0;
@@ -392,25 +394,25 @@ int CConsole__BindFloat(float scale, CConsole* self, const char* context, const 
     static char unitName[0x40];
     if (scale == 1.0f) {
         if (inverse)
-            return VarRealUnit__Create(self, context, name, target, "1/real", VarConvert__Reciprocal, VarConvert__Reciprocal, flags,
+            return VarRealUnit__Create(self, context, name, target, "1/real", (void*)VarConvert__Reciprocal, (void*)VarConvert__Reciprocal, flags,
                                        changeEvent, listener);
-        return VarRealUnit__Create(self, context, name, target, "real", VarConvert__Identity, VarConvert__Identity, flags,
+        return VarRealUnit__Create(self, context, name, target, "real", (void*)VarConvert__Identity, (void*)VarConvert__Identity, flags,
                                    changeEvent, listener);
     }
     if (scale == RADIANS_PER_DEGREE) {
         if (inverse)
-            return VarRealUnit__CreateScaled(self, context, name, target, "1/deg", VarConvert__ScaledReciprocal, VarConvert__ScaledReciprocal,
+            return VarRealUnit__CreateScaled(self, context, name, target, "1/deg", (void*)VarConvert__ScaledReciprocal, (void*)VarConvert__ScaledReciprocal,
                                              *(S32*)&scale, flags, changeEvent, listener);
-        return VarRealUnit__CreateScaled(self, context, name, target, "deg", VarConvert__Multiply, VarConvert__Divide,
+        return VarRealUnit__CreateScaled(self, context, name, target, "deg", (void*)VarConvert__Multiply, (void*)VarConvert__Divide,
                                          *(S32*)&scale, flags, changeEvent, listener);
     }
     if (inverse) {
         sprintf(unitName, "*1/%g", scale);
-        return VarRealUnit__CreateScaled(self, context, name, target, unitName, VarConvert__ScaledReciprocal, VarConvert__ScaledReciprocal,
+        return VarRealUnit__CreateScaled(self, context, name, target, unitName, (void*)VarConvert__ScaledReciprocal, (void*)VarConvert__ScaledReciprocal,
                                          *(S32*)&scale, flags, changeEvent, listener);
     }
     sprintf(unitName, "*%g", scale);
-    return VarRealUnit__CreateScaled(self, context, name, target, unitName, VarConvert__Multiply, VarConvert__Divide,
+    return VarRealUnit__CreateScaled(self, context, name, target, unitName, (void*)VarConvert__Multiply, (void*)VarConvert__Divide,
                                      *(S32*)&scale, flags, changeEvent, listener);
 }
 

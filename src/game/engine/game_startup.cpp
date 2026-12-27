@@ -19,7 +19,7 @@ struct DiscMessage {
     TextItem text;
 
     // Not the plain new and delete: the extra inline calls make the loop of DiscErrorThread__Main come out right.
-    void* operator new(unsigned int size) { return Heap_New(size); }
+    void* operator new(USize size) { return Heap_New(size); }
     void operator delete(void* p) { Heap_Delete(p); }
 };
 
@@ -361,7 +361,7 @@ int CGameMgr__StartOtherwise(CGameMgr*) { return 1; }
 void DiscErrorThread__Start(char* stack, unsigned int size)
 {
     DefaultFont__Load("fonts\\karavan");
-    OSCreateThread(gDiscErrorThread, DiscErrorThread__Main, 0, stack + size, size, 3, 1);
+    OSCreateThread(gDiscErrorThread, (void*)DiscErrorThread__Main, 0, stack + size, size, 3, 1);
     OSResumeThread(gDiscErrorThread);
 }
 

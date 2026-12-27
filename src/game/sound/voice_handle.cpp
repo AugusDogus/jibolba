@@ -32,7 +32,7 @@ extern "C" Voice* VoiceHandle__GetVoice(VoiceHandle* self) { return self->voice;
 // Called when the voice is gone.
 extern "C" void VoiceHandle__ClearVoice(VoiceHandle* self) { self->voice = 0; }
 
-void* VoiceHandle::operator new(unsigned size) { return gVoiceHandlePool->Alloc(); }
+void* VoiceHandle::operator new(USize size) { return gVoiceHandlePool->Alloc(); }
 
 // The result of the test for a looped sample is not used.
 void VoiceHandle::operator delete(void* p)

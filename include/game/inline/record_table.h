@@ -132,9 +132,9 @@ template <class T> int RecordTable<T>::Apply(void* argument)
 {
     TableEdit<T>* edit = (TableEdit<T>*)argument;
     if (edit->wholeRow) {
-        for (int i = 0; i < columnCount; i++) SetCellOf(edit->row, i, &edit->cell);
+        for (int i = 0; i < columnCount; i++) this->SetCellOf(edit->row, i, &edit->cell);
     } else {
-        for (int i = 0; i < rowCount; i++) SetCellOf(i, edit->column, &edit->cell);
+        for (int i = 0; i < rowCount; i++) this->SetCellOf(i, edit->column, &edit->cell);
     }
     return 1;
 }
