@@ -1,0 +1,44 @@
+#!/bin/bash
+# tools/same_run: is a run the same on another system? The tests of tools/check need Linux; this script needs bash 3.2 and what every Unix has.
+#   tools/same_run BUILD IMAGE OUT      plays with the programs of the folder BUILD: each of the 44 levels with six kinds of input, 3,000 retraces, and the tapes of
+#                                       the reference if they are there. OUT gets a file for each run: Tak's place, all actors, random numbers and clock.
+#                                       Exit code 0: all runs came to their end
+#   tools/same_run --compare OUT1 OUT2  says for each run that differs from which retrace on. OUT1 and OUT2 are from two systems. Exit code 0: all are equal
+# Environment: JOBS (default 6), LEVELS and INPUTS (default all), RETRACES (default 3000), TAPES (default the reference's, REF as in tools/check).
+set -u
+R=$(cd "$(dirname "$0")/.." && pwd)
+if [ "${1:-}" = --compare ]; then
+    [ -d "${2:-}" ] && [ -d "${3:-}" ] || { echo "usage: same_run --compare OUT1 OUT2"; exit 2; }
+    n=0 bad=0
+    for f in "$2"/*.state; do
+        g=$3/${f##*/}; n=$((n+1)); cmp -s "$f" "$g" && [ -s "$f" ] && continue
+        bad=$((bad+1)); name=${f##*/}; name=${name%.state}
+        if [ ! -s "$f" ] || [ ! -s "$g" ]; then echo "BAD  $name: only one of the two has it"; continue; fi
+        echo "BAD  $name differs: $(diff "$f" "$g" | grep -m1 '^[<>]' | cut -c1-120)"
+    done
+    for g in "$3"/*.state; do [ -e "$2/${g##*/}" ] || { n=$((n+1)); bad=$((bad+1)); echo "BAD  ${g##*/}: only $3 has it"; }; done
+    echo "$((n-bad)) of $n runs are the same"; [ $bad = 0 ] && [ -s "$2/$(ls "$2" | grep -m1 '\.state$')" ]; exit
+fi
+[ $# = 3 ] && [ -x "$1/level_run" ] && [ -x "$1/tape_run" ] && [ -r "$2" ] || { echo "usage: same_run BUILD IMAGE OUT, with level_run and tape_run in BUILD"; exit 2; }
+mkdir -p "$3" && rm -f "$3"/*.state "$3"/*.log || exit 2
+export BUILD=$1 IMAGE=$2 OUT=$3 N=${RETRACES:-3000} TAPES=${TAPES:-${REF:-$HOME/.cache/jibolba/reference}/tapes}
+one() {     # level INPUT LEVEL, or tape NAME LAST_RETRACE [LEVEL]
+    local log rc
+    if [ "$1" = level ]; then
+        log=$OUT/$2.$3; "$BUILD/level_run" "$IMAGE" "$3" "$N" --input "$2" 7 > "$log.log" 2>&1; rc=$?
+        grep -aE '^(frame|state|lost) ' "$log.log" > "$log.state"
+    else
+        log=$OUT/tape.$2; mkdir -p "$log"; "$BUILD/tape_run" "$IMAGE" "$TAPES/$2.t2rec" "$3" "$log" ${4:+--goto "$4" 1500} > "$log.log" 2>&1; rc=$?
+        mv "$log/state.tsv" "$log.state"; rm -r "$log"
+    fi
+    [ $rc = 0 ] && grep -aqx finished "$log.log" || echo "BAD  ${log##*/}: exit $rc, $(tail -1 "$log.log" | cut -c1-200)"
+}
+export -f one
+start=$(date +%s)
+{   for i in ${INPUTS:-idle random walk mash tour scenes}; do for l in ${LEVELS:-$(cat "$R/tests/levels/levels.txt")}; do echo "level $i $l"; done; done
+    [ ! -r "$TAPES/boot.t2rec" ] || printf 'tape %s\n' "boot 1600" "menu 3400" "newgame 6000" "ST1D1 6000 ST1D1" "ST1N1 6000 ST1N1" "ST1RR2 6000 ST1RR2" "ST2RAA 6000 ST2RAA" \
+        "ST2MJINT 8000 ST2MJINT" "DRMFORT 8000 DRMFORT"
+} | xargs -P "${JOBS:-6}" -L1 bash -c 'one "$@"' _ > "$OUT/result"
+sort "$OUT/result"
+echo "$(ls "$OUT" | grep -c '\.state$') runs, $(grep -c BAD "$OUT/result") of them did not end well, $(( $(date +%s) - start )) s"
+! grep -q BAD "$OUT/result"
