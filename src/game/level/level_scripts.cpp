@@ -39,7 +39,7 @@ void Level__IsSubStringInNamedPtName(ts_Actor* ts, int thread) {
     char* point = (char*)ts_PopInt(ts, thread);
     int owned;
     char* text = ts_PopString(ts, thread, &owned);
-    int same = strncasecmp(point + 0xC, text, strlen(text)) == 0;
+    int same = strncasecmp(point + OFFSET_IN(NamedPoint, name), text, strlen(text)) == 0;
     if (owned && text) delete[] text;
     ts_PushInt(ts, thread, same);
 }

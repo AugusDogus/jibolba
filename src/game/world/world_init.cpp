@@ -319,7 +319,7 @@ void CWorld__CreateEmitters(CWorld*) {
             if (!def->disabled) {
                 char* effect = def->effect;
                 int emitter = ParticleEmitter__Create(effect, &def->pos, 0, 0, 0, 0, 1, group, -1);
-                char* pathName = (char*)def + (strlen(effect) + 0x25);      // behind the end of effect
+                char* pathName = (char*)def + (strlen(effect) + OFFSET_IN(LevelEmitter, effect) + 1);      // behind the end of effect
                 if (*pathName) {
                     Path* path = PathManager__FindPath(GetPathMgr(), pathName, PathManager::kAllGroups);
                     if (path) Emitter__SetPath(emitter, path);

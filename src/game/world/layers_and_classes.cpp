@@ -39,7 +39,11 @@ Flags kLayer0A000000 = kLayerAvatars.Plus(kLayer02000000);
 
 // The headers declare the ids as arrays, but the constructor of an array element takes the addresses in another order: the original
 // had plain variables, constructed directly, and inline functions that return them, for which TypeId::Ref stands.
+#if __GNUC__ >= 3
+#define CLASS_ID(name) extern TypeId name##_ GAME_SYMBOL(#name); TypeId name##_
+#else
 #define CLASS_ID(name) extern TypeId name##_ asm(#name); TypeId name##_
+#endif
 
 CLASS_ID(kClass_Root)(4);
 CLASS_ID(kClass_Terrain)(kClass_Root->Ref(), 1);
