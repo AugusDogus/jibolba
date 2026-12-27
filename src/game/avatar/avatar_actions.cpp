@@ -655,14 +655,14 @@ void PlayRespawnVoiceOver(CAvatar* self)
     CAvatar__SayRandomLine(self, lines, 9, self->recentLinesA, 40, 9, 4, 0);
 }
 
-void PlayIdleVoiceOver(CAvatar* self)
+void PlayIdleVoiceOver(CAvatar* self, int thread)
 {
     const char* lines[13] = { "GEN0790A", "GEN0790B", "GEN0790C", "GEN0800A", "GEN0800B", "GEN0800C", "GEN1025", "GEN1030A",
         "GEN1030B", "GEN1040", "GEN1041A", "GEN1041B", "CIS0191" };
     CAvatar__SayRandomLine(self, lines, 13, self->recentIdleLines, 70, 16, 0x604, 1);
 }
 
-void PlaySplatVoiceOver(CAvatar* self)
+void PlaySplatVoiceOver(CAvatar* self, int thread)
 {
     const char* lines[9] = { "GEN0760A", "GEN0760B", "GEN0760C", "GEN1049A", "GEN1049B", "GEN1050A", "GEN1050B", "GEN1053A",
         "GEN1053B" };

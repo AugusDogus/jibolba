@@ -28,8 +28,8 @@ AvatarLedgeState::AvatarLedgeState(CAvatar* avatar, AvatarModeLedge* mode)
       onUnusedHandlerB(this, &AvatarLedgeState::UnusedHandlerB)
 {
     this->mode = mode;
-    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_LedgeGravity, "LedgeGravity", this, 0);
-    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_SetLedgeCriteriaGround, "SetLedgeCriteriaGround", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_LedgeGravity), "LedgeGravity", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_SetLedgeCriteriaGround), "SetLedgeCriteriaGround", this, 0);
 }
 
 int AvatarLedgeState::UnusedSlotA()

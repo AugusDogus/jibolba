@@ -28,7 +28,7 @@ int AvatarRegisterScriptFunction(CAvatar* self, void* function, const char* name
 // The same for a method, called through a functor.
 int AvatarRegisterScriptMethod(CAvatar* self, ScriptMethod* method, const char* name, int unused)
 {
-    return ts_RegisterNative((void*)MemberFunctorCallback, name, (int)(ScriptBits)method);
+    return ts_RegisterNative(PORT_NATIVE(MemberFunctorCallback), name, (int)(ScriptBits)method);
 }
 
 // Script stack and variables of the avatar.
@@ -205,5 +205,5 @@ void SetCamTarget(CAvatar* self, int thread)
     self->camTarget += self->pos;
 }
 
-void ClearTripTriggerFlag(CAvatar* self) { self->tripFlags &= ~AVATAR_TRIP_WIRE; }
+void ClearTripTriggerFlag(CAvatar* self, int thread) { self->tripFlags &= ~AVATAR_TRIP_WIRE; }
 }

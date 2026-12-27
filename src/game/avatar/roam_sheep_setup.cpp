@@ -9,11 +9,11 @@ AvatarRoamSheep::AvatarRoamSheep(CAvatar* owner, AvatarModeRoam* mode)
       onBleat(this, &AvatarRoamSheep::OnBleat)
 {
     flags = 0;
-    AvatarRegisterScriptFunction(avatar, (void*)ScriptThunk_MoveSheepToTarget, "MoveSheepToTarget", this, 0);
-    AvatarRegisterScriptFunction(avatar, (void*)ScriptThunk_MoveSheepFromTarget, "MoveSheepFromTarget", this, 0);
-    AvatarRegisterScriptFunction(avatar, (void*)ScriptThunk_SheepIsOn, "SheepIsOn", this, 0);
-    AvatarRegisterScriptFunction(avatar, (void*)ScriptThunk_SheepIsOff, "SheepIsOff", this, 0);
-    AvatarRegisterScriptFunction(avatar, (void*)ScriptThunk_SheepWearShrinkDave, "SheepWearShrinkDave", this, 0);
+    AvatarRegisterScriptFunction(avatar, PORT_NATIVE(ScriptThunk_MoveSheepToTarget), "MoveSheepToTarget", this, 0);
+    AvatarRegisterScriptFunction(avatar, PORT_NATIVE(ScriptThunk_MoveSheepFromTarget), "MoveSheepFromTarget", this, 0);
+    AvatarRegisterScriptFunction(avatar, PORT_NATIVE(ScriptThunk_SheepIsOn), "SheepIsOn", this, 0);
+    AvatarRegisterScriptFunction(avatar, PORT_NATIVE(ScriptThunk_SheepIsOff), "SheepIsOff", this, 0);
+    AvatarRegisterScriptFunction(avatar, PORT_NATIVE(ScriptThunk_SheepWearShrinkDave), "SheepWearShrinkDave", this, 0);
     sound = 0;
 }
 

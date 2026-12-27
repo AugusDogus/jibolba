@@ -3441,7 +3441,7 @@ int Avatar__GetThwarkBone(CAvatar* self);
 void ShowSnowboard(CAvatar* self, int thread);
 void OffsetActor(CAvatar* self, int thread);
 void SetCamTarget(CAvatar* self, int thread);
-void ClearTripTriggerFlag(CAvatar* self);
+void ClearTripTriggerFlag(CAvatar* self, int thread);
 #endif
 #ifndef OWNS_80115840
 void AvatarTriggerEvent(CAvatar* self, int thread);
@@ -3472,8 +3472,8 @@ CActor* FindNearestAvatar(Vec3f pos);
 int CAvatar__StartAnimation(CAvatar* self, int animation, int restart, int advance, int thread, int remap);
 void CAvatar__AttractPickups(CAvatar* self, float range);
 void PlayRespawnVoiceOver(CAvatar* self);
-void PlayIdleVoiceOver(CAvatar* self);
-void PlaySplatVoiceOver(CAvatar* self);
+void PlayIdleVoiceOver(CAvatar* self, int thread);
+void PlaySplatVoiceOver(CAvatar* self, int thread);
 void PlayHitVoiceOver(CAvatar* self);
 void CAvatar__SayStream(CAvatar* self, const char* line, unsigned flags);
 void CAvatar__SayRandomLine(CAvatar* self, const char** lines, int count, S32* recent, int chance, int memory, int flags, int own);

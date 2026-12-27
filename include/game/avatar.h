@@ -441,9 +441,8 @@ inline void CAvatar::SetUseVolumes(int use)
 }
 // Entries of the script functions of the avatar: a script calls them with the avatar they were registered for. All these functions take the
 // avatar and the script thread, though some have no use for the thread.
-typedef void (*AvatarScriptFn)(CAvatar* avatar, int thread);
 #define SCRIPT_THUNK(name) \
-    inline void ScriptThunk_##name(ts_Actor* ts, int thread, CAvatar* avatar) { ((AvatarScriptFn)name)(avatar, thread); }
+    inline void ScriptThunk_##name(ts_Actor* ts, int thread, CAvatar* avatar) { name(avatar, thread); }
 extern "C" {
 SCRIPT_THUNK(SetAnimationRate)
 SCRIPT_THUNK(DebugSignal)

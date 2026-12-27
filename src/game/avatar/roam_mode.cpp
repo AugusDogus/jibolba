@@ -152,17 +152,17 @@ AvatarModeRoam::AvatarModeRoam(CAvatar* avatar)
     numSampleDirections = 0;
     for (unsigned i = 0; i < 2; i++) footFireEffects[i] = 0;
     slideSound = 0;
-    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_Footprint, "Footprint", this, 0);
-    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_RollParticle, "RollParticle", this, 0);
-    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_SlideParticle, "SlideParticle", this, 0);
-    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_LandParticle, "LandParticle", this, 0);
-    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_TestFootprint, "TestFootprint", this, 0);
-    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_JumpLaunch, "JumpLaunch", this, 0);
-    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_VariableHeightJump, "VariableHeightJump", this, 0);
-    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_MidAirDashLaunch, "MidAirDashLaunch", this, 0);
-    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_HitTripWire, "HitTripWire", this, 0);
-    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_SetZVel, "SetZVel", this, 0);
-    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_SetYVel, "SetYVel", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_Footprint), "Footprint", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_RollParticle), "RollParticle", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_SlideParticle), "SlideParticle", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_LandParticle), "LandParticle", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_TestFootprint), "TestFootprint", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_JumpLaunch), "JumpLaunch", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_VariableHeightJump), "VariableHeightJump", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_MidAirDashLaunch), "MidAirDashLaunch", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_HitTripWire), "HitTripWire", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_SetZVel), "SetZVel", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_SetYVel), "SetYVel", this, 0);
     AvatarRegisterScriptMethod(this->avatar, onTrackFeet.Set(this, &AvatarModeRoam::TrackFeet), "TrackFeet", 0);
     AvatarRegisterScriptMethod(this->avatar, onGetProneOrientation.Set(this, &AvatarModeRoam::GetProneOrientation),
         "GetProneOrientation", 0);

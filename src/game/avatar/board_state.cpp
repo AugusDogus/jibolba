@@ -48,7 +48,7 @@ AvatarBoardState::AvatarBoardState(CAvatar* avatar, AvatarModeBoard* mode)
     boostTime = 0.0f;
 #endif
     pathCameraSeen = 1;
-    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_BoardJumpLaunch, "BoardJumpLaunch", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_BoardJumpLaunch), "BoardJumpLaunch", this, 0);
     AvatarRegisterScriptMethod(this->avatar, onBoardWallSplatFreeze.Set(this, &AvatarBoardState::BoardWallSplatFreeze),
         "BoardWallSplatFreeze", 0);
     AvatarRegisterScriptMethod(this->avatar, onBoardWallSplatRepel.Set(this, &AvatarBoardState::BoardWallSplatRepel),

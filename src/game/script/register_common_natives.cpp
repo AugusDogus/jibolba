@@ -2,7 +2,7 @@
 #include "game/functions.h"
 
 // The scripts know a function by the name it has here. The last argument, passed on to the function, is always 0.
-#define NATIVE(function) ts_RegisterNative((void*)function, #function, 0)
+#define NATIVE(function) ts_RegisterNative(PORT_NATIVE(function), #function, 0)
 
 // Called once at startup, just before Script__RegisterGameNatives registers the rest. Mover__SetGravity is registered twice.
 extern "C" void Script__RegisterCommonNatives()

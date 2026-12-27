@@ -119,7 +119,7 @@ CAvatar::~CAvatar()
     }
 }
 
-#define REGISTER_FUNCTION(name) AvatarRegisterScriptFunction(self, (void*)ScriptThunk_##name, #name, self, 0)
+#define REGISTER_FUNCTION(name) AvatarRegisterScriptFunction(self, PORT_NATIVE(ScriptThunk_##name), #name, self, 0)
 
 extern "C" {
 // Sets the avatar up after its constructor: model, functions for its scripts, what the level needs, modes, bones, effects.

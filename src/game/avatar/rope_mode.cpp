@@ -90,8 +90,8 @@ AvatarModeRope::AvatarModeRope(CAvatar* avatar) : AvatarMode(avatar), state(avat
     launchSpeed = 4.0f;
     retrieved = 0;
     heading = 0.0f;
-    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_RopeLaunch, "RopeLaunch", this, 0);
-    AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_RopeSwingState, "RopeSwingState", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_RopeLaunch), "RopeLaunch", this, 0);
+    AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_RopeSwingState), "RopeSwingState", this, 0);
 }
 
 AvatarModeRope::~AvatarModeRope()

@@ -2,7 +2,7 @@
 #include "game/functions.h"
 
 // The scripts know a function by the name it has here. The last argument, passed on to the function, is always 0.
-#define NATIVE(function) ts_RegisterNative((void*)function, #function, 0)
+#define NATIVE(function) ts_RegisterNative(PORT_NATIVE(function), #function, 0)
 
 // Called once at startup, after the general script functions (Script__RegisterCommonNatives).
 extern "C" void Script__RegisterGameNatives() {
@@ -150,7 +150,7 @@ extern "C" void Script__RegisterGameNatives() {
     NATIVE(Camera__SetPathCamHeight);
     NATIVE(Camera__PathActive);
     NATIVE(Camera__Shake);
-    ts_RegisterNative((void*)Camera__StartShake_800170AC, "Camera__StartShake", 0);
+    ts_RegisterNative(PORT_NATIVE(Camera__StartShake_800170AC), "Camera__StartShake", 0);
     NATIVE(Camera__StopShake);
 
     NATIVE(Camera__GetFollowCamDist);
