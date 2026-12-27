@@ -24,6 +24,9 @@ Voice::Voice(SfxPlayer* player, SoundDef* def)
     nextUpdate = 0;
     next = 0;
     prev = 0;
+#if __GNUC__ >= 3
+    startTime = 0;      // VoiceReclaim__IsQuieter compares it before the first start: not the leftover of another voice
+#endif
 }
 
 Voice::~Voice() { Voice__StopChannel(this); }
