@@ -3,13 +3,13 @@
 #   windows-x86_64, linux-arm64, macos-arm64, android-arm64      (default: all four; cmake/toolchains says what each one needs)
 #   --run    then plays the levels of Windows under Wine and of linux-arm64 under QEMU, and compares each position with build/native/opt of this computer
 # Environment: TAK2_DIR (default extern/tak2 or ../tak2), TAK2_ISO (default orig/G2FE78/game.iso of tak2), JOBS (default 6), LEVELS (default all),
-#   PICTURES (default 1500), INPUT (seed, default 7), LLVM_MINGW, ZIG, ANDROID_NDK_HOME, QEMU (default qemu-aarch64),
+#   PICTURES (default 300; 1500 took 2 minutes under Wine and 4 under QEMU), INPUT (seed, default 7), LLVM_MINGW, ZIG, ANDROID_NDK_HOME, QEMU (default qemu-aarch64),
 #   QEMU_LD_PREFIX (a folder with the C library of an arm64 Linux). Output: build/native/cross.
 set -u
 R=$(cd "$(dirname "$0")/.." && pwd); cd "$R" || exit 1
 T=${TAK2_DIR:-}; [ -n "$T" ] || { [ -d extern/tak2/src/game ] && T=$R/extern/tak2 || T=$(cd .. && pwd)/tak2; }
 ISO=$(realpath "${TAK2_ISO:-$T/orig/G2FE78/game.iso}"); J=${JOBS:-6}; O=$R/build/native/cross; mkdir -p "$O"
-P=${PICTURES:-1500}; SEED=${INPUT:-7}; QEMU=${QEMU:-qemu-aarch64}; run=; targets=()
+P=${PICTURES:-300}; SEED=${INPUT:-7}; QEMU=${QEMU:-qemu-aarch64}; run=; targets=()
 for a in "$@"; do case $a in --run) run=1;; -*) echo "cross: unknown option $a"; exit 2;; *) [ -f "cmake/toolchains/$a.cmake" ] || { echo "cross: no cmake/toolchains/$a.cmake"; exit 2; }; targets+=("$a");; esac; done
 [ ${#targets[@]} -gt 0 ] || targets=(windows-x86_64 linux-arm64 macos-arm64 android-arm64)
 

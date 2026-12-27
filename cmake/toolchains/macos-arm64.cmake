@@ -1,4 +1,6 @@
 # macOS 13 or newer on Apple's processors, compiled on any computer with zig. On a Mac no toolchain file is needed.
+# For checking that everything compiles and links, not for programs to give away: zig's linker for macOS (0.17.1) sorts the global constructors by the
+# names of the files, and the program would stop at the check of their order (src/probe). lld keeps the order of the link, as Apple's linker should.
 set(CMAKE_SYSTEM_NAME Darwin)
 set(CMAKE_SYSTEM_PROCESSOR arm64)
 set(JIBOLBA_ZIG_TARGET aarch64-macos.13.0)
