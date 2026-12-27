@@ -20,7 +20,7 @@ if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR MSVC)
 endif()
 
 set(JIBOLBA_SANITIZE OFF CACHE STRING "ON: AddressSanitizer and UndefinedBehaviorSanitizer; memory: MemorySanitizer; strict: every check of UndefinedBehaviorSanitizer")
-if(CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT ARM64_SYSROOT)
+if(CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT ARM64_SYSROOT AND NOT LINUX_SYSROOT)
   option(JIBOLBA_AURORA "Build Aurora, which draws the pictures" OFF)      # not tried yet for other systems
 else()
   option(JIBOLBA_AURORA "Build Aurora, which draws the pictures" ON)
@@ -120,6 +120,8 @@ add_library(game_glue OBJECT src/libsn/commons.cpp src/clib/c_names.cpp src/clib
 target_include_directories(game_glue PRIVATE ${GAME_INCLUDES})
 target_compile_definitions(game_glue PRIVATE ${GAME_DEFINES})
 target_compile_options(game_glue PRIVATE ${GAME_FLAGS})
+# The game has an errno of its own. lld would show it to the system's libraries: libm and libpthread bind to it in place of theirs.
+set_source_files_properties(src/libsn/commons.cpp PROPERTIES COMPILE_OPTIONS -fvisibility=hidden)
 
 # Files of the console's C library that are used as they are: qsort leaves equal elements in another order than the host's.
 add_library(console_libc OBJECT src/xml/xml.c src/libc/ctype_.c src/libc/qsort.c)

@@ -26,6 +26,9 @@ endif()
 if(WIN32)
   include(windows.cmake)
 endif()
+if(LINUX_SYSROOT)
+  set(BUILD_SHARED_LIBS OFF)      # zlib too goes into the program
+endif()
 
 set(AURORA_ENABLE_DVD OFF CACHE BOOL "" FORCE)      # src/sdk/dvd.cpp reads the image
 set(AURORA_ENABLE_THP OFF CACHE BOOL "" FORCE)
@@ -63,6 +66,10 @@ if(WIN32)
 endif()
 # Aurora shows its window in the middle of its start, long before there is a picture. gx_main::Show does it later.
 set_property(SOURCE ${aurora}/lib/window.cpp TARGET_DIRECTORY aurora_core APPEND PROPERTY COMPILE_DEFINITIONS SDL_ShowWindow=Gx__ShowLater)
+if(LINUX_SYSROOT)
+  add_library(older_glibc STATIC older_glibc.c)
+  set_property(TARGET dawn::webgpu_dawn APPEND PROPERTY INTERFACE_LINK_LIBRARIES $<LINK_ONLY:older_glibc>)
+endif()
 
 if(NOT EXISTS ${aurora}/lib/gx/static_geometry.hpp)       # the changed one has both
   # The room for one picture (picture_room.h).
