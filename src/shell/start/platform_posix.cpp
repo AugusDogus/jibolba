@@ -104,6 +104,7 @@ bool PrintInto(const std::string& file)
     fflush(stderr);
     bool good = dup2(to, 1) >= 0 && dup2(to, 2) >= 0;
     close(to);
+    setvbuf(stdout, 0, _IOLBF, 0x1000);     // or a crash takes the last lines with it
     return good;
 }
 
@@ -127,6 +128,7 @@ void OnCrash([[maybe_unused]] const std::vector<std::string>& arguments)
 {
 #ifdef CAN_START_PROGRAMS
     Prepare(arguments);
+    if (arguments.empty()) sArgumentPointers.clear();       // nobody to tell; without arguments the game itself would start
     void* call;
     backtrace(&call, 1);            // the first call loads a library, which must not happen later
     // The game's stacks are small, and a full one has no room for the function above.

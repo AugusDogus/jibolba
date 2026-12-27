@@ -137,6 +137,7 @@ bool HasTerminal()
 bool PrintInto(const std::string& file)
 {
     if (!_wfreopen(Wide(file).c_str(), L"a", stdout) || !_wfreopen(Wide(file).c_str(), L"a", stderr)) return false;
+    setvbuf(stdout, 0, _IONBF, 0);          // or a crash takes the last lines with it
     setvbuf(stderr, 0, _IONBF, 0);
     return true;
 }
@@ -164,7 +165,7 @@ std::string TimeAndSystem()
 void OnCrash(const std::vector<std::string>& arguments)
 {
     GetModuleFileNameW(0, sSelf, sizeof(sSelf) / sizeof(*sSelf));
-    sCrashCommand = CommandLine(arguments);
+    if (!arguments.empty()) sCrashCommand = CommandLine(arguments);
     sFirstThread = GetCurrentThreadId();
     GetCurrentThreadStackLimits(&sStackLow, &sStackHigh);
     AddVectoredExceptionHandler(1, OnGameException);
