@@ -16,7 +16,6 @@
 1 return-type src/game/engine/heap_setup.cpp
 1 return-type src/game/files/file.cpp
 3 return-type src/game/files/registered_objects.cpp
-2 return-type src/game/graphics/vertex_buffer.cpp
 1 return-type src/game/level/cutscene_player.cpp
 1 return-type src/game/level/level_script.cpp
 1 return-type src/game/math/quaternion.cpp
