@@ -1,27 +1,16 @@
 // One converter for each kind of chunk: from the bytes on the disc to the structures of this computer (port/chunk_converter.h).
-#include "port/chunk_converter.h"
-#include "port/file_layout.h"
-#include "game/animation.h"
-#include "game/chain.h"
-#include "game/collision.h"
-#include "game/collision_mgr.h"
-#include "game/effect.h"
+// Each one checks what the loader of the game trusts: links, counts, and numbers of things in the same chunk (chunk_writer.h).
+#include "data/chunk_converter.h"
+#include "data/chunk_writer.h"
+#include "data/chunk_layouts.h"
+#include "math/color.h"
+#include "game/cutscene_tables.h"
 #include "game/functions.h"
-#include "game/light.h"
-#include "game/model.h"
-#include "game/particle.h"
-#include "game/path.h"
-#include "game/scene.h"
-#include "game/script.h"
-#include "game/sound.h"
-#include "game/texture.h"
-#include "game/gfx.h"
-#include "game/water.h"
-#include <map>
-#include <vector>
 #include <algorithm>
+#include <map>
+#include <unistd.h>
+#include <vector>
 
-#include "file_layouts.inc"
 #undef LAYOUT
 #undef MEMBER
 #undef POINTER
@@ -31,124 +20,56 @@
 #include "file_layouts.inc"
 
 void (*gChunkConverted)(DatabaseChunk* chunk, const char* data, const ChunkRun* runs, int count);
-
+void (*gChunkFault)(const char* message);
 
 namespace {
-// Reads a chunk and builds the new block. A place in the block is an offset from its start: the block grows while it is written.
-class Writer {
-public:
-    Writer(const char* data, U32 size, bool bigEndian) : in((const U8*)data), size(size), swap(bigEndian) {}
-
-    U8 Byte(U32 at) const { return in[at]; }
-    U16 Half(U32 at) const { U16 v; memcpy(&v, in + at, 2); return swap ? __builtin_bswap16(v) : v; }
-    U32 Word(U32 at) const { U32 v; memcpy(&v, in + at, 4); return swap ? __builtin_bswap32(v) : v; }
-    U32 TextSize(U32 at) const { return strlen((const char*)in + at) + 1; }
-
-    U32 End() const { return out.size(); }
-    // Empty room at the end.
-    U32 Room(U32 bytes, U32 align)
-    {
-        U32 to = (out.size() + align - 1) & ~(align - 1);
-        out.resize(to + bytes);
-        return to;
-    }
-    template <class T> T& At(U32 to) { return *(T*)&out[to]; }
-
-    // `count` elements of 1, 2 or 4 bytes, in the byte order of this computer.
-    void Copy(U32 from, U32 to, U32 elementSize, U32 count)
-    {
-        if (!count) return;
-        for (U32 i = 0; i < count; i++) Element(from + i * elementSize, to + i * elementSize, elementSize, elementSize);
-        ChunkRun run = { from, to, 0, elementSize, count };
-        runs.push_back(run);
-    }
-    U32 Array(U32 from, U32 elementSize, U32 count, U32 align)
-    {
-        U32 to = Room(elementSize * count, align);
-        Copy(from, to, elementSize, count);
-        return to;
-    }
-    U32 Bytes(U32 from, U32 bytes, U32 align) { return Array(from, 1, bytes, align); }
-
-    // Words of the file that are links: the converter writes them itself. Only for the record of what became of each byte.
-    void Links(U32 from, U32 count)
-    {
-        ChunkRun run = { from, 0, 0, 0, count };
-        runs.push_back(run);
-    }
-    // A structure, member by member.
-    template <class T> void Record(U32 from, U32 to)
-    {
-        for (const FileMember* m = FileLayout<T>::kMembers; m->name; m++)
-            for (int i = 0; i < m->count; i++) Element(from + m->from + i * m->fromSize, to + m->to + i * m->toSize, m->fromSize, m->toSize);
-        ChunkRun run = { from, to, FileLayout<T>::kMembers, FileLayout<T>::kSize, 1 };
-        runs.push_back(run);
-    }
-    template <class T> U32 Records(U32 from, U32 count, U32 align = alignof(T))
-    {
-        U32 to = Room(count * sizeof(T), align);
-        for (U32 i = 0; i < count; i++) Record<T>(from + i * FileLayout<T>::kSize, to + i * sizeof(T));
-        return to;
-    }
-
-    const U8* in;
-    U32 size;
-    bool swap;
-    std::vector<U8> out;
-    std::vector<ChunkRun> runs;
-
-private:
-    void Element(U32 from, U32 to, U32 fromSize, U32 toSize)
-    {
-        switch (fromSize) {
-        case 1: out[to] = in[from]; break;
-        case 2: At<U16>(to) = Half(from); break;
-        default:
-            if (toSize == 8) At<long long>(to) = (int)Word(from);      // -1 stays -1
-            else At<U32>(to) = Word(from);
-        }
-    }
-};
+typedef Writer::U64 U64;
 
 // ---- Tables of items ----
 
 struct Item {
     U32 from, end;                  // its place in the chunk and that of the next item
 };
-std::vector<Item> ReadTable(const Writer& w)
+std::vector<Item> ReadTable(Writer& w)
 {
-    std::vector<Item> items(w.Half(0));
-    int flags = w.Half(2);
-    for (U32 i = 0; i < items.size(); i++) {
-        if (flags & kTablePointers) items[i].from = w.Word(4 + 4 * i);
-        else items[i].from = (flags & kTableAligned ? 16 : 8) + i * w.Word(4);
+    U32 count = w.Half(0), flags = w.Half(2);
+    std::vector<Item> items;
+    if (!count) return items;
+    U32 kind = flags & (kTablePointers | kTableRecords);
+    if (kind != kTablePointers && kind != kTableRecords) { w.Fault(2, "a table with the flags %#x", flags); return items; }
+    if (flags & kTableRelocated) { w.Fault(2, "a table whose offsets are pointers already"); return items; }
+    U32 stride = w.Word(4), head = kind == kTablePointers ? 4 + 4 * count : flags & kTableAligned ? 16 : 8;
+    if (!w.Has(0, kind == kTablePointers ? head : head + (U64)count * stride)) return items;
+    items.resize(count);
+    std::vector<U32> starts;
+    for (U32 i = 0; i < count; i++) {
+        U32 from = kind == kTablePointers ? w.Word(4 + 4 * i) : head + i * stride;
+        if (from < head || from > w.size) { w.Fault(kind == kTablePointers ? 4 + 4 * i : 4, "item %u of %u would be at %#x", i, count, from); items.clear(); return items; }
+        items[i].from = from;
+        starts.push_back(from);
     }
-    for (U32 i = 0; i < items.size(); i++) {
-        items[i].end = w.size;
-        for (U32 j = 0; j < items.size(); j++)
-            if (items[j].from > items[i].from && items[j].from < items[i].end) items[i].end = items[j].from;
+    std::sort(starts.begin(), starts.end());
+    for (U32 i = 0; i < count; i++) {
+        std::vector<U32>::iterator next = std::upper_bound(starts.begin(), starts.end(), items[i].from);
+        items[i].end = next == starts.end() ? w.size : *next;
     }
     return items;
 }
-// The head of a table with pointers. The offsets are filled in when the items are placed.
-U32 TableHead(Writer& w, U32 at = 0)
-{
-    U32 count = w.Half(at);
-    U32 to = w.Room(offsetof(DatabaseTable, items) + count * sizeof(void*), 32);
-    w.At<DatabaseTable>(to).count = count;
-    w.At<DatabaseTable>(to).flags = w.Half(at + 2);
-    w.Links(at, 1 + count);
-    return to;
-}
-// A table of any kind. convert(item) places an item and returns its offset.
+// A table of pointers. convert(item) places an item and returns its offset.
 template <class F> void PointerTable(Writer& w, F convert)
 {
-    TableHead(w);
     std::vector<Item> items = ReadTable(w);
-    for (U32 i = 0; i < items.size(); i++) {
+    if (!items.empty() && !(w.Half(2) & kTablePointers)) { w.Fault(2, "a table of pointers was expected"); return; }
+    U32 links = offsetof(DatabaseTable, items);
+    w.Room(std::max<U32>(links + items.size() * sizeof(void*), sizeof(DatabaseTable)), 32);
+    w.Copy(0, 0, 2, 2);
+    w.Links(4, links, items.size());
+    for (U32 i = 0; i < items.size() && w.Good(); i++) {
+        w.item = i;
         U32 to = convert(items[i]);
-        w.At<PointerBits>(offsetof(DatabaseTable, offsets) + i * sizeof(void*)) = to;
+        w.At<PointerBits>(links + i * sizeof(void*)) = to;
     }
+    w.item = -1;
 }
 // A table whose items follow each other; a file may have a larger distance between them than the structure is long.
 template <class T> void RecordTable(Writer& w)
@@ -158,26 +79,28 @@ template <class T> void RecordTable(Writer& w)
         PointerTable(w, [&](Item item) { return w.Records<T>(item.from, 1); });
         return;
     }
+    if (items.size() && w.Word(4) < FileLayout<T>::kSize) { w.Fault(4, "%u bytes from item to item, but an item has %u", w.Word(4), (U32)FileLayout<T>::kSize); return; }
     w.Room(sizeof(DatabaseTable), 32);
-    w.At<DatabaseTable>(0).count = items.size();
-    w.At<DatabaseTable>(0).flags = w.Half(2);
+    w.Copy(0, 0, 2, 2);
+    w.Links(4, offsetof(DatabaseTable, stride), 1);
     w.At<DatabaseTable>(0).stride = sizeof(T);
-    w.Links(0, w.Half(2) & kTableAligned ? 4 : 2);
     U32 to = w.Room(items.size() * sizeof(T), 1);
     for (U32 i = 0; i < items.size(); i++) w.Record<T>(items[i].from, to + i * sizeof(T));
 }
-// A table of records with an array of `count` more at the end, which starts in the last member of T.
+// A record with an array of `count` more at the end, which starts in the last member of T.
 template <class T, class Tail> U32 WithTail(Writer& w, U32 from, U32 count, U32 tailAt)
 {
-    U32 to = w.Room(std::max(tailAt + count * sizeof(Tail), sizeof(T)), alignof(T));
+    U32 tail = from + FileLayout<T>::kSize;
+    if (!w.Has(from, FileLayout<T>::kSize) || !w.Has(tail, (U64)count * FileLayout<Tail>::kSize)) return 0;
+    U32 to = w.Room(std::max<U64>(tailAt + (U64)count * sizeof(Tail), sizeof(T)), alignof(T));
     w.Record<T>(from, to);
-    for (U32 i = 0; i < count; i++) w.Record<Tail>(from + FileLayout<T>::kSize + i * FileLayout<Tail>::kSize, to + tailAt + i * sizeof(Tail));
+    for (U32 i = 0; i < count && w.Good(); i++) w.Record<Tail>(tail + i * FileLayout<Tail>::kSize, to + tailAt + i * sizeof(Tail));
     return to;
 }
 
 void Names(Writer& w)
 {
-    PointerTable(w, [&](Item item) { return w.Bytes(item.from, w.TextSize(item.from), 1); });
+    PointerTable(w, [&](Item item) { return w.Text(item.from); });
 }
 // Items that no code reads.
 void Unknown(Writer& w)
@@ -187,16 +110,33 @@ void Unknown(Writer& w)
 
 // ---- Models ----
 
+// `count` numbers of 16 bits, of which the bits of `mask` have to be below `limit`.
+void Below(Writer& w, U32 from, U32 count, U32 limit, U32 mask, const char* what)
+{
+    if (!w.Has(from, count * 2ull)) return;
+    for (U32 i = 0; i < count; i++) {
+        U32 n = w.Half(from + 2 * i) & mask;
+        if (n >= limit) { w.Fault(from + 2 * i, "%s %u of %u", what, n, limit); return; }
+    }
+}
+
 U32 Cloth(Writer& w, U32 from)
 {
+    if (w.Half(from + 2) & kModelSkinned) w.Fault(from + 2, "a cloth with the flag of a skinned model");
     U32 to = w.Records<ClothDef>(from, 1, 32);
     ClothDef d = w.At<ClothDef>(to);
-    U32 verts = from + (U32)(PointerBits)d.verts;
-    U32 corners = 0;
-    for (int i = 0; i < d.vertCount; i++) corners = std::max<U32>(corners, w.Half(verts + i * FileLayout<ClothVertexDef>::kSize + 0x10));
-#define PLACE(member, place) { U32 at = place; w.At<ClothDef>(to).member = (__typeof__(d.member))(PointerBits)(at - to); }
 #define SOURCE(member) (from + (U32)(PointerBits)d.member)
-    PLACE(verts, w.Records<ClothVertexDef>(verts, d.vertCount));
+#define PLACE(member, place) { U32 at = place; w.At<ClothDef>(to).member = (__typeof__(d.member))(PointerBits)(at - to); }
+    U32 corners = 0;
+    if (w.Has(SOURCE(verts), (U64)d.vertCount * FileLayout<ClothVertexDef>::kSize))
+        for (int i = 0; i < d.vertCount; i++) corners = std::max<U32>(corners, w.Half(SOURCE(verts) + i * FileLayout<ClothVertexDef>::kSize + 0x10));
+    if (d.lodVertex >= d.vertCount || d.windVertex >= d.vertCount) w.Fault(from + 0x34, "vertices %u and %u of %u", d.lodVertex, d.windVertex, d.vertCount);
+    Below(w, SOURCE(edges), d.edgeCount * 2, d.vertCount, 0xFFFF, "vertex");
+    Below(w, SOURCE(tris), d.triCount * 3, d.vertCount, 0xFFFF, "vertex");
+    Below(w, SOURCE(links), d.linkCount * 2, d.vertCount, 0xFFFF, "vertex");
+    Below(w, SOURCE(points), d.pointCount, d.vertCount, 0xFFFF, "vertex");
+    Below(w, SOURCE(corners), corners, d.vertCount, kClothIndexMask, "vertex");
+    PLACE(verts, w.Records<ClothVertexDef>(SOURCE(verts), d.vertCount));
     PLACE(edges, w.Records<ClothEdge>(SOURCE(edges), d.edgeCount));
     PLACE(tris, w.Records<ClothTriangle>(SOURCE(tris), d.triCount));
     PLACE(links, w.Records<ClothEdge>(SOURCE(links), d.linkCount));
@@ -206,99 +146,226 @@ U32 Cloth(Writer& w, U32 from)
     PLACE(meshes, meshes);
 #undef PLACE
 #undef SOURCE
-    for (int i = 0; i < d.meshCount; i++) {
+    for (int i = 0; i < d.meshCount && w.Good(); i++) {
         U32 at = meshes + i * sizeof(ClothMesh);
         ClothMesh m = w.At<ClothMesh>(at);
-        U32 ends = from + (U32)(PointerBits)m.stripEnds;
-        U32 indices = m.stripCount ? w.Half(ends + 2 * (m.stripCount - 1)) : 0;
-        U32 place = w.Array(from + (U32)(PointerBits)m.vertices, 2, m.vertexCount, 2) - to;
+        U32 vertices = from + (U32)(PointerBits)m.vertices, ends = from + (U32)(PointerBits)m.stripEnds, indices = from + (U32)(PointerBits)m.indices;
+        U32 count = 0;
+        for (int k = 0; k < m.stripCount && w.Good(); k++) {
+            U32 end = w.Half(ends + 2 * k);
+            if (end < count) w.Fault(ends + 2 * k, "a strip ends at %u, before the one in front of it", end);
+            count = end;
+        }
+        Below(w, vertices, m.vertexCount, d.vertCount, kClothIndexMask, "vertex");
+        Below(w, indices, count, m.vertexCount, 0xFFFF, "render vertex");
+        U32 place = w.Array(vertices, 2, m.vertexCount, 2) - to;
         w.At<ClothMesh>(at).vertices = (U16*)(PointerBits)place;
         place = w.Array(from + (U32)(PointerBits)m.texCoords, 4, m.vertexCount * 2, 4) - to;
         w.At<ClothMesh>(at).texCoords = (Vec2f*)(PointerBits)place;
         place = w.Array(ends, 2, m.stripCount, 2) - to;
         w.At<ClothMesh>(at).stripEnds = (U16*)(PointerBits)place;
-        place = w.Array(from + (U32)(PointerBits)m.indices, 2, indices, 2) - to;
+        place = w.Array(indices, 2, count, 2) - to;
         w.At<ClothMesh>(at).indices = (U16*)(PointerBits)place;
     }
     return to;
+}
+
+// Goes through the display lists of a model: the commands have to be whole, and it finds how many elements of each array they use.
+class DisplayLists {
+public:
+    enum { kPositions, kNormals, kColors, kTexCoords, kArrays };
+    U32 used[kArrays] = {};
+
+    DisplayLists(Writer& w, bool colors32) : w(w), colorSize(colors32 ? 4 : 2) {}
+    void Scan(U32 at, U32 bytes)
+    {
+        if (!w.Has(at, bytes)) return;
+        for (U32 end = at + bytes; at < end && w.Good();) {
+            U32 start = at, command = w.Byte(at++), length;
+            if (command == kNop) continue;
+            if (command >= kPrimitive) length = 2;
+            else if (command == kLoadCp) length = 5;
+            else if (command == kLoadXf) length = end - at >= 4 ? 4 + 4 * (w.Half(at) + 1) : 4;
+            else if (command == kLoadBp || (command & ~0x18u) == kLoadIndexed) length = 4;
+            else { w.Fault(start, "a display list has the unknown command %#x", command); return; }
+            if (length > end - at) { w.Fault(start, "a display list ends inside a command"); return; }
+            if (command == kLoadCp) {
+                if (w.Byte(at) == kVertexLow) low = w.Word(at + 1);
+                if (w.Byte(at) == kVertexHigh) high = w.Word(at + 1);
+            }
+            at += length;
+            if (command >= kPrimitive) at = Vertices(at, w.Half(at - 2), end);
+        }
+    }
+
+private:
+    // Commands of the graphics chip, and the registers that say what a vertex consists of
+    enum { kNop = 0, kLoadCp = 8, kLoadXf = 0x10, kLoadIndexed = 0x20, kLoadBp = 0x61, kPrimitive = 0x80, kVertexLow = 0x50, kVertexHigh = 0x60 };
+    enum { kNone, kDirect, kIndex8, kIndex16 };
+
+    U32 Vertices(U32 at, U32 count, U32 end)
+    {
+        struct { int array, offset, bytes; } parts[12];
+        int n = 0;
+        U32 stride = __builtin_popcount(low & 0x1FF);           // the numbers of the matrices
+        for (int i = 0; i < 12; i++) {
+            int type = i < 4 ? low >> (9 + 2 * i) & 3 : high >> 2 * (i - 4) & 3;
+            int array = i < 2 ? i : i < 4 ? kColors : kTexCoords;
+            if (type == kNone) continue;
+            if (type == kDirect) {
+                if (array != kColors) { w.Fault(at, "a display list has %s without an array", array == kPositions ? "positions" : array == kNormals ? "normals" : "texture coordinates"); return end; }
+                stride += colorSize;
+                continue;
+            }
+            parts[n].array = array;
+            parts[n].offset = stride;
+            parts[n++].bytes = type == kIndex8 ? 1 : 2;
+            stride += type == kIndex8 ? 1 : 2;
+        }
+        if ((U64)count * stride > end - at) { w.Fault(at, "a display list ends inside its %u vertices", count); return end; }
+        const U8* p = w.in + at;
+        for (int k = 0; k < n; k++) {
+            U32 highest = 0;
+            const U8* q = p + parts[k].offset;
+            if (parts[k].bytes == 1) for (U32 i = 0; i < count; i++, q += stride) highest = std::max<U32>(highest, q[0]);
+            else for (U32 i = 0; i < count; i++, q += stride) highest = std::max<U32>(highest, q[0] << 8 | q[1]);
+            if (count) used[parts[k].array] = std::max(used[parts[k].array], highest + 1);
+        }
+        return at + count * stride;
+    }
+
+    Writer& w;
+    U32 colorSize, low = 0, high = 0;
+};
+
+// The numbers of the normals and of the colours are in members that tak2 has not named yet. That of the colours is a guess of the tool that made
+// the file, 256, in about every eighth model. Here it is always the number that the display lists use.
+enum { kNormalCount = 0x84, kColorCount = 0x94, kToNormalCount = offsetof(Model, unk_7C) + 8, kToColorCount = offsetof(Model, unk_94) };
+
+void Bones(Writer& w, U32 from)
+{
+    enum { kSize = FileLayout<BoneDef>::kSize };
+    int count = std::max<int>(w.Byte(from + 0xC9), 1);          // the first bone has the number of bones as its id
+    U32 to = w.Records<BoneDef>(from, count);
+    if (!w.Good()) return;
+    // The loader follows the numbers of the first child and of the next bone; 0 is none.
+    std::vector<bool> seen(count);
+    std::vector<int> open(1, 0);
+    seen[0] = true;
+    while (!open.empty()) {
+        int bone = open.back();
+        open.pop_back();
+        const BoneDef& d = w.At<BoneDef>(to + bone * sizeof(BoneDef));
+        long long links[2] = { (long long)(PointerBits)d.child, (long long)(PointerBits)d.next };
+        for (int i = 0; i < 2; i++) {
+            if (!links[i]) continue;
+            if (links[i] < 0 || links[i] >= count) { w.Fault(from + bone * kSize + 0x80 + 4 * i, "bone %d leads to bone %lld of %d", bone, links[i], count); return; }
+            if (seen[links[i]]) { w.Fault(from + bone * kSize + 0x80 + 4 * i, "two bones lead to bone %lld", links[i]); return; }
+            seen[links[i]] = true;
+            open.push_back(links[i]);
+        }
+        for (int i = 0; i < 2; i++)
+            if (d.followBone[i] >= count) { w.Fault(from + bone * kSize + 0xCE + i, "bone %d follows bone %d of %d", bone, d.followBone[i], count); return; }
+    }
 }
 
 // The vertex data are for the graphics chip only: positions, texture coordinates and colours of 16 bits are in the byte order of this
 // computer afterwards. The display lists are streams of commands and stay as they are.
 U32 ConvertModel(Writer& w, Item item)
 {
-    U32 from = item.from;
-    if (w.Byte(from) == kObjectSecondaryModel) return Cloth(w, from);
+    U32 from = item.from, type = w.Byte(from);
+    if (type == kObjectSecondaryModel) return Cloth(w, from);
+    if (type != kObjectRenderModel) { w.Fault(from, "a model of the type %#x", type); return 0; }
     U32 to = w.Records<Model>(from, 1, 32);
     Model m = w.At<Model>(to);
     U32 positions = (U32)(PointerBits)m.positions, normals = (U32)(PointerBits)m.normals, texCoords = (U32)(PointerBits)m.texCoords;
-    U32 batches = (U32)(PointerBits)m.batches, sets = (U32)(PointerBits)m.colorSets;
-    // Normals and colours have no count: they reach to the next array.
-    std::vector<U32> starts;
-    U32 all[] = { positions, normals, texCoords, batches, sets, item.end - from };
-    for (U32 i = 0; i < 6; i++) starts.push_back(all[i]);
-    for (U32 i = 0; i < m.colorSetCount; i++) starts.push_back(w.Word(from + sets + 4 * i));
-    auto lengthAt = [&](U32 at) {
-        U32 end = item.end - from;
-        for (U32 i = 0; i < starts.size(); i++) if (starts[i] > at && starts[i] < end) end = starts[i];
-        return end - at;
-    };
+    U32 batches = (U32)(PointerBits)m.batches, sets = (U32)(PointerBits)m.colorSets, normalCount = w.Word(from + kNormalCount);
+    DisplayLists lists(w, m.flags & kModelColors32);
     if (m.batchCount) {
         U32 at = from + batches, previous = 0;
-        for (;;) {
+        while (w.Good()) {
             U32 bytes = w.Word(at + 0x10);
+            if (!w.Has(at, 0x20ull + bytes)) break;
             // The display list has to start at a multiple of 32.
             enum { kList = offsetof(ModelBatch, displayList) };
-            U32 list = w.Room(((kList + 31) & ~31) + bytes, 32) + ((kList + 31) & ~31);
+            U32 list = w.Room(((kList + 31) & ~31) + (U64)bytes, 32) + ((kList + 31) & ~31);
             U32 batch = list - kList;
             w.Record<ModelBatch>(at, batch);
             w.Copy(at + 0x20, list, 1, bytes);
+            lists.Scan(at + 0x20, bytes);
             if (previous) w.At<ModelBatch>(previous).next = (ModelBatch*)(PointerBits)(batch - previous);
             else w.At<Model>(to).batches = (ModelBatch*)(PointerBits)(batch - to);
             previous = batch;
             U32 next = w.Word(at);
             if (!next) break;
+            if (!w.Has(at, next) || next < 0x20) { w.Fault(at, "the next batch would be %#x bytes behind this one", next); break; }
             at += next;
         }
     }
-    U32 place = w.Array(from + positions, 4, m.positionCount * 3, 32) - to;
+    U32 place = w.Array(from + positions, 4, m.positionCount * (U64)3, 32) - to;
     w.At<Model>(to).positions = (void*)(PointerBits)place;
-    if (normals) {
-        place = w.Bytes(from + normals, lengthAt(normals), 32) - to;
+    // Where the arrays are that a model without normals or colours points to instead.
+    std::map<U32, U32> places;
+    places[positions] = place;
+    if (normalCount) {
+        places[normals] = place = w.Array(from + normals, 1, normalCount * (U64)3, 32) - to;
         w.At<Model>(to).normals = (void*)(PointerBits)place;
     }
-    if (m.colorSetCount) {
-        U32 table = w.Room(m.colorSetCount * sizeof(void*), 8);
+    w.Copy(from + kNormalCount, to + kToNormalCount, 4, 1);
+    U32 colorCount = 0;
+    if (m.colorSetCount && w.Has(from + sets, m.colorSetCount * (U64)4)) {
+        U32 table = w.Room(m.colorSetCount * (U64)sizeof(void*), 8), size = m.flags & kModelColors32 ? 4 : 2;
         w.At<Model>(to).colorSets = (GP(void)*)(PointerBits)(table - to);
-        w.Links(from + sets, m.colorSetCount);
-        std::map<U32, U32> done;
-        for (U32 i = 0; i < m.colorSetCount; i++) {
+        w.Links(from + sets, table, m.colorSetCount);
+        colorCount = lists.used[DisplayLists::kColors];
+        for (U32 i = 0; i < m.colorSetCount && w.Good(); i++) {
             U32 colors = w.Word(from + sets + 4 * i);
-            if (!done.count(colors)) {
-                U32 length = lengthAt(colors);
-                done[colors] = (m.flags & kModelColors32 ? w.Bytes(from + colors, length, 32) : w.Array(from + colors, 2, length / 2, 32)) - to;
-            }
-            w.At<PointerBits>(table + i * sizeof(void*)) = done[colors];
+            if (!places.count(colors)) places[colors] = w.Array(from + colors, size, colorCount, 32) - to;
+            w.At<PointerBits>(table + i * sizeof(void*)) = places[colors];
         }
     }
+    w.At<U32>(to + kToColorCount) = colorCount;
     // The bones follow the texture coordinates (Model__GetBoneDefs).
-    place = w.Array(from + texCoords, 4, m.texCoordCount * 2, 32) - to;
+    places[texCoords] = place = w.Array(from + texCoords, 4, m.texCoordCount * (U64)2, 32) - to;
     w.At<Model>(to).texCoords = (void*)(PointerBits)place;
-    if ((m.flags & kModelSkinned) && !(m.flags & kModelSharedSkeleton)) {
-        U32 bones = from + texCoords + m.texCoordCount * 8;
-        bones = ((bones + 3) & ~3);
-        int count = w.Byte(bones + 0xC9);       // the first bone has the number of bones as its id
-        w.Records<BoneDef>(bones, count ? count : 1);
-    }
+    if (!normalCount) w.At<Model>(to).normals = (void*)(PointerBits)places[normals];
+    if (!m.colorSetCount) w.At<Model>(to).colorSets = (GP(void)*)(PointerBits)places[sets];
+
+    U32 counts[DisplayLists::kArrays] = { (U32)m.positionCount, normalCount, colorCount, (U32)m.texCoordCount };
+    const char* names[DisplayLists::kArrays] = { "positions", "normals", "colours", "texture coordinates" };
+    for (int i = 0; i < DisplayLists::kArrays; i++)
+        if (lists.used[i] > counts[i]) w.Fault(from, "its display lists use %u %s, it has %u", lists.used[i], names[i], counts[i]);
+    if ((m.flags & kModelSkinned) && !(m.flags & kModelSharedSkeleton)) Bones(w, (from + texCoords + m.texCoordCount * 8 + 3) & ~3);
     return to;
 }
-void Models(Writer& w) { PointerTable(w, [&](Item item) { return ConvertModel(w, item); }); }
+void Models(Writer& w)
+{
+    bool skeleton = false;
+    PointerTable(w, [&](Item item) {
+        U32 to = ConvertModel(w, item), flags = w.Half(item.from + 2);
+        if (w.Byte(item.from) == kObjectRenderModel && (flags & kModelSkinned)) {
+            if (!(flags & kModelSharedSkeleton)) skeleton = true;
+            else if (!skeleton) w.Fault(item.from + 2, "it uses the skeleton of a model before it, but none has one");
+        }
+        return to;
+    });
+}
 
 void Mirror(Writer& w)
 {
     w.Records<BoneMirrorTable>(0, 1);
-    U32 from = FileLayout<BoneMirrorTable>::kSize;
+    U32 from = FileLayout<BoneMirrorTable>::kSize, names = w.Half(0), pairs = w.Half(2);
+    if (!w.Has(from, names * (U64)kMirrorNameSize + pairs * (U64)sizeof(BoneMirrorPair))) return;
+    for (U32 i = 0; i < names; i++)
+        if (!memchr(w.in + from + i * kMirrorNameSize, 0, kMirrorNameSize)) w.Fault(from + i * kMirrorNameSize, "a name has more than %d letters", kMirrorNameSize - 1);
     w.Bytes(from, w.size - from, 1);
+}
+void MirrorGroups(Writer& w)
+{
+    enum { kGroups = 32 };
+    w.Array(0, 4, w.size / 4, 32);
+    for (int i = 0; i < kGroups; i++)
+        if (w.Word(4 * i) >= kGroups) w.Fault(4 * i, "group %u of %d", w.Word(4 * i), kGroups);
 }
 
 // ---- What is placed in the level ----
@@ -306,48 +373,73 @@ void Mirror(Writer& w)
 void Instances(Writer& w)
 {
     std::vector<Item> items = ReadTable(w);
+    if (!items.empty() && !(w.Half(2) & kTableRecords)) { w.Fault(2, "a table of records was expected"); return; }
     RecordTable<Instance>(w);
-    for (U32 i = 0; i < items.size(); i++) {
-        U32 to = sizeof(DatabaseTable) + i * sizeof(Instance);
-        U32 info = w.Records<InstanceInfo>(items[i].from + w.Word(items[i].from + 0x94), 1);
+    for (U32 i = 0; i < items.size() && w.Good(); i++) {
+        w.item = i;
+        U32 to = sizeof(DatabaseTable) + i * sizeof(Instance), at = w.Word(items[i].from + 0x94);
+        U32 info = w.Records<InstanceInfo>(items[i].from + at, 1);
         w.At<Instance>(to).info = (InstanceInfo*)(PointerBits)(info - to);
+        long long linked = (PointerBits)w.At<InstanceInfo>(info).linked;
+        if (linked != -1 && (linked < 0 || linked >= (long long)items.size())) w.Fault(items[i].from + at + 0x14, "it is linked to item %lld of %d", linked, (int)items.size());
     }
+    w.item = -1;
 }
 
-U32 SceneBranch(Writer& w, U32 from, std::map<U32, U32>& places)
-{
-    bool group = (w.Word(from + 0x14) & kSceneNode_KindMask) == kSceneNode_Group;
-    U32 to = group ? w.Records<SceneGroupNode>(from, 1) : w.Records<SceneNode>(from, 1);
-    places[from] = to;
-    for (int child = (int)w.Word(from + 4); child != -1; child = (int)w.Word(child + 8)) SceneBranch(w, child, places);
-    return to;
-}
 void Scene(Writer& w)
 {
+    // Nodes whose children are still to be placed. The game goes down the tree by recursion, so its depth is limited.
+    struct Open { U32 from, depth; };
+    enum { kMaxDepth = 256 };
     std::map<U32, U32> places;
-    SceneBranch(w, 0, places);
-    for (std::map<U32, U32>::iterator it = places.begin(); it != places.end(); ++it) {
+    auto place = [&](U32 from) {
+        if (places.count(from)) { w.Fault(from, "two links lead to the same node"); return; }
+        bool group = (w.Word(from + 0x14) & kSceneNode_KindMask) == kSceneNode_Group;
+        places[from] = group ? w.Records<SceneGroupNode>(from, 1) : w.Records<SceneNode>(from, 1);
+    };
+    place(0);
+    std::vector<Open> open(1, Open{ 0, 0 });
+    while (!open.empty() && w.Good()) {
+        Open node = open.back();
+        open.pop_back();
+        if (node.depth == kMaxDepth) w.Fault(node.from, "the tree has more than %d levels", kMaxDepth);
+        for (U32 child = w.Word(node.from + 4); child != 0xFFFFFFFF && w.Good(); child = w.Word(child + 8)) {
+            place(child);
+            open.push_back(Open{ child, node.depth + 1 });
+        }
+    }
+    for (std::map<U32, U32>::iterator it = places.begin(); it != places.end() && w.Good(); ++it) {
         SceneNode& node = w.At<SceneNode>(it->second);
         SceneNode** links[] = { &node.child, &node.next, &node.parent };
-        for (int i = 0; i < 3; i++)
-            if ((PointerBits)*links[i] != -1) *links[i] = (SceneNode*)(PointerBits)places.at((U32)(PointerBits)*links[i]);
+        for (int i = 0; i < 3; i++) {
+            if ((PointerBits)*links[i] == -1) continue;
+            std::map<U32, U32>::iterator to = places.find((U32)(PointerBits)*links[i]);
+            if (to == places.end()) { w.Fault(it->first + 4 + 4 * i, "a link leads to %#x, where no node is", (U32)(PointerBits)*links[i]); break; }
+            *links[i] = (SceneNode*)(PointerBits)to->second;
+        }
     }
 }
 
 void Volumes(Writer& w)
 {
+    U32 volumes = w.Half(0);
     PointerTable(w, [&](Item item) {
-        return WithTail<PartitionVolume, PartitionVolume::Neighbour>(w, item.from, w.Word(item.from + 0x90), offsetof(PartitionVolume, neighbours));
+        U32 count = w.Word(item.from + 0x90), to = WithTail<PartitionVolume, PartitionVolume::Neighbour>(w, item.from, count, offsetof(PartitionVolume, neighbours));
+        for (U32 i = 0; i < count && w.Good(); i++) {
+            U32 at = item.from + FileLayout<PartitionVolume>::kSize + i * FileLayout<PartitionVolume::Neighbour>::kSize;
+            if (w.Word(at) >= volumes) w.Fault(at, "its neighbour is volume %u of %u", w.Word(at), volumes);
+        }
+        return to;
     });
 }
 
 void Points(Writer& w)
 {
     PointerTable(w, [&](Item item) {
-        U32 length = w.TextSize(item.from + FileLayout<NamedPoint>::kSize);
+        U32 name = item.from + FileLayout<NamedPoint>::kSize, length = w.TextSize(name);
         U32 to = w.Room(offsetof(NamedPoint, name) + length, 4);
         w.Record<NamedPoint>(item.from, to);
-        w.Copy(item.from + FileLayout<NamedPoint>::kSize, to + offsetof(NamedPoint, name), 1, length);
+        w.Copy(name, to + offsetof(NamedPoint, name), 1, length);
         return to;
     });
 }
@@ -379,55 +471,103 @@ void Materials(Writer& w)
 
 // The pictures and palettes stay in the format of the graphics chip: all of them are copied in one piece, at the end of the block.
 struct Pictures {
-    Pictures(Writer& w, U32 from) : w(w), from(from) {}
-    void Convert(U32 to)
+    // `read`: the end of the records in front of the pictures
+    Pictures(Writer& w, U32 read) : w(w), first(w.size), read(read) {}
+    void Read(U32 end) { read = std::max(read, end); }
+    // A texture whose record is at `from`, and its smaller versions.
+    void Convert(U32 from, U32 to)
     {
-        links.push_back(to);
-        U32 mips = (U32)(PointerBits)w.At<TextureDesc>(to).mips;
-        if (!mips) return;
-        U32 place = w.Records<TextureDesc>(mips, 1);
-        w.At<TextureDesc>(to).mips = (TextureDesc*)(PointerBits)place;
-        Convert(place);
+        enum { kMaxSide = 1024, kMaxLevels = 11 };          // of the chip
+        for (int level = 0; w.Good(); level++) {
+            const TextureDesc d = w.At<TextureDesc>(to);
+            U32 data = (U32)(PointerBits)d.data, tlut = (U32)(PointerBits)d.tlut, mips = (U32)(PointerBits)d.mips;
+            links.push_back(to);
+            U64 picture = PictureBytes(d), palette = PaletteBytes(d);
+            if (!picture || d.width > kMaxSide || d.height > kMaxSide) { w.Fault(from, "a picture of %u by %u dots in the format %#x", d.width, d.height, d.format); return; }
+            if (data && palette && !tlut) { w.Fault(from + 0x1C, "a picture without its palette"); return; }
+            if ((data && !w.Has(data, picture)) || (tlut && !w.Has(tlut, palette))) return;     // a few are only filled by the game
+            if (data) first = std::min(first, data);
+            if (tlut) first = std::min(first, tlut);
+            if (!mips) return;
+            if (level == kMaxLevels) { w.Fault(from + 4, "a texture has more than %d levels", kMaxLevels); return; }
+            Read(mips + FileLayout<TextureDesc>::kSize);
+            U32 place = w.Records<TextureDesc>(mips, 1);
+            w.At<TextureDesc>(to).mips = (TextureDesc*)(PointerBits)place;
+            from = mips;
+            to = place;
+        }
     }
     void Finish()
     {
-        U32 first = w.size;
-        for (U32 i = 0; i < links.size(); i++) {
-            TextureDesc& d = w.At<TextureDesc>(links[i]);
-            if (d.data) first = std::min(first, (U32)(PointerBits)d.data);
-            if (d.tlut) first = std::min(first, (U32)(PointerBits)d.tlut);
-        }
         first &= ~31;
+        // What the tools left behind the records. Nobody reads it.
+        if (read < first) w.Bytes(read, first - read, 1);
         U32 to = w.Bytes(first, w.size - first, 32);
-        for (U32 i = 0; i < links.size(); i++) {
+        for (U32 i = 0; i < links.size() && w.Good(); i++) {
             TextureDesc& d = w.At<TextureDesc>(links[i]);
             if (d.data) d.data = (char*)((PointerBits)d.data - first + to);
             if (d.tlut) d.tlut = (char*)((PointerBits)d.tlut - first + to);
         }
     }
+    // The chip has its pictures in tiles of 32 bytes: 8 by 8, 8 by 4 or 4 by 4 dots. The formats are those that TexBind__Create
+    // (graphics/texture_binds.cpp) knows. 0 for any other.
+    static U64 PictureBytes(const TextureDesc& d)
+    {
+        U32 kind = d.format & kFormat_KindMask, size = d.format & kFormat_SizeMask;
+        bool palette = kind == kFormat_Palette || kind == kFormat_PaletteAlpha;
+        auto tiles = [&](U32 wide, U32 high) { return (U64)((d.width + wide - 1) / wide) * ((d.height + high - 1) / high) * 32; };
+        if ((size == 0 && palette) || (size == 5 && kind == kFormat_Color)) return tiles(8, 8);
+        if (size == 1 && (palette || kind == kFormat_IntensityAlpha)) return tiles(8, 4);
+        if (size == 2) return tiles(4, 4);
+        if (size == 4 && kind == kFormat_ColorAlpha)
+            return d.format & kFormat_SecondImage ? tiles(8, 8) + tiles(8, 4) : tiles(4, 4) * 2;    // the alpha as a second picture, or 32 bits a dot
+        return 0;
+    }
+    static U64 PaletteBytes(const TextureDesc& d)
+    {
+        U32 kind = d.format & kFormat_KindMask, colors = (d.format & kFormat_SizeMask) == 0 ? 16 : 256;
+        if (kind != kFormat_Palette && kind != kFormat_PaletteAlpha) return 0;
+        return colors * 2 * (d.format & kFormat_SecondImage ? 2 : 1);
+    }
     Writer& w;
-    U32 from;
+    U32 first, read;
     std::vector<U32> links;
 };
 void Textures(Writer& w)
 {
+    enum { kHead = FileLayout<TextureSetFile>::kSize, kDesc = FileLayout<TextureDesc>::kSize, kPart = FileLayout<ImagePart>::kSize };
     U32 count = w.Word(0);
     WithTail<TextureSetFile, TextureDesc>(w, 0, count, offsetof(TextureSetFile, textures));
-    Pictures pictures(w, 0);
-    for (U32 i = 0; i < count; i++) pictures.Convert(offsetof(TextureSetFile, textures) + i * sizeof(TextureDesc));
+    if (!w.Good()) return;
     TextureSetFile head = w.At<TextureSetFile>(0);
+    if (head.flags < 0) w.Fault(4, "a texture set whose offsets are pointers already");
+    Pictures pictures(w, kHead + count * kDesc);
+    for (U32 i = 0; i < count && w.Good(); i++) {
+        w.item = i;
+        pictures.Convert(kHead + i * kDesc, offsetof(TextureSetFile, textures) + i * sizeof(TextureDesc));
+        if (w.Word(kHead + i * kDesc + 0x18) >= (U32)head.groups) w.Fault(kHead + i * kDesc + 0x18, "group %u of %u", w.Word(kHead + i * kDesc + 0x18), head.groups);
+    }
+    w.item = -1;
     if (head.partCount) {
-        U32 parts = w.Records<ImagePart>(head.partOffset, head.partCount);
+        U32 parts = w.Records<ImagePart>(head.partOffset, head.partCount), end = head.partOffset + head.partCount * kPart;
         w.At<TextureSetFile>(0).partOffset = parts;
+        for (int i = 0; i < head.partCount && w.Good(); i++)
+            if (w.Half(head.partOffset + i * kPart + 8) >= count) w.Fault(head.partOffset + i * kPart + 8, "part %d is of texture %u of %u", i, w.Half(head.partOffset + i * kPart + 8), count);
+        pictures.Read(end);
     }
     pictures.Finish();
 }
 void AnimatedTexture(Writer& w)
 {
     U32 count = w.Word(0xC);
+    if (!count || w.Word(8) >= count) w.Fault(8, "picture %u of %u", w.Word(8), count);
     WithTail<TextureAnimFile, TextureDesc>(w, 0, count, offsetof(TextureAnimFile, frames));
-    Pictures pictures(w, 0);
-    for (U32 i = 0; i < count; i++) pictures.Convert(offsetof(TextureAnimFile, frames) + i * sizeof(TextureDesc));
+    Pictures pictures(w, FileLayout<TextureAnimFile>::kSize + count * FileLayout<TextureDesc>::kSize);
+    for (U32 i = 0; i < count && w.Good(); i++) {
+        w.item = i;
+        pictures.Convert(FileLayout<TextureAnimFile>::kSize + i * FileLayout<TextureDesc>::kSize, offsetof(TextureAnimFile, frames) + i * sizeof(TextureDesc));
+    }
+    w.item = -1;
     pictures.Finish();
 }
 
@@ -451,84 +591,120 @@ template <class T> void SetDistance(Writer& w, U32 member, U32 to)
 {
     w.At<PointerBits>(member) = (PointerBits)to - (PointerBits)member - 1;
 }
-U32 Target(const Writer& w, U32 at) { U32 distance = w.Word(at); return distance ? at + distance + 1 : 0; }
+// Where such a distance in the file leads; 0 for none.
+U32 Target(Writer& w, U32 at) { U32 distance = w.Word(at); return distance ? at + distance + 1 : 0; }
+// The number of the record that a link at `at` leads to, in an array of `count` records of `size` bytes.
+U32 RecordAt(Writer& w, U32 at, U32 target, U32 array, U32 size, U32 count)
+{
+    U32 distance = target - array;
+    if (target >= array && distance % size == 0 && distance / size < count) return distance / size;
+    w.Fault(at, "a link leads to %#x, which is none of the %u records at %#x", target, count, array);
+    return 0;
+}
 
 void Animations(Writer& w)
 {
+    enum { kTrackBits = kTrackPosition | kTrackScale | kTrackRotation };
     w.Records<AnimationTable>(0, 1);
     U32 list = Target(w, 4), joints = Target(w, 8);
-    U32 count = w.Half(0);
-    U32 toJoints = joints ? w.Records<AnimJoint>(joints, w.Half(2)) : 0;
+    U32 count = w.Half(0), jointCount = w.Half(2);
+    U32 toJoints = joints ? w.Records<AnimJoint>(joints, jointCount) : 0;
     if (joints) SetDistance<AnimJoint>(w, offsetof(AnimationTable, joints), toJoints);
+    if (jointCount && !joints) w.Fault(8, "the table has %u joints, but no link to them", jointCount);
+    if (count && !list) w.Fault(4, "the table has %u animations, but no link to them", count);
     U32 toList = w.Room(count * sizeof(void*), 8);
-    w.Links(list, count);
+    w.Links(list, toList, count);
     if (list) SetDistance<void>(w, offsetof(AnimationTable, animations), toList);
-    std::map<U32, U32> keys;
-    for (U32 i = 0; i < count; i++) {
+    std::map<std::pair<U32, U32>, U32> keys;
+    for (U32 i = 0; i < count && w.Good(); i++) {
+        w.item = i;
         U32 from = Target(w, list + 4 * i);
+        if (!from) { w.Fault(list + 4 * i, "there is no link to the animation"); break; }
         U32 anim = w.Records<Animation>(from, 1);
         SetDistance<Animation>(w, toList + i * sizeof(void*), anim);
         U32 trackCount = w.Half(from + 0x12), tracks = Target(w, from + 0x14);
-        if (!tracks) continue;
+        if (!tracks) {
+            if (trackCount) w.Fault(from + 0x14, "it has %u tracks, but no link to them", trackCount);
+            continue;
+        }
         U32 toTracks = w.Records<AnimationTrack>(tracks, trackCount);
         SetDistance<AnimationTrack>(w, anim + offsetof(Animation, tracks), toTracks);
-        for (U32 j = 0; j < trackCount; j++) {
+        for (U32 j = 0; j < trackCount && w.Good(); j++) {
             U32 track = tracks + j * FileLayout<AnimationTrack>::kSize, toTrack = toTracks + j * sizeof(AnimationTrack);
-            U32 joint = Target(w, track + 4), curves = Target(w, track + 8);
-            if (joint) SetDistance<AnimJoint>(w, toTrack + offsetof(AnimationTrack, joint), toJoints + (joint - joints) / FileLayout<AnimJoint>::kSize * sizeof(AnimJoint));
-            if (!curves) continue;
-            U32 curveCount = __builtin_popcount(w.Half(track));
+            U32 joint = Target(w, track + 4), curves = Target(w, track + 8), mask = w.Half(track);
+            if (mask & ~kTrackBits) w.Fault(track, "a track with the unknown curves %#x", mask);
+            if (joint) SetDistance<AnimJoint>(w, toTrack + offsetof(AnimationTrack, joint), toJoints + RecordAt(w, track + 4, joint, joints, FileLayout<AnimJoint>::kSize, jointCount) * sizeof(AnimJoint));
+            if (!curves) {
+                if (mask) w.Fault(track + 8, "a track has curves, but no link to them");
+                continue;
+            }
+            U32 curveCount = __builtin_popcount(mask);
             U32 toCurves = w.Records<AnimCurve>(curves, curveCount);
             SetDistance<AnimCurve>(w, toTrack + offsetof(AnimationTrack, curves), toCurves);
-            for (U32 k = 0; k < curveCount; k++) {
+            for (U32 k = 0; k < curveCount && w.Good(); k++) {
                 U32 curve = curves + k * FileLayout<AnimCurve>::kSize;
-                U32 first = Target(w, curve + 4), keyCount = w.Half(curve);
+                U32 first = Target(w, curve + 4), keyCount = w.Half(curve), current = w.Half(curve + 2);
+                if (keyCount ? !first || current >= keyCount : current) w.Fault(curve, "a curve with %u keys is at key %u%s", keyCount, current, first ? "" : ", and has no link to them");
                 if (!first) continue;
-                U32 toKeys = keys.count(first) ? keys[first] : (keys[first] = w.Records<AnimKey>(first, keyCount));
+                std::pair<U32, U32> run(first, keyCount);
+                U32 toKeys = keys.count(run) ? keys[run] : (keys[run] = w.Records<AnimKey>(first, keyCount));
                 SetDistance<AnimKey>(w, toCurves + k * sizeof(AnimCurve) + offsetof(AnimCurve, keys), toKeys);
             }
         }
     }
+    w.item = -1;
 }
 
 // The tables of a bank, then its samples, each an image of a .dsp file: a head, and data for the sound chip.
 void Bank(Writer& w)
 {
+    enum { kMagic = 0x534D4F44, kVersion = 0x1004, kMaxShuffled = 32 };
+    enum { kSample = FileLayout<SoundBankSample>::kSize, kSound = FileLayout<SoundDef>::kSize, kVariation = FileLayout<SoundVariation>::kSize, kHead = FileLayout<DspAdpcmHeader>::kSize };
+    if (w.Word(0) != kMagic || w.Word(4) != kVersion) w.Fault(0, "a sound bank of the kind %#x %#x, not SMOD 0x1004", w.Word(0), w.Word(4));
     U32 bank = w.Records<SoundBankData>(0, 1);
     SoundBankData d = w.At<SoundBankData>(bank);
     U32 samples = Target(w, 0x14), sounds = Target(w, 0x18), variations = Target(w, 0x1C);
+    // Three bytes that the tools left behind the head. Nobody reads them.
+    U32 tables = std::min(samples ? samples : w.size, std::min(sounds ? sounds : w.size, variations ? variations : w.size));
+    if (tables > FileLayout<SoundBankData>::kSize && tables < w.size) w.Bytes(FileLayout<SoundBankData>::kSize, tables - FileLayout<SoundBankData>::kSize, 1);
     U32 toSamples = w.Records<SoundBankSample>(samples, d.sampleCount);
     U32 toSounds = w.Records<SoundDef>(sounds, d.soundCount);
     U32 toVariations = w.Records<SoundVariation>(variations, d.variationCount);
     if (samples) SetDistance<void>(w, offsetof(SoundBankData, samples), toSamples);
     if (sounds) SetDistance<void>(w, offsetof(SoundBankData, sounds), toSounds);
     if (variations) SetDistance<void>(w, offsetof(SoundBankData, variations), toVariations);
-    for (int i = 0; i < d.soundCount; i++) {
-        U32 from = sounds + i * FileLayout<SoundDef>::kSize, to = toSounds + i * sizeof(SoundDef);
+    for (int i = 0; i < d.soundCount && w.Good(); i++) {
+        U32 from = sounds + i * kSound, to = toSounds + i * sizeof(SoundDef);
         U32 name = Target(w, from), sample = Target(w, from + 4);
-        if (name) SetDistance<char>(w, to + offsetof(SoundDef, name), w.Bytes(name, w.TextSize(name), 1));
-        if (sample) SetDistance<void>(w, to + offsetof(SoundDef, sample), toSamples + (sample - samples) / FileLayout<SoundBankSample>::kSize * sizeof(SoundBankSample));
+        if (!name || !sample) { w.Fault(from, "sound %d has no name or no sample", i); break; }
+        SetDistance<char>(w, to + offsetof(SoundDef, name), w.Text(name));
+        SetDistance<void>(w, to + offsetof(SoundDef, sample), toSamples + RecordAt(w, from + 4, sample, samples, kSample, d.sampleCount) * sizeof(SoundBankSample));
     }
-    for (int i = 0; i < d.variationCount; i++) {
-        U32 from = variations + i * FileLayout<SoundVariation>::kSize, to = toVariations + i * sizeof(SoundVariation);
-        U32 name = Target(w, from), entries = Target(w, from + 0x10), count = w.Word(from + 8);
-        if (name) SetDistance<char>(w, to + offsetof(SoundVariation, name), w.Bytes(name, w.TextSize(name), 1));
-        if (!entries) continue;
-        U32 toEntries = w.Room(count * sizeof(void*), 8);
-        w.Links(entries, count);
-        SetDistance<void>(w, to + offsetof(SoundVariation, entries), toEntries);
-        for (U32 j = 0; j < count; j++) {
-            U32 sound = Target(w, entries + 4 * j);
-            if (sound) SetDistance<void>(w, toEntries + j * sizeof(void*), toSounds + (sound - sounds) / FileLayout<SoundDef>::kSize * sizeof(SoundDef));
+    for (int i = 0; i < d.variationCount && w.Good(); i++) {
+        U32 from = variations + i * kVariation, to = toVariations + i * sizeof(SoundVariation);
+        U32 name = Target(w, from), entries = Target(w, from + 0x10), mode = w.Word(from + 4), count = w.Word(from + 8);
+        if (!name || !entries || !count || mode < kVariationRandom || mode > kVariationSequential || (mode == kVariationShuffle && count > kMaxShuffled)) {
+            w.Fault(from, "variation %d has the mode %u and %u sounds", i, mode, count);
+            break;
         }
+        SetDistance<char>(w, to + offsetof(SoundVariation, name), w.Text(name));
+        U32 toEntries = w.Room(count * (U64)sizeof(void*), 8);
+        w.Links(entries, toEntries, count);
+        SetDistance<void>(w, to + offsetof(SoundVariation, entries), toEntries);
+        for (U32 j = 0; j < count && w.Good(); j++)
+            SetDistance<void>(w, toEntries + j * sizeof(void*), toSounds + RecordAt(w, entries + 4 * j, Target(w, entries + 4 * j), sounds, kSound, d.soundCount) * sizeof(SoundDef));
     }
+    if (!w.Has(d.sampleBase, 0)) return;
     U32 base = w.Room(w.size - d.sampleBase, 32);
     w.At<SoundBankData>(bank).sampleBase = base;
-    for (int i = 0; i < d.sampleCount; i++) {
-        enum { kHead = FileLayout<DspAdpcmHeader>::kSize };
-        U32 offset = w.Word(samples + i * FileLayout<SoundBankSample>::kSize), bytes = w.Word(samples + i * FileLayout<SoundBankSample>::kSize + 4);
+    for (int i = 0; i < d.sampleCount && w.Good(); i++) {
+        U32 offset = w.Word(samples + i * kSample), bytes = w.Word(samples + i * kSample + 4);
+        if (bytes < kHead || !w.Has((U64)d.sampleBase + offset, bytes)) { w.Fault(samples + i * kSample, "sample %d has %u bytes at %#x", i, bytes, offset); break; }
         w.Record<DspAdpcmHeader>(d.sampleBase + offset, base + offset);
         w.Copy(d.sampleBase + offset + kHead, base + offset + kHead, 1, bytes - kHead);
+        // Two digits of 4 bits for each byte of the sound
+        U32 digits = w.Word(d.sampleBase + offset + 4);
+        if (digits > (bytes - kHead) * 2ull) w.Fault(d.sampleBase + offset + 4, "sample %d has %u half bytes of sound in %u bytes", i, digits, bytes - kHead);
     }
 }
 
@@ -536,22 +712,29 @@ void Script(Writer& w)
 {
     w.Records<ts_Script>(0, 1);
     ts_Script s = w.At<ts_Script>(0);
-    if (s.magic != 0xFEEDBEEF) return;
+    if (s.magic != 0xFEEDBEEF) w.Fault(0, "a script begins with %#x, not with 0xfeedbeef", s.magic);
+    if (s.labels) w.Fault(0x34, "a script with labels, which no script of the game has");
+    if (s.importCount < 0 || (s.importCount && !s.imports) || (s.varCount && !s.vars)) w.Fault(0x10, "a script with %d imports and %u variables, but no link to them", s.importCount, s.varCount);
 #define PLACE(member, place) if (s.member) { U32 at = place; w.At<ts_Script>(0).member = (__typeof__(s.member))(PointerBits)at; }
 #define SOURCE(member) (U32)(PointerBits)s.member
     PLACE(code, w.Array(SOURCE(code), 4, s.codeSize / 4, 4));
     PLACE(imports, w.Records<ts_Import>(SOURCE(imports), s.importCount));
     PLACE(vars, w.Records<ts_VarDef>(SOURCE(vars), s.varCount));
-    if (s.stringCount) {
+    if (s.stringCount && w.Has(SOURCE(strings), s.stringCount * 4ull)) {
         PLACE(strings, w.Array(SOURCE(strings), 4, s.stringCount, 4));
         U32 texts = SOURCE(stringText), end = texts;
-        for (U32 i = 0; i < s.stringCount; i++) {
-            U32 text = texts + w.Word(SOURCE(strings) + 4 * i);
-            end = std::max(end, text + w.TextSize(text));
+        for (U32 i = 0; i < s.stringCount && w.Good(); i++) {
+            U32 offset = w.Word(SOURCE(strings) + 4 * i);
+            if (!w.Has((U64)texts + offset, 1)) break;
+            end = std::max(end, texts + offset + w.TextSize(texts + offset));
         }
         PLACE(stringText, w.Bytes(texts, end - texts, 1));
     }
-    // No script of the disc has labels. `labelText` is 0x12345678 then and only says that there are debug words: it stays.
+    for (U32 i = 0; i < s.varCount && w.Good(); i++) {
+        U32 at = SOURCE(vars) + i * FileLayout<ts_VarDef>::kSize, first = w.Word(at + 0xC);
+        if (w.Word(at + 0x10) == TS_STRING && first != 0xFFFFFFFF && first >= s.stringCount) w.Fault(at + 0xC, "variable %u is text %u of %u", i, first, s.stringCount);
+    }
+    // `labelText` is 0x12345678 in all scripts of the disc and only says that there are debug words: it stays.
 #undef PLACE
 #undef SOURCE
 }
@@ -559,7 +742,8 @@ void Script(Writer& w)
 void Curves(Writer& w)
 {
     PointerTable(w, [&](Item item) {
-        U32 floats = (w.Word(item.from + 0x10) * 3 + 1) * 2;
+        U64 floats = (w.Word(item.from + 0x10) * 3ull + 1) * 2;
+        if (!w.Has(item.from + FileLayout<KeyCurve>::kSize, floats * 4)) return 0u;
         U32 to = w.Room(offsetof(KeyCurve, keys) + floats * 4, 4);
         w.Record<KeyCurve>(item.from, to);
         w.Copy(item.from + FileLayout<KeyCurve>::kSize, to + offsetof(KeyCurve, keys), 4, floats);
@@ -569,57 +753,81 @@ void Curves(Writer& w)
 
 // ---- Collision ----
 
-U32 OctreeBranchAt(Writer& w, U32 from, U32 part, U32 toPart, U32 triangles, U32 toTriangles)
-{
-    U32 children = w.Half(from), count = w.Half(from + 2), childCount = __builtin_popcount(children);
-    U32 to = w.Room(offsetof(OctreeNode, data) + (count + childCount) * sizeof(void*), 8);
-    w.At<OctreeNode>(to).children = children;
-    w.At<OctreeNode>(to).count = count;
-    w.Links(from, 1 + count + childCount);
-    for (U32 i = 0; i < count; i++) {
-        U32 triangle = part + w.Word(from + 4 + 4 * i);
-        w.At<PointerBits>(to + offsetof(OctreeNode, data) + i * sizeof(void*)) = triangle - triangles + toTriangles - toPart;
+// A part of the terrain mesh: its triangles and the tree of cells that names them.
+struct TerrainPart {
+    Writer& w;
+    U32 from, to;                       // the head
+    U32 triangles, toTriangles, count;
+
+    U32 Cell(U32 at, int depth)
+    {
+        enum { kMaxDepth = sizeof(OctreePath().cells) / sizeof(OctreeCell), kSize = FileLayout<TerrainTriangle>::kSize };
+        U32 children = w.Half(at), found = w.Half(at + 2), childCount = __builtin_popcount(children), links = offsetof(OctreeNode, data);
+        if (depth == kMaxDepth || children > 0xFF) { w.Fault(at, "a cell of the terrain with the children %#x at depth %d", children, depth); return 0; }
+        U32 place = w.Room(links + (found + childCount) * sizeof(void*), 8);
+        w.Copy(at, place, 2, 2);
+        w.Links(at + 4, place + links, found + childCount);
+        for (U32 i = 0; i < found && w.Good(); i++) {
+            U32 triangle = RecordAt(w, at + 4 + 4 * i, from + w.Word(at + 4 + 4 * i), triangles, kSize, count);
+            w.At<PointerBits>(place + links + i * sizeof(void*)) = toTriangles + triangle * sizeof(TerrainTriangle) - to;
+        }
+        for (U32 i = 0; i < childCount && w.Good(); i++) {
+            U32 child = Cell(from + w.Word(at + 4 + 4 * (found + i)), depth + 1);
+            w.At<PointerBits>(place + links + (found + i) * sizeof(void*)) = child - to;
+        }
+        return place;
     }
-    for (U32 i = 0; i < childCount; i++) {
-        U32 child = OctreeBranchAt(w, part + w.Word(from + 4 + 4 * (count + i)), part, toPart, triangles, toTriangles);
-        w.At<PointerBits>(to + offsetof(OctreeNode, data) + (count + i) * sizeof(void*)) = child - toPart;
-    }
-    return to;
-}
+};
+U32 Index(const Index24& i) { return i.b[0] | i.b[1] << 8 | i.b[2] << 16; }        // in the byte order of the file on every computer
 void Terrain(Writer& w)
 {
-    enum { kLayers = 32 };
+    enum { kLayers = 32, kHead = FileLayout<TerrainPartHeader>::kSize, kTriangle = FileLayout<TerrainTriangle>::kSize };
     w.Array(0, 4, kLayers, 32);
     U32 from = kLayers * 4;
-    for (int layer = 0; layer < kLayers; layer++) {
+    for (int layer = 0; layer < kLayers && w.Good(); layer++) {
         U32 bytes = w.Word(4 * layer);
-        if (!bytes) continue;
+        if (!bytes || !w.Has(from, bytes)) continue;
+        w.item = layer;
         U32 to = w.Records<TerrainPartHeader>(from, 1, 32);
         TerrainPartHeader h = w.At<TerrainPartHeader>(to);
-        U32 corners = from + FileLayout<TerrainPartHeader>::kSize;
+        if (!w.Has(from + kHead, (h.cornerCount + (U64)h.colorCount) * 12 + (U64)(U32)h.triangleCount * kTriangle)) break;
+        U32 corners = from + kHead, colors = corners + h.cornerCount * 12;
         w.Array(corners, 4, h.cornerCount * 3, 4);
-        U32 colors = corners + h.cornerCount * 12;
         w.Array(colors, 4, h.colorCount * 3, 4);
-        U32 triangles = colors + h.colorCount * 12;
-        U32 toTriangles = w.Records<TerrainTriangle>(triangles, h.triangleCount, 4);
-        OctreeBranchAt(w, triangles + h.triangleCount * FileLayout<TerrainTriangle>::kSize, from, to, triangles, toTriangles);
+        TerrainPart part = { w, from, to, colors + h.colorCount * 12, 0, (U32)h.triangleCount };
+        part.toTriangles = w.Records<TerrainTriangle>(part.triangles, part.count, 4);
+        for (U32 i = 0; i < part.count && w.Good(); i++) {
+            const TerrainTriangle& t = w.At<TerrainTriangle>(part.toTriangles + i * sizeof(TerrainTriangle));
+            U32 highest = std::max(std::max<U32>(t.corner0, t.corner1), Index(t.corner2));
+            if (highest >= h.cornerCount) w.Fault(part.triangles + i * kTriangle, "triangle %u has corner %u of %u", i, highest, h.cornerCount);
+            if (t.shade && h.colorCount && Index(t.color) >= h.colorCount) w.Fault(part.triangles + i * kTriangle + 0x20, "triangle %u has colour %u of %u", i, Index(t.color), h.colorCount);
+        }
+        // The cells follow the triangles at once, but the game looks for them at a multiple of 8.
+        w.Room(0, 8);
+        part.Cell(part.triangles + part.count * kTriangle, 0);
         w.Room(0, 32);
         w.At<U32>(4 * layer) = w.End() - to;
         from += bytes;
     }
+    w.item = -1;
 }
 
-U32 BoxNode(Writer& w, U32 from)
+U32 BoxNode(Writer& w, U32 from, int depth)
 {
+    enum { kMaxDepth = 64 };
+    if (depth == kMaxDepth) { w.Fault(from, "the tree of boxes has more than %d levels", kMaxDepth); return 0; }
     U32 to = w.Records<StaticBoxNode>(from, 1);
     StaticBoxNode node = w.At<StaticBoxNode>(to);
+    if (!node.boxes && node.count) w.Fault(from + 0x24, "%u boxes, but no link to them", node.count);
     if (node.boxes) {
-        U32 boxes = w.Records<StaticBox>(from + (U32)(PointerBits)node.boxes, node.count);
+        U32 at = from + (U32)(PointerBits)node.boxes, boxes = w.Records<StaticBox>(at, node.count);
         w.At<StaticBoxNode>(to).boxes = (StaticBox*)(PointerBits)(boxes - to);
+        for (U32 i = 0; i < node.count && w.Good(); i++)
+            if (w.Word(at + i * FileLayout<StaticBox>::kSize) != kShapeObb) w.Fault(at + i * FileLayout<StaticBox>::kSize, "a box of the type %u", w.Word(at + i * FileLayout<StaticBox>::kSize));
     }
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 4 && w.Good(); i++) {
         if (!node.children[i]) continue;
-        U32 child = BoxNode(w, from + (U32)(PointerBits)node.children[i]);
+        U32 child = BoxNode(w, from + (U32)(PointerBits)node.children[i], depth + 1);
         w.At<StaticBoxNode>(to).children[i] = (StaticBoxNode*)(PointerBits)(child - to);
     }
     return to;
@@ -629,43 +837,85 @@ void StaticBoxes(Writer& w)
     enum { kHead = 0xA0, kLayers = 32 };
     w.Array(0, 4, kHead / 4, 32);
     U32 from = kHead;
-    for (int layer = 0; layer < kLayers; layer++) {
+    for (int layer = 0; layer < kLayers && w.Good(); layer++) {
         U32 bytes = w.Word(4 + 4 * layer);
-        if (!bytes) continue;
-        U32 to = BoxNode(w, from);
+        if (!bytes || !w.Has(from, bytes)) continue;
+        w.item = layer;
+        U32 to = BoxNode(w, from, 0);
         w.Room(0, 8);
         w.At<U32>(4 + 4 * layer) = w.End() - to;
         from += bytes;
     }
+    w.item = -1;
 }
 
 // ---- Values without structures ----
 
-void Words(Writer& w)
+void Bounds(Writer& w)
 {
+    if (!w.Has(0, FileLayout<CollisionBounds>::kSize) || !w.Has(FileLayout<CollisionBounds>::kSize, w.Word(0x1C) * (U64)FileLayout<CollisionBounds::Section>::kSize)) return;
     U32 words = w.size / 4;
     w.Array(0, 4, words, 32);
     w.Bytes(words * 4, w.size - words * 4, 1);
 }
 void Raw(Writer& w) { w.Bytes(0, w.size, 32); }
 
+// The name of the file that the next chunks are from. It is copied into 256 bytes.
+void FileName(Writer& w)
+{
+    if (w.TextSize(0) > sizeof(((DatabaseFile*)0)->name)) w.Fault(0, "a file name of %u letters", w.TextSize(0) - 1);
+    Raw(w);
+}
+// Pairs of a keyword and a value, then an empty text.
+void Settings(Writer& w)
+{
+    for (U32 at = 0; w.Good() && w.Byte(at);) {
+        at += w.TextSize(at);
+        at += w.TextSize(at);
+    }
+    Raw(w);
+}
+
+// The words of a cutscene (level/cutscene_player.cpp): a token, then a number or a text. Its reader converts each value.
+void CutsceneScript(Writer& w)
+{
+    enum { kFiller = 0xEE, kMaxText = sizeof(((CutsceneCommand*)0)->stringValue) };
+    for (U32 at = 0; at + 4 <= w.size && w.Byte(at) != kFiller && w.Good();) {
+        U32 token = w.Word(at);
+        const CutsceneTokenDef* def = kCutsceneTokens;
+        const CutsceneTokenDef* end = def + sizeof(kCutsceneTokens) / sizeof(kCutsceneTokens[0]);
+        while (def != end && (U32)def->token != token) def++;
+        if (def == end) { w.Fault(at, "a cutscene has the unknown word %#x", token); break; }
+        at += 4;
+        if (def->type != kTokenValue_String) { w.Has(at, 4); at += 4; continue; }
+        U32 length = w.TextSize(at);
+        if (length > kMaxText) w.Fault(at, "a cutscene has a text of %u letters", length - 1);
+        at += (length + 3) & ~3;
+    }
+    Raw(w);
+}
+
 // Records of the packed .var files (engine/packed_variables.cpp): a head, then a text, a number or some floats.
 void PackedVariables(Writer& w)
 {
+    enum { kFiller = 0xEE, kFloat = 4, kString = 10, kVector = 11, kMatrix4 = 12, kMatrix3 = 13 };
     w.Room(w.size, 32);
     U32 at = 0;
-    while (at + 8 <= w.size && w.Byte(at) != 0xEE) {
+    while (at + 8 <= w.size && w.Byte(at) != kFiller && w.Good()) {
         U32 head = w.Word(at);
         U32 heads = head == 0 ? 2 : 1;
         w.Copy(at, at, 4, heads);
         at += heads * 4;
-        int type = head >> 16;
-        if (head < 2 || type == 10) {           // names of files and contexts, strings
+        U32 type = head >> 16;
+        if (head < 2 || type == kString) {           // names of files and contexts, strings
             U32 bytes = (w.TextSize(at) + 3) & ~3;
+            if (!w.Has(at, bytes)) break;
             w.Copy(at, at, 1, bytes);
             at += bytes;
         } else {
-            U32 words = type == 11 ? 3 : type == 12 ? 16 : type == 13 ? 9 : 1;
+            if (type < kFloat || type > kMatrix3) { w.Fault(at - 4, "a variable of the unknown type %u", type); break; }
+            U32 words = type == kVector ? 3 : type == kMatrix4 ? 16 : type == kMatrix3 ? 9 : 1;
+            if (!w.Has(at, words * 4)) break;
             w.Copy(at, at, 4, words);
             at += words * 4;
         }
@@ -674,79 +924,138 @@ void PackedVariables(Writer& w)
 }
 
 struct Kind {
+    int type;
     void (*convert)(Writer& w);
     bool bigEndian;
+    const char* name;
 };
-Kind KindOf(int type)
+const Kind kKinds[] = {
+#define BIG(type, convert, name) { type, convert, true, name },
+#define LITTLE(type, convert, name) { type, convert, false, name },
+    BIG(kChunkModels22, Models, "models")
+    BIG(kChunkModels23, Models, "models")
+    LITTLE(kChunkAiScript, Script, "a script")
+    LITTLE(kChunkAnimScript, Script, "an animation script")
+    BIG(kChunkInstances, Instances, "instances")
+    BIG(kChunkEmitterDefs, RecordTable<EmitterDef>, "emitters")
+    BIG(kChunkParticles, Particles, "particles")
+    BIG(kChunkEffects, Effects, "effects")
+    BIG(kChunkMaterials, Materials, "materials")
+    BIG(kChunkSceneTree, Scene, "the scene tree")
+    BIG(kChunkPartitionVolumes, Volumes, "partition volumes")
+    BIG(kChunkSwooshes, RecordTable<SwooshDef>, "swooshes")
+    BIG(kChunkSwooshGenerators, RecordTable<SwooshGeneratorDef>, "swoosh generators")
+    BIG(kChunkTextures, Textures, "textures")
+    BIG(kChunkTextures86, Textures, "textures")
+    BIG(kChunkSurfaceTypes, Names, "names of surfaces")
+    BIG(kChunkEmitterNames, Names, "names of emitters")
+    BIG(kChunkEffectNames, Names, "names of effects")
+    BIG(kChunkParticleNames, Names, "names of particles")
+    BIG(kChunkSwooshNames, Names, "names of swooshes")
+    BIG(kChunkSwooshGeneratorNames, Names, "names of swoosh generators")
+    BIG(kChunkAnimatedTexture, AnimatedTexture, "an animated texture")
+    BIG(kChunkLevelEmitters, LevelEmitters, "the emitters of the level")
+    LITTLE(kChunkKeyCurves, Curves, "cutscene curves")
+    LITTLE(kChunkAnimations, Animations, "animations")
+    BIG(kChunkMirrorTable, Mirror, "the mirror table")
+    BIG(kChunkMirrorGroups, MirrorGroups, "the mirror groups")
+    BIG(kChunkLights, RecordTable<Light>, "lights")
+    BIG(kChunkNamedPoints, Points, "named points")
+    BIG(kChunkPaths, Paths, "paths")
+    BIG(0x210, Unknown, "a table that the game does not use")
+    LITTLE(kDataTerrainMesh, Terrain, "the terrain")
+    LITTLE(kDataStaticBoxes, StaticBoxes, "collision boxes")
+    LITTLE(kDataCollisionBounds, Bounds, "the bounds of the level")
+    BIG(kChunkPackedVariables, PackedVariables, "variables")
+    BIG(kChunkSoundBank, Bank, "a sound bank")
+    BIG(kChunkEnvSounds, RecordTable<EnvSoundDef>, "sounds of the level")
+    BIG(kChunkEnvZones, RecordTable<EnvZoneDef>, "sound zones")
+    BIG(kChunkLightGlows, RecordTable<LightGlowRecord>, "lamp glows")
+    BIG(kChunkWaterSurfaces, RecordTable<WaterPoolRecord>, "water surfaces")
+    BIG(kChunkTextureAnimations, Settings, "texture movements")
+    BIG(kChunkDatabase, FileName, "the name of a file")
+    LITTLE(kChunkCutsceneScript, CutsceneScript, "a cutscene")
+    // No types in the data: the readers convert each value (game/files/property_stream.cpp).
+    BIG(kChunkLevelSettings, Raw, "level settings")
+    BIG(kChunkFile, Raw, "a text file")
+    BIG(kChunkXml, Raw, "an XML text")
+#undef BIG
+#undef LITTLE
+};
+const Kind* FindKind(int type)
 {
-    enum { kLittle = false, kBig = true };
-    Kind raw = { Raw, kBig };
-    switch (type) {
-#define KIND(type, convert, order) case type: { Kind k = { convert, order }; return k; }
-    KIND(kChunkModels22, Models, kBig)
-    KIND(kChunkModels23, Models, kBig)
-    KIND(kChunkAiScript, Script, kLittle)
-    KIND(kChunkAnimScript, Script, kLittle)
-    KIND(kChunkInstances, Instances, kBig)
-    KIND(kChunkEmitterDefs, RecordTable<EmitterDef>, kBig)
-    KIND(kChunkParticles, Particles, kBig)
-    KIND(kChunkEffects, Effects, kBig)
-    KIND(kChunkMaterials, Materials, kBig)
-    KIND(kChunkSceneTree, Scene, kBig)
-    KIND(kChunkPartitionVolumes, Volumes, kBig)
-    KIND(kChunkSwooshes, RecordTable<SwooshDef>, kBig)
-    KIND(kChunkSwooshGenerators, RecordTable<SwooshGeneratorDef>, kBig)
-    KIND(kChunkTextures, Textures, kBig)
-    KIND(kChunkTextures86, Textures, kBig)
-    KIND(kChunkSurfaceTypes, Names, kBig)
-    KIND(kChunkEmitterNames, Names, kBig)
-    KIND(kChunkEffectNames, Names, kBig)
-    KIND(kChunkParticleNames, Names, kBig)
-    KIND(kChunkSwooshNames, Names, kBig)
-    KIND(kChunkSwooshGeneratorNames, Names, kBig)
-    KIND(kChunkAnimatedTexture, AnimatedTexture, kBig)
-    KIND(kChunkLevelEmitters, LevelEmitters, kBig)
-    KIND(kChunkKeyCurves, Curves, kLittle)
-    KIND(kChunkAnimations, Animations, kLittle)
-    KIND(kChunkMirrorTable, Mirror, kBig)
-    KIND(kChunkMirrorGroups, Words, kBig)
-    KIND(kChunkLights, RecordTable<Light>, kBig)
-    KIND(kChunkNamedPoints, Points, kBig)
-    KIND(kChunkPaths, Paths, kBig)
-    KIND(0x210, Unknown, kBig)
-    KIND(0x280, Terrain, kLittle)
-    KIND(0x281, StaticBoxes, kLittle)
-    KIND(0x283, Words, kLittle)
-    KIND(kChunkPackedVariables, PackedVariables, kBig)
-    KIND(kChunkSoundBank, Bank, kBig)
-    KIND(kChunkEnvSounds, RecordTable<EnvSoundDef>, kBig)
-    KIND(kChunkEnvZones, RecordTable<EnvZoneDef>, kBig)
-    KIND(kChunkLightGlows, RecordTable<LightGlowRecord>, kBig)
-    KIND(kChunkWaterSurfaces, RecordTable<WaterPoolRecord>, kBig)
-#undef KIND
-    // Texts, and the level settings and cutscene scripts, whose readers convert each value (game/files/property_stream.cpp).
-    default: return raw;
-    }
+    for (const Kind& kind : kKinds) if (kind.type == type) return &kind;
+    return 0;
 }
 
 struct Block {
     Block* next;
     char* data;
 };
+
+void Report(DatabaseFile* owner, DatabaseChunk* chunk, const std::string& fault)
+{
+    const char* name = Chunk__TypeName(chunk->type);
+    DatabaseFile* inner = gDBFileMgr.currentFile;
+    char what[64];
+    snprintf(what, sizeof(what), "chunk type %#x", chunk->type);
+    std::string message = std::string("The game data in ") + owner->name;
+    if (inner && inner != owner) message += std::string(" (") + inner->name + ")";
+    message += std::string(" cannot be read: ") + (name ? std::string(name) + ", " : "") + what + ", " + fault + ".\n"
+        "The disc image is damaged, or it is of another version of the game. Saved games are not affected.\n"
+        "Use a complete image of the USA version (G2FE78) that you made from your own disc.\n";
+    if (gChunkFault) { gChunkFault(message.c_str()); return; }
+    fputs(message.c_str(), stderr);
+    _exit(1);
+}
+}
+
+const char* Chunk__TypeName(int type)
+{
+    const Kind* kind = FindKind(type);
+    return kind ? kind->name : 0;
+}
+
+ConvertedChunk Chunk__Convert(int type, const char* data, U32 size)
+{
+    ConvertedChunk result;
+    const Kind* kind = FindKind(type);
+    if (!kind) {
+        result.fault = "no file of the game has chunks of this type";
+        return result;
+    }
+    Writer w(data, size, kind->bigEndian);
+    kind->convert(w);
+    result.fault = w.fault;
+    if (!w.Good()) return result;
+    result.data.swap(w.out);
+    result.runs.swap(w.runs);
+    return result;
 }
 
 char* Chunk__ToHost(DatabaseFile* owner, DatabaseChunk* chunk, const char* data)
 {
-    Kind kind = KindOf(chunk->type);
-    Writer w(data, chunk->size, kind.bigEndian);
-    kind.convert(w);
-    if (gChunkConverted) gChunkConverted(chunk, data, w.runs.data(), w.runs.size());
+    ConvertedChunk converted;
+    int left = gDBFileMgr.available;
+    if (data == gDBFileMgr.cur && (left < 0 || (U32)chunk->size > (U32)left)) {
+        char text[128];
+        snprintf(text, sizeof(text), "it should have %u bytes, but the file ends after %d", (U32)chunk->size, left > 0 ? left : 0);
+        converted.fault = text;
+    } else {
+        converted = Chunk__Convert(chunk->type, data, chunk->size);
+    }
+    if (!converted.fault.empty()) {
+        Report(owner, chunk, converted.fault);
+        chunk->type = kChunkSkipped;            // somebody handles faults and wants to go on: the loader finds an empty chunk
+    } else if (gChunkConverted) {
+        gChunkConverted(chunk, data, converted.runs.data(), converted.runs.size());
+    }
     Block* block = (Block*)MemAlloc(sizeof(Block), 8);
-    block->data = (char*)MemAlloc(w.out.size(), 32);
-    memcpy(block->data, w.out.data(), w.out.size());
+    block->data = (char*)MemAlloc(converted.data.size(), 32);
+    if (converted.data.size()) memcpy(block->data, converted.data.data(), converted.data.size());
     block->next = (Block*)owner->blocks;
     owner->blocks = block;
-    chunk->size = w.out.size();
+    chunk->size = converted.data.size();
     return block->data;
 }
 

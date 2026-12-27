@@ -3,7 +3,7 @@
 #   console   tak2 still gives the console's program: SHA-1 of main.dol, and the objects of the 35 units are those of the last accepted build
 #   source    no more compiler warnings of the kinds that hide 64-bit faults than tools/warnings_known.txt allows
 #   build     both variants: build/native/san (sanitizers) and build/native/opt; no name of a class stands for two
-#   disc      the drive, its callbacks and the auxiliary memory; every chunk of the disc converted and compared with the console's bytes
+#   disc      the drive, its callbacks and the auxiliary memory; every chunk of the disc converted, put back into the console's layout and compared
 #   levels    44 levels under the sanitizers, 1,500 pictures without input and 3,000 with random input
 #   tape      a recorded run and its replays are the same run: state in opt and san, memory in san; six levels, 3,000 retraces each,
 #             and with the reference's tapes also the way from the start through the menus
