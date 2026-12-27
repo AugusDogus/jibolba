@@ -345,6 +345,16 @@ enum LightGlowFlag {
     kLightGlow_Additive = 4
 };
 
+// A glow in the level file.
+struct LightGlowRecord {
+    Vec3f pos, dir;
+    Color color;
+    F32 size;
+    S16 flags;                      // LightGlowFlag
+    S16 texture;                    // index in the texture set; the last glow gives it for all
+};
+SIZE_CHECK(LightGlowRecord, 0x24);
+
 // Glow around a lamp of the level (name descriptive, section 0x608 of a level file).
 struct LightGlow {
     Vec3f pos, dir;

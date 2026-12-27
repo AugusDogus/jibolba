@@ -72,6 +72,9 @@ Voice* VoiceReclaimRandom::Pick(SoundDriver* driver, Voice* first, Voice* candid
 Voice* VoiceReclaimQuietest::Pick(SoundDriver* driver, Voice* first, Voice* candidate)
 {
     Voice* best = VoiceReclaim__NextCandidate(this, first);
+#if __GNUC__ >= 3
+    if (!best) return 0;            // no voice of the group has a channel
+#endif
     for (Voice* voice = VoiceReclaim__NextCandidateAfter(this, best); voice; voice = VoiceReclaim__NextCandidateAfter(this, voice))
         if (VoiceReclaim__IsQuieter(this, voice, best)) best = voice;
     if (!candidate || VoiceReclaim__IsQuieter(this, best, candidate)) return best;

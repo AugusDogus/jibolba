@@ -283,6 +283,11 @@ extern "C" int EffectHandle__Create(int texture, int group, int priority, unsign
     } else {
         q->colors = &q->ownColors;
         if (colors) {
+#if __GNUC__ >= 3
+            // A caller with one colour has no more: the console read what follows it.
+            if (flags & kQuadOneColor) for (int i = 0; i < 4; i++) q->ownColors.rgba[i] = colors[0];
+            else
+#endif
             q->ownColors = *(QuadColor*)colors;
             if (!(flags & kQuadOneColor) && !memcmp(&colors[0], &colors[1], sizeof(Color))
                 && !memcmp(&colors[0], &colors[2], sizeof(Color)) && !memcmp(&colors[0], &colors[3], sizeof(Color)))

@@ -737,8 +737,13 @@ int CmdCon__ExecuteVariable(CConsole* self, const char* contextName, const char*
             self->current = previous;
             return 0;
         }
+#if __GNUC__ >= 3
+#define SOURCE_VALUE_SIZE 0x100
+#else
+#define SOURCE_VALUE_SIZE kMaxValue
+#endif
         // Bug: this is the size of the other buffer, this one has only 0x100 characters.
-        bool ok = variable->GetAsString(sourceContextName, kMaxValue) != 0;
+        bool ok = variable->GetAsString(sourceContextName, SOURCE_VALUE_SIZE) != 0;
         if (!ok) {
             CmdCon__PrintError(self, "Error getting value for '%s'.", name);
             self->current = previous;

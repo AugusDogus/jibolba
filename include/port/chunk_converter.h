@@ -17,7 +17,7 @@ struct FileMember;
 struct ChunkRun {
     U32 from, to;                   // place in the chunk and in the new block
     const FileMember* members;      // of a structure, or 0 for an array:
-    U32 size, count;                // elements of 1, 2 or 4 bytes
+    U32 size, count;                // elements of 1, 2 or 4 bytes; size 0: words that are links
 };
 extern void (*gChunkConverted)(DatabaseChunk* chunk, const char* data, const ChunkRun* runs, int count);
 #endif

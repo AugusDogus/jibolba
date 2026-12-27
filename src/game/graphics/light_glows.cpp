@@ -14,16 +14,6 @@ enum {
     kGlowPriority = 0x8000,
 };
 
-// A glow in the level file.
-struct LightGlowRecord {
-    Vec3f pos, dir;
-    Color color;
-    F32 size;
-    S16 flags;                      // LightGlowFlag
-    S16 texture;                    // index in the texture set; the last glow gives it for all
-};
-SIZE_CHECK(LightGlowRecord, 0x24);
-
 // Texture coordinates of the corners of a quad.
 static Vec2f kLightGlowTexCoords[4] = { Vec2f(0.0f, 0.0f), Vec2f(1.0f, 0.0f), Vec2f(1.0f, 1.0f), Vec2f(0.0f, 1.0f) };
 
@@ -55,6 +45,12 @@ extern "C" int LightGlowSet__LoadTextures(LightGlowSet* self, const char* databa
     return 1;
 }
 
+#if __GNUC__ >= 3
+#define GLOW_FLAGS(self, i) ((i) < (unsigned)(self)->count ? (self)->glows[i].flags : 0)      // the console reads behind the array
+#else
+#define GLOW_FLAGS(self, i) (self)->glows[i].flags
+#endif
+
 // Reads the glows of the level and creates the sprites. Sprite i takes its flags from glow i, also when there are fewer than
 // ten glows, although it shows any glow that is in sight.
 extern "C" int LightGlowSet__Load(LightGlowSet* self, DatabaseFile* database, int texture)
@@ -79,7 +75,7 @@ extern "C" int LightGlowSet__Load(LightGlowSet* self, DatabaseFile* database, in
             }
         }
         EffectHandle__SelectTextureSet(self->textureSet);
-        for (i = 0; i < kMaxShownGlows; i++) GlowSprite__Create(&self->sprites[i], texture, self->glows[i].flags);
+        for (i = 0; i < kMaxShownGlows; i++) GlowSprite__Create(&self->sprites[i], texture, GLOW_FLAGS(self, i));
     }
     return 1;
 }

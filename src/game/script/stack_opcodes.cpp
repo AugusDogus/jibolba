@@ -2,6 +2,10 @@
 #include "game/functions.h"
 #include "game/script.h"
 
+#if __GNUC__ >= 3
+void (*gScriptTrace)(ts_Actor* ts, int thread, int import);     // for the tests: called before each native function
+#endif
+
 // Converts a slot that holds an integer.
 static inline void ToFloat(F32* slot) { *slot = (float)*(S32*)slot; }
 
@@ -454,6 +458,9 @@ int AnimScript__OpCallNative(ts_Actor* ts, int thread, S32** pc)
     int index = *operand;
     *pc = operand + 1;
     ts_NativeFn native = PORT_FN(ts_NativeFn, t->natives[index]);
+#if __GNUC__ >= 3
+    if (gScriptTrace && native) gScriptTrace(ts, thread, index);
+#endif
     if (native) native(ts, thread, (ArgValue)PORT_PTR(void, t->nativeArgs[index]));
     return 0;
 }

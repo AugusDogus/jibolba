@@ -19,6 +19,10 @@ typedef double F64;
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+extern "C" int Game__Rand();         // rand() of the console, for the same random numbers everywhere
+#ifdef PORT_GAME_NEW_H               // only in the units of the game
+#define rand Game__Rand
+#endif
 typedef va_list VaList;
 typedef FILE StdFile;
 #else

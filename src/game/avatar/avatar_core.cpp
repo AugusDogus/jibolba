@@ -697,7 +697,7 @@ void CAvatar::HandleEvent(int id, void* data, CActor* sender)
         break;
     case EVENT_SET_START:
         if (data) {
-            Instance* start = *(Instance**)data;
+            Instance* start = PORT_CELL(Instance, *(U32*)data);
             Vec3f from;
             F32 heading;
             CAvatar__GetStart(this, &from, &heading);
