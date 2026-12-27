@@ -1,12 +1,12 @@
 // Two tests of the converters. 1: every chunk of every database on the disc is converted and put back into the layout of the console, which has to
-// give the bytes of the disc again. 2: the chunks of the running game, after its loaders and some frames, against a memory image of the reference.
+// give the bytes of the disc again, and every link has to lead to the same thing. 2: the chunks of the running game, after its loaders and some frames, against a memory image of the reference.
 #include "game/functions.h"
 #include "game/files.h"
 #include "game/random.h"
-#include "game/model.h"
 #include "port/chunk_converter.h"
-#include "port/file_layout.h"
 #include "disc_chunks.h"
+#include "data/chunk_converter.h"
+#include "data/chunk_layouts.h"
 #include "data/cell.h"
 #include "libc/rand.h"
 #include "sdk/dvd.h"
@@ -41,72 +41,236 @@ static void Keep(DatabaseChunk* chunk, const char* data, const ChunkRun* runs, i
 void DiscChunks__Watch() { gChunkConverted = Keep; }
 
 // ---- 1 ----
-bool DiscChunks__Test()
+bool DiscChunks__Read(const std::string& name, const std::vector<char>& file, const std::function<void(const DiscChunk&)>& use)
 {
-    std::map<int, std::vector<long long>> stats;       // chunks, bytes, claimed, wrong, pointers, bytes here
+    size_t size = file.size(), at = 0;
+    auto good = [&](size_t from, size_t bytes) { return from <= size && bytes <= size - from; };
+    if (!good(0, sizeof(DatabaseHeader))) return false;
+    at = strtoul(std::string(file.data(), 8).c_str(), 0, 10);           // a text can be in front
+    if (!good(at, sizeof(DatabaseHeader))) return false;
+    DatabaseHeader header;
+    memcpy(&header, &file[at], sizeof(header));
+    if (memcmp(header.magic, "DB", 3) && memcmp(header.magic, "GCN", 4)) return false;
+    bool swap = header.version != 0x100;
+    auto w32 = [&](U32 v) { return swap ? __builtin_bswap32(v) : v; };
+    auto w16 = [&](U16 v) { return swap ? __builtin_bswap16(v) : v; };
+    if (w32(header.version) != 0x100) return false;
+    at += sizeof(header);
+    for (U32 left = w32(header.chunkCount); left; left--) {
+        DatabaseChunk head;
+        if (!good(at, sizeof(head))) return false;
+        memcpy(&head, &file[at], sizeof(head));
+        int flags = w16(head.flags);
+        at += flags & kChunkAligned ? (flags & kChunkNamed ? 0x40 : 0x20) : (flags & kChunkNamed ? 0x2A : 0xA);
+        DiscChunk chunk = { name, w16(head.type), at < size ? &file[at] : 0, w32(head.size) };
+        if (!good(at, chunk.size)) return false;
+        use(chunk);
+        at += chunk.size;
+    }
+    return true;
+}
+bool DiscChunks__ReadAll(const std::function<void(const DiscChunk&)>& use)
+{
+    bool good = true;
     for (const std::string& name : Disc__Names()) {
         std::string ext = name.size() > 4 ? name.substr(name.size() - 4) : "";
         if (ext != ".dbu" && ext != ".dbl" && ext != ".cut" && ext != ".dba") continue;
-        std::vector<char> file = Disc__Read(name);
-        char prefixText[9] = {};
-        memcpy(prefixText, file.data(), 8);
-        U32 at = atoi(prefixText) + 0x10;
-        bool swap = *(U32*)&file[at] != 0x100;
-        auto w32 = [&](U32 a) { U32 v = *(U32*)&file[a]; return swap ? __builtin_bswap32(v) : v; };
-        auto w16 = [&](U32 a) { U16 v = *(U16*)&file[a]; return swap ? __builtin_bswap16(v) : v; };
-        int count = w32(at + 8);
-        at += 0x10;
-        for (int i = 0; i < count; i++) {
-            DatabaseChunk chunk;
-            memset(&chunk, 0, sizeof chunk);
-            chunk.type = w16(at);
-            chunk.flags = w16(at + 2);
-            chunk.size = w32(at + 4);
-            U32 size = chunk.size;
-            at += chunk.flags & kChunkAligned ? (chunk.flags & kChunkNamed ? 0x40 : 0x20) : (chunk.flags & kChunkNamed ? 0x2A : 0xA);
-            std::vector<char> data(file.begin() + at, file.begin() + at + size);      // of exact size: a read behind the end is reported
-            at += size;
-            if (chunk.type == kChunkLevelSettings && ext == ".cut") continue;           // read by nobody
-            sConverted.clear();
-            DatabaseFile owner;
-            owner.blocks = 0;
-            DBFileMgr& mgr = gDBFileMgr;
-            DatabaseFile* current = mgr.currentFile;
-            mgr.currentFile = 0;
-            gChunkConverted = Keep;
-            char* host = Chunk__ToHost(&owner, &chunk, data.data());
-            mgr.currentFile = current;
-            std::vector<long long>& s = stats[chunk.type];
-            s.resize(6);
-            bool little = chunk.type == 0x25 || chunk.type == 0x26 || chunk.type == 0x92 || chunk.type == 0x100 || (chunk.type >= 0x280 && chunk.type <= 0x283);
-            std::vector<char> claimed(size);
-            auto check = [&](U32 from, const char* value, int fromSize) {
-                char back[4];
-                for (int k = 0; k < fromSize; k++) back[k] = value[little || fromSize == 1 ? k : fromSize - 1 - k];
-                if (memcmp(back, &data[from], fromSize)) s[3]++;
-                for (int k = 0; k < fromSize; k++) claimed[from + k] = 1;
-            };
-            for (const ChunkRun& r : sConverted[0].runs) {
-                if (!r.members && !r.size) for (U32 k = 0; k < 4 * r.count; k++) claimed[r.from + k] = 1;
-                else if (!r.members) for (U32 k = 0; k < r.count; k++) check(r.from + k * r.size, host + r.to + k * r.size, r.size);
-                else for (const FileMember* m = r.members; m->name; m++) for (int k = 0; k < m->count; k++) {
-                    if (m->fromSize != m->toSize) { for (int b = 0; b < 4; b++) claimed[r.from + m->from + k * 4 + b] = 1; s[4]++; continue; }
-                    check(r.from + m->from + k * m->fromSize, host + r.to + m->to + k * m->toSize, m->fromSize);
-                }
-            }
-            s[0]++; s[1] += size; s[5] += chunk.size;
-            for (U32 k = 0; k < size; k++) if (!claimed[k] && data[k] && (U8)data[k] != 0xEE) s[2]++;
-            Chunk__FreeBlocks(&owner);
+        if (DiscChunks__Read(name, Disc__Read(name), use)) continue;
+        printf("%s is not a whole database\n", name.c_str());
+        good = false;
+    }
+    return good;
+}
+
+namespace {
+// Puts a converted chunk back into the layout of the console, link by link, and compares it with the chunk of the disc.
+class WayBack {
+public:
+    WayBack(const DiscChunk& chunk, const ConvertedChunk& here) : disc(chunk), here(here), claimed(chunk.size)
+    {
+        little = chunk.type == kChunkAiScript || chunk.type == kChunkAnimScript || chunk.type == kChunkKeyCurves || chunk.type == kChunkAnimations || (chunk.type >= 0x280 && chunk.type <= 0x283);
+        for (const ChunkRun& r : here.runs) byPlace.insert({ r.from, &r });
+        for (const ChunkRun& r : here.runs) {
+            if (r.members) Structure(r);
+            else if (r.size) Array(r);
+            else Links(r);
+        }
+        if (chunk.type == 0x280) Layers(0, 0x80);
+        if (chunk.type == 0x281) Layers(4, 0xA0);
+        for (U32 k = 0; k < chunk.size; k++) if (!claimed[k]) { filler++; if (disc.data[k] && (U8)disc.data[k] != 0xEE) left++; }
+    }
+    int wrong = 0;              // values and links that do not come back
+    int links = 0;
+    int left = 0;               // bytes that no run has and that are not filler (0 or 0xEE)
+    int filler = 0;
+
+private:
+    // How the console counts a link
+    enum Base { kNumber, kNothing, kChunk, kRecord, kOuter, kSelf };
+    U32 Word(U32 at) const { U32 v; memcpy(&v, disc.data + at, 4); return little ? v : __builtin_bswap32(v); }
+    template <class T> T Here(U32 at) const { T v; memcpy(&v, &here.data[at], sizeof(T)); return v; }
+    void Claim(U32 from, int bytes) { for (int k = 0; k < bytes; k++) claimed[from + k] = 1; }
+    void Bad(const char* what, U32 from)
+    {
+        static int told;
+        if (told++ < 20) printf("%s, chunk %#x at %#x: %s does not come back\n", disc.file.c_str(), disc.type, from, what);
+        wrong++;
+    }
+    void Value(U32 from, U32 to, int bytes, const char* what)
+    {
+        char back[4];
+        for (int k = 0; k < bytes; k++) back[k] = here.data[to + (little ? k : bytes - 1 - k)];
+        if (memcmp(back, disc.data + from, bytes)) Bad(what, from);
+        Claim(from, bytes);
+    }
+    // Whether what lay at `from` in the chunk is at `to` now.
+    bool Moved(U32 from, long long to) const
+    {
+        auto next = byPlace.upper_bound(from);
+        if (next == byPlace.begin()) return false;
+        U32 start = std::prev(next)->first;
+        for (auto it = byPlace.lower_bound(start); it != next; ++it) {
+            const ChunkRun& r = *it->second;
+            if (from == start ? to == r.to : !r.members && r.size && from - start < r.size * r.count && to == r.to + (from - start)) return true;
+        }
+        return false;
+    }
+    bool Empty(U32 from) const { return !byPlace.count(from); }
+    void Link(U32 from, long long to, Base base, U32 record, U32 toRecord, U32 at, const char* what)
+    {
+        U32 v = Word(from);
+        Claim(from, 4);
+        if (base == kNothing) return;           // a link to an array without elements
+        if (base == kNumber || (!v && !to) || (v == 0xFFFFFFFF && to == -1)) {
+            if (to != (int)v) Bad(what, from);
+            return;
+        }
+        links++;
+        U32 target = base == kChunk ? v : base == kSelf ? from + v + 1 : base == kRecord ? record + v : outer + v;
+        long long place = base == kChunk ? to : base == kSelf ? at + to + 1 : base == kRecord ? toRecord + to : toOuter + to;
+        // An array without elements leaves nothing that could be compared.
+        if (!Moved(target, place) && !(target <= disc.size && Empty(target) && place >= 0 && place <= (long long)here.data.size())) Bad(what, from);
+    }
+    Base BaseOf(const ChunkRun& r, const std::string& m) const
+    {
+        auto one = [&](std::initializer_list<const char*> names) { for (const char* n : names) if (m == n) return true; return false; };
+        switch (disc.type) {
+        case kChunkModels22: case kChunkModels23:
+            if (r.members == FileLayout<Model>::kMembers) return one({ "positions", "normals", "texCoords", "batches", "colorSets" }) ? kRecord : kNumber;
+            if (r.members == FileLayout<ModelBatch>::kMembers) return m == "next" ? kRecord : kNumber;
+            if (r.members == FileLayout<ClothDef>::kMembers) return m == "textures" ? kNumber : (m == "links" && !Here<ClothDef>(r.to).linkCount) || (m == "points" && !Here<ClothDef>(r.to).pointCount) ? kNothing : kRecord;
+            if (r.members == FileLayout<ClothMesh>::kMembers) return m == "material" ? kNumber : kOuter;
+            return kNumber;
+        case kChunkInstances: return m == "info" ? kRecord : kNumber;
+        case kChunkSceneTree: return one({ "child", "next", "parent" }) ? kChunk : kNumber;
+        case kChunkTextures: case kChunkTextures86: case kChunkAnimatedTexture: return one({ "mips", "data", "tlut" }) ? kChunk : kNumber;
+        case kChunkAnimations: return kSelf;
+        case kChunkSoundBank: return r.members == FileLayout<SoundBankSample>::kMembers ? kNumber : kSelf;
+        case kChunkAiScript: case kChunkAnimScript: return one({ "labels", "labelText" }) ? kNumber : kChunk;
+        case 0x281: return r.members == FileLayout<StaticBoxNode>::kMembers ? kRecord : kNumber;
+        default: return kNumber;
         }
     }
-    printf("type  chunks  bytes on the disc  bytes here  values that do not come back  pointers  bytes left out that are not 0 or EE\n");
-    for (auto& e : stats) printf("%#x %lld %lld %lld %lld %lld %lld\n", e.first, e.second[0], e.second[1], e.second[5], e.second[3], e.second[4], e.second[2]);
-    sConverted.clear();
-    long long chunks = 0, wrong = 0, left = 0;
-    for (auto& e : stats) { chunks += e.second[0]; wrong += e.second[3]; left += e.second[2]; }
-    // Known: 208 values that have to change (layer sizes, part offsets, sample bases) and the bytes of members that nobody has named.
-    bool good = chunks == 11645 && wrong <= 208 && left <= 8718;
-    printf("%lld chunks, %lld values do not come back (208 are known), %lld bytes are left out (8718 are known): %s\n", chunks, wrong, left, good ? "good" : "BAD");
+    void Structure(const ChunkRun& r)
+    {
+        if (r.members == FileLayout<Model>::kMembers || r.members == FileLayout<ClothDef>::kMembers || r.members == FileLayout<TerrainPartHeader>::kMembers) { outer = r.from; toOuter = r.to; }
+        for (const FileMember* m = r.members; m->name; m++) for (int k = 0; k < m->count; k++) {
+            U32 from = r.from + m->from + k * m->fromSize, to = r.to + m->to + k * m->toSize;
+            bool part = !strcmp(m->name, "partOffset"), bank = !strcmp(m->name, "sampleBase");
+            if (m->fromSize != m->toSize) Link(from, Here<long long>(to), BaseOf(r, m->name), r.from, r.to, to, m->name);
+            else if (part || bank) Link(from, Here<int>(to), kChunk, 0, 0, to, m->name);
+            else Value(from, to, m->fromSize, m->name);
+        }
+        if (r.members == FileLayout<Model>::kMembers) {         // the number of the colours: 256 in the file can stand for any number
+            U32 at = r.from + 0x94, count = Word(at);
+            if (count != 256 && count != Here<U32>(r.to + offsetof(Model, unk_94))) Bad("the number of colours", at);
+            Claim(at, 4);
+        }
+    }
+    void Array(const ChunkRun& r)
+    {
+        if (r.size == 1) {
+            if (memcmp(&here.data[r.to], disc.data + r.from, r.count)) Bad("an array of bytes", r.from);
+            Claim(r.from, r.count);
+            return;
+        }
+        bool layers = (disc.type == 0x280 && !r.from) || (disc.type == 0x281 && !r.from);
+        for (U32 k = 0; k < r.count; k++) {
+            U32 from = r.from + k * r.size;
+            if (layers && Word(from) && (disc.type == 0x280 || (k >= 1 && k <= 32))) { Claim(from, 4); continue; }        // see Layers
+            Value(from, r.to + k * r.size, r.size, "an array");
+        }
+    }
+    void Links(const ChunkRun& r)
+    {
+        if (r.from == 4 && r.to == offsetof(DatabaseTable, stride) && (Here<U16>(2) & kTableRecords)) {       // the distance between the records
+            U32 count = Here<U16>(0), last = 0, toLast = 0;
+            for (const ChunkRun& q : here.runs) if (q.members && q.members != FileLayout<InstanceInfo>::kMembers) last = q.from, toLast = q.to;
+            U32 head = Here<U16>(2) & kTableAligned ? 16 : 8;
+            if (count && (head + (count - 1) * Word(4) != last || sizeof(DatabaseTable) + (count - 1) * Here<U32>(r.to) != toLast)) Bad("the distance between the records", 4);
+            Claim(4, 4);
+            return;
+        }
+        for (U32 k = 0; k < r.count; k++) {
+            U32 to = r.to + 8 * k;
+            Base base = disc.type == kChunkAnimations || disc.type == kChunkSoundBank ? kSelf : r.from != 4 && (disc.type == kChunkModels22 || disc.type == kChunkModels23 || disc.type == 0x280) ? kOuter : kChunk;
+            Link(r.from + 4 * k, Here<long long>(to), base, 0, 0, to, "a table of links");
+        }
+    }
+    // The sizes of the 32 layers differ, but each layer has to begin where the one in front of it ends.
+    void Layers(U32 sizes, U32 head)
+    {
+        U32 from = head, to = head;
+        for (int i = 0; i < 32; i++) {
+            U32 bytes = Word(sizes + 4 * i), now = Here<U32>(sizes + 4 * i);
+            if (!bytes != !now || (bytes && !Moved(from, to))) Bad("a layer", sizes + 4 * i);
+            from += bytes;
+            to += now;
+        }
+        if (to != here.data.size()) Bad("the size of all layers", sizes);
+    }
+
+    const DiscChunk& disc;
+    const ConvertedChunk& here;
+    std::multimap<U32, const ChunkRun*> byPlace;
+    std::vector<char> claimed;
+    bool little;
+    U32 outer = 0, toOuter = 0;         // the model, cloth or part of the terrain that the runs belong to
+};
+}
+
+bool DiscChunks__Test()
+{
+    struct Sum { long long chunks, bytes, here, links, filler, wrong, left, faults; };
+    std::map<int, Sum> sums;
+    bool good = DiscChunks__ReadAll([&](const DiscChunk& chunk) {
+        if (chunk.type == kChunkLevelSettings && chunk.file.ends_with(".cut")) return;           // read by nobody
+        Sum& s = sums[chunk.type];
+        std::vector<char> data(chunk.data, chunk.data + chunk.size);                             // of exact size: a read behind the end is reported
+        ConvertedChunk here = Chunk__Convert(chunk.type, data.data(), data.size());
+        s.chunks++;
+        s.bytes += chunk.size;
+        if (!here.fault.empty()) {
+            if (s.faults++ < 5) printf("%s, chunk %#x: %s\n", chunk.file.c_str(), chunk.type, here.fault.c_str());
+            return;
+        }
+        WayBack back(chunk, here);
+        s.here += here.data.size();
+        s.links += back.links;
+        s.filler += back.filler;
+        s.wrong += back.wrong;
+        s.left += back.left;
+    });
+    printf("type  chunks  bytes on the disc  bytes here  links  bytes of filler  values that do not come back  bytes nobody knows  faults\n");
+    Sum all = {};
+    for (auto& e : sums) {
+        const Sum& s = e.second;
+        printf("%#x %lld %lld %lld %lld %lld %lld %lld %lld\n", e.first, s.chunks, s.bytes, s.here, s.links, s.filler, s.wrong, s.left, s.faults);
+        all.chunks += s.chunks; all.links += s.links; all.wrong += s.wrong; all.left += s.left; all.faults += s.faults;
+    }
+    good = good && all.chunks == 11645 && !all.wrong && !all.left && !all.faults;
+    printf("%lld chunks there and back, %lld links: %lld faults, %lld values do not come back, %lld bytes are unknown: %s\n",
+        all.chunks, all.links, all.faults, all.wrong, all.left, good ? "good" : "BAD");
     return good;
 }
 
