@@ -2,6 +2,8 @@
 // The table of the settings, for the pages of the Options menu (options_menu.cpp).
 #include "options.h"
 
+struct MenuPanel;
+
 namespace options {
 // kMenuPage: the entries that lead to the others up to kQuitPage, the question before leaving. The last two are opened from kControlsPage.
 enum Page { kMenuPage, kPicturePage, kLookPage, kControlsPage, kGamePage, kQuitPage, kButtonKeysPage, kStickKeysPage, kPageCount };
@@ -53,4 +55,5 @@ void Act(int i);
 bool PagesShown();
 int OpenPage();             // the page that is open now, -1: none
 const char* SelectedLabel();        // of the entry that is selected on it; "": no page is open
+MenuPanel* OpenPanel();     // the window of this page, 0: none
 }

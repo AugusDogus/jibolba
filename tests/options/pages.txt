@@ -13,6 +13,7 @@ press A
 wait 60
 page menu
 shot menu
+inside 360
 
 # ---- Sound and Rumble: the game's own screen, and back ----
 press A
@@ -35,6 +36,7 @@ press A
 wait 60
 page picture
 shot picture
+inside 360          # Controls and the pages of the keys are of the same size and move in the same way
 is fullscreen off
 press LEFT
 is fullscreen on
@@ -122,6 +124,7 @@ press DOWN
 press A
 wait 60
 page look
+inside 360
 is style enhanced
 press RIGHT         # there is no own mixture yet
 is style enhanced
@@ -260,6 +263,7 @@ press A
 wait 60
 page game
 shot game
+inside 360
 press RIGHT
 is movies off
 set movies on       # a key while the page is open: the page shows it, and Cancel leaves it

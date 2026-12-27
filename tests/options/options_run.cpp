@@ -12,6 +12,7 @@
 //   key NAME          this key of the keyboard is pressed; - for Escape.
 //   listens ON        whether the menu waits for a key: on, off
 //   page NAME         this page is open: menu picture look controls game quit button_keys stick_keys, sound (the game's own screen), pause (the pause menu), none
+//   inside N          for so many retraces the border of the open page never leaves the screen; its movement begins again after 360
 //   is KEY VALUE      the setting has this value, and it was carried out
 //   kept KEY VALUE    this value was the last one to be kept; - for none
 //   set KEY VALUE     as if a key of the keyboard changed the setting
@@ -50,7 +51,8 @@ int sWait, sPresses, sPhase, sButton, sPictures, sWrong, sChecks;
 bool sIsDown;
 InputTape sTape;
 std::map<std::string, std::string> sApplied, sKept;
-bool sListens;
+bool sListens, sWatches;
+float sOutside;
 
 [[noreturn]] void Fail(const std::string& why) { fprintf(stderr, "options_run: %s\n", why.c_str()); _exit(2); }
 
@@ -90,6 +92,29 @@ std::string ShownPage()
     return found.empty() ? "none" : found;
 }
 
+// How far the border of the open page has left the screen, in units of 640 x 480. Its pieces at the corners have two points that reach furthest out of the
+// window: one 27 units above (or below) and 3 beside the corner, one 13 above and 17 beside it. Measured in pictures.
+float Outside()
+{
+    MenuPanel* panel = options::OpenPanel();
+    if (!panel) return 0;
+    WindowFrame& frame = panel->frame;
+    const float width = GetScreenWidthF(), height = GetScreenHeightF();
+    float most = 0;
+    Vec3f c[4];                 // clockwise from the upper left one
+    frame.GetCorners(&frame.props.matrix, c);
+    for (int i = 0; i < 4; i++) {
+        const Vec3f &here = c[i], &beside = c[i ^ 1], &across = c[3 - i];
+        const float reach[2][2] = { { 3, 27 }, { 17, 13 } };
+        for (const float* r : reach) {
+            const float u = r[0] / frame.props.width, v = r[1] / frame.props.height;
+            const float x = here.x + (here.x - beside.x) * u + (here.x - across.x) * v, y = here.y + (here.y - beside.y) * u + (here.y - across.y) * v;
+            most = std::max({ most, -x, -y, x - width, y - height });
+        }
+    }
+    return most;
+}
+
 // Runs the commands up to the next one that takes time.
 void RunScript()
 {
@@ -100,6 +125,7 @@ void RunScript()
         if (++sPhase == kDown + kUp) { sPhase = 0; sPresses--; }
         return;
     }
+    if (sWatches) sOutside = std::max(sOutside, Outside());
     if (sWait) { sWait--; return; }
     while (!sPresses && !sWait && sShot.empty() && sNext < sScript.size()) {
         static int moves;
@@ -117,6 +143,17 @@ void RunScript()
         const auto button = kButtons.find(c.a);
         if (c.name == "wait") sWait = atoi(c.a.c_str());
         else if (c.name == "press" && button != kButtons.end()) { sButton = button->second; sPresses = c.b.empty() ? 1 : atoi(c.b.c_str()); }
+        else if (c.name == "inside") {
+            sWatches = !sWatches;
+            if (sWatches) {
+                sOutside = 0;
+                sWait = atoi(c.a.c_str());
+                sNext--;
+                return;
+            }
+            sChecks++;
+            if (sOutside > 0) { printf("wrong: line %d, retrace %lld: the border of the page \"%s\" was %.1f units outside the screen\n", c.line, gRetraces, ShownPage().c_str(), sOutside); sWrong++; }
+        }
         else if (c.name == "shot") sShot = c.a;
         else if (c.name == "page") Check(c, ShownPage());
         else if (c.name == "is") { Check(c, options::Get(c.a.c_str())); if (sApplied.count(c.a)) Check(c, sApplied[c.a]); }

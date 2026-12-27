@@ -20,16 +20,22 @@ const int kDone = 0x80000001;
 // Ids of the entries. Those of the settings are kFirstOption and the place in the table.
 enum { kSoundEntry = 0x100, kDefaults, kRefuse, kFirstPage = 0x110, kFirstOption = 0x200 };
 
-// Sizes on a screen of 640 x 448
+// Sizes on a screen of 640 x 480
 const float kTitleHeight = 62, kHelpHeight = 24, kHintHeight = 40;
 const float kValueWidth = 172;                                                      // of a bar, or from arrow to arrow
 
-// The border of a window is made of pieces of 128 units and has gaps at the corners unless the size suits them (WindowFrame::UpdateSprites). These do.
+// The border of a window is made of pieces of 128 units: at the sides they show a gap or stick out below unless the height suits them (WindowFrame::UpdateSprites).
+// These do.
 const float kNarrow = 448, kWide = 528;
-float FittingHeight(float height)
+const float kLow = 248, kLowMost = 308, kHigh = 376;
+float FittingHeight(float height) { return height <= kLow ? kLow : height <= kLowMost ? height : kHigh; }
+
+// The game's windows rock by 5 degrees and grow by a tenth (MenuPanel::SetIdleAnimation), and the border reaches up to 27 units over the edge of the window.
+// With all of that a window of kHigh would leave the screen; with half of the movement it stays inside.
+const float kHighMovement = 0.5f;
+void Calm(UiAnimator& animator, float rest)
 {
-    const float low = 244, lowMost = 308, high = 372, highMost = 396;       // higher would leave the screen when the frame rocks
-    return height <= low ? low : height <= lowMost ? height : height <= high ? high : highMost;
+    for (UiKeyframe* key = animator.keys; key; key = key->next) key->value = rest + (key->value - rest) * kHighMovement;
 }
 
 struct Colour { float r, g, b; };
@@ -198,6 +204,11 @@ void OptionsMenu::Show(Page p, int select)
     frame.SetLayer(kFrameLayer);
     Open(0.75f, 0);
     SetIdleAnimation(1);
+    if (height == kHigh) {
+        Calm(frame.anims->rotation, 0.0f);
+        Calm(frame.anims->scale.x, 1.0f);
+        Calm(frame.anims->scale.y, 1.0f);
+    }
 }
 
 void Place(MenuItem& item, void* textures, int image, float x, float y)
@@ -416,6 +427,7 @@ static OptionsMenu* OpenMenu()
     if (sMenus) for (OptionsMenu& menu : sMenus->menus) if (menu.IsOpen()) return &menu;
     return 0;
 }
+MenuPanel* options::OpenPanel() { return OpenMenu(); }
 int options::OpenPage() { return OpenMenu() ? OpenMenu()->page : -1; }
 const char* options::SelectedLabel() { return OpenMenu() && OpenMenu()->list.selected ? OpenMenu()->list.selected->text.text.GetString() : ""; }
 
