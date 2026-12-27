@@ -113,6 +113,9 @@ unsigned AnimScript__SaveState(ts_Actor* ts, SavedThread* out) {
         ts_Thread* t = 0;
         if (ts->threads[i] && ts->threads[i]->pc) t = ts->threads[i];
         if (!t) continue;
+#if __GNUC__ >= 3
+        if (t->script->varCount)        // without variables both pointers are null
+#endif
         memcpy(vars, t->vars, t->script->varCount * 4);
         AnimScript__ConvertVariableReferences(ts, i, 1);
         if (t->saved) {
@@ -124,7 +127,11 @@ unsigned AnimScript__SaveState(ts_Actor* ts, SavedThread* out) {
             out->stringSize = t->stringSize;
             if (t->pc) {
                 out->pcOffset = (int)(ScriptBits)t->pc - code;
+#if __GNUC__ >= 3
+                out->nextOpcode = 0;            // read by nobody, and a thread at the end of its code has none
+#else
                 out->nextOpcode = *t->pc;
+#endif
             }
             out->scriptFlags = ts->scriptFlags;
             out->preRestoreEntry = t->preRestoreEntry;
@@ -162,6 +169,9 @@ unsigned AnimScript__SaveState(ts_Actor* ts, SavedThread* out) {
             out = (SavedThread*)((char*)out + size);
         }
         AnimScript__ConvertVariableReferences(ts, i, 0);
+#if __GNUC__ >= 3
+        if (t->script->varCount)
+#endif
         memcpy(t->vars, vars, t->script->varCount * 4);
     }
     return mask;
