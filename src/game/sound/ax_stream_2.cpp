@@ -178,6 +178,21 @@ extern "C" void AxStream__UploadBuffer(AxStreamBuffer* buffer)
     }
 }
 
+#if __GNUC__ >= 3
+// The head of a .dsp file, which is big-endian and comes from the disc as it is. (Those in the sound banks are converted with their chunk.)
+static inline U16 Big16(const U8* p) { return p[0] << 8 | p[1]; }
+static inline U32 Big32(const U8* p) { return (U32)Big16(p) << 16 | Big16(p + 2); }
+static void ReadDspHeader(DspAdpcmHeader* to, const U8* from)
+{
+    U32* words = (U32*)to;
+    U16* halves = (U16*)to;
+    for (int i = 0; i < 7; i++) words[i] = Big32(from + i * 4);
+    for (unsigned i = 0x1C / 2; i < sizeof(DspAdpcmHeader) / 2; i++) halves[i] = Big16(from + i * 2);
+    to->loop = Big16(from + 0x0C);
+    to->format = Big16(from + 0x0E);
+}
+#endif
+
 // A read from the disc is done. result is the number of bytes or a negative error, -1 for a fatal one.
 // The first read is the header: it sets up the decoder and starts the reads of both buffers.
 extern "C" void AxStream__OnReadComplete(int result, DvdFileInfo* file)
@@ -201,7 +216,11 @@ extern "C" void AxStream__OnReadComplete(int result, DvdFileInfo* file)
         AxVoiceSrc src;
         memset(&src, 0, sizeof(src));
         stream->headerRead = 1;
+#if __GNUC__ >= 3
+        ReadDspHeader(&stream->header, (const U8*)buffer->data);
+#else
         stream->header = *(DspAdpcmHeader*)buffer->data;
+#endif
         adpcm.coefs = stream->header.coefs;
         adpcm.gain = stream->header.gain;
         adpcm.predScale = stream->header.predScale;

@@ -45,7 +45,12 @@ extern "C" int SoundChannel__Resume(SoundChannel* self)
         self->paused = 0;
         _AXVPB* voice = self->node->voice;
         if (voice) {
-            if (voice->Position() >= self->sample->start) AXSetVoiceState(voice, kAxVoiceRun);
+#if __GNUC__ >= 3
+            if (VoicePosition(voice) >= self->sample->start)
+#else
+            if (voice->Position() >= self->sample->start)
+#endif
+                AXSetVoiceState(voice, kAxVoiceRun);
         }
     }
     return 1;
@@ -79,7 +84,7 @@ extern "C" int SoundChannel__SetPan(SoundChannel* self, float pan)
 {
     self->pan = pan;
     _AXVPB* voice = self->node->voice;
-    if (voice) MIXSetPan(voice, (int)(pan * gSoundPanScale * 64.0f + 64.0f));
+    if (voice) MIXSetPan(voice, ToS32(pan * gSoundPanScale * 64.0f + 64.0f));
     return 1;
 }
 
@@ -104,7 +109,7 @@ extern "C" void SoundChannel__SetPitch(SoundChannel* self, float pitch)
     self->pitch = pitch;
     pitch += gSoundPitchOffset;
     int base = self->sample->format.rate;
-    int rate = (int)((float)base * PitchRatio(pitch));
+    int rate = ToS32((float)base * PitchRatio(pitch));
     SoundChannel__SetSampleRate(self, ClampRate(rate, kMinSampleRate, kMaxSampleRate));
 }
 
