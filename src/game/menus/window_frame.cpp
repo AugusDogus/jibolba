@@ -243,10 +243,15 @@ void WindowFrame::UpdateSprites()
         // A tile is 128 units long; one more is shown if the rest is longer than half a corner.
         float edgeW = innerW + marginX * 2.0f;
         float edgeH = innerH + marginY * 2.0f;
-        int tilesX = (int)(edgeW / 128.0f);
-        int tilesY = (int)(edgeH / 128.0f);
+        int tilesX = ToS32(edgeW / 128.0f);
+        int tilesY = ToS32(edgeH / 128.0f);
         if (fmodf(edgeW, top[0].GetWidth()) > topLeft.GetWidth() * 0.5f) tilesX++;
         if (fmodf(edgeH, top[0].GetWidth()) > topLeft.GetWidth() * 0.5f) tilesY++;
+#if __GNUC__ >= 3
+        // The console goes on into the pieces behind the array, which are visible anyway.
+        if (tilesX > kEdgeTiles) tilesX = kEdgeTiles;
+        if (tilesY > kEdgeTiles) tilesY = kEdgeTiles;
+#endif
 
         // Part of the corners and edges that is drawn, below 1 if opposite corners overlap.
         float clipV = innerH / topLeft.GetHeight() * 0.5f + 1.0f;

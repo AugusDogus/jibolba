@@ -385,13 +385,16 @@ void GameMenu::BuildRows() {
 
 // Updates the rows from the entries of the open menu and draws them. The fill of an entry with a value in column 1 is
 // 8 to 108 wide: it shows the value itself (0 to 1), or for a DebugMenu its place between the limits. There is no check
-// for more entries than rows.
+// for more entries than rows on the console.
 void GameMenu::Draw() {
     if (!shown) return;
     BaseMenu* menu = GetCurrentMenu();
     if (menu) {
         BaseMenu* item = (BaseMenu*)menu->GetFirstChild();
         int count = menu->GetChildCount();
+#if __GNUC__ >= 3
+        if (count > kRows) count = kRows;   // the console goes on into the next array
+#endif
         int i;
         for (i = 0; i < count; i++) {
             if (rowBacks[i] && rowBars[i] && rowFills[i] && rowTexts[i]) {

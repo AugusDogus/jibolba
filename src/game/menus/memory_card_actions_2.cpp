@@ -68,7 +68,11 @@ void MemoryCardMenu::Update() {
     }
     if (list == &games.games && pad->IsPressed(PADKEY_Y)) {
         int slot = list->MenuList::GetSelectedId() - kGame1;
+#if __GNUC__ >= 3
+        if (slot >= 0 && slot <= 2 && !gGame->saveGame->slotErrors[slot]) {     // "New Game" has no slot
+#else
         if (!gGame->saveGame->slotErrors[slot] && slot <= 2) {
+#endif
             games.Transition(0.2f, 0);
             confirmList.Init(games.GetTextures(), kGadgetPanel, 0, 1, 1);
             confirmList.SetMessage(CMenuItem__Printf("Do you really want to delete Game %d?", slot + 1));

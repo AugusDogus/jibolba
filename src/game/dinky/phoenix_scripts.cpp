@@ -123,9 +123,9 @@ void DinkPhoenix__FindRandomNamedPoint(ts_Actor* ts, int thread) {
     if (count <= 9) do {    // a while loop comes out in another order
         char pointName[0x100];
         sprintf(pointName, "%s%d", name, count + 1);
-        Vec3f* point = &NamedPoint__FindByName(&gDataPath, pointName, 0)->pos;
+        NamedPoint* point = NamedPoint__FindByName(&gDataPath, pointName, 0);
         if (!point) break;
-        points[count++] = *point;
+        points[count++] = point->pos;
     } while (count <= 9);
     if (skipNearest) {
         CActor* self = ts->actorInfo.actor;
@@ -141,6 +141,9 @@ void DinkPhoenix__FindRandomNamedPoint(ts_Actor* ts, int thread) {
         count--;
     }
     Vec3f* r = &result;
+#if __GNUC__ >= 3
+    if (count > 0)          // the console reads what lies before the points
+#endif
     result = points[Rand__RangeInt(&gRandom.seed, 0, count - 1)];
     if (owned && name) delete[] name;
     ts_PushFloat(ts, thread, result.x);
@@ -156,6 +159,9 @@ void DinkPhoenix__FindSunspriteTarget(ts_Actor* ts, int thread) {
     while (node) {
         CActor* actor = node->actor;
         if (IsType(actor, kClass_Pickup) && ((CPickup*)actor)->actorType == ACTOR_SUNSPRITE) found[count++] = actor;
+#if __GNUC__ >= 3
+        if (count == 6) break;
+#endif
         node = gActorMgr->protagonists.Next(node);
     }
     CActor* target = 0;

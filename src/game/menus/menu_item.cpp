@@ -325,6 +325,9 @@ void MenuItem::SetTexture(void* textures, U32 image, int, int, int)
     }
     TextureSet* set = props.textureSet;
     if (!set) return;
+#if __GNUC__ >= 3
+    if (set->count == 0) return;            // the console divides by 0 without a trap
+#endif
     if (image != kNoImage) image %= (U32)set->count;
     if (props.textures == textures && props.image == image) return;
     int h = 0;

@@ -854,8 +854,16 @@ extern "C" void PauseMenu__OpenHintBox(PauseMenu* menu, const char* text) {
             continue;
         }
         // The width of the text before the character gives its place on the line.
+#if __GNUC__ >= 3
+        // The console copies the whole text, also one that is longer than the array.
+        USize length = places[i] - text;
+        if (length > sizeof(before) - 1) length = sizeof(before) - 1;
+        memcpy(before, text, length);
+        before[length] = 0;
+#else
         strcpy(before, text);
         before[places[i] - text] = 0;
+#endif
         menu->hintBox.SetMessage(before);
         float widthBefore = menu->hintBox.message.GetTextWidth();
         menu->hintBox.SetMessage(text);
