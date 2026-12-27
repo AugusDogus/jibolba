@@ -8,6 +8,11 @@ if(NOT CMAKE_CXX_COMPILER AND NOT DEFINED ENV{CXX})
 endif()
 # Libraries of others are fetched once for all builds and clones.
 list(APPEND CMAKE_PROJECT_TOP_LEVEL_INCLUDES ${CMAKE_CURRENT_LIST_DIR}/extern/dependency_cache.cmake)
+if(CMAKE_HOST_APPLE AND NOT CMAKE_TOOLCHAIN_FILE)
+  set(CMAKE_OSX_DEPLOYMENT_TARGET 13.0 CACHE STRING "Oldest macOS on which the program runs")
+  # Named, because without it Apple's clang looks into /usr/local/include first and finds other versions of the libraries there (Homebrew's).
+  set(CMAKE_OSX_SYSROOT macosx CACHE STRING "The SDK")
+endif()
 project(jibolba LANGUAGES C CXX)
 # g++ and MSVC evaluate arguments from right to left; 13 places of the game would swap values.
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR MSVC)

@@ -34,6 +34,13 @@ set(TRACY_ENABLE OFF CACHE BOOL "" FORCE)
 foreach(library absl fmt Tracy xxHash nlohmann_json)
   set(CMAKE_DISABLE_FIND_PACKAGE_${library} ON)
 endforeach()
+if(APPLE)
+  # Nothing of Homebrew or MacPorts: after their next update the program would not start any more, and it would not start on another Mac.
+  list(APPEND CMAKE_IGNORE_PREFIX_PATH /usr/local /opt/homebrew /opt/local)
+  set(CMAKE_DISABLE_FIND_PACKAGE_PkgConfig ON)
+  # Aurora's threads are std::jthread, which Apple's C++ library (Xcode 16) has only with this option. All of it is in the headers.
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX,OBJCXX>:-fexperimental-library>)
+endif()
 
 # Optimized in every build, without the sanitizers: they are for the game. NDEBUG: Aurora's own debug checks stop at things the game may do.
 add_compile_options(-O2 -g1 -fno-caret-diagnostics -fdebug-compilation-dir=. -w)
