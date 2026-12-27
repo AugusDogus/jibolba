@@ -29,6 +29,7 @@ struct Oscillator {
     GP(Oscillator) next;            // 0x28
 };
 SIZE_CHECK(Oscillator, 0x2C);
+#define kOscillatorNext OFFSET_IN(Oscillator, next)
 
 struct OscillatorPool {
     SList free;
@@ -50,9 +51,9 @@ int OscillatorPool__Initialize(int count)
     if (!count) return 1;
     OscillatorPool* pool = &gOscillatorPool;
     pool->records = (Oscillator*)MemAlloc(count * sizeof(Oscillator), 8);
-    SList__Init(&pool->free, 0x28);
+    SList__Init(&pool->free, kOscillatorNext);
     SList__LinkArray(&pool->free, pool->records, count, sizeof(Oscillator));
-    SList__Init(&pool->used, 0x28);
+    SList__Init(&pool->used, kOscillatorNext);
     pool->updating = (GP(Oscillator)*)MemAlloc(count * sizeof(Oscillator*), 8);
     Oscillator* o = pool->records;
     for (int i = 0; i < count; i++, o++) {

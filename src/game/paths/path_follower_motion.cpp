@@ -432,7 +432,7 @@ struct PathFollowerRecord {
     S32 faceForward;
     S32 unused[2];
 };
-SIZE_CHECK(PathFollowerRecord, 0x80);
+HOST_SIZE_CHECK(PathFollowerRecord, 0x80);
 
 extern "C" {
 // Follows a new path of its own through the points (knots with two handles after each).

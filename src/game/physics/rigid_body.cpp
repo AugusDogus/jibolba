@@ -451,7 +451,7 @@ struct RigidBodyRecord {
     Mat33 boxAxes;
     S32 forceAdded;         // 0x15C
 };
-SIZE_CHECK(RigidBodyRecord, 0x160);
+HOST_SIZE_CHECK(RigidBodyRecord, 0x160);
 
 extern "C" int CRigidBody__GetRecordSize(void* self) { return sizeof(RigidBodyRecord); }
 

@@ -482,7 +482,7 @@ static inline char* MemberAt(char* base, int offset) { return AddOffset(base, of
 // vertices already in the vertex buffers. New buffers start when that and the new quads come to 200, long before they are full.
 extern "C" void ParticleMgr__RenderLibrary(int library, int view, S32* vertices)
 {
-    IntrusiveList* list = (IntrusiveList*)MemberAt((char*)&gParticleSystem, (int)(MemberBits)&((ParticleMgr*)0)->active) + library;
+    IntrusiveList* list = (IntrusiveList*)MemberAt((char*)&gParticleSystem, OFFSET_IN(ParticleMgr, active)) + library;
     if (list->head) {
         ParticleMgr__BindTexture(0);
         ParticleMgr__CullLibrary(library, view);
