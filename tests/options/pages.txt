@@ -187,12 +187,71 @@ press A
 wait 60
 page controls
 shot controls
+press RIGHT 2
+is rumble 0.7
+press DOWN
 press RIGHT
 is keyboard 2
-press DOWN 2
+press DOWN
+press A             # Button Keys; what was changed so far is kept
+wait 60
+page button_keys
+kept keyboard 2
+kept rumble 0.7
+shot button_keys
+press RIGHT         # nothing
+listens off
+press A
+listens on
+shot key_waits
+key F
+listens off
+is key_a F
+press A
+key -               # Escape
+is key_a F
+press A
+key Up              # belongs to the menus
+is key_a F
+press A
+key Backspace       # the two change places
+is key_a Backspace
+is key_b F
+press A
+listens on
+press DOWN          # whoever takes the controller does not want a key
+listens off
+press A
+listens on
+press B
+wait 60
+listens off
+page controls
+is key_a Return
+is key_b Backspace
 press A
 wait 60
-kept keyboard 2
+press DOWN 7
+press A
+key Left_Shift
+is key_start Left_Shift
+press DOWN 2
+press A             # Done
+wait 60
+page controls
+kept key_start Left_Shift
+press DOWN
+press A
+wait 60
+page stick_keys
+shot stick_keys
+press B
+wait 60
+page controls
+press DOWN 2
+press A             # Done
+wait 60
+page menu
 
 # ---- Game ----
 press DOWN

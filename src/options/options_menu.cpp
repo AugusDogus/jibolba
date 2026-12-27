@@ -35,7 +35,12 @@ float FittingHeight(float height)
 struct Colour { float r, g, b; };
 const Colour kNormal = { 0.87f, 0.66f, 0.24f }, kSelected = { 0.643f, 0.651f, 0.929f };
 
-const char* const kPageNames[kPageCount] = { "Options", "Picture", "Look", "Controls", "Game", "Quit Game" };
+const char* const kPageNames[kPageCount] = { "Options", "Picture", "Look", "Controls", "Game", "Quit Game", "Button Keys", "Stick Keys" };
+
+// The pictures of the buttons, as in "Control Information"
+struct ButtonPicture { const char* key; int image; };
+const ButtonPicture kButtonPictures[] = { { "key_a", kGadgetA }, { "key_b", kGadgetB }, { "key_y", kGadgetY }, { "key_x", kGadgetX }, { "key_l", kGadgetL },
+    { "key_r", kGadgetR }, { "key_z", kGadgetZ } };
 
 // What stands beside the label of a setting: two buttons, a text between arrows, or a bar.
 struct ValueGadgets {
@@ -75,7 +80,7 @@ struct OptionsMenu : MenuList {
 struct Menus {
     OptionsMenu menus[2];
     int current;
-    int entry;                      // the entry of the first page that was chosen last
+    int entries[kPageCount];        // the entry of each page that led to another one last
 };
 Menus* sMenus;
 
@@ -84,12 +89,6 @@ void ShowPage(Page page, int select = 0)
     sMenus->current ^= 1;
     sMenus->menus[sMenus->current].Show(page, select);
     Sfx__Play2D("menu_entry", 1.0f, 0, 0.0f);
-}
-
-bool HasRows(Page page)
-{
-    for (int i = 0; i < Count(); i++) if (At(i).page == page && IsProvided(i)) return true;
-    return false;
 }
 
 OptionsMenu::OptionsMenu()
@@ -134,11 +133,12 @@ void OptionsMenu::Show(Page p, int select)
     rowCount = 0;
     if (page == kMenuPage) {
         list.AddItem("Sound and Rumble", kSoundEntry);
-        for (int k = kPicturePage; k < kPageCount; k++) if (HasRows(Page(k))) list.AddItem(kPageNames[k], kFirstPage + k);
+        for (int k = kPicturePage; k <= kQuitPage; k++) if (HasSettings(Page(k))) list.AddItem(kPageNames[k], kFirstPage + k);
     } else {
         for (int i = 0; i < Count() && rowCount < kMaxRows; i++) {
             if (At(i).page != page || !IsProvided(i)) continue;
             list.AddItem(At(i).label, kFirstOption + i);
+            for (const ButtonPicture& b : kButtonPictures) if (!strcmp(b.key, At(i).key)) list.SetItemIcons(kFirstOption + i, textures, b.image, -1);
             rows[rowCount++] = i;
         }
         if (page == kQuitPage) list.AddItem("No", kRefuse);
@@ -224,7 +224,7 @@ void OptionsMenu::PlaceValues(float x, float top, float rowHeight)
             Place(v.on, textures, kGadgetRumbleBoxOn, x, y);
             Place(v.off, textures, kGadgetRumbleLabelOff, x + 90.0f, y);
             break;
-        case kChoice:
+        case kChoice: case kKey:
             Place(v.less, textures, kGadgetArrowLeft, x, y);
             Place(v.more, textures, kGadgetArrowRight, x + kValueWidth, y);
             v.more.SetPivot(1.0f, 0.5f);
@@ -235,6 +235,7 @@ void OptionsMenu::PlaceValues(float x, float top, float rowHeight)
             v.text.SetPivot(0.5f, 0.5f);
             v.text.SetPos(x + kValueWidth * 0.5f, y);
             v.text.SetShadow(1, 0xFF, 2, 2);
+            v.text.SetMaxSize(kValueWidth, 0.0f);
             v.text.SetLayer(kGadgetLayer);
             break;
         case kBar:
@@ -243,7 +244,7 @@ void OptionsMenu::PlaceValues(float x, float top, float rowHeight)
                 v.bar[k].SetPos(x + v.bar[k].GetWidth() * k, y);
             }
             break;
-        case kAction: break;
+        case kLink: case kAction: break;
         }
     }
 }
@@ -274,7 +275,7 @@ void OptionsMenu::ShowValues()
             v.on.SetAlpha(alpha);
             v.off.SetAlpha(alpha);
             break;
-        case kChoice:
+        case kChoice: case kKey:
             Write(v.text, ValueLabel(i));
             v.text.SetColor(c.r, c.g, c.b, alpha);
             v.less.SetColor(c.r, c.g, c.b, alpha);
@@ -288,7 +289,7 @@ void OptionsMenu::ShowValues()
                 v.bar[k].SetAlpha(alpha);
             }
             break;
-        case kAction: break;
+        case kLink: case kAction: break;
         }
     }
     if (page == kQuitPage) line = gGame->optionsFromMainMenu ? "" : At(rows[0]).help;
@@ -311,6 +312,8 @@ void OptionsMenu::PollInput()
     const int pads = forTwo && level != LEVEL_D_TMPL ? 2 : 1;
     for (int i = 0; i < pads && IsOpen(); i++) {
         if ((forTwo && gGame->menuDevice != i) || !gInput->HasDevice(i) || !gInput->GetPlayerDevice(i)) continue;
+        // Whoever takes the controller does not want the key any more. A press means what it always means, so a tape, on which no key is, goes the same way.
+        if (MenuInput__UpPressed(i) || MenuInput__DownPressed(i) || MenuInput__CancelPressed(i) || MenuInput__SelectPressed(i)) StopListening();
         if (MenuInput__UpPressed(i)) {
             Sfx__Play2D("menu_up", 1.0f, 0, 2.0f);
             OnUp();
@@ -335,7 +338,7 @@ void OptionsMenu::OnRight() { Change(1, false); }
 void OptionsMenu::Change(int by, bool around)
 {
     const int i = list.GetSelectedId() - kFirstOption;
-    if (i < 0 || i >= Count() || At(i).kind == kAction) return;
+    if (i < 0 || i >= Count() || (At(i).kind != kSwitch && At(i).kind != kChoice && At(i).kind != kBar)) return;
     if (!IsUsable(i)) Sfx__Play2D("menu_error", 1.0f, 0, 2.0f);
     else if (Try(i, by, around)) Sfx__Play2D(by < 0 ? "menu_left" : "menu_right", 1.0f, 0, 2.0f);
 }
@@ -345,7 +348,7 @@ void OptionsMenu::OnSelect()
     const int id = list.GetSelectedId();
     switch (id) {
     case kSoundEntry:
-        sMenus->entry = id;
+        sMenus->entries[page] = id;
         Transition(0.2f, 0);
         gWorld->hud->audioOptions.Setup();
         Sfx__Play2D("menu_entry", 1.0f, 0, 0.0f);
@@ -362,13 +365,24 @@ void OptionsMenu::OnSelect()
         break;
     default:
         if (page == kMenuPage) {
-            sMenus->entry = id;
+            sMenus->entries[page] = id;
             Transition(0.2f, 0);
             ShowPage(Page(id - kFirstPage));
         } else if (page == kQuitPage) {
             Act(id - kFirstOption);
-        } else if (At(id - kFirstOption).kind != kBar) {
-            Change(1, true);
+        } else switch (At(id - kFirstOption).kind) {
+        case kLink:
+            Keep();
+            sMenus->entries[page] = id;
+            Transition(0.2f, 0);
+            ShowPage(At(id - kFirstOption).to);
+            break;
+        case kKey:
+            ListenForKey(id - kFirstOption);
+            Sfx__Play2D("menu_entry", 1.0f, 0, 0.0f);
+            break;
+        case kSwitch: case kChoice: Change(1, true); break;
+        case kBar: case kAction: break;
         }
         break;
     }
@@ -386,7 +400,8 @@ void OptionsMenu::Close()
 {
     Transition(0.2f, 0);
     if (page != kMenuPage) {
-        ShowPage(kMenuPage, sMenus->entry);
+        const Page from = page == kButtonKeysPage || page == kStickKeysPage ? kControlsPage : kMenuPage;
+        ShowPage(from, sMenus->entries[from]);
     } else if (gGame->optionsFromMainMenu) {
         gGame->menuScreen = kScreenMain;
         gWorld->mainMenu->Setup();
@@ -410,7 +425,7 @@ int OptionsMenu__Open()
         sMenus = new Menus();
         for (OptionsMenu& menu : sMenus->menus) gWorld->hud->AddChild(&menu);
     }
-    sMenus->entry = 0;
+    memset(sMenus->entries, 0, sizeof(sMenus->entries));
     sMenus->current ^= 1;
     sMenus->menus[sMenus->current].Show(kMenuPage, 0);
     return 1;
@@ -419,12 +434,13 @@ int OptionsMenu__Open()
 int OptionsMenu__Return()
 {
     if (!PagesShown() || !sMenus) return 0;
-    ShowPage(kMenuPage, sMenus->entry);
+    ShowPage(kMenuPage, sMenus->entries[kMenuPage]);
     return 1;
 }
 
 void OptionsMenu__Delete()
 {
+    StopListening();
     delete sMenus;
     sMenus = 0;
 }

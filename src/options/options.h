@@ -26,5 +26,10 @@ void Step(const char* key, int by);                     // the same with the nex
 // Called with each value that is to be kept: the place to write the settings file.
 void OnKeep(void (*keep)(const char* key, const char* value));
 
+// For the keys of the keyboard: `listen` waits for the next one, which must not reach the game, and gives its name to `Key`; with false it waits no longer.
+// Escape ends the waiting without a key: "".
+void ProvideKeys(void (*listen)(bool on));
+void Key(const char* name);
+
 void ShowPages();                                       // from now on Options opens the menu with all pages
 }

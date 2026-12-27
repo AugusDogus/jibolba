@@ -8,7 +8,9 @@
 //   press BUTTON [N]  A B X Y START UP DOWN LEFT RIGHT, so many times
 //   level NAME        goes to this level
 //   shot NAME         writes the next picture
-//   page NAME         this page is open: menu picture look controls game quit, sound (the game's own screen), pause (the pause menu), none
+//   key NAME          this key of the keyboard is pressed; - for Escape.
+//   listens ON        whether the menu waits for a key: on, off
+//   page NAME         this page is open: menu picture look controls game quit button_keys stick_keys, sound (the game's own screen), pause (the pause menu), none
 //   is KEY VALUE      the setting has this value, and it was carried out
 //   kept KEY VALUE    this value was the last one to be kept; - for none
 //   set KEY VALUE     as if a key of the keyboard changed the setting
@@ -46,12 +48,13 @@ int sWait, sPresses, sPhase, sButton, sPictures, sWrong, sChecks;
 bool sIsDown;
 InputTape sTape;
 std::map<std::string, std::string> sApplied, sKept;
+bool sListens;
 
 [[noreturn]] void Fail(const std::string& why) { fprintf(stderr, "options_run: %s\n", why.c_str()); _exit(2); }
 
 const std::map<std::string, int> kButtons = { { "LEFT", 1 }, { "RIGHT", 2 }, { "DOWN", 4 }, { "UP", 8 }, { "A", 0x100 }, { "B", 0x200 }, { "X", 0x400 }, { "Y", 0x800 }, { "START", 0x1000 } };
 const std::map<std::string, int> kPageNames = { { "menu", options::kMenuPage }, { "picture", options::kPicturePage }, { "look", options::kLookPage }, { "controls", options::kControlsPage },
-    { "game", options::kGamePage }, { "quit", options::kQuitPage } };
+    { "game", options::kGamePage }, { "quit", options::kQuitPage }, { "button_keys", options::kButtonKeysPage }, { "stick_keys", options::kStickKeysPage } };
 
 void ReadScript(const char* path)
 {
@@ -106,6 +109,8 @@ void RunScript()
         else if (c.name == "is") { Check(c, options::Get(c.a.c_str())); if (sApplied.count(c.a)) Check(c, sApplied[c.a]); }
         else if (c.name == "kept") Check(c, sKept.count(c.a) ? sKept[c.a] : "-");
         else if (c.name == "set") options::Set(c.a.c_str(), c.b.c_str());
+        else if (c.name == "listens") Check(c, sListens ? "on" : "off");
+        else if (c.name == "key") { if (sListens) { sListens = false; options::Key(c.a == "-" ? "" : c.a.c_str()); } }
         else if (c.name == "done") { Check(c, sApplied.count(c.a) ? c.a : "nothing"); sApplied.erase(c.a); }
         else if (c.name == "level") {
             int level = CGameMgr__FindLevel(gGame, c.a.c_str());
@@ -183,6 +188,7 @@ int main(int argc, char** argv)
     }
     options::OnKeep([](const char* key, const char* value) { sKept[key] = value; });
     ProvideAll(without, std::make_integer_sequence<int, 40>());
+    options::ProvideKeys([](bool on) { sListens = on; });
     options::ShowPages();
     gPadSource = ReadPads;
     Pad__Record(&sTape);

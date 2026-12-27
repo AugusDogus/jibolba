@@ -16,6 +16,8 @@ const Choice kLightings[] = { { "pixel" }, { "original" }, {} };
 const Choice kColours[] = { { "off", "Original" }, { "natural", "Natural" }, { "vivid", "Vivid" }, { "warm", "Warm" }, {} };
 const Choice kPlayers[] = { { "1", "Player 1" }, { "2", "Player 2" }, { "3", "Player 3" }, { "4", "Player 4" }, {} };
 
+const char kKeyHelp[] = "Select, then press the new key";
+
 // The keys and values are those of the older app, so that its settings files go on to work.
 const Option kOptions[] = {
     { kPicturePage, kSwitch, "fullscreen", "Full Screen", "Jungle from edge to edge", "off", kOnOff },
@@ -34,7 +36,29 @@ const Option kOptions[] = {
     { kLookPage, kChoice, "colour", "Colors", "Pick a mood", "natural:0.6", kColours },
     { kLookPage, kBar, "sharpening", "Sharpness", "Crisper lines", "0.3" },
 
+    { kControlsPage, kBar, "rumble", "Rumble Power", "How hard the controller shakes", "0.5" },
     { kControlsPage, kChoice, "keyboard", "Keyboard", "Who gets the keyboard?", "1", kPlayers },
+    { kControlsPage, kLink, "button_keys", "Button Keys", "Keys for jumping, fighting and more", "", 0, 0, kButtonKeysPage },
+    { kControlsPage, kLink, "stick_keys", "Stick Keys", "Keys for walking and looking around", "", 0, 0, kStickKeysPage },
+
+    // What the buttons do is what "Control Information" of the pause menu says. The names of the keys are those of SDL.
+    { kButtonKeysPage, kKey, "key_a", "Jump", kKeyHelp, "Return" },
+    { kButtonKeysPage, kKey, "key_b", "Use Weapon", kKeyHelp, "Backspace" },
+    { kButtonKeysPage, kKey, "key_y", "Throw/Ranged", kKeyHelp, "C" },
+    { kButtonKeysPage, kKey, "key_x", "Use", kKeyHelp, "X" },
+    { kButtonKeysPage, kKey, "key_l", "Juju", kKeyHelp, "Q" },
+    { kButtonKeysPage, kKey, "key_r", "Weapon Select", kKeyHelp, "E" },
+    { kButtonKeysPage, kKey, "key_z", "Ready Jibolba", kKeyHelp, "V" },
+    { kButtonKeysPage, kKey, "key_start", "Pause", kKeyHelp, "Space" },
+
+    { kStickKeysPage, kKey, "key_walk_up", "Walk Up", kKeyHelp, "W" },
+    { kStickKeysPage, kKey, "key_walk_down", "Walk Down", kKeyHelp, "S" },
+    { kStickKeysPage, kKey, "key_walk_left", "Walk Left", kKeyHelp, "A" },
+    { kStickKeysPage, kKey, "key_walk_right", "Walk Right", kKeyHelp, "D" },
+    { kStickKeysPage, kKey, "key_look_up", "Look Up", kKeyHelp, "I" },
+    { kStickKeysPage, kKey, "key_look_down", "Look Down", kKeyHelp, "K" },
+    { kStickKeysPage, kKey, "key_look_left", "Look Left", kKeyHelp, "J" },
+    { kStickKeysPage, kKey, "key_look_right", "Look Right", kKeyHelp, "L" },
 
     { kGamePage, kSwitch, "movies", "Movies", "Off skips every movie", "on", kOnOff },
     { kQuitPage, kAction, "quit", "Yes", "What you have not saved is lost", "" },
@@ -52,6 +76,8 @@ struct State {
     bool loaded;
 };
 void (*sKeep)(const char*, const char*);
+void (*sListen)(bool);
+int sListensFor = -1;
 bool sPagesShown, sHasOwn;
 
 State* States()
@@ -104,6 +130,13 @@ int ChoiceCount(int i)
     return n;
 }
 
+// These keys always move through the menus or belong to the program, so that nobody can lock himself out.
+bool IsReserved(const std::string& key)
+{
+    for (const char* name : { "Up", "Down", "Left", "Right", "Escape", "F9", "F11" }) if (key == name) return true;
+    return false;
+}
+
 bool IsAllowed(int i, const std::string& value)
 {
     size_t colon = value.find(':');
@@ -115,10 +148,13 @@ bool IsAllowed(int i, const std::string& value)
         if (IsKey(i, "aspect")) return colon != std::string::npos && IsNumber(value.substr(0, colon).c_str(), 1, 100) && IsNumber(value.c_str() + colon + 1, 1, 100);
         if (IsKey(i, "resolution") && IsNumber(value.c_str(), 1, 8)) return true;
         return ChoiceIndex(i, value) >= 0;
-    case kAction: break;
+    case kKey: return !value.empty() && !IsReserved(value);
+    case kLink: case kAction: break;
     }
     return false;
 }
+
+bool HasValue(int i) { return kOptions[i].kind != kLink && kOptions[i].kind != kAction && !IsKey(i, "style"); }
 
 void Change(int i, const std::string& value)
 {
@@ -180,7 +216,7 @@ int Index(int i)
 // The place of the value `by` places further, -1: there is none.
 int Target(int i, int by, bool around)
 {
-    if (kOptions[i].kind == kAction) return -1;
+    if (kOptions[i].kind != kBar && !kOptions[i].choices) return -1;
     int count = kOptions[i].kind == kBar ? 11 : IsStyle(i) && !sHasOwn && StyleNow() != kStyleOwn ? int(kStyleOwn) : ChoiceCount(i);
     int from = Index(i), to = from + by;
     if (from < 0) to = by > 0 ? 0 : count - 1;
@@ -208,7 +244,7 @@ void Provide(const char* key, void (*apply)(const char* value), When when)
     State& s = States()[i];
     s.apply = apply;
     s.when = when;
-    if (apply && kOptions[i].kind != kAction) apply(s.value.c_str());
+    if (apply && HasValue(i)) apply(s.value.c_str());
 }
 
 const char* Get(const char* key)
@@ -221,7 +257,7 @@ const char* Get(const char* key)
 bool Load(const char* key, const char* value)
 {
     int i = Find(key);
-    if (i < 0 || IsStyle(i) || !IsAllowed(i, value)) return false;
+    if (i < 0 || !HasValue(i) || !IsAllowed(i, value)) return false;
     Change(i, value);
     States()[i].kept = value;
     States()[i].loaded = true;
@@ -231,7 +267,7 @@ bool Load(const char* key, const char* value)
 bool SetDefault(const char* key, const char* value)
 {
     int i = Find(key);
-    if (i < 0 || IsStyle(i) || !IsAllowed(i, value)) return false;
+    if (i < 0 || !HasValue(i) || !IsAllowed(i, value)) return false;
     State& s = States()[i];
     s.initial = value;
     if (!s.loaded) {
@@ -265,6 +301,18 @@ void Step(const char* key, int by)
     else KeepOne(i);
 }
 
+void ProvideKeys(void (*listen)(bool on)) { sListen = listen; }
+
+void Key(const char* name)
+{
+    const int i = sListensFor;
+    sListensFor = -1;
+    if (i < 0 || !IsAllowed(i, name)) return;
+    const std::string old = States()[i].value;
+    for (int k = 0; k < kCount; k++) if (k != i && kOptions[k].kind == kKey && States()[k].value == name) Change(k, old);
+    Change(i, name);
+}
+
 void OnKeep(void (*keep)(const char* key, const char* value)) { sKeep = keep; }
 void ShowPages() { sPagesShown = true; }
 
@@ -276,6 +324,7 @@ bool PagesShown() { return sPagesShown; }
 
 bool IsProvided(int i)
 {
+    if (kOptions[i].kind == kLink) return sListen && HasSettings(kOptions[i].to);
     if (!IsStyle(i)) return States()[i].apply;
     bool any = false;
     ForStyle([&](int, const char*) { any = true; });
@@ -285,8 +334,15 @@ bool IsProvided(int i)
 bool IsUsable(int i) { return IsProvided(i) && (!kOptions[i].needs || IsOn(Find(kOptions[i].needs))); }
 bool ShowsAtNextStart(int i) { return States()[i].when == kAtNextStart; }
 
+bool HasSettings(Page page)
+{
+    for (int i = 0; i < kCount; i++) if (kOptions[i].page == page && IsProvided(i)) return true;
+    return false;
+}
+
 const char* ValueLabel(int i)
 {
+    if (kOptions[i].kind == kKey) return i == sListensFor ? "Press a Key" : States()[i].value.c_str();
     int k = Index(i);
     return k < 0 ? States()[i].value.c_str() : kOptions[i].choices[k].label;
 }
@@ -304,19 +360,35 @@ int BarSteps(int i)
 bool CanMove(int i, int by) { return Target(i, by, false) >= 0; }
 bool Try(int i, int by, bool around) { return Move(i, by, around); }
 
+void ListenForKey(int i)
+{
+    if (kOptions[i].kind != kKey || !sListen) return;
+    sListensFor = i;
+    sListen(true);
+}
+
+void StopListening()
+{
+    if (sListensFor < 0) return;
+    sListensFor = -1;
+    sListen(false);
+}
+
+int ListensFor() { return sListensFor; }
+
 void TryDefaults(Page page)
 {
-    for (int i = 0; i < kCount; i++) if (kOptions[i].page == page && kOptions[i].kind != kAction && !IsStyle(i) && IsProvided(i)) Change(i, States()[i].initial);
+    for (int i = 0; i < kCount; i++) if (kOptions[i].page == page && HasValue(i) && IsProvided(i)) Change(i, States()[i].initial);
 }
 
 void Keep()
 {
-    for (int i = 0; i < kCount; i++) if (kOptions[i].kind != kAction && !IsStyle(i)) KeepOne(i);
+    for (int i = 0; i < kCount; i++) if (HasValue(i)) KeepOne(i);
 }
 
 void Forget()
 {
-    for (int i = 0; i < kCount; i++) if (kOptions[i].kind != kAction && !IsStyle(i)) Change(i, States()[i].kept);
+    for (int i = 0; i < kCount; i++) if (HasValue(i)) Change(i, States()[i].kept);
 }
 
 void Act(int i)
