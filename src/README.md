@@ -11,12 +11,15 @@ The game's C++ source from [tak2](https://github.com/AugusDogus/tak2), compiled 
 | `tests` | programs and data of the checks |
 | `tools/check` | builds and checks everything |
 | `tools/stubs` | lists the stubs a program still uses, and compares their prototypes with the game's |
+| `tools/cross` | builds for Windows, Linux on ARM, macOS and Android on one computer, runs what Wine and QEMU can run |
+| `cmake/toolchains` | the compilers for these systems, for `-DCMAKE_TOOLCHAIN_FILE=` |
 
 ```sh
 cmake -S . -B build/native/san -G Ninja -DJIBOLBA_SANITIZE=ON     # or build/native/opt without the option
 cmake --build build/native/san
 build/native/san/level_run IMAGE ST1D1 1500 --input 7
 tools/check quick
+tools/cross --run
 ```
 
 `tape_run IMAGE TAPE LAST_RETRACE OUT` starts the game's own `main` with recorded input and writes one line of state for each retrace, in the terms of `reference/README.md`. `TAPE` is a file (`src/sdk/input_tape.h` has the format, the reference plays the same files) or `random:SEED`; `--record FILE` makes a new one, `--level LEVEL` leaves out the title. `tools/check tape` proves that a tape gives the same run again.

@@ -1,0 +1,3 @@
+#!/bin/sh
+# clang with headers and libraries for other systems, from one download: https://ziglang.org/download (or ZIG=PATH). CMake wants a compiler in one word.
+exec "${ZIG:-zig}" cc "$@"
