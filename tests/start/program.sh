@@ -17,7 +17,8 @@ is "$(ls -A "$HOME")" "" "nothing is written into the home folder"
 "$P" --folder "$F" --headless --until 100000 > "$D/first" 2>&1 & first=$!
 for _ in $(seq 100); do grep -q "disc image" "$F/jibolba.log" && [ -e "$F/jibolba.before.log" ] && break; sleep 0.1; done; sleep 2
 run --until 30; is $? 1 "a second program at the same time ends"; has "already running" "$D/out" "and says why"
-kill -SEGV $first; wait $first 2> /dev/null; is $? 139 "a crash ends as a crash"; has "The program has died: signal 11" "$F/jibolba.log" "and the log has the place"
+if [ "$(uname)" = Darwin ]; then kill -KILL $first; wait $first 2> /dev/null        # macOS would show whoever sits there a report of the crash
+else kill -SEGV $first; wait $first 2> /dev/null; is $? 139 "a crash ends as a crash"; has "The program has died: signal 11" "$F/jibolba.log" "and the log has the place"; fi
 has "^Graphics: " "$F/jibolba.log" "and the graphics card"; sleep 2; is "$(ls -A "$HOME")$(cat "$D/first")" "" "and no other program is started"
 
 printf 'no save' > "$D/no.gci"; run --until 30 --import-save "$D/no.gci"; is $? 0 "a wrong file to import"; has "was not copied to the memory card" "$F/jibolba.log" "is refused with a reason"

@@ -3,14 +3,18 @@
 #   build     the files of this folder go there, and Apple's clang builds them
 #   small     the tests of maths, threads, tasks, heap, sound queue, controllers, the start of the program and the Options menu
 #   runs      tools/same_run there and here: 44 levels with six kinds of input and the tapes of the reference must be the same runs (4 minutes)
+#   saves     the memory card: what stops a save, cards of four levels with the bytes that this computer writes, and all levels that save and load
+#   movies    the 53 movies against the console's library, and a tape with movies there and here: the same run, and the same pictures of them
 #   pictures  tests/aurora/places.py with pictures that the Mac draws through Metal (9 minutes)
+#   look      tests/aurora/look.py in the same way: all that the port adds to the picture (6 minutes)
 #   speed     ST1D1 on its tape without waiting for the time: milliseconds for each picture. Says something only while the Mac has nothing else to do
-#   app       Jibolba.app: whole, signed, without a library that only this Mac has; and the program in it plays ST1D1 for a minute with pictures at their time
-#   arm64     built for Apple's processors; on an Intel Mac it cannot run
-# Without a part: build small runs pictures speed app.
+#   app       Jibolba.app: whole, signed, without a library that only this Mac has; the program in it starts as for a player (tests/start/program.sh), shows the
+#             movies in front of the title in the run that this computer has, and plays ST1D1 for a minute with pictures at their time
+#   arm64     the app for Apple's processors, whole and signed; on an Intel Mac it cannot run
+# Without a part: build small runs saves movies pictures look speed app.
 # Nobody at the Mac sees or hears anything (tools/mac_quiet.sb), and its other programs go first. It needs Xcode, CMake, Ninja and timeout (coreutils).
 # Environment: MAC_DIR (folder there, default dev/jibolba-native), MAC_ISO (image there, default dev/tak2-disc/tak2.iso), both from the home folder;
-#   MAC_JOBS (default 8), TAK2_ISO, REF and JOBS as in tools/check.
+#   MAC_JOBS (default 8), PLACES (names for "pictures", default all), TAK2_ISO, REF and JOBS as in tools/check.
 set -u
 R=$(cd "$(dirname "$0")/.." && pwd); D=${MAC_DIR:-dev/jibolba-native}
 far() {     # HOST: runs the script on stdin there, in the folder MAC_DIR
@@ -21,11 +25,12 @@ far=$PWD; quiet() { sandbox-exec -f "$far/src/tools/mac_quiet.sb" "$@"; }
 H
       cat; } | ssh -o BatchMode=yes "$1" 'bash -s'
 }
-if [ "${1:-}" = --place ]; then     # HOST and the arguments that places.py gives to place_run
-    host=$2 tape=$4 last=$5 out=$6; name=$(basename "$out"); shift 6; more=()
+if [ "${1:-}" = --draw ]; then     # HOST PROGRAM and the arguments that places.py and look.py give to it: place_run or picture_run
+    host=$2 program=$3 tape=$5 last=$6 out=$7; name=${out#*/build/pictures/}; name=${name#places/}; name=${name//\//_}; shift 7; more=()
     while [ $# -gt 0 ]; do case $1 in --cache) shift 2;; *) more+=("$1"); shift;; esac; done
     o=out/places/$name
-    far "$host" <<< "rm -rf $o; mkdir -p $o cache/$name; quiet build/opt/place_run \"\$ISO\" tapes/$(basename "$tape") $last $o --cache cache/$name ${more[*]} 2>&1"; rc=$?
+    rsync -a -e 'ssh -o BatchMode=yes' "$tape" "$host:$D/tapes/" || exit 1        # places.py makes some itself
+    far "$host" <<< "rm -rf $o; mkdir -p $o cache/$name; quiet build/opt/$program \"\$ISO\" tapes/$(basename "$tape") $last $o --cache cache/$name ${more[*]} 2>&1"; rc=$?
     rsync -az -e 'ssh -o BatchMode=yes' "$host:$D/$o/" "$out/" || rc=1
     far "$host" <<< "rm -rf $o"; exit $rc
 fi
@@ -36,6 +41,9 @@ make_there() {      # FOLDER TARGETS [cmake options]
     far "$HOST" <<< "{ cmake -S src -B build/$1 -G Ninja ${*:3} && cmake --build build/$1 -j \$J --target $2; } > build_$1.log 2>&1 && echo \"$1: built\" && exit
         grep -E 'CMake Error|error:|, referenced|Undefined' -A2 build_$1.log | cut -c1-240 | head -30; echo \"$1: the build failed, all of it is in build_$1.log there\"; exit 1"
 }
+make_here() {       # TARGET...
+    { cmake -S . -B build/native/opt -G Ninja -DJIBOLBA_SANITIZE=OFF && cmake --build build/native/opt -j "${JOBS:-6}" --target "$@"; } > "$O/build_here.txt" 2>&1 || { echo "the build here failed: $O/build_here.txt"; return 1; }
+}
 build() {
     ssh -o BatchMode=yes "$HOST" "mkdir -p ~/$D/src ~/$D/deps ~/$D/tapes" < /dev/null || return 1
     # also files that are not added yet; what is gone here goes there too, or CMake would still find it
@@ -43,7 +51,7 @@ build() {
     rsync -a --files-from="$O/files" -e 'ssh -o BatchMode=yes' ./ "$HOST:$D/src/" && rsync -a -e 'ssh -o BatchMode=yes' "$O/files" "$HOST:$D/files" || return 1
     far "$HOST" <<< 'cd src && find . -type f | sed "s#^\./##" | LC_ALL=C sort | LC_ALL=C comm -23 - ../files | while read -r f; do rm "$f"; done' || return 1
     [ ! -d "$REF/tapes" ] || rsync -a -e 'ssh -o BatchMode=yes' "$REF/tapes/" "$HOST:$D/tapes/"
-    make_there opt "all place_run"
+    make_there opt "all place_run movie_test"
 }
 small() {
     far "$HOST" <<'H'
@@ -51,20 +59,69 @@ bad=0; mkdir -p out; rm -rf out/start; mkdir out/start
 for t in "libc_test src/tests/libc/sums.txt 200000" thread_test "task_run $ISO" heap_test sound_test voice_test input_test "start_test $ISO $PWD/out/start" "empty_picture out"; do
     set -- $t; p=$1; shift; quiet build/opt/$p "$@" > out/$p.txt 2>&1 || bad=1; echo "$p: $(tail -1 out/$p.txt | cut -c1-200)"
 done; rm -rf out/start
+# a stub in place of a function that is there: the linker says nothing (extern/pictures.cmake)
+kinds() { nm -m "${@:2}" 2> /dev/null | grep ") $1external _" | awk '{ print $NF }' | sort -u; }
+for p in jibolba picture_run place_run options_run; do
+    x=$(kinds "weak " build/opt/$p | comm -12 - <(kinds "weak " build/opt/libnull_sdk.a) | comm -12 - <(kinds "" build/opt/libgx_main.a build/opt/libshell.a build/opt/libstart.a build/opt/extern/aurora/*.a))
+    [ -z "$x" ] && echo "$p: no stub in place of a real function" || { bad=1; echo "BAD  $p has stubs in place of" $x; }
+done
 (cd src && quiet tests/options/check.sh "$ISO" ../out/options ../build/opt) || bad=1; exit $bad
 H
 }
 runs() {
     far "$HOST" <<< 'JOBS=$J TAPES=$PWD/tapes quiet src/tools/same_run build/opt "$ISO" out/runs' || return 1
     mkdir -p "$O/runs"; rsync -a --delete -e 'ssh -o BatchMode=yes' "$HOST:$D/out/runs/" "$O/runs/" || return 1
-    { cmake -S . -B build/native/opt -G Ninja -DJIBOLBA_SANITIZE=OFF && cmake --build build/native/opt -j "${JOBS:-6}" --target level_run tape_run; } > "$O/build_here.txt" 2>&1 || { echo "the build here failed: $O/build_here.txt"; return 1; }
+    make_here level_run tape_run || return 1
     REF=$REF tools/same_run build/native/opt "$ISO" "$O/runs_here" || return 1
     tools/same_run --compare "$O/runs_here" "$O/runs"
 }
-pictures() {
-    mkdir -p "$O/far"; printf '#!/bin/bash\nexec %q --place %q "$@"\n' "$R/tools/mac" "$HOST" > "$O/far/place_run"; chmod +x "$O/far/place_run"
-    MAC_DIR=$D TAK2_ISO=$ISO REF=$REF BUILD=$O/far JOBS=4 CELLS=${CELLS:-1.5} tests/aurora/places.py
+CARDS="ST1D1 ST1RR2 ST2RAA DRMFORT"
+saves() {
+    make_here save_run || return 1; rm -rf "$O/saves"; mkdir -p "$O/saves/here" "$O/saves/there"; local bad=0 l
+    far "$HOST" <<H || bad=1
+bad=0; rm -rf out/saves; mkdir -p out/saves/card out/saves/there out/saves/levels
+quiet build/opt/card_test out/saves/card > out/saves/card_test.txt 2>&1 || { bad=1; grep BAD out/saves/card_test.txt | head; }; tail -1 out/saves/card_test.txt
+for l in $CARDS; do quiet build/opt/save_run "\$ISO" \$l out/saves/there/\$l.raw 9000 --input walk 7 --save 1 500 --load 1 700 --again 2 > out/saves/there/\$l.txt 2>&1 || { bad=1; echo "BAD  \$l: \$(tail -1 out/saves/there/\$l.txt)"; }; done
+one() { local o=out/saves/levels/\$1; quiet build/opt/level_run "\$ISO" \$1 400 --saves 200 > \$o 2>&1 && grep -q '^finished\$' \$o && echo "good \$1" || echo "BAD  \$1: \$(tail -1 \$o)"; }
+export -f one quiet; export ISO far; xargs -P \$J -n 1 bash -c 'one \$0' < src/tests/levels/levels.txt > out/saves/result
+grep BAD out/saves/result; n=\$(grep -c ^good out/saves/result) all=\$(grep -c . src/tests/levels/levels.txt); echo "\$n of \$all levels save and load"; [ \$n = \$all ] || bad=1; exit \$bad
+H
+    rsync -a -e 'ssh -o BatchMode=yes' "$HOST:$D/out/saves/there/" "$O/saves/there/" || return 1
+    for l in $CARDS; do
+        build/native/opt/save_run "$ISO" $l "$O/saves/here/$l.raw" 9000 --input walk 7 --save 1 500 --load 1 700 --again 2 > "$O/saves/here/$l.txt" 2>&1 || { bad=1; echo "BAD  $l here: $(tail -1 "$O/saves/here/$l.txt")"; }
+        [ "$(python3 tests/saves/card_dump.py "$O/saves/there/$l.raw" | grep -c '^G2FE78 Tak2[ab]')" = 2 ] && cmp "$O/saves/here/$l.raw" "$O/saves/there/$l.raw" && echo "good $l: the same card with two saves" || { bad=1; echo "BAD  $l: another card than here"; }
+    done; return $bad
 }
+# A tape with the logos and movies of the start, skipped but for the beginning of each, the menu and the movie of a new game; and the retraces at which it is looked at.
+FILM="520:DOWN 560:A 700:A 760:START 820:B 900:X 1200:START 1360:A 1530:DOWN 1590:A 2100:START" SHOTS=640,690,750,810,890,1300,1700,1900,2050
+movies() {
+    make_here tape_run picture_run || return 1; local here=$O/movies/here there=$O/movies/there bad=0 dol=build/G2FE78/main.dol
+    rm -rf "$O/movies"; mkdir -p "$here" "$there"; tests/movies/press.py "$O/movies/film.t2rec" 2400 $FILM
+    [ -f $dol ] || { echo "the console's program is missing: tools/check console"; return 1; }
+    rsync -a -e 'ssh -o BatchMode=yes' "$O/movies/film.t2rec" $dol "$HOST:$D/tapes/" || return 1
+    far "$HOST" <<H || bad=1
+bad=0; rm -rf out/movies; mkdir -p out/movies/film out/movies/files cache/film
+quiet build/opt/movie_test "\$ISO" --list > out/movies/list
+one() {
+    local o=out/movies/files/\$(basename \$1)
+    quiet build/opt/movie_test "\$ISO" --only \$1 > \$o 2>&1 && quiet build/opt/movie_test "\$ISO" --only \$1 --console tapes/main.dol src/config/G2FE78/symbols.txt 24 >> \$o 2>&1 && echo "good \$1" || echo "BAD  \$1: \$(grep -v ' faults\$' \$o | tail -1)"
+}
+export -f one quiet; export ISO far; xargs -P \$J -n 1 bash -c 'one \$0' < out/movies/list > out/movies/result
+grep BAD out/movies/result; n=\$(grep -c ^good out/movies/result); echo "\$n of 53 movies play to their end, and begin as the console shows them"; [ \$n = 53 ] || bad=1
+quiet build/opt/picture_run "\$ISO" tapes/film.t2rec 2400 out/movies/film --movies decoded --shots $SHOTS --cache cache/film > out/movies/film/log 2>&1 || { bad=1; tail -3 out/movies/film/log; }
+exit \$bad
+H
+    rsync -a -e 'ssh -o BatchMode=yes' "$HOST:$D/out/movies/film/" "$there/" || return 1
+    build/native/opt/picture_run "$ISO" "$O/movies/film.t2rec" 2400 "$here" --movies decoded --shots $SHOTS --cache "$here" > "$here/log" 2>&1 || { tail -3 "$here/log"; return 1; }
+    cmp "$here/state.tsv" "$there/state.tsv" && cmp "$here/movies.tsv" "$there/movies.tsv" && echo "the same run, with $(($(wc -l < "$there/movies.tsv") - 1)) movies" || bad=1
+    python3 tests/movies/same_pictures.py "$here" "$there" "$O/movies/sheet.png" || bad=1
+    return $bad
+}
+draw_there() {      # PROGRAM: a program of this name here that draws there
+    mkdir -p "$O/far"; printf '#!/bin/bash\nexec %q --draw %q %s "$@"\n' "$R/tools/mac" "$HOST" "$1" > "$O/far/$1"; chmod +x "$O/far/$1"
+}
+pictures() { draw_there place_run; MAC_DIR=$D TAK2_ISO=$ISO REF=$REF BUILD=$O/far JOBS=4 CELLS=${CELLS:-1.5} tests/aurora/places.py ${PLACES:-}; }
+look() { draw_there picture_run; MAC_DIR=$D TAK2_ISO=$ISO REF=$REF BUILD=$O/far JOBS=2 tests/aurora/look.py; }
 speed() {
     far "$HOST" <<'H'
 mkdir -p out/speed cache
@@ -74,23 +131,44 @@ for i in 1 2 3; do quiet build/opt/picture_run "$ISO" tapes/ST1D1.t2rec 4100 out
 done; uptime
 H
 }
+whole() {    # FOLDER ARCHITECTURE: the bundle has all that macOS has not, for this processor, and signatures that fit
+    far "$HOST" <<< "b=build/$1/Jibolba.app want=$2"$'\n'"$(cat <<'H'
+p=$b/Contents/MacOS/Jibolba f=$b/Contents/Frameworks bad=0
+codesign --verify --strict --deep $b && plutil -lint -s $b/Contents/Info.plist || exit 1
+for x in $p $f/*; do
+    [ "$(lipo -archs $x)" = $want ] || { echo "BAD  $x is for $(lipo -archs $x)"; bad=1; }
+    codesign --verify --strict $x || bad=1
+    for l in $(otool -L $x | tail -n +2 | awk '{ print $1 }' | grep -vE '^(/System/|/usr/lib/)'); do
+        case $l in @rpath/*) [ -f "$f/${l#@rpath/}" ] && continue;; esac; echo "BAD  $x needs $l, which is neither in the app nor part of macOS"; bad=1
+    done
+done
+r=$(otool -l $p | awk '/LC_RPATH/ { n = 3 } n && $1 == "path" { print $2 } n { n-- }'); [ "$r" = @executable_path/../Frameworks ] || { echo "BAD  the program looks for libraries in: $r"; bad=1; }
+ls $f | grep -q libavcodec || { echo "BAD  no decoder of the movies"; bad=1; }
+[ $bad = 0 ] && echo "$b: whole, for $want, $(du -sh $b | cut -f1 | tr -d ' '), with $(ls $f | tr '\n' ' ')"
+H
+)"
+}
 app() {
-    make_there opt app && far "$HOST" <<'H'
-b=build/opt/Jibolba.app; p=$b/Contents/MacOS/Jibolba; mkdir -p out/app cache
-codesign --verify --strict $b && plutil -lint -s $b/Contents/Info.plist || exit 1
-if otool -L $p | tail -n +2 | grep -vE '^[[:space:]]*(/System/|/usr/lib/)'; then echo "these libraries are not part of macOS"; exit 1; fi
+    make_there opt app && whole opt "$(ssh -o BatchMode=yes "$HOST" uname -m < /dev/null)" && make_here tape_run || return 1
+    mkdir -p "$O/app/here"; tests/movies/press.py "$O/app/film.t2rec" 2400 $FILM; rsync -a -e 'ssh -o BatchMode=yes' "$O/app/film.t2rec" "$HOST:$D/tapes/" || return 1
+    build/native/opt/tape_run "$ISO" "$O/app/film.t2rec" 2400 "$O/app/here" --movies decoded > "$O/app/here/log" 2>&1 || { tail -3 "$O/app/here/log"; return 1; }
+    far "$HOST" <<'H' || return 1
+p=build/opt/Jibolba.app/Contents/MacOS/Jibolba; mkdir -p out/app/tmp cache; bad=0
+TMPDIR=$PWD/out/app/tmp quiet src/tests/start/program.sh $p "$ISO" > out/app/program.txt 2>&1 || { bad=1; grep -A5 BAD out/app/program.txt; }; echo "the start: $(grep -c ^good out/app/program.txt) good"
+quiet $p "$ISO" --folder out/app/player --headless --tape tapes/film.t2rec --movies --state out/app/state.tsv --until 2400 > out/app/log 2>&1 || { tail -3 out/app/log; bad=1; }
 for i in 1 2; do        # the first run makes the pipelines
     quiet $p "$ISO" --folder out/app/player --headless --tape tapes/ST1D1.t2rec --goto ST1D1 1500 --until 3600 --pace-log out/app/pace > out/app/log 2>&1 || { tail -3 out/app/log; exit 1; }
 done
-python3 src/tests/shell/gaps.py out/app/pace --from 26 --least 95
+python3 src/tests/shell/gaps.py out/app/pace --from 26 --least 95 && exit $bad
 H
+    rsync -a -e 'ssh -o BatchMode=yes' "$HOST:$D/out/app/state.tsv" "$O/app/there.tsv" && cmp "$O/app/here/state.tsv" "$O/app/there.tsv" && echo "with movies the run of this computer"
 }
-arm64() { make_there arm64 all -DCMAKE_OSX_ARCHITECTURES=arm64; }
+arm64() { make_there arm64 "all app" -DCMAKE_OSX_ARCHITECTURES=arm64 && whole arm64 arm64; }
 
-[ $# -gt 0 ] || set -- build small runs pictures speed app
+[ $# -gt 0 ] || set -- build small runs saves movies pictures look speed app
 fail=0
 for part in "$@"; do
-    case $part in build|small|runs|pictures|speed|app|arm64) ;; *) echo "mac: no part $part, see the head of tools/mac"; exit 2;; esac
+    case $part in build|small|runs|saves|movies|pictures|look|speed|app|arm64) ;; *) echo "mac: no part $part, see the head of tools/mac"; exit 2;; esac
     s=$(date +%s); echo "== $part"; if $part; then w=good; else w=BAD; fail=1; fi; echo "== $part: $w, $(( $(date +%s) - s )) s"
     [ $w = good ] || [ $part != build ] || break
 done
