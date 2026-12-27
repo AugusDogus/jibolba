@@ -32,6 +32,7 @@ const char* Backend();                  // "Vulkan", "Metal", "D3D12", ...
 bool BeginPicture();                    // false: Aurora takes no picture now (the window is hidden); send nothing and try again at the next retrace
 void EndPicture();                      // hands the picture to the thread that draws
 bool EndPictureAndRead(Picture* out);   // the same, and waits until the graphics card has drawn it. false: it could not be read
+void OnEndPicture(void (*function)());     // called where the game has drawn a picture to its end: the place for EndPicture and the next BeginPicture
 void WaitUntilDrawn();                  // everything handed over so far has gone to the graphics card
 
 void Commands(const void* bytes, size_t length);    // commands in the console's format, as GXCallDisplayList takes them, of any length

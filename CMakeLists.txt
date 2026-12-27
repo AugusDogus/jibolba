@@ -120,7 +120,7 @@ target_link_options(libc_test PRIVATE ${SANITIZE_FLAGS})
 
 # ---- The port ----
 file(GLOB port_sources CONFIGURE_DEPENDS src/data/*.cpp src/sdk/*.cpp src/clib/console_*.cpp src/probe/*.cpp)
-list(FILTER port_sources EXCLUDE REGEX "/(gx_main|null_)[^/]*$")
+list(FILTER port_sources EXCLUDE REGEX "/(gx_|null_)[^/]*$")
 add_library(port OBJECT ${port_sources})
 target_include_directories(port PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/gen)
 target_compile_definitions(port PUBLIC ${GAME_DEFINES})

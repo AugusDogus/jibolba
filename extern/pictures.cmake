@@ -1,8 +1,9 @@
 # Programs that draw. CMakeLists.txt includes this behind jibolba_program.
 if(JIBOLBA_AURORA)
   add_subdirectory(extern)
-  # Files that include Aurora's headers. Those have other declarations for the names of the console's libraries than the game, so no header of the game is here.
-  add_library(gx_main STATIC src/sdk/gx_main.cpp)
+  # src/sdk/gx_*.cpp include Aurora's headers. Those have other declarations for the names of the console's libraries than the game, so no header of the game is here.
+  file(GLOB aurora_sources CONFIGURE_DEPENDS src/sdk/gx_*.cpp)
+  add_library(gx_main STATIC ${aurora_sources})
   target_include_directories(gx_main PUBLIC ${CMAKE_SOURCE_DIR}/src)
   target_compile_options(gx_main PUBLIC -std=gnu++20 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fno-exceptions -fno-rtti -w)
   set(AURORA_LIBRARIES aurora::gd aurora::gx aurora::vi aurora::os aurora::core)

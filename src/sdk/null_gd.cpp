@@ -52,6 +52,11 @@ void GDSetTexLookupMode(int map, int wrapS, int wrapT, int minFilter, int magFil
 void GDSetTexImgAttr(int map, int width, int height, int format) { NULL_CALL(map, width, height, format); }
 void GDSetTexImgPtr(int map, char* image) { NULL_CALL(map, image); }
 void GDSetTexCached(int map, int tmemEven, int sizeEven, int tmemOdd, int sizeOdd) { NULL_CALL(map, tmemEven, sizeEven, tmemOdd, sizeOdd); }
+void Gd__LoadTexture(int unit, const void* image, int width, int height, int format, int palette, int mipmaps, unsigned content)
+{
+    NULL_CALL(unit, image, width, height, format, palette, mipmaps, content);
+}
+void Gd__LoadPalette(int slot, const void* colors, int count, int format, unsigned content) { NULL_CALL(slot, colors, count, format, content); }
 void GDSetTexTlut(int map, int tmem, int format) { NULL_CALL(map, tmem, format); }
 void GDLoadTlut(char* palette, int tmem, int size) { NULL_CALL(palette, tmem, size); }
 NULL_FUNCTIONS_END

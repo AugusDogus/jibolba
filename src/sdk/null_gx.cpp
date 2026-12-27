@@ -62,6 +62,15 @@ void GXInvalidateVtxCache() { NULL_CALL(); }
 void GXBegin(int primitive, int format, unsigned short count) { NULL_CALL(primitive, format, count); }
 void GXEnd() { NULL_CALL(); }
 void GXCallDisplayList(void* list, int size) { NULL_CALL(list, size); }
+void GXPosition1x16(unsigned short i) { NULL_CALL(i); }
+void GXNormal1x16(unsigned short i) { NULL_CALL(i); }
+void GXColor1x16(unsigned short i) { NULL_CALL(i); }
+void GXTexCoord1x16(unsigned short i) { NULL_CALL(i); }
+void GXTexCoord1x8(unsigned char i) { NULL_CALL(i); }
+void GXPosition3f32(float x, float y, float z) { NULL_CALL(x, y, z); }
+void GXColor4u8(unsigned char r, unsigned char g, unsigned char b, unsigned char a) { NULL_CALL(r, g, b, a); }
+void Gx__ForgetCopy(const void* image) { NULL_CALL(image); }
+void Gx__EndPicture() { NULL_CALL(); }
 void GXSetLineWidth(int width, int texOffsets) { NULL_CALL(width, texOffsets); }
 void GXSetCullMode(int mode) { NULL_CALL(mode); }
 
