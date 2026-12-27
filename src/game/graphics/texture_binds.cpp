@@ -32,6 +32,15 @@ U16 gRenderTargetTexture;                      // texture that the frame buffer 
 S32 gTexBindLocks;                             // TexLock: what cannot be changed
 static S32 unusedBindE;                        // no code uses it
 
+#if __GNUC__ >= 3
+#include "port/sdk.h"
+static U32 gTextureContents;
+// Two numbers each: the second one is for the second image.
+#define NEW_CONTENT(bind) ((bind)->content = ++gTextureContents * 2)
+#else
+#define NEW_CONTENT(bind) ((void)0)
+#endif
+
 static inline TexBind* FindTexBind(TexBindTable* table, int id)
 {
     TexBindBlock* block = table->Find(id);
@@ -159,6 +168,9 @@ void TexBind__Release(int id, int force)
     TexBind__FreeLists(bind);
     if (force == 0 && (bind->flags & kTexBind_Persistent)) return;
     if (bind->flags & kTexBind_Used) {
+#if __GNUC__ >= 3
+        if (bind->state & kTexBind_OwnsImage) Gx__ForgetCopy(bind->image);
+#endif
         if (bind->state & kTexBind_OwnsImage) gFrameMemory->Free(bind->image);
         if (bind->flags & kTexBind_Palette) {
             if (bind->state & kTexBind_OwnsPalette) gFrameMemory->Free(bind->tlut);
@@ -302,6 +314,7 @@ int TexBind__Create(unsigned short id, int skip, TextureDesc* desc, int copy)
     }
     TexBind__SetFilter(id, bind->filter, 1);
     bind->state |= kTexBind_Dirty;
+    NEW_CONTENT(bind);
     if (TextureMgr__IsReplaceSearching() && strstr(desc->name, TextureMgr__GetReplaceName())) TextureMgr__StartReplace(id);
     return 1;
 }
@@ -337,6 +350,7 @@ int TexBind__SetImageData(int id, TextureDesc* desc)
     unsigned kind = desc->format & kFormat_KindMask;
     if (kind == kFormat_Palette || kind == kFormat_PaletteAlpha) bind->tlut = desc->tlut;
     bind->state |= kTexBind_Dirty;
+    NEW_CONTENT(bind);
     return 1;
 }
 
@@ -581,6 +595,41 @@ void TexBind__ListOverflow()
     ILLEGAL_INSTRUCTION();
 }
 
+#if __GNUC__ >= 3
+static void WriteTexture(TexBind* bind, int unit, int second)
+{
+    int palette = bind->flags & kTexBind_Palette;
+    // A palette texture has one image and two palettes.
+    char* image = second && !palette ? bind->image + bind->imageSize : bind->image;
+    GDSetTexLookupMode(unit, bind->gxWrapS, bind->gxWrapT, bind->minFilter, bind->magFilter, 0.0f, (float)bind->levels, 0.0f,
+                       0, bind->edgeLod, bind->anisotropy);
+    if (palette) Gd__LoadPalette(unit, bind->tlut + second * bind->tlutSize, bind->tlutEntries * 16, bind->tlutFormat[second], 0);
+    Gd__LoadTexture(unit, image, bind->width, bind->height, bind->gxFormat[second], unit, bind->levels != 0, bind->content + second);
+}
+
+// Builds the display list that loads a texture into a unit, and its second image or palette into the next one. The registers of the console have no room
+// for the addresses of other systems, and there is no texture memory to divide up.
+void TexBind__BuildList(TexBind* bind, int unit, int coord)
+{
+    int size = 256;
+    char* list = (char*)MemAlloc(size, 32);
+    MemDebugStub(list);
+    OSLockMutex(gGfxContext->mutex);
+    GDLObj writer;
+    GDInitGDLObj(&writer, list, size);
+    __GDCurrentDL = &writer;
+    GDSetOverflowCallback(TexBind__ListOverflow);
+    WriteTexture(bind, unit, 0);
+    if (bind->state & kTexBind_SecondImage) WriteTexture(bind, unit + 1, 1);
+    GDSetTexCoordScale2(coord, bind->width, bind->wrapS == 1, 0, bind->height, bind->wrapT == 1, 0);
+    GDPadCurr32();
+    GDFlushCurrToMem();
+    int used = __GDCurrentDL->ptr - __GDCurrentDL->start;
+    OSUnlockMutex(gGfxContext->mutex);
+    bind->lists[unit] = list;
+    bind->listSizes[unit] = used;
+}
+#else
 // Builds the display list that loads a texture into a unit, and its second image or palette into the next one.
 void TexBind__BuildList(TexBind* bind, int unit, int coord)
 {
@@ -633,6 +682,7 @@ void TexBind__BuildList(TexBind* bind, int unit, int coord)
     bind->lists[unit] = list;
     bind->listSizes[unit] = used;
 }
+#endif
 
 // Texture memory that a unit uses as cache: addresses and GX sizes for the even and the odd mip levels. RGBA8 textures use
 // the second region for half of each texel.
