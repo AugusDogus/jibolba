@@ -102,5 +102,8 @@ int MemHeap__GetStats(MemHeap* heap, S32* outFreeBytes, S32* outFreeBlocks, S32*
     *outFreeBytes = MemHeap__GetFreeBytes(heap);
     *outUsedBlocks = 0;
     *outUsedBytes = MemHeap__GetSize(heap) - *outFreeBytes;
+#if __GNUC__ >= 3
+    return *outUsedBytes;           // what the console leaves in r3; nobody reads it
+#endif
 }
 }

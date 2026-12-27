@@ -9,12 +9,12 @@
 S32 gLevelLoading = 1;          // 1 while a level or a cutscene is loaded or removed, never read
 
 extern "C" {
-// Those of the register functions that are declared int return nothing.
-int Model__Register(Model* model, const char* name) { Database__RegisterRecordByPath(model, kObjectModel, name); }
+// The register functions that are declared int have no return in the original, but its result is that of the call, which is still in r3.
+int Model__Register(Model* model, const char* name) { return Database__RegisterRecordByPath(model, kObjectModel, name); }
 
 Model* Model__FindRegistered(const char* name) { return (Model*)Database__FindRecordByPath(kObjectModel, name); }
 
-int LodSet__Register(LodSet* lods, const char* name) { Database__RegisterRecordByPath(lods, kObjectLodSet, name); }
+int LodSet__Register(LodSet* lods, const char* name) { return Database__RegisterRecordByPath(lods, kObjectLodSet, name); }
 
 LodSet* LodSet__FindRegistered(const char* name) { return (LodSet*)Database__FindRecordByPath(kObjectLodSet, name); }
 
@@ -22,7 +22,7 @@ void AnimScript__RegisterCode(char* code, const char* name) { Database__Register
 
 char* AnimScript__FindCode(const char* name) { return (char*)Database__FindRecordByPath(kObjectAnimScript, name); }
 
-int File__Register(File* file, const char* name) { Database__RegisterRecordByPath(file, kObjectFile, name); }
+int File__Register(File* file, const char* name) { return Database__RegisterRecordByPath(file, kObjectFile, name); }
 
 File* File__FindRegistered(const char* name) { return (File*)Database__FindRecordByPath(kObjectFile, name); }
 

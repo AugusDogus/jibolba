@@ -351,7 +351,7 @@ int CGameMgr__LoadPersistentAiScript(CGameMgr*, const char* name)
 {
     Database__SetPersistent(dblLoad(name, 0, 0), 1);
     char actor[sizeof(ts_Actor)];
-    AnimScript__LoadThread((ts_Actor*)actor, TS_THREAD_AI, name, kChunkAiScript, 0);
+    return AnimScript__LoadThread((ts_Actor*)actor, TS_THREAD_AI, name, kChunkAiScript, 0);     // no return in the original: still in r3
 }
 
 // Init returns the result of this if otherStart is not -1, which never happens.
@@ -414,6 +414,9 @@ int CGameMgr__LoadAvatarData(CGameMgr* self)
     CGameMgr__LoadPersistentAnimScript(self, "players\\dave\\dave.sdb");
     CGameMgr__LoadPersistentAnimScript(self, "players\\dave\\dave2.sdb");
     SceneMgr__ReserveBuckets(1, 1, 1, 1, 1);
+#if __GNUC__ >= 3
+    return 1;           // the console has an address in r3 here; the one caller does not read it
+#endif
 }
 
 // Dropped by the linker of the original, which kept the texts and numbers. The code is a guess.

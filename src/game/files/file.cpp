@@ -110,7 +110,7 @@ int File__OpenInto(File* file, const char* name, int mode, int) {
     return 1;
 }
 
-// Writes what is left in the buffer, closes the file and frees its data. Returns nothing.
+// Writes what is left in the buffer, closes the file and frees its data. Returns nothing in the original: the last call leaves its result.
 int File__Release(File* file) {
     File__Flush(file);
     if (file->writeBuffer) {
@@ -123,8 +123,15 @@ int File__Release(File* file) {
     }
     file->pos = 0;
     file->size = 0;
+#if __GNUC__ >= 3
+    // What the console leaves in r3: the result of MemFree, else 0 for a file without data of its own to free. Nobody reads it.
+    int freed = file->ownsData && file->data ? MemFree(file->data) : 0;
+    file->data = 0;
+    return freed;
+#else
     if (file->ownsData && file->data) MemFree(file->data);
     file->data = 0;
+#endif
 }
 
 void File__Flush(File* file) {
