@@ -18,12 +18,13 @@ void VertexBufferRef__dtor(VertexBufferRef* self, int flags)
     if (flags & 1) delete self;
 }
 
-// Makes a buffer for `count` vertices. The arguments are those of VertexBuffer__Configure. Nothing is returned.
+// Makes a buffer for `count` vertices. The arguments are those of VertexBuffer__Configure. The console returns its result, 1; no caller
+// looks at it.
 int VertexBufferRef__Create(VertexBufferRef* self, int count, unsigned mask, const U32* texCoordTypes)
 {
     VertexBuffer* buffer = VertexBuffer__ctor((VertexBuffer*)Heap_New(sizeof(VertexBuffer)));
     self->buffer = buffer;
-    VertexBuffer__Configure(buffer, count, mask, texCoordTypes);
+    return VertexBuffer__Configure(buffer, count, mask, texCoordTypes);
 }
 
 // Call before the vertices are changed. If the GPU may be reading them, the buffer gets a copy of the data; the old data is
@@ -140,5 +141,8 @@ int VertexBuffer__SetLayout(VertexBuffer* self, unsigned mask, const U32* texCoo
         }
     }
     self->arrayStride = self->stride;
+#if __GNUC__ >= 3
+    return 1;       // the console leaves `self` in r3; the only caller does not look at it
+#endif
 }
 }
