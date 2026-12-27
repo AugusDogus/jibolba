@@ -2,11 +2,11 @@
 #include "platform.h"
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
-#include <shellapi.h>
-#include <shlobj.h>
 #include <signal.h>
 #include <stdio.h>
 #include <windows.h>
+#include <shellapi.h>
+#include <shlobj.h>
 
 namespace {
 std::wstring Wide(const std::string& text)

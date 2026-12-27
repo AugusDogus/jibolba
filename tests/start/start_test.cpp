@@ -237,22 +237,24 @@ void TestPacked(const std::string& image, const std::string& packed, int rounds)
 int main(int argc, char** argv)
 {
     setvbuf(stdout, 0, _IONBF, 0);
-    if (argc != 3 && argc != 4) { fprintf(stderr, "usage: start_test IMAGE FOLDER [PACKED]\n"); return 2; }
-    sFolder = argv[2];
+    std::vector<std::string> given = platform::Arguments(argc, argv);
+    if (given.size() != 2 && given.size() != 3) { fprintf(stderr, "usage: start_test IMAGE FOLDER [PACKED]\n"); return 2; }
+    const std::string image = given[0];
+    sFolder = given[1];
     app::gDialogs = { Ask, Pick };
     TestSettings();
 
+    // Start reads the command line itself, and on Windows that is the one of this program. So the test tells it what it would find there.
     const std::string folder = sFolder + "/player";
-    std::vector<char*> arguments = { argv[0], (char*)"--verbose", (char*)"--folder", (char*)folder.c_str(), (char*)"--disc", argv[1], (char*)"--set", (char*)"sound=mono", (char*)"--tape", (char*)"x" };
     std::vector<std::string> rest;
     int code = -1;
-    CHECK(app::Start((int)arguments.size(), arguments.data(), &rest, &code) && code == 0);
+    CHECK(app::Start({ "--verbose", "--folder", folder, "--disc", image, "--set", "sound=mono", "--tape", "x" }, &rest, &code) && code == 0);
     CHECK(rest == (std::vector<std::string>{ "--tape", "x" }));
     CHECK(app::PlayerSettings().Get("sound") == "mono" && Has(Read(folder + "/settings.conf"), "sound = stereo"));
     CHECK(SDL_GetPathInfo((folder + "/cache").c_str(), 0));
     CHECK(!platform::LockFile(folder + "/lock"));        // a second handle is like a second program
-    TestDisc(argv[1], argc == 4 ? argv[3] : "");
-    if (argc == 4) TestPacked(argv[1], argv[3], 200);
+    TestDisc(image, given.size() == 3 ? given[2] : "");
+    if (given.size() == 3) TestPacked(image, given[2], 200);
     printf("%d checks, %d faults\n", sChecks, sBad);
     app::End(sBad ? 1 : 0);
 }

@@ -6,9 +6,9 @@
 #include <vector>
 
 namespace app {
-// false: the program must end with this exit code. The player was told why. `rest` gets the options that are not of this file, in their order: the program
+// `arguments` are those of platform::Arguments. false: the program must end with this exit code. The player was told why. `rest` gets the options that are not of this file, in their order: the program
 // looks at them, and says so with Tell if it does not know one either. With --headless among them nothing is ever asked or shown.
-bool Start(int argc, char** argv, std::vector<std::string>* rest, int* exitCode);
+bool Start(const std::vector<std::string>& arguments, std::vector<std::string>* rest, int* exitCode);
 
 Settings& PlayerSettings();
 const platform::Folders& Folders();                 // they exist after Start

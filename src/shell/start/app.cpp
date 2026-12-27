@@ -89,10 +89,10 @@ void Restart()
     End(0);
 }
 
-bool Start(int argc, char** argv, std::vector<std::string>* rest, int* exitCode)
+bool Start(const std::vector<std::string>& arguments, std::vector<std::string>* rest, int* exitCode)
 {
     *exitCode = 0;
-    sArguments = platform::Arguments(argc, argv);
+    sArguments = arguments;
     if (sArguments.size() == 2 && sArguments[0] == "--crashed") { *exitCode = TellCrash(sArguments[1]); return false; }
     sTerminal = platform::HasTerminal();
     for (const std::string& a : sArguments) {

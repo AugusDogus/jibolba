@@ -184,7 +184,7 @@ void Settings::Open(const std::string& file, const std::string& older)
     lines.clear();
     if (path.empty()) return;
     if (!SDL_GetPathInfo(path.c_str(), 0)) {
-        lines = { "# Jibolba: settings. The game's own options change this file too. Delete it to get the first values back.", "" };
+        lines = { "# Jibolba: settings. The game's own options change this file too. Delete it to get the standard values back.", "" };
         for (const Row& row : kRows) lines.push_back(Column(std::string(row.key) + " = " + Standard(row.key), row.note));
         std::vector<std::string> before;
         if (!older.empty() && ReadLines(older, &before)) {
@@ -198,7 +198,7 @@ void Settings::Open(const std::string& file, const std::string& older)
         return;
     }
     if (!ReadLines(path, &lines)) {
-        fprintf(stderr, "Settings: %s cannot be read (%s). The game uses the first values and leaves the file alone.\n", path.c_str(), SDL_GetError());
+        fprintf(stderr, "Settings: %s cannot be read (%s). The game uses the standard values and leaves the file alone.\n", path.c_str(), SDL_GetError());
         path.clear();
         return;
     }
@@ -207,7 +207,7 @@ void Settings::Open(const std::string& file, const std::string& older)
         if (!Split(line, &key, &value)) {
             if (!Trim(line).empty() && Trim(line)[0] != '#') fprintf(stderr, "Settings: the line \"%s\" is not understood and has no effect.\n", line.c_str());
         } else if (!IsAllowed(key, value)) {
-            fprintf(stderr, Find(key) ? "Settings: \"%s = %s\" is not allowed, the first value is used.\n" : "Settings: \"%s = %s\" is not known and has no effect.\n", key.c_str(), value.c_str());
+            fprintf(stderr, Find(key) ? "Settings: \"%s = %s\" is not allowed, the standard value is used.\n" : "Settings: \"%s = %s\" is not known and has no effect.\n", key.c_str(), value.c_str());
         }
     }
 }
