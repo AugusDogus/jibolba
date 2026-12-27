@@ -23,7 +23,15 @@ VolTriggerActionName kVolTriggerActions[] = {
     { "", 0 }
 };
 
-CVolTrigger::CVolTrigger() : CSimple(*kClass_VolTrigger) {}
+CVolTrigger::CVolTrigger() : CSimple(*kClass_VolTrigger)
+{
+#if __GNUC__ >= 3
+    sound = 0;          // the destructor looks at these also when Setup has failed
+    topEmitter = 0;
+    bottomEmitter = 0;
+    swooshes = 0;
+#endif
+}
 
 CVolTrigger::~CVolTrigger()
 {

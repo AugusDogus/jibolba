@@ -38,6 +38,11 @@ F32 gEnemyFallLimit = 250.0f;
 
 CEnemy::CEnemy() : CFighter(kClass_Enemy[0]), unk_7C8(8, 8)
 {
+#if __GNUC__ >= 3
+    // The console takes what the new memory holds for the members that are read before they are set: state, statePhase, clubTrail, and
+    // trails in the destructor when Setup fails.
+    memset(&flightStarted, 0, sizeof(CEnemy) - OFFSET_IN(CEnemy, flightStarted));
+#endif
     // The elements of trails and of an array after it have a constructor that does nothing.
     int i;
     for (i = 4; i != -1; i--) {}

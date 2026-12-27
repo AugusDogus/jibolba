@@ -37,6 +37,10 @@ static inline float SwingAngle(const Vec2f& v) { return Atan2(v.x, -v.y); }
 ZiplineChain::ZiplineChain()
 {
     rest = 0;
+#if __GNUC__ >= 3
+    indicator = 0;      // the destructor looks at it also when ZiplineChain__Init has not run
+    moving = 0;
+#endif
     ZiplineChain__OnConstructed();
 }
 

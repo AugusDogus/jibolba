@@ -214,6 +214,9 @@ void CEnemy::HandleEvent(int id, void* data, CActor* from)
         CEnemy__SetState(this, ENEMY_STATE_DEAD);
         break;
     case EVENT_ACTOR_REMOVED:
+#if __GNUC__ >= 3
+        if (kind == ENEMY_HAPPY) break;     // its gunkHits is no number of helpers and may be larger than their array
+#endif
         for (i = 0; i < gunkHits; i++) {
             if (helpers[i] == sender) RemoveHelper(this, i);
         }
@@ -522,8 +525,14 @@ int CEnemy::HitByWeapon(CActor* by, Weapon* weapon, Vec3f* point, Vec3f* normal,
 #define READ_BOOL(name, member) { int v = Attr__ReadInt(&gAttrReader, name, name); if (v != 0x7FFFFFFF) member = v ? 1 : 0; }
 #define READ_FLOAT(name, member) { float v = Attr__ReadFloat(&gAttrReader, name, name); if (v != 3.39e38f) member = v; }
 #define READ_STRING(name, member) { char* v = Attr__ReadString(&gAttrReader, name, name); if (v) strcpy(member, v); }
+#if __GNUC__ >= 3
+#define READ_POINT(name, member) \
+    { char* v = Attr__ReadString(&gAttrReader, name, "named_point_1"); if (v) member = (Vec3f*)NamedPoint__FindByName(&gDataPath, v, 0); }
+#else
+// Attr__ReadString gives 0 for an empty name, which this compares with "" all the same.
 #define READ_POINT(name, member) \
     { char* v = Attr__ReadString(&gAttrReader, name, "named_point_1"); if (strcmp(v, "")) member = &NamedPoint__FindByName(&gDataPath, v, 0)->pos; }
+#endif
 
 extern "C" {
 // Sets the enemy up: the values of its kind, then the level settings. One that was not placed in a level has no settings.

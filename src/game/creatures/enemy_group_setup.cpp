@@ -6,6 +6,9 @@ EnemyGroup::EnemyGroup(int groupId) : members(8), unk_54D0(8), unk_54E8(8)
 {
     id = groupId;
     unk_68 = 1;
+#if __GNUC__ >= 3
+    updateTime = 0.0f;      // read before it is set
+#endif
     for (int i = 0; i < kNumAttackPoints; i++) attackers[i] = 0;
 }
 

@@ -64,6 +64,9 @@ int CNutcracker::Setup() {
     Vec3f tangent = path->GetTangentAtDistance(PathDistance(*this));
     Matrix3__FromUnitDirection(&rot, &tangent, 2, 1, 1);
     char* guide = Attr__ReadString(&gAttrReader, "ai_parameter1_value", "ai_parameter1_value");
+#if __GNUC__ >= 3
+    guidePath = 0;      // without the setting the console takes what the new memory holds
+#endif
     if (guide) guidePath = PathManager__FindPath(GetPathMgr(), guide, -1);
     if (guidePath) {
         guideRatio = CPath__GetLength(guidePath) / CPath__GetLength(path);

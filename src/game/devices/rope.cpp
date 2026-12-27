@@ -26,6 +26,10 @@ CRope::CRope() : CSimple(*kClass_Rope)
     unk_640 = 0;
     unk_644 = 0;
     ownedPath = 0;
+#if __GNUC__ >= 3
+    targetHeading = 0.0f;       // a rope that swings by itself reads these two also when it has no such settings
+    autoSwingStrength = 0.0f;
+#endif
 }
 
 CRope::~CRope()
@@ -33,6 +37,8 @@ CRope::~CRope()
     if (attachPositions) delete[] attachPositions;
     delete ownedPath;
 }
+
+HOST_OFFSET_CHECK(NamedPoint, pos, 0);          // the address of a point that is not found stays 0
 
 static inline char* Setting(const char* name) { return Attr__ReadString(&gAttrReader, name, name); }
 
