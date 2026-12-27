@@ -1,10 +1,4 @@
 # COUNT KIND FILE: made by ACCEPT=1 tools/check source. A count may only fall; the list need not be changed then.
-2 return-type src/game/actors/actor_model.cpp
-1 return-type src/game/actors/floater.cpp
-1 return-type src/game/actors/mover_navigator.cpp
-1 return-type src/game/actors/shatter_pieces_setup.cpp
-2 return-type src/game/actors/simple_setup.cpp
-3 return-type src/game/actors/simple_transform.cpp
 2 return-type src/game/avatar/avatar_actions.cpp
 1 return-type src/game/avatar/avatar_core.cpp
 2 return-type src/game/avatar/avatar_inventory.cpp
