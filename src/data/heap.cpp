@@ -7,6 +7,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if __has_feature(memory_sanitizer)
+#include <sanitizer/msan_interface.h>
+#define NOT_WRITTEN(p, n) __msan_allocated_memory(p, n)        // the fill is only a guard: a read before the first write is still reported
+#else
+#define NOT_WRITTEN(p, n)
+#endif
 
 extern MemHeap* gCurMemPool;
 extern MemHeap* gFreeMemPools;
@@ -34,6 +40,7 @@ void* Allocate(U32 size, U32 align)
     }
     CountLive();
     if (gHeapFill >= 0) memset(p, gHeapFill, size);
+    NOT_WRITTEN(p, size);
     return p;
 }
 }
@@ -80,7 +87,10 @@ char* MemResizeAligned(char* memory, int newSize, unsigned align)
     U32 size = HeapBlocks::SizeOf(memory);
     if (((AddrBits)memory & (align - 1)) == 0 && HeapBlocks::Resize(memory, newSize)) {
         CountLive();
-        if (gHeapFill >= 0 && (U32)newSize > size) memset(memory + size, gHeapFill, newSize - size);
+        if ((U32)newSize > size) {
+            if (gHeapFill >= 0) memset(memory + size, gHeapFill, newSize - size);
+            NOT_WRITTEN(memory + size, newSize - size);
+        }
         return memory;
     }
     char* moved = (char*)Allocate(newSize, align);
