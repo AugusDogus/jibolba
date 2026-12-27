@@ -426,6 +426,10 @@ struct ParticleSpawnRequest {
     GP(ParticlePlanes) planes;      // 0x64
     GP(Emitter) box;                // 0x68
     GP(Path) path;                  // 0x6C
+#if __GNUC__ >= 3
+    Mtx44 mtxValue;                 // see ParticleMgr__KeepValuesIn
+    Vec3f targetValue;
+#endif
 };
 SIZE_CHECK(ParticleSpawnRequest, 0x70);
 OFFSET_CHECK(ParticleSpawnRequest, pos, 0x18);

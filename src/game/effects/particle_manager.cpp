@@ -339,6 +339,24 @@ extern "C" void ParticleMgr__FlushSpawnRequests()
     SList__Init(&mgr->usedRequests, 0);
 }
 
+#if __GNUC__ >= 3
+// Before the memory from `from` to `to` is freed: requests that still wait keep a copy of the matrix or the target that lies in it. The console
+// reads the freed memory.
+extern "C" void ParticleMgr__KeepValuesIn(const void* from, const void* to)
+{
+    for (ParticleSpawnRequest* r = (ParticleSpawnRequest*)gParticleSystem.usedRequests.head; r; r = r->next) {
+        if ((const void*)r->mtx >= from && (const void*)r->mtx < to) {
+            r->mtxValue = *r->mtx;
+            r->mtx = &r->mtxValue;
+        }
+        if ((const void*)r->target >= from && (const void*)r->target < to) {
+            r->targetValue = *r->target;
+            r->target = &r->targetValue;
+        }
+    }
+}
+#endif
+
 static inline float RealFrameTime(const Clock& clock) { return clock.delta * 0.001f; }
 
 // Update per frame. Particles that were not seen in the last frame are freed, unless their definition keeps them.

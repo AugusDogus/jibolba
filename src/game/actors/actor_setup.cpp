@@ -23,6 +23,7 @@ CActor::CActor(const TypeId& id) : CStageEntity(id) { CActor__Construct(this); }
 #include "game/avatar.h"
 #include "game/world.h"
 extern "C" void Audio__ClearSourcesIn(CSoundMgr* self, const void* from, const void* to);
+extern "C" void ParticleMgr__KeepValuesIn(const void* from, const void* to);
 extern "C" int Cast__Has(CActorMgr* self, const CActor* actor);
 
 // Lets the avatars forget an actor that is deleted: their lists of what is near are made once in a frame, and nobody tells them that the actor at
@@ -46,6 +47,8 @@ CActor::~CActor()
 {
 #if __GNUC__ >= 3
     Audio__ClearSourcesIn(gSound, this, this + 1);
+    ParticleMgr__KeepValuesIn(this, this + 1);
+    ParticleMgr__KeepValuesIn(ts, (ts_Actor*)ts + 1);
     LeaveAvatars(this);
 #endif
     if (chains) BoneChainSet__Destroy(chains, 3);

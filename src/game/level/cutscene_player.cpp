@@ -17,6 +17,10 @@
 #include "game/sound.h"
 #include "game/world.h"
 
+#if __GNUC__ >= 3
+extern "C" void ParticleMgr__KeepValuesIn(const void* from, const void* to);
+#endif
+
 extern "C" {
 extern DatabaseTable* gKeyCurveTables[10]; // tables of key curves
 extern S32 gLevelLoading;                // set while a level or a cutscene is loaded, never read
@@ -379,6 +383,9 @@ extern "C" int CutscenePlayer__Unload(CutscenePlayer* self, int full)
     if (full) {
         CutsceneCommand** records = self->free;
         for (int i = 0; i < CutscenePlayer::kNumCommands; i++) {
+#if __GNUC__ >= 3
+            if (records[i]) ParticleMgr__KeepValuesIn(records[i], records[i] + 1);
+#endif
             delete records[i];
             records[i] = 0;
         }
