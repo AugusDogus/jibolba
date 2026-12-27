@@ -24,6 +24,10 @@ Vec3f gUnitCirclePoints[12] = {
 };
 DebugLine gDebugLines[32];
 
+#if __GNUC__ >= 3
+#include "port/sdk.h"
+#endif
+
 struct GXMtx { F32 m[3][4]; };
 struct GXNormalMtx { F32 m[3][3]; };
 
@@ -148,11 +152,11 @@ void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skelet
         }
         DCFlushRangeNoSync(positions, skeleton->boneCount * sizeof(GXMtx));
         DCFlushRange(normals, skeleton->boneCount * sizeof(GXNormalMtx));
-        GXSetArray(GX_POS_MTX_ARRAY, positions, sizeof(GXMtx));
-        GXSetArray(GX_NRM_MTX_ARRAY, normals, sizeof(GXNormalMtx));
+        SET_ARRAY(GX_POS_MTX_ARRAY, positions, skeleton->boneCount * sizeof(GXMtx), sizeof(GXMtx));
+        SET_ARRAY(GX_NRM_MTX_ARRAY, normals, skeleton->boneCount * sizeof(GXNormalMtx), sizeof(GXNormalMtx));
         if (flags & kModelEnvironmentMap) {
             DCFlushRange(environment, skeleton->boneCount * sizeof(GXMtx));
-            GXSetArray(GX_TEX_MTX_ARRAY, environment, sizeof(GXMtx));
+            SET_ARRAY(GX_TEX_MTX_ARRAY, environment, skeleton->boneCount * sizeof(GXMtx), sizeof(GXMtx));
         }
     } else {
         MatrixStack__Select(kMatrixStack_Model);
@@ -164,20 +168,20 @@ void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skelet
             GXMtx* environment = (GXMtx*)gFrameMemory->Alloc(0x40);
             Matrix__ToGXMtxThunk(&env, environment->m);
             DCFlushRange(environment, sizeof(GXMtx));
-            GXSetArray(GX_TEX_MTX_ARRAY, environment, sizeof(GXMtx));
+            SET_ARRAY(GX_TEX_MTX_ARRAY, environment, sizeof(GXMtx), sizeof(GXMtx));
         }
     }
-    GXSetArray(GX_VA_POS, model->positions, sizeof(Vec3f));
-    GXSetArray(GX_VA_NRM, model->normals, 3);
-    GXSetArray(GX_VA_TEX0, model->texCoords, sizeof(Vec2f));
-    GXSetArray(GX_VA_TEX0 + 1, model->texCoords, sizeof(Vec2f));
-    GXSetArray(GX_VA_TEX0 + 2, model->texCoords, sizeof(Vec2f));
-    GXSetArray(GX_VA_TEX0 + 3, model->texCoords, sizeof(Vec2f));
-    GXSetArray(GX_VA_TEX0 + 4, model->texCoords, sizeof(Vec2f));
-    GXSetArray(GX_VA_TEX0 + 5, model->texCoords, sizeof(Vec2f));
-    GXSetArray(GX_VA_TEX0 + 6, model->texCoords, sizeof(Vec2f));
-    GXSetArray(GX_VA_TEX0 + 7, model->texCoords, sizeof(Vec2f));
-    GXSetArray(GX_VA_CLR0, colors, flags & kModelColors32 ? 4 : 2);
+    SET_ARRAY(GX_VA_POS, model->positions, model->positionCount * sizeof(Vec3f), sizeof(Vec3f));
+    SET_ARRAY(GX_VA_NRM, model->normals, model->normalCount * 3, 3);
+    SET_ARRAY(GX_VA_TEX0, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
+    SET_ARRAY(GX_VA_TEX0 + 1, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
+    SET_ARRAY(GX_VA_TEX0 + 2, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
+    SET_ARRAY(GX_VA_TEX0 + 3, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
+    SET_ARRAY(GX_VA_TEX0 + 4, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
+    SET_ARRAY(GX_VA_TEX0 + 5, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
+    SET_ARRAY(GX_VA_TEX0 + 6, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
+    SET_ARRAY(GX_VA_TEX0 + 7, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
+    SET_ARRAY(GX_VA_CLR0, colors, model->colorCount * (flags & kModelColors32 ? 4 : 2), flags & kModelColors32 ? 4 : 2);
     GXFlush();
     int noDepthWrite = RenderState__Get(kRenderState_DepthWrite) == 0;
     for (ModelBatch* batch = model->batches; batch; batch = batch->next) {
@@ -210,8 +214,8 @@ void Model__DrawShadowedBatches(Model* model, Mtx44* mtx)
 {
     MatrixStack__Select(kMatrixStack_Model);
     MatrixStack__Load(mtx);
-    GXSetArray(GX_VA_POS, model->positions, sizeof(Vec3f));
-    GXSetArray(GX_VA_TEX0, model->texCoords, sizeof(Vec2f));
+    SET_ARRAY(GX_VA_POS, model->positions, model->positionCount * sizeof(Vec3f), sizeof(Vec3f));
+    SET_ARRAY(GX_VA_TEX0, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
     GXFlush();
     for (ModelBatch* batch = model->batches; batch; batch = batch->next) {
         if (batch->flags & kBatchReceivesShadow) {
@@ -230,8 +234,13 @@ extern "C" volatile GxPipe GXWGFifo[];
 #if __GNUC__ < 3
 __asm__(".set GXWGFifo,0xCC008000");
 #endif
+#if __GNUC__ >= 3
+static inline void SendPosition(F32 x, F32 y, F32 z) { GXPosition3f32(x, y, z); }
+static inline void SendColor(U8 r, U8 g, U8 b, U8 a) { GXColor4u8(r, g, b, a); }
+#else
 static inline void SendPosition(F32 x, F32 y, F32 z) { GXWGFifo[0].f32 = x; GXWGFifo[0].f32 = y; GXWGFifo[0].f32 = z; }
 static inline void SendColor(U8 r, U8 g, U8 b, U8 a) { GXWGFifo[0].u8 = r; GXWGFifo[0].u8 = g; GXWGFifo[0].u8 = b; GXWGFifo[0].u8 = a; }
+#endif
 
 extern "C" {
 // Draws the queued debug lines and empties the queue.
@@ -259,6 +268,7 @@ void DebugDraw__Flush()
             SendPosition(l->to.x, l->to.y, l->to.z);
             SendColor(l->color.r, l->color.g, l->color.b, l->color.a);
         }
+        END_PRIMITIVE();
         RenderState__SetDefaults();
         gDebugLineCount = 0;
     }
