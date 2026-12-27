@@ -9,7 +9,7 @@ REFERENCE  folder of a tape of the reference (reference/README.md), with files.t
 --apart    three orders instead of one, because sound and pictures may be a retrace apart: the streams of speech (.dsp files and their two buffers in
            the auxiliary memory), the music, and everything else. The questions for the state of the music are left out.
            One side may have more speech at the end: random numbers choose what somebody says, and when a player gets there.
-Exit code 0: equal as far as the shorter one goes, and LOG reaches the end of the reference unless --level is given."""
+Exit code 0: equal to the end."""
 import argparse
 import os
 import sys
