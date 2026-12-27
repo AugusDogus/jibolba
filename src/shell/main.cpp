@@ -1,10 +1,7 @@
-// The program for a player: jibolba IMAGE [options]
-//   --full-screen           starts without a frame
-//   --size WIDTH HEIGHT     of the window, default 960 720
-//   --cache FOLDER          for compiled pipelines; must exist
+// The program for a player: jibolba [IMAGE] [options]. It needs none of them: src/shell/start finds the disc image and has the options that are not here (--help).
 //   --mute                  no sound
-// For tests:
-//   --headless              no window and no sound; everything else is the same
+// For tests, always with --folder, or the player's own settings and saves are used:
+//   --headless              no window, no sound, no questions; everything else is the same
 //   --sound-driver NAME     SDL's driver for the sound, also with --headless: dummy, or disk, which writes to $SDL_AUDIO_DISK_OUTPUT_FILE what the device gets
 //   --sound-file FILE       a .wav file of what the game plays
 //   --tape FILE             plays recorded input (sdk/input_tape.h) in place of the controllers
@@ -23,13 +20,14 @@
 #include "sdk/pad.h"
 #include "sdk/vi.h"
 #include "sound_device.h"
+#include "start/app.h"
 #include "tests/scripts/silent_voices.h"
 #include "tests/tape/sound_file.h"
 #include "window.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
-#include <unistd.h>
+#include <vector>
 
 extern "C" int Game__Main(int argc, char** argv);
 extern "C" S32 gSkipTitle;
@@ -41,7 +39,11 @@ int sWarp = -1, sLast = -1;
 InputTape sTape;
 FILE* sLog;
 
-[[noreturn]] void Fail(const std::string& why) { fprintf(stderr, "jibolba: %s\n", why.c_str()); _exit(2); }
+[[noreturn]] void Fail(const std::string& why)
+{
+    app::Tell(why);
+    app::End(2);
+}
 
 int FindLevel(const char* name)
 {
@@ -51,14 +53,17 @@ int FindLevel(const char* name)
 }
 
 // The objects of the game must not be destroyed behind the window and the threads of others, so the program always leaves by _exit.
-[[noreturn]] void Quit()
+void CloseAll()
 {
     sound::Close();
     window::Close();
     if (!SoundFile__Close()) fprintf(stderr, "The file of --sound-file could not be written to its end.\n");
     if (sLog) fclose(sLog);
-    fflush(stdout);
-    _exit(0);
+}
+[[noreturn]] void Quit()
+{
+    CloseAll();
+    app::End(0);
 }
 
 void OnRetrace()
@@ -84,23 +89,20 @@ void OnRetrace()
 int main(int argc, char** argv)
 {
     UnitOrder__Check();
-    if (argc < 2) Fail("usage: jibolba IMAGE [options]; src/shell/main.cpp lists them");
+    std::vector<std::string> options;
+    int exitCode;
+    if (!app::Start(platform::Arguments(argc, argv), &options, &exitCode)) app::End(exitCode);
     gx_main::Settings settings;
-    settings.width = 960;
-    settings.height = 720;
     settings.wait_for_pipelines = true;
     bool mute = false;
     const char* soundDriver = 0;
-    for (int i = 2; i < argc; i++) {
-        std::string a = argv[i];
-        auto next = [&] { if (++i == argc) Fail("a value is missing behind " + a); return argv[i]; };
-        if (a == "--full-screen") settings.full_screen = true;
-        else if (a == "--size") { settings.width = atoi(next()); settings.height = atoi(next()); }
-        else if (a == "--cache") settings.folder = next();
+    for (size_t i = 0; i < options.size(); i++) {
+        const std::string& a = options[i];
+        auto next = [&] { if (++i == options.size()) Fail("Something is missing behind the option " + a + "."); return options[i].c_str(); };
+        if (a == "--headless") settings.headless = true;
         else if (a == "--mute") mute = true;
         else if (a == "--sound-driver") soundDriver = next();
-        else if (a == "--sound-file") { if (!SoundFile__Open(next())) Fail(std::string(argv[i]) + " cannot be written"); }
-        else if (a == "--headless") settings.headless = true;
+        else if (a == "--sound-file") { if (!SoundFile__Open(next())) Fail(options[i] + " cannot be written."); }
         else if (a == "--tape") {
             std::string error = sTape.Load(next());
             if (!error.empty()) Fail(error);
@@ -109,13 +111,22 @@ int main(int argc, char** argv)
         else if (a == "--level") sStart = next();
         else if (a == "--goto") { sLevel = next(); sWarp = atoi(next()); }
         else if (a == "--until") sLast = atoi(next());
-        else if (a == "--pace-log") { sLog = fopen(next(), "w"); if (!sLog) Fail(std::string(argv[i]) + " cannot be written"); }
-        else Fail("unknown option " + a);
+        else if (a == "--pace-log") { sLog = fopen(next(), "w"); if (!sLog) Fail(options[i] + " cannot be written."); }
+        else Fail("The option " + a + " is not known. --help lists them all.");
     }
-    Disc__Open(argv[1]);
+    int width = 640, height = 480;
+    app::PlayerSettings().Size("window", &width, &height);
+    settings.width = width;
+    settings.height = height;
+    settings.full_screen = app::PlayerSettings().IsOn("fullscreen");
+    settings.folder = app::Folders().cache.c_str();
     Disc__HideMovies();
-    if (!window::Open(settings)) return 1;
+    if (!window::Open(settings)) {
+        app::Tell("The game cannot start: no graphics card was found that it can use (Vulkan, Metal or Direct3D 12). A newer graphics driver may help.");
+        app::End(1);
+    }
     window::OnQuit(Quit);
+    window::OnFullScreen([](bool on) { app::PlayerSettings().Set("fullscreen", on ? "on" : "off"); });
     if (!mute && (!settings.headless || soundDriver)) {
         sound::Open(soundDriver);          // without a device now, there may be one later
         Ai__AddSink(sound::Play);
@@ -135,6 +146,7 @@ int main(int argc, char** argv)
         char* arguments[] = { name, 0 };
         Game__Main(1, arguments);
     });
-    if (end == GameEnd::kRestart) printf("The game asked for a restart, which is not there yet.\n");
-    Quit();
+    CloseAll();
+    if (end == GameEnd::kRestart) app::Restart();
+    app::End(0);
 }

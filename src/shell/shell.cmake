@@ -7,4 +7,4 @@ add_library(shell STATIC ${shell_sources})
 target_link_libraries(shell PUBLIC gx_main)
 
 jibolba_picture_program(jibolba src/shell/main.cpp ${shell_game_sources} tests/scripts/silent_voices.cpp)
-target_link_libraries(jibolba PRIVATE shell gx_main ${AURORA_LIBRARIES} null_sdk)
+target_link_libraries(jibolba PRIVATE shell start gx_main ${AURORA_LIBRARIES} null_sdk)

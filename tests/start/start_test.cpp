@@ -144,7 +144,7 @@ void TestDisc(const std::string& image, const std::string& packed)
     CHECK(s.Set("disc", sFolder + "/gone.iso"));
     CHECK(Find({ { "gone.iso is not there", 0, image } }) && s.Get("disc") == image);
     CHECK(s.Set("disc", ""));
-    CHECK(!Find({ { "needs your own", 0, "", "no portal" }, { "Put it into the folder", 0 } }));
+    CHECK(!Find({ { "needs your own", 0, "", "no portal" }, { "Put it into this folder", 0 } }));
     CHECK(!Find({ { "is another disc", 0 } }, wrong) && s.Get("disc").empty());
 
     // An image in the folder where the app looks: a wrong one is named, a right one is used without a question and without being written down.

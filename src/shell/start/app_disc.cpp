@@ -70,7 +70,7 @@ bool PickWithWindow(std::string* path, std::string* problem)
 #ifdef __ANDROID__
     static const SDL_DialogFileFilter filters[] = { { "All files", "*" } };         // Android knows no type for .iso and .rvz
 #else
-    static const SDL_DialogFileFilter filters[] = { { "Disc images", "iso;gcm;rvz;wia;ciso;gcz;tgc;ISO;GCM;RVZ" }, { "All files", "*" } };
+    static const SDL_DialogFileFilter filters[] = { { "Disc images", "iso;gcm;rvz;wia;ciso;gcz;tgc" }, { "All files", "*" } };
 #endif
     static Picked picked;           // the answer may come from another thread
     picked.path.clear();
@@ -139,7 +139,7 @@ bool FindDisc(const std::string& fromCommandLine, bool mayAsk)
     Settings& settings = PlayerSettings();
     if (!fromCommandLine.empty()) {
         std::string problem = Disc__TryOpen(fromCommandLine.c_str());
-        if (!problem.empty()) { Tell(problem + " " + needed); return false; }
+        if (!problem.empty()) { Tell(problem + "\n\n" + needed); return false; }
         settings.Set("disc", fromCommandLine);
         return Use(fromCommandLine);
     }
@@ -155,20 +155,20 @@ bool FindDisc(const std::string& fromCommandLine, bool mayAsk)
     if (!beside.empty()) return Use(beside);
 
     const std::string place = platform::ImageFolders().empty() ? "" : platform::ImageFolders().front();
-    const std::string byHand = needed + " Put it into the folder " + place + " and start the game again.";
-    if (!mayAsk) { Tell((problem.empty() ? "" : problem + " ") + byHand); return false; }
+    const std::string byHand = needed + "\n\nPut it into this folder and start the game again:\n" + place;
+    if (!mayAsk) { Tell((problem.empty() ? "" : problem + "\n\n") + byHand); return false; }
     std::string text = (problem.empty() ? "" : problem + "\n\n") + needed + "\n\nChoose it now; the game remembers where it is. Or put it beside the app and start again.";
     for (;;) {
         int answer = gDialogs.ask(text, { "Choose the file", "Quit" });
         if (answer) {
-            if (answer < 0) fprintf(stderr, "Jibolba: %s\n", ((problem.empty() ? "" : problem + " ") + byHand).c_str());
+            if (answer < 0) fprintf(stderr, "Jibolba: %s\n", byHand.c_str());
             return false;
         }
         std::string image, why;
         if (!gDialogs.pickFile(&image, &why)) {
             if (why.empty()) continue;              // he has changed his mind
             fprintf(stderr, "Jibolba: no file dialog can be opened (%s).\n", why.c_str());
-            Tell("This system has no window to choose a file. " + byHand);
+            Tell("This system has no window to choose a file.\n\n" + byHand);
             return false;
         }
         problem = Disc__TryOpen(image.c_str());

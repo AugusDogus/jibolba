@@ -14,8 +14,8 @@ std::vector<std::string> sArguments;
 bool sTerminal, sHeadless;
 
 const char kHelp[] =
-    "jibolba [OPTIONS]: Tak 2: The Staff of Dreams. The game asks for your disc image (.iso, .rvz) if it does not find one beside itself.\n"
-    "  --disc FILE          use this disc image from now on\n"
+    "jibolba [FILE] [OPTIONS]: Tak 2: The Staff of Dreams. The game asks for your disc image (.iso, .rvz) if it does not find one beside itself.\n"
+    "  FILE, --disc FILE    use this disc image from now on\n"
     "  --set KEY=VALUE      another value of a setting, for this run only; the settings file explains the keys\n"
     "  --folder FOLDER      settings, saves, log and cache lie there and not in your home folder\n"
     "  --verbose            print the log here and not into its file\n"
@@ -27,6 +27,7 @@ bool ReadOptions(std::string* disc, std::string* folder, bool* verbose, std::vec
         const std::string& a = sArguments[i];
         if (a == "--verbose") { *verbose = true; continue; }
         if (!a.compare(0, 5, "-psn_")) continue;        // older macOS versions add it to a double click
+        if (!i && !a.empty() && a[0] != '-') { *disc = a; continue; }        // a file that was dropped on the program
         if (a != "--disc" && a != "--set" && a != "--folder") { rest->push_back(a); continue; }
         if (++i == sArguments.size()) { *problem = "Something is missing behind the option " + a + "."; return false; }
         const std::string& value = sArguments[i];
@@ -58,7 +59,7 @@ bool LockForUs(const std::string& file)
 
 int TellCrash(const std::string& log)
 {
-    app::Tell("The game has stopped because of an error. What you have saved is kept. The file " + log + " says what happened; please send it along if you report this.");
+    app::Tell("The game has stopped because of an error. What you have saved is kept.\n\nThis file says what happened; please send it along if you report the error:\n" + log);
     return 1;
 }
 }
