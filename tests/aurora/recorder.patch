@@ -1,0 +1,67 @@
+--- a/runtime/src/gx_fifo.cpp
++++ b/runtime/src/gx_fifo.cpp
+@@ -6,2 +6,29 @@
+ 
++// TAK2_GXREC=RETRACE:COUNT:FILE writes COUNT pictures from RETRACE on: the commands as Aurora gets them and the memory they point to (play_pictures.cpp beside this patch)
++namespace gx_record {
++int from = -1, left = 0; FILE* file = nullptr; std::vector<std::pair<u32, u16>> subs; std::vector<u8> before;
++bool wanted() { static const bool on = [] { const char* e = getenv("TAK2_GXREC"); int n = 0; if (!e || sscanf(e, "%d:%d:%n", &from, &left, &n) < 2) return false; file = fopen(e + n, "wb"); return file != nullptr; }(); return on; }
++bool taken(int frame, const std::vector<u8>& cmds, const GuestMem& mem) {     // true: the state is wanted at the start of the next picture
++    if (!wanted() || left <= 0) return false;
++    if (frame < from) { subs.clear(); return false; }
++    static bool started = false; const u8* ram = mem.host(GuestMem::kBase); const u32 pages = GuestMem::kSpan / 4096;
++    if (!started) { started = true; subs.clear(); u32 head[4] = {0x31524754, GuestMem::kBase, GuestMem::kSpan, (u32)left}; fwrite(head, 4, 4, file); before.assign(GuestMem::kSpan, 0); return true; }
++    std::vector<u8> c = cmds; std::vector<u32> pointers; int copies = 0, kept = 0;
++    for (auto [off, sub] : subs) {
++        // Aurora keeps the viewport and the scissor with other offsets than the console (340 and -342): what its own GXSetViewport and GXSetScissorBoxOffset send
++        if (sub == 0xF000) { for (u32 at = off; at < off + 8; at += 4) { u32 w; memcpy(&w, &c[at], 4); w = bswap32(w); float f; memcpy(&f, &w, 4); f -= 2; memcpy(&w, &f, 4); w = bswap32(w); memcpy(&c[at], &w, 4); } continue; }
++        if (sub == 0xF001) { const u32 v = (u32)c[off] << 16 | c[off + 1] << 8 | c[off + 2], x = (0u - (v & 0x3ff)) & 0x3ff, y = (0u - (v >> 10 & 0x3ff)) & 0x3ff, n = y << 10 | x; c[off] = n >> 16; c[off + 1] = n >> 8; c[off + 2] = n; continue; }
++        if (sub == 0x35) { if (c[off + 16] == 0x61 && c[off + 17] == 0x52 && (c[off + 19] & 0x40)) { copies++; c[off - 1] = 0x3B;   // a copy to the screen: head has a command of its own for its source
++            bool whole = true; for (int k = 0; k < 16; k++) whole &= !c[off + k]; if (whole) { c[off + 10] = 640 >> 8; c[off + 11] = 640 & 255; c[off + 14] = 480 >> 8; c[off + 15] = 480 & 255; } } continue; }
++        const u32 at = sub == 0x30 || sub == 0x31 ? off + 1 : sub == 0x37 || (sub & 0xfff0) == 0x10 ? off : 0; if (!at) continue;
++        u64 v; memcpy(&v, &c[at], 8); v = __builtin_bswap64(v); if (!v) continue;
++        v = v - (u64)(uintptr_t)ram; if (v >= GuestMem::kSpan) { fprintf(stderr, "[gxrec] a pointer of command %04X is not in the memory\n", sub); abort(); }
++        v = __builtin_bswap64(v); memcpy(&c[at], &v, 8); pointers.push_back(at); }
++    subs.clear(); std::vector<u32> changed; for (u32 k = 0; k < pages; k++) if (memcmp(ram + k * 4096, &before[k * 4096], 4096)) changed.push_back(k);
++    u32 head[4] = {(u32)frame, (u32)c.size(), (u32)pointers.size(), (u32)changed.size()}; fwrite(head, 4, 4, file); fwrite(c.data(), 1, c.size(), file); fwrite(pointers.data(), 4, pointers.size(), file);
++    for (u32 k : changed) { fwrite(&k, 4, 1, file); fwrite(ram + k * 4096, 1, 4096, file); memcpy(&before[k * 4096], ram + k * 4096, 4096); }
++    fprintf(stderr, "[gxrec] picture of retrace %d: %zu bytes, %zu pointers, %zu pages, %d copies to the screen that clear\n", frame, c.size(), pointers.size(), changed.size(), copies);
++    if (--left == 0) { fclose(file); file = nullptr; } return false;
++}
++}
+ void GxFifo::attach(GuestMem& mem) {
+@@ -81,2 +108,3 @@
+                     for (int k = 0; k < cnt; k++) memcpy(&rc.v[k], &w[k], 4); recs_.push_back(rc); } }
++            if (gx_record::left > 0 && xlate_ && (h & 0xffff) <= 0x101D && (h & 0xffff) + cnt > 0x101E) gx_record::subs.push_back({(u32)out_.size() + 5 + 4 * (0x101D - (h & 0xffff)), 0xF000});
+             if (wide_w > 640 && xlate_ && patch_wide_xf(h & 0xffff, w)) {
+@@ -151,3 +179,3 @@
+                     emit(p + i, 5);
+-                } else { if (r == 0x64) tlut_addr_ = v; if (wide_w > 640 && (r == 0x20 || r == 0x21 || r == 0x49 || r == 0x4A)) { u8 nb[5] = {0x61, 0, 0, 0, 0}; u32 nv = patch_wide_bp(r, v); nb[1] = nv >> 24; nb[2] = nv >> 16; nb[3] = nv >> 8; nb[4] = nv; emit(nb, 5); } else emit(p + i, 5); if (r == 0x65) { /* TLUT load */ }
++                } else { if (r == 0x64) tlut_addr_ = v; if (wide_w > 640 && (r == 0x20 || r == 0x21 || r == 0x49 || r == 0x4A)) { u8 nb[5] = {0x61, 0, 0, 0, 0}; u32 nv = patch_wide_bp(r, v); nb[1] = nv >> 24; nb[2] = nv >> 16; nb[3] = nv >> 8; nb[4] = nv; emit(nb, 5); } else { if (r == 0x59 && gx_record::left > 0) gx_record::subs.push_back({(u32)out_.size() + 2, 0xF001}); emit(p + i, 5); } if (r == 0x65) { /* TLUT load */ }
+                        if (r == 0x65) tlut_load(v); }
+@@ -225,3 +253,3 @@
+ 
+-void GxFifo::emit_aurora(u16 sub) { w8(0x50); w16(sub); }
++void GxFifo::emit_aurora(u16 sub) { w8(0x50); w16(sub); if (gx_record::left > 0) gx_record::subs.push_back({(u32)out_.size(), sub}); }
+ const void* GxFifo::host_ptr(u32 addr, size_t len) {
+@@ -413,3 +441,3 @@
+     for (int rg = 0; rg < 256; rg++) if (cp[rg]) { s.u8(0x08); s.u8(rg); be32(cp[rg]); }
+-    for (u32 a = 0; a < xf.size();) { u32 cnt = std::min<u32>(16, (u32)xf.size() - a); bool any = false; for (u32 k = 0; k < cnt; k++) any |= xf[a + k] != 0; if (any) { s.u8(0x10); be32((cnt - 1) << 16 | a); for (u32 k = 0; k < cnt; k++) be32(xf[a + k]); } a += cnt; }
++    for (u32 a = 0; a < xf.size();) { u32 cnt = a < 0x100 ? std::min<u32>(12, 0x100 - a) : a >= 0x400 && a < 0x460 ? std::min<u32>(9, 0x460 - a) : a >= 0x500 && a < 0x5F0 ? 12 : a == 0x5F0 ? 4 : a == 0x5F4 ? 12 : std::min<u32>(16, (u32)xf.size() - a); bool any = false; for (u32 k = 0; k < cnt; k++) any |= xf[a + k] != 0; if (any) { s.u8(0x10); be32((cnt - 1) << 16 | a); for (u32 k = 0; k < cnt; k++) be32(xf[a + k]); } a += cnt; }
+     static const u8 skip[] = {0x45, 0x46, 0x47, 0x48, 0x52, 0x66, 0x67};
+--- a/runtime/src/main_aurora.cpp
++++ b/runtime/src/main_aurora.cpp
+@@ -74,2 +74,3 @@
+ static std::function<int(int)> g_sched;   // TAK2_ANCHOR schedule shift (frame -> effective frame)
++namespace gx_record { bool taken(int frame, const std::vector<u8>& cmds, const GuestMem& mem); }
+ int main(int argc, char** argv) {
+@@ -525,3 +526,3 @@
+         Retrace now_ended; now_ended.frame = frame;
+-        if (native_gx && !headless) { auto& cmds_recs = now_ended.recs; if (g.gx.take_frame(now_ended.cmds)) { now_ended.got = true; now_ended.keep = g.gx.display_keep(); now_ended.look = g.gx.look_offset(); memcpy(now_ended.proj, g.gx.look_proj(), sizeof now_ended.proj); cmds_recs.swap(g.gx.frame_mtx());
++        if (native_gx && !headless) { auto& cmds_recs = now_ended.recs; if (g.gx.take_frame(now_ended.cmds)) { now_ended.got = true; if (gx_record::taken(frame, now_ended.cmds, g.mem)) g.gx.resync(); now_ended.keep = g.gx.display_keep(); now_ended.look = g.gx.look_offset(); memcpy(now_ended.proj, g.gx.look_proj(), sizeof now_ended.proj); cmds_recs.swap(g.gx.frame_mtx());
+                     {   // the game's own view matrix: 4x4, column-major, at 0x803D5FB8 (found 2026-10-12 by RAM search: its rotation = the level chunks', its translation =
+@@ -731,3 +732,3 @@
+                 if (got && !shot_pat.empty() && next_shot < shot_frames.size() && frame >= shot_frames[next_shot]) {
+-                    char fn[512]; snprintf(fn, sizeof fn, shot_pat.c_str(), shot_frames[next_shot]);
++                    char fn[512]; snprintf(fn, sizeof fn, shot_pat.c_str(), getenv("TAK2_GXREC") ? frame : shot_frames[next_shot]);
+                     shots_now.push_back(fn); next_shot++; if (next_shot == shot_frames.size()) shot_done_at = frame; last_png_frame = frame;

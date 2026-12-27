@@ -1,0 +1,39 @@
+#pragma once
+// Aurora draws what the game sends to GX. This file starts and stops it and says where a picture begins and ends. Everything here belongs to the first
+// thread of the program; the GX functions themselves may be called by one thread at a time, between BeginPicture and EndPicture.
+// No header of Aurora is included here: its GX types have the names of the game's.
+#include <stddef.h>
+#include <stdint.h>
+#include <vector>
+
+namespace gx_main {
+struct Settings {
+    const char* title = "Jibolba";
+    const char* folder = nullptr;       // for compiled pipelines and the settings of controllers; must exist. nullptr: Aurora's own folder of the user
+    bool headless = false;              // no window, no picture on a screen, no controllers; pictures are read with EndPictureAndRead
+    unsigned width = 640, height = 480; // of the window, or of the headless picture
+    bool wait_for_pipelines = false;    // draw everything even if a pipeline must be compiled first. Otherwise its draws are left out until it is ready
+    bool screen_copies = true;          // GXCopyDisp copies to a picture that is kept, and clears, as on the console. false: Aurora leaves it out, the clearing too
+    bool verbose = false;               // Aurora's information about the graphics card and more
+};
+struct Picture {
+    unsigned width = 0, height = 0;
+    std::vector<uint8_t> rgba;          // rows from top to bottom
+};
+struct Counters {                       // of the last picture that was finished
+    uint32_t draws, merged_draws, pipelines_waiting, pipelines_made;
+    uint32_t vertex_bytes, index_bytes, uniform_bytes, storage_bytes, texture_bytes;
+};
+
+bool Start(const Settings& settings);   // false: no usable graphics card; the reason is on stderr
+void Stop();
+const char* Backend();                  // "Vulkan", "Metal", "D3D12", ...
+
+bool BeginPicture();                    // false: Aurora takes no picture now (the window is hidden); send nothing and try again at the next retrace
+void EndPicture();                      // hands the picture to the thread that draws
+bool EndPictureAndRead(Picture* out);   // the same, and waits until the graphics card has drawn it. false: it could not be read
+void WaitUntilDrawn();                  // everything handed over so far has gone to the graphics card
+
+void Commands(const void* bytes, size_t length);    // commands in the console's format, as GXCallDisplayList takes them, of any length
+Counters LastPicture();
+}

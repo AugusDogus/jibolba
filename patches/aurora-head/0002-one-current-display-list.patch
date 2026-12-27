@@ -1,0 +1,29 @@
+diff --git a/include/dolphin/gd/GDBase.h b/include/dolphin/gd/GDBase.h
+index 5214235..c4d1aab 100644
+--- a/include/dolphin/gd/GDBase.h
++++ b/include/dolphin/gd/GDBase.h
+@@ -19,9 +19,9 @@ typedef struct _GDLObj {
+ } GDLObj;
+ 
+ #ifdef __cplusplus
+-extern thread_local GDLObj* __GDCurrentDL;
++extern GDLObj* __GDCurrentDL;
+ #else
+-extern _Thread_local GDLObj* __GDCurrentDL;
++extern GDLObj* __GDCurrentDL;
+ #endif
+ 
+ void GDInitGDLObj(GDLObj* dl, void* start, u32 length);
+diff --git a/lib/dolphin/gd/GDBase.cpp b/lib/dolphin/gd/GDBase.cpp
+index bc102e8..da0bdb5 100644
+--- a/lib/dolphin/gd/GDBase.cpp
++++ b/lib/dolphin/gd/GDBase.cpp
+@@ -2,7 +2,7 @@
+ #include <dolphin/os.h>
+ #include "gd.hpp"
+ 
+-thread_local GDLObj* __GDCurrentDL = NULL;
++GDLObj* __GDCurrentDL = NULL;
+ static GDOverflowCb overflowcb = NULL;
+ 
+ void GDInitGDLObj(GDLObj* dl, void* start, u32 length) {

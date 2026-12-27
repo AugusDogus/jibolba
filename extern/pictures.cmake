@@ -1,0 +1,24 @@
+# Programs that draw. CMakeLists.txt includes this behind jibolba_program.
+if(JIBOLBA_AURORA)
+  add_subdirectory(extern)
+  # Files that include Aurora's headers. Those have other declarations for the names of the console's libraries than the game, so no header of the game is here.
+  add_library(gx_main STATIC src/sdk/gx_main.cpp)
+  target_include_directories(gx_main PUBLIC ${CMAKE_SOURCE_DIR}/src)
+  target_compile_options(gx_main PUBLIC -std=gnu++20 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fno-exceptions -fno-rtti -w)
+  set(AURORA_LIBRARIES aurora::gd aurora::gx aurora::vi aurora::os aurora::core)
+  target_link_libraries(gx_main PUBLIC ${AURORA_LIBRARIES})
+
+  # jibolba_picture_program(NAME source...): the whole game with Aurora. Aurora's libraries are named here once more so that they stand before the stubs.
+  function(jibolba_picture_program name)
+    add_executable(${name} ${ARGN})
+    target_link_libraries(${name} PRIVATE port game_units game_glue console_libm console_libc ZLIB::ZLIB gx_main ${AURORA_LIBRARIES} null_sdk)
+    target_link_options(${name} PRIVATE ${SANITIZE_FLAGS})
+  endfunction()
+
+  foreach(name empty_picture play_pictures)
+    add_executable(${name} tests/aurora/${name}.cpp)
+    target_link_libraries(${name} PRIVATE gx_main)
+    target_link_options(${name} PRIVATE ${SANITIZE_FLAGS})
+  endforeach()
+  jibolba_picture_program(level_pictures tests/aurora/level_pictures.cpp)
+endif()

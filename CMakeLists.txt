@@ -6,6 +6,8 @@ endif()
 if(NOT CMAKE_CXX_COMPILER AND NOT DEFINED ENV{CXX})
   set(CMAKE_CXX_COMPILER clang++)
 endif()
+# Libraries of others are fetched once for all builds and clones.
+list(APPEND CMAKE_PROJECT_TOP_LEVEL_INCLUDES ${CMAKE_CURRENT_LIST_DIR}/extern/dependency_cache.cmake)
 project(jibolba LANGUAGES C CXX)
 # g++ and MSVC evaluate arguments from right to left; 13 places of the game would swap values.
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR MSVC)
@@ -13,6 +15,11 @@ if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR MSVC)
 endif()
 
 option(JIBOLBA_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+if(CMAKE_CROSSCOMPILING)
+  option(JIBOLBA_AURORA "Build Aurora, which draws the pictures" OFF)      # not tried yet for other systems
+else()
+  option(JIBOLBA_AURORA "Build Aurora, which draws the pictures" ON)
+endif()
 if(EXISTS "${CMAKE_SOURCE_DIR}/extern/tak2/src/game")
   set(TAK2_DEFAULT "${CMAKE_SOURCE_DIR}/extern/tak2")
 else()
@@ -106,7 +113,7 @@ set_source_files_properties(${TAK2_DIR}/src/libc/ctype_.c PROPERTIES COMPILE_OPT
 
 # ---- The port ----
 file(GLOB port_sources CONFIGURE_DEPENDS src/data/*.cpp src/sdk/*.cpp src/libc/console_libc.cpp src/probe/*.cpp)
-list(FILTER port_sources EXCLUDE REGEX "/null_[^/]*$")
+list(FILTER port_sources EXCLUDE REGEX "/(gx_main|null_)[^/]*$")
 add_library(port OBJECT ${port_sources})
 target_include_directories(port PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR} ${TAK2_INCLUDES} ${CMAKE_BINARY_DIR}/gen)
 target_compile_definitions(port PUBLIC ${TAK2_DEFINES})
@@ -127,6 +134,8 @@ function(jibolba_program name)
   target_link_libraries(${name} PRIVATE port game_units game_glue console_libm console_libc ZLIB::ZLIB null_sdk)
   target_link_options(${name} PRIVATE ${SANITIZE_FLAGS})
 endfunction()
+
+include(extern/pictures.cmake)
 
 jibolba_program(level_run tests/levels/level_run.cpp tests/levels/probes.cpp tests/data/disc_chunks.cpp)
 jibolba_program(tape_run tests/tape/tape_run.cpp)

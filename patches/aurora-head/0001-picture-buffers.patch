@@ -1,0 +1,37 @@
+diff --git a/lib/gfx/resources.hpp b/lib/gfx/resources.hpp
+index 3fdc0ee..24d5f08 100644
+--- a/lib/gfx/resources.hpp
++++ b/lib/gfx/resources.hpp
+@@ -5,9 +5,9 @@
+ namespace aurora::gfx {
+ inline constexpr bool UseTextureBuffer = true;
+ inline constexpr uint64_t UniformBufferSize = 25165824; // 24 MiB
+-inline constexpr uint64_t VertexBufferSize = 5242880;   // 5 MiB
+-inline constexpr uint64_t IndexBufferSize = 2097152;    // 2 MiB
+-inline constexpr uint64_t StorageBufferSize = 8388608;  // 8 MiB
++inline constexpr uint64_t VertexBufferSize = 8388608;   // 8 MiB
++inline constexpr uint64_t IndexBufferSize = 8388608;    // 8 MiB
++inline constexpr uint64_t StorageBufferSize = 16777216; // 16 MiB
+ inline constexpr uint64_t TextureUploadSize = 25165824; // 24 MiB
+ 
+ namespace detail {
+diff --git a/lib/internal.hpp b/lib/internal.hpp
+index d1adb6c..0187804 100644
+--- a/lib/internal.hpp
++++ b/lib/internal.hpp
+@@ -7,6 +7,7 @@
+ #include <array>
+ #include <cassert>
+ #include <cstdint>
++#include <cstdio>
+ #include <cstring>
+ #include <limits>
+ #include <span>
+@@ -334,6 +335,7 @@ private:
+       m_owned = true;
+     } else if (size > m_capacity) {
+       if (!m_owned) {
++        fprintf(stderr, "aurora: a picture needs more than the %zu bytes of its buffer (lib/gfx/resources.hpp)\n", m_capacity);
+         abort();
+       }
+       if (size < m_capacity * 2) {

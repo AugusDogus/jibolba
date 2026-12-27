@@ -1,0 +1,130 @@
+#include "gx_main.h"
+#include <aurora/aurora.h>
+#include <aurora/gfx.h>
+#include <aurora/gfx.hpp>
+#include <dolphin/gx.h>
+#include <dolphin/gx/GXAurora.h>
+#include <dolphin/vi.h>
+#include <chrono>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string>
+#include <thread>
+
+namespace {
+bool sRunning, sStopping;
+AuroraReadbackStream sPictures;
+uint64_t sPicture;      // the number of the last picture that was asked for; a stream still has the one before until the new one is there
+
+void Log(AuroraLogLevel level, const char* module, const char* message, unsigned int length)
+{
+    if (sStopping && level <= LOG_WARNING) return;      // that the graphics card is gone
+    fprintf(stderr, "aurora: %s: %.*s\n", module, (int)length, message);
+    if (level == LOG_FATAL) { fflush(stderr); abort(); }
+}
+}
+
+namespace gx_main {
+
+bool Start(const Settings& s)
+{
+    if (sRunning) return true;
+    AuroraConfig config = {};
+    config.appName = s.title;
+    config.userPath = config.cachePath = s.folder;
+    config.vsync = !s.headless;
+    config.emulateXfb = s.screen_copies;
+    config.msaa = 1;
+    config.maxTextureAnisotropy = 16;
+    config.windowWidth = s.width;
+    config.windowHeight = s.height;
+    config.logCallback = Log;
+    config.logLevel = s.verbose ? LOG_INFO : LOG_WARNING;
+    if (s.headless) {
+        config.surface.type = AURORA_SURFACE_HEADLESS;
+        config.surface.width = s.width;
+        config.surface.height = s.height;
+        config.surface.scale = 1;
+    }
+    AuroraInfo info = aurora_initialize(0, nullptr, &config);
+    if (info.backend == BACKEND_NULL) {     // Aurora's last resort, it draws nothing
+        fprintf(stderr, "No graphics card was found that Vulkan, Metal, Direct3D or OpenGL ES can use, so no picture can be drawn. A newer graphics driver may help.\n");
+        aurora_shutdown();
+        return false;
+    }
+    GXInit(nullptr, 0);
+    AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT);
+    AuroraSetDrawsBlocking(s.wait_for_pipelines);
+    sPictures = AuroraReadbackCreateStream();
+    aurora_update();
+    return sRunning = true;
+}
+
+void Stop()
+{
+    if (!sRunning) return;
+    aurora::gfx::synchronize();
+    AuroraReadbackDestroyStream(sPictures);
+    sStopping = true;
+    aurora_shutdown();
+    sRunning = sStopping = false;
+}
+
+const char* Backend()
+{
+    switch (aurora_get_backend()) {
+    case BACKEND_D3D11: return "D3D11";
+    case BACKEND_D3D12: return "D3D12";
+    case BACKEND_METAL: return "Metal";
+    case BACKEND_VULKAN: return "Vulkan";
+    case BACKEND_OPENGL: return "OpenGL";
+    case BACKEND_OPENGLES: return "OpenGL ES";
+    case BACKEND_WEBGPU: return "WebGPU";
+    default: return "none";
+    }
+}
+
+bool BeginPicture() { return aurora_begin_frame(); }
+void EndPicture() { aurora_end_frame(); }
+void WaitUntilDrawn() { aurora::gfx::synchronize(); }
+
+bool EndPictureAndRead(Picture* out)
+{
+    u32 width = 0, height = 0;
+    bool asked = AuroraReadbackCaptureColor(sPictures, ++sPicture, &width, &height);
+    aurora_end_frame();
+    if (!asked) return false;
+    out->width = width;
+    out->height = height;
+    out->rgba.resize(size_t(width) * height * 4);
+    AuroraReadbackDest dest = { sPicture, out->rgba.data(), u32(out->rgba.size()), GX_FALSE };
+    // The answer comes with the events of the device. The drawing thread has nothing to do after synchronize, so they can be asked for here.
+    auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    aurora::gfx::synchronize();
+    while (!AuroraReadbackGet(sPictures, &dest, 1)) {
+        if (std::chrono::steady_clock::now() > end) return false;
+        aurora::gfx::device().GetAdapter().GetInstance().ProcessEvents();
+        std::this_thread::sleep_for(std::chrono::microseconds(200));
+    }
+    return true;
+}
+
+void Commands(const void* bytes, size_t length)
+{
+    if (length > 0x40000000) { fprintf(stderr, "gx_main: %zu bytes of commands for one picture are too many\n", length); abort(); }
+    GXCallDisplayList(bytes, u32(length));
+}
+
+Counters LastPicture()
+{
+    const AuroraStats* s = aurora_get_stats();
+    return { s->drawCallCount, s->mergedDrawCallCount, s->queuedPipelines, s->createdPipelines,
+        s->lastVertSize, s->lastIndexSize, s->lastUniformSize, s->lastStorageSize, s->lastTextureUploadSize };
+}
+}
+
+// SET_ARRAY of the game (port/types.h). Vertex data is in the order of the host everywhere.
+extern "C" void Gx__SetArray(int attr, const void* data, unsigned size, int stride)
+{
+    GXSetArray((GXAttr)attr, data, size, (u8)stride, GX_TRUE);
+}
