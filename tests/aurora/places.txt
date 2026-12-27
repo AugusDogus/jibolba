@@ -19,6 +19,13 @@ d_Vine      | ST1D1   | d_Vine 1500 | 1600,1650,1750,1850,1950,2050
 # ST2RR3 parts at 2193 by old memory: the surface under the avatar before he has stood on one, 0 there and none here (src/game/avatar/roam_mode.cpp).
 ST2RR3      | ST1D1   | ST2RR3 1500 | 1650,1750,1850,1950,2050,2150
 
+# As a player gets there. The snow levels out of the temple: in the count-down Tak stands upright, whatever the stick does. After a warp out of the title he
+# leans in the reference, by old memory (AvatarBoardState::canFlip, board_state.cpp). The next level of the story out of ST1N1, with other enemies that begin late.
+d_Snow_temple      | temple-1 | | 2440,2480,2560,2640,2700,2900,3400,3800
+d_SnowTrick_temple | temple-3 | | 2440,2480,2560,2640,2700,2900,3400,3800
+ST1N2_story        | newgame  | ST1N2 1400 | 1500,1650,2050,2230,2600,3050
+ST2RAA_story       | newgame  | ST2RAA 1400 | 1500,1650,2050,2230,2600,3050
+
 # Tapes of tapes.py: pages of the menus that the other tapes leave out, and riding, flying and driving.
 menus_2       | menus-2 | | 1480,1640,2180,3780,4420
 menus_3       | menus-3 | | 1540,2820,3140,3460,4420

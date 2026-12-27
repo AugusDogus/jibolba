@@ -40,7 +40,8 @@ AvatarBoardState::AvatarBoardState(CAvatar* avatar, AvatarModeBoard* mode)
     sounds[BOARD_LOOP_TURBO] = 0;
     justBegan = 0;
 #if __GNUC__ >= 3
-    // Read before the first landing, turn and boost; the console has old memory there.
+    // Read before the first landing, turn and boost; the console has old memory there. In canFlip it is 0 when a player comes out of the Dinky Temple. After a
+    // warp out of the title it is another number, and the stick tips the rider over before the race begins.
     canFlip = 0;
     flipped = 0;
     soundTimer = 0.0f;
