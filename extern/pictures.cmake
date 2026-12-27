@@ -11,7 +11,7 @@ if(JIBOLBA_AURORA)
   # jibolba_picture_program(NAME source...): the whole game with Aurora. Aurora's libraries are named here once more so that they stand before the stubs.
   function(jibolba_picture_program name)
     add_executable(${name} ${ARGN})
-    target_link_libraries(${name} PRIVATE port game_units game_glue console_libc ZLIB::ZLIB gx_main ${AURORA_LIBRARIES} null_sdk)
+    target_link_libraries(${name} PRIVATE port game_units game_glue console_libc gx_main ${AURORA_LIBRARIES} null_sdk)
     target_link_options(${name} PRIVATE ${SANITIZE_FLAGS})
   endfunction()
 
