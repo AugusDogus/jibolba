@@ -31,6 +31,8 @@ tools/check quick
 tools/cross --run
 ```
 
+`tools/package_linux.sh OUT` puts the player's program into a folder with the libraries that must lie beside it, for the computer that built it or one like it.
+
 On macOS (13 or newer, with Xcode, CMake and Ninja) the first two lines are the same, and the target `app` makes `Jibolba.app`. `tools/mac HOST`, started on Linux, builds and checks everything on a Mac that ssh reaches: the runs have to be those of Linux, the pictures those of the reference. Two systems can also be compared by hand:
 
 ```sh
