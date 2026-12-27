@@ -21,6 +21,7 @@ CActor::CActor(const TypeId& id) : CStageEntity(id) { CActor__Construct(this); }
 
 #if __GNUC__ >= 3
 #include "game/avatar.h"
+#include "game/particle.h"
 #include "game/world.h"
 extern "C" void Audio__ClearSourcesIn(CSoundMgr* self, const void* from, const void* to);
 extern "C" void ParticleMgr__KeepValuesIn(const void* from, const void* to);
@@ -41,6 +42,20 @@ static void LeaveAvatars(const CActor* actor)
         if (avatar->tetherTarget == actor) avatar->tetherTarget = 0;
     }
 }
+
+// Emitters that still follow a deleted actor keep its last place and speed. Scripts end theirs by the number in a variable, but a loaded game brings the number of another
+// session, and then nobody ends the emitter. The console reads the freed memory, in which those values stay for a while.
+static void LeaveEmitters(const CActor* actor)
+{
+    for (Emitter* e = (Emitter*)gParticleSystem.usedEmitters.head; e; e = e->next) {
+        const Vec3f** used[Emitter::kKept] = { &e->anchor, &e->vel, &e->aim, &e->axis, &e->target };
+        for (int i = 0; i < Emitter::kKept; i++) {
+            if (*used[i] < (const Vec3f*)(const void*)actor || *used[i] >= (const Vec3f*)(const void*)(actor + 1)) continue;
+            e->kept[i] = **used[i];
+            *used[i] = &e->kept[i];
+        }
+    }
+}
 #endif
 
 CActor::~CActor()
@@ -50,6 +65,7 @@ CActor::~CActor()
     ParticleMgr__KeepValuesIn(this, this + 1);
     ParticleMgr__KeepValuesIn(ts, (ts_Actor*)ts + 1);
     LeaveAvatars(this);
+    LeaveEmitters(this);
 #endif
     if (chains) BoneChainSet__Destroy(chains, 3);
     AnimMixer__Destroy(ts->mixer);

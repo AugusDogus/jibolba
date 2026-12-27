@@ -390,6 +390,10 @@ struct Emitter {
         if (flags & (kEmitterView0 << 3)) return 3;
         return -1;
     }
+#if __GNUC__ >= 3
+    enum { kKept = 5 };
+    Vec3f kept[kKept];              // of an actor that is gone (CActor::~CActor)
+#endif
 };
 SIZE_CHECK(Emitter, 0x110);
 OFFSET_CHECK(Emitter, anchor, 0x10);
