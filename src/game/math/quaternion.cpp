@@ -39,7 +39,8 @@ extern "C" void Quat__FromEulerDegrees(Quat* q, float x, float y, float z)
     q->w = cx * cc + sx * ss;
 }
 
-// Rotation by an angle in degrees about a unit axis. Returns nothing, although its callers declare an int.
+// Rotation by an angle in degrees about a unit axis. Returns nothing, although its callers declare an int: the console leaves in r3
+// what cosf had there. No caller reads it.
 extern "C" int Quat__FromAxisAngle(const Vec3f* axis, Quat* q, float angle)
 {
     float half = angle * 0.5f;
@@ -48,6 +49,9 @@ extern "C" int Quat__FromAxisAngle(const Vec3f* axis, Quat* q, float angle)
     Vec3f v = *axis * s;
     q->V() = v;
     q->w = c;
+#if __GNUC__ >= 3
+    return 0;
+#endif
 }
 
 // Product a * b with 8 multiplications. Bug: C needs b->y + b->z, so out->y is only right when b->z is 0
@@ -225,7 +229,11 @@ extern "C" Vec3f Vec3__RotateAboutAxis(float angle, const Vec3f& v, const Vec3f&
 
 // The constants of math/geom.h. They stand behind the functions above, which read them from memory.
 extern const F32 kPiSquared, kInvPiSquared, kInvPi;
+#if __GNUC__ >= 3
+extern const F32 degToRad GAME_SYMBOL("kDegToRad"), radToDeg GAME_SYMBOL("kRadToDeg");
+#else
 extern const F32 degToRad asm("kDegToRad"), radToDeg asm("kRadToDeg");      // math/geom.h has them without const
+#endif
 
 const F32 kPI = 3.14159265f;
 const F32 kTwoPI = kPI * 2.0f;
