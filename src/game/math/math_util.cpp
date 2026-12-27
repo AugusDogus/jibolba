@@ -54,17 +54,17 @@ static inline float MUL_SUB(float a, float b, float c) { return (float)((double)
 int MathUtil__FactorPolynomial(int degree, F32* a, F32* factors, F32* work, int maxIterations, float p, float q, float toleranceP, float toleranceQ)
 {
     int i;
-    while (degree > 0 && Abs(a[degree]) <= ROOT_EPSILON) degree--;
+    while (degree > 0 && !(Abs(a[degree]) > ROOT_EPSILON)) degree--;
     if (degree <= 0) return -2;
 
     // Roots at 0 are taken out first.
     int m = degree;
     int zeroRoots = 0;
-    while (Abs(a[0]) <= ROOT_EPSILON) {
+    if (!(Abs(a[0]) > ROOT_EPSILON)) do {       // the first test takes a NaN for small, the others do not
         zeroRoots++;
         for (i = 0; i < m; i++) a[i] = a[i + 1];
         m--;
-    }
+    } while (Abs(a[0]) <= ROOT_EPSILON);
 
     F32* b = work;
     F32* c = b + m + 1;
@@ -139,7 +139,11 @@ int MathUtil__SolveQuadratic(float p, float q, F32* root1, F32* root2, int wantC
         *root2 = 0.0f;
         return 1;
     }
+#if __GNUC__ >= 3
+    float disc = MUL_ADD(p, p, q * 4.0f);       // near a double root the last digit decides how many there are
+#else
     float disc = p * p + q * 4.0f;
+#endif
     if (!(disc >= 0.0f)) {
         if (wantComplex) {
             *root1 = p * 0.5f;
