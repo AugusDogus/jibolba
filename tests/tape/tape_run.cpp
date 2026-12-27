@@ -11,15 +11,12 @@
 //   --real                  the clock of the host instead of the counted one: the run takes as long as on the console and is never the same twice
 //   --gaps MS               prints each stretch of this length in which no thread could change and no callback come
 #include "game/functions.h"
-#include "game/avatar.h"
 #include "game/engine.h"
 #include "game/game_mgr.h"
 #include "game/level.h"
-#include "game/random.h"
 #include "game/world.h"
 #include "port/arena.h"
 #include "data/heap.h"
-#include "clib/rand.h"
 #include "probe/unit_order.h"
 #include "sdk/dvd.h"
 #include "sdk/null_functions.h"
@@ -27,6 +24,7 @@
 #include "sdk/os_time.h"
 #include "sdk/pad.h"
 #include "sdk/vi.h"
+#include "state_line.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
@@ -113,15 +111,6 @@ FILE* Create(const char* name, const char* head)
     return f;
 }
 
-void WriteState()
-{
-    fprintf(sState, "%lld\t%d\t%u\t%u\t%08X\t%08X\t%d", gRetraces, gTime.frame, gTime.now, gTime.ms, gRandom.seed, gRandNext, gGame ? (int)gGame->setup.level : -1);
-    if (gWorld && gWorld->players[0]) {
-        const Vec3f& p = gWorld->players[0]->CActor::pos;
-        fprintf(sState, "\t%.9g\t%.9g\t%.9g\n", p.x, p.y, p.z);
-    } else fprintf(sState, "\t-\t-\t-\n");
-}
-
 __attribute__((no_sanitize("address"))) void WriteHash()        // it reads freed memory as well
 {
     enum { kWords = (40 << 20) / 8 };       // the game uses 26 MB at most
@@ -151,7 +140,7 @@ __attribute__((no_sanitize("address"))) void WriteHash()        // it reads free
 
 void OnRetrace()
 {
-    WriteState();
+    StateLine__Write(sState);
     if (sHash && gRetraces % sOptions.hashEvery == 0) WriteHash();
     if (gGame) gGame->idleTime = 0;         // the title screen starts no movies by itself
     if (gGame && !gWorld && sOptions.start) gGame->setup.state = SETUP_LEVEL;
@@ -186,7 +175,7 @@ int main(int argc, char** argv)
     }
     Disc__Open(sOptions.image);
     Disc__HideMovies();
-    sState = Create("state.tsv", "retrace\tframe\tnow\tms\tgRandom\trand\tlevel\tx\ty\tz");
+    sState = Create("state.tsv", STATE_LINE_HEAD);
     DiscLog__Open(Create("files.tsv", DISC_LOG_HEAD));
     if (sOptions.hashEvery > 0) sHash = Create("hash.tsv", "retrace\tarena");
     if (sOptions.record) Pad__Record(&sRecorded);

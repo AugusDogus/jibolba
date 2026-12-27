@@ -1,0 +1,15 @@
+# place_run: picture_run with the logged units of the game (tests/scripts/scripts.cmake), for places.py. Not part of the normal build:
+#   cmake --build build/native/opt --target place_run
+if(NOT TARGET script_run OR NOT TARGET picture_run)
+  return()
+endif()
+add_executable(place_run EXCLUDE_FROM_ALL tests/aurora/picture_run.cpp tests/scripts/script_log.cpp tests/scripts/silent_voices.cpp $<TARGET_OBJECTS:port>)
+foreach(property INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
+  get_target_property(value script_run ${property})
+  set_property(TARGET place_run PROPERTY ${property} "${value}")
+endforeach()
+target_compile_definitions(place_run PRIVATE WITH_SCRIPT_LOG)
+target_link_options(place_run PRIVATE ${SANITIZE_FLAGS})
+get_target_property(libraries script_run LINK_LIBRARIES)
+list(REMOVE_ITEM libraries null_sdk)
+target_link_libraries(place_run PRIVATE ${libraries} gx_main ${AURORA_LIBRARIES} null_sdk)

@@ -1,11 +1,15 @@
 // Runs the game from its own main with an input tape, like tape_run, with Aurora behind its GX calls and without a window, and writes pictures.
-//   picture_run IMAGE TAPE LAST_RETRACE OUT [options]       OUT/f01234.ppm: the first picture that the game ends at or after this retrace
-//   --shots R,R,...         the retraces
+//   picture_run IMAGE TAPE LAST_RETRACE OUT [options]       OUT/state.tsv: a line for each retrace, OUT/f01234.ppm: pictures
+//   --shots R,R-R,...       R: the first picture that the game ends at or after this retrace, f and this number. R-R: all pictures that it ends in this
+//                           time, f and the retrace in which each ends. The console shows a picture 2 or more retraces after its end
 //   --level LEVEL           starts in this level instead of with the title
 //   --goto LEVEL RETRACE    changes to a level at this retrace, as the reference does
 //   --size WIDTH HEIGHT     of the pictures, default 640 480
 //   --cache FOLDER          for compiled pipelines; must exist
+// place_run is the same with the logged units of the game (tests/scripts), for comparisons with the reference (places.py): state.tsv has all random numbers, and
+//   --old-memory N,N,...    these enemies (CActor::serial) do not begin, because on the console old memory was in their state (tests/state/state_run.cpp)
 #include "game/functions.h"
+#include "game/actor.h"
 #include "game/engine.h"
 #include "game/game_mgr.h"
 #include "game/level.h"
@@ -17,8 +21,13 @@
 #include "sdk/os_thread.h"
 #include "sdk/pad.h"
 #include "sdk/vi.h"
-#include <algorithm>
-#include <chrono>
+#include "tests/scripts/silent_voices.h"
+#ifdef WITH_SCRIPT_LOG
+#include "tests/scripts/script_log.h"
+#else
+#include "tests/tape/state_line.h"
+#endif
+#include <set>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
@@ -34,12 +43,31 @@ const char* sStart;
 const char* sLevel;
 int sWarp = -1, sLast;
 std::string sOut;
-std::vector<int> sShots;
-size_t sNext;
+struct Shots { int first, last; bool all; };
+std::vector<Shots> sShots;
 InputTape sTape;
 int sPictures;
 
 [[noreturn]] void Fail(const std::string& why) { fprintf(stderr, "picture_run: %s\n", why.c_str()); _exit(2); }
+
+#ifdef WITH_SCRIPT_LOG
+std::set<int> sOldMemory;
+void StartState() { ScriptLog__Start(sOut); }
+void WriteState() { ScriptLog__Retrace(); }
+void WriteWarp(bool begins) { if (begins) ScriptLog__Event("goto", sLevel); gScriptLogQuiet = begins; }     // one event, not the one of the call
+void EndState() { ScriptLog__Stop(); }
+#else
+FILE* sState;
+void StartState()
+{
+    sState = fopen((sOut + "/state.tsv").c_str(), "w");
+    if (!sState) Fail(sOut + "/state.tsv cannot be written. The folder has to be there.");
+    fputs(STATE_LINE_HEAD "\n", sState);
+}
+void WriteState() { StateLine__Write(sState); }
+void WriteWarp(bool) {}
+void EndState() { if (fclose(sState)) Fail("state.tsv could not be written to its end"); }
+#endif
 
 double Seconds(clockid_t clock) { timespec t; clock_gettime(clock, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
 
@@ -61,12 +89,39 @@ void Write(const gx_main::Picture& picture, int retrace)
     fclose(out);
 }
 
+void AddShots(const char* text)
+{
+    for (char* p = (char*)text; *p; ) {
+        Shots s;
+        s.first = s.last = strtol(p, &p, 10);
+        s.all = *p == '-';
+        if (s.all) s.last = strtol(p + 1, &p, 10);
+        sShots.push_back(s);
+        if (*p == ',') p++;
+        else if (*p) Fail("--shots wants numbers, or two with a - between them");
+    }
+}
+
+// The number of the file for the picture that ends now, -1 for none.
+int Wanted()
+{
+    for (size_t i = 0; i < sShots.size(); i++) {
+        Shots s = sShots[i];
+        if (gRetraces < s.first || (s.all && gRetraces > s.last)) continue;
+        if (s.all) return (int)gRetraces;
+        sShots.erase(sShots.begin() + i);
+        return s.first;
+    }
+    return -1;
+}
+
 void OnEndPicture()
 {
-    if (sNext < sShots.size() && gRetraces >= sShots[sNext]) {
+    int number = Wanted();
+    if (number >= 0) {
         gx_main::Picture picture;
         if (!gx_main::EndPictureAndRead(&picture)) Fail("a picture could not be read");
-        Write(picture, sShots[sNext++]);
+        Write(picture, number);
     } else gx_main::EndPicture();
     static double wall, cpu;
     if (sPictures++ % 100 == 0) {
@@ -82,6 +137,7 @@ void OnEndPicture()
 
 void OnRetrace()
 {
+    WriteState();
     if (gGame) gGame->idleTime = 0;         // the title screen starts no movies by itself
     if (gGame && !gWorld && sStart) gGame->setup.state = SETUP_LEVEL;
     if (gRetraces == sWarp) {
@@ -89,22 +145,32 @@ void OnRetrace()
         int level = FindLevel(sLevel);
         SaveGame__CancelRestore(gGame->saveGame, level);
         CWorld__StartVolumeFade(gWorld, 1, 0.75f);
+        WriteWarp(true);
         CWorld__ChangeLevel(gWorld, level, 0);
+        WriteWarp(false);
     }
     if (gRetraces == sLast) {
         NullFunctions__Report();
         printf("finished after %d pictures\n", sPictures);
         fflush(stdout);
+        EndState();
         _exit(0);
     }
 }
 }
 
+#ifdef WITH_SCRIPT_LOG
+void ScriptLog__OldMemory(CActor* enemy, S32& phase)
+{
+    if (phase == 0 && gRetraces >= sWarp && sOldMemory.count(enemy->serial)) phase = -1;
+}
+#endif
+
 int main(int argc, char** argv)
 {
     UnitOrder__Check();
     setvbuf(stdout, 0, _IOLBF, 0);
-    if (argc < 5) Fail("usage: picture_run IMAGE TAPE LAST_RETRACE OUT [--shots R,R] [--level LEVEL] [--goto LEVEL RETRACE] [--size WIDTH HEIGHT] [--cache FOLDER]");
+    if (argc < 5) Fail("usage: picture_run IMAGE TAPE LAST_RETRACE OUT [--shots R,R-R] [--level LEVEL] [--goto LEVEL RETRACE] [--size WIDTH HEIGHT] [--cache FOLDER]");
     sLast = atoi(argv[3]);
     sOut = argv[4];
     gx_main::Settings settings;
@@ -116,19 +182,22 @@ int main(int argc, char** argv)
         else if (a == "--goto") { sLevel = next(); sWarp = atoi(next()); }
         else if (a == "--size") { settings.width = atoi(next()); settings.height = atoi(next()); }
         else if (a == "--cache") settings.folder = next();
-        else if (a == "--shots") {
-            for (char* p = next(); *p; ) { sShots.push_back(strtol(p, &p, 10)); if (*p == ',') p++; else if (*p) Fail("--shots wants numbers"); }
-            std::sort(sShots.begin(), sShots.end());
-        } else Fail("unknown option " + a);
+        else if (a == "--shots") AddShots(next());
+#ifdef WITH_SCRIPT_LOG
+        else if (a == "--old-memory") { for (char* p = next(); *p; ) { sOldMemory.insert(strtol(p, &p, 10)); if (*p == ',') p++; else if (*p) Fail("--old-memory wants numbers"); } }
+#endif
+        else Fail("unknown option " + a);
     }
     std::string error = sTape.Load(argv[2]);
     if (!error.empty()) Fail(error);
     Pad__Play(&sTape);
+    StartState();
     Disc__Open(argv[1]);
     Disc__HideMovies();
     if (!gx_main::Start(settings) || !gx_main::BeginPicture()) return 1;
     gx_main::OnEndPicture(OnEndPicture);
     Retrace__On(kRetraceTest, OnRetrace);
+    SilentVoices__Start();
     if (sStart) {
         gSkipTitle = 1;
         gLevelRequest.level = FindLevel(sStart);
