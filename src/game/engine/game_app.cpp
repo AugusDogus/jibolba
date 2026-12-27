@@ -2,11 +2,21 @@
 #include "game/functions.h"
 #include "game/inline/clock.h"
 
+#if __GNUC__ >= 3
+static inline S32 ReadRecordedWord(const char* p) { const U8* b = (const U8*)p; return b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
+#endif
+
 extern "C" {
 // Copies the recorded state of the input device and returns its size. The copy starts one word into the device and is
 // one word too long at the end: it overwrites the vtable pointer, which this compiler puts behind the members.
 int GameApp__ReadRecordedInput(GameApp* self, char* data) {
+#if __GNUC__ >= 3
+    // The members from the second one on, big-endian; the word for the vtable pointer is left out.
+    S32* to = &self->recordDevice->keys[0].now;
+    for (int i = 0; i < 0xE4 / 4; i++) to[i] = ReadRecordedWord(data + i * 4);
+#else
     CopyBytes((char*)self->recordDevice + 4, data, 0xE8);
+#endif
     return 0xE8;
 }
 
@@ -28,7 +38,11 @@ void GameApp__PlaybackRecordedFrameTime(GameApp* self) {
         self->recordPos = timePos;
         char* next = cursor + size;
         self->recordCursor = next;
+#if __GNUC__ >= 3
+        int time = ReadRecordedWord(cursor + size);
+#else
         int time = *(S32*)(cursor + size);
+#endif
         gRecordedTime = time;
         self->recordCursor = next + 4;
         self->recordPos = timePos + 4;
