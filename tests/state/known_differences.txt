@@ -120,6 +120,8 @@ CExploder.spawnFloaters	*	*	set to 0 on the host; the console does not set it be
 CRope.autoSwingStrength	*	*	set to 0 on the host; the console does not set it before it is needed
 CRope.targetHeading	*	*	set to 0 on the host; the console does not set it before it is needed
 AvatarRoamTuning.air	*	*	set to 0 on the host; the console does not set it before it is needed
+ButtonHint.on	*	*	set to 0 on the host; the console does not set it before it is needed
+DinkyTemple.*	*	*	set to 0 on the host; the console does not set it before it is needed
 MoverNavigator.unk_58	*	*	never set in this object: leftover of the memory or the stack from which it was copied
 AnimMixerEntry.handle[]	*	*	never set in this object: leftover of the memory or the stack from which it was copied
 ModelBoneChain.colliders	*	*	never set in this object: leftover of the memory or the stack from which it was copied

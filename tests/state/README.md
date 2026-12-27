@@ -29,4 +29,6 @@ MOMENTS="loaded f2000" tests/state/check.sh ST1D1      # the images of the refer
 
 `build/state/TAPE/MOMENT.tsv` has every difference with an example of its path, both values and the address in the image; at its end the pointers to things of unknown type and the blocks whose numbers of elements do not agree. A member that shows up at `loaded` is the most useful one: nothing has been computed for long. If hundreds appear at once, look for the first call that differs with `tests/scripts/run.sh`.
 
+If a member differs because the host now sets it to 0 where the console leaves old memory, add it to the line "set to 0 on the host" after a look at the code. If a repair takes a difference away, `check.sh` says which lines are not needed; a few of them come and go with the addresses of the run.
+
 It does not see: what only `void*` leads to, 2 MB of 19 MB of the heap that no pointer with a type reaches, the inside of images, sounds and display lists, and records in free lists.
