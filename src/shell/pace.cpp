@@ -108,10 +108,10 @@ void HandOver()
     Learn();
     if (!sKeeps) Show(TimeOf(sBegan));
     else {
-        // If the computer or its graphics card is not fast enough for 60 pictures, those of the game go first, or the game would become slow. Now and then it
-        // is tried again.
+        // If the computer or its graphics card is not fast enough for 60 pictures, those of the game go first, or the game would become slow. Soon it is tried
+        // again. A single step may take longer than its two retraces: the next ones catch up.
         long long from = Now();
-        bool between = gx_between::End() && sWaiting.size() < 2 && from + sSixtyTakes < TimeOf(sBegan) + kMostDelay + 4 * kMillisecond;
+        bool between = gx_between::End() && sWaiting.size() < 2 && from + sSixtyTakes < TimeOf(sBegan) + 2 * kRetrace + 12 * kMillisecond;
         if (between) {
             Begin();
             gx_between::SendBetween();
@@ -121,7 +121,7 @@ void HandOver()
         Begin();
         gx_between::SendReal();
         Show(TimeOf(sBegan) + kRetrace);
-        sSixtyTakes += between ? (Now() - from - sSixtyTakes) / 8 : -sSixtyTakes / 32;
+        sSixtyTakes += between ? (Now() - from - sSixtyTakes) / 8 : -sSixtyTakes / 8;
     }
     if (sSixty && !sKeeps) gx_between::Forget();
     sKeeps = sSixty;
