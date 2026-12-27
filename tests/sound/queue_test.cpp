@@ -14,7 +14,7 @@ struct Case {
     double clock;                   // the device's second lasts so many real ones
     double gameSpeed;               // retraces come at 59.94 * this
     double jitter;                  // seconds by which a retrace may be late, by chance
-    double stallEvery, stall;       // seconds; what is later than three retraces is not made good, as in src/shell/pace.cpp
+    double stallEvery, stall;       // seconds; less than 0: half of it to all of it, by chance. What is later than three retraces is not made good, as in src/shell/pace.cpp
     bool silent;                    // nothing to hear
     int gaps;                       // expected
     double slowest, fastest;        // limits of the speed after 5 s
@@ -28,6 +28,7 @@ const Case kCases[] = {
     { "192 kHz", 60, 192000, 4096, 1, 1, 0.005, 0, 0, false, 0, 0.99, 1.01 },
     { "50 ms late every 7 s", 300, 48000, 1024, 1.0002, 1, 0.004, 7, 0.05, false, 1, 0.6, 1.016 },
     { "a game at 85 %", 120, 48000, 1024, 1, 0.85, 0, 0, 0, false, 0, 0.75, 1 },
+    { "60 to 120 ms late, often", 120, 48000, 1024, 1, 1, 0.01, 0.6, -0.12, false, 5, 0.5, 1.016 },
     { "300 ms late every 20 s", 119, 48000, 1024, 1, 1, 0, 20, 0.3, false, 5, 0.7, 1.016 },
     { "the same in silence", 119, 48000, 1024, 1, 1, 0, 20, 0.3, true, 0, 0.7, 1.016 },
 };
@@ -83,7 +84,7 @@ void Run(const Case& c)
         if (nextRetrace <= nextPiece) {
             for (due += 16.6833 / 5; due >= 1; due--) tone.Put(queue, c.silent);
             double at = start + ++number * retrace, came = std::max(at + c.jitter * Chance(), nextRetrace);
-            if (came > stall) { came += c.stall; stall += c.stallEvery; }
+            if (came > stall) { came += c.stall < 0 ? -c.stall * (1 + Chance()) / 2 : c.stall; stall += c.stallEvery; }
             if (came - at > 3 / 59.94) start += came - at;
             nextRetrace = came;
         } else {

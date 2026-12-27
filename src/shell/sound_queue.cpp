@@ -11,7 +11,7 @@ constexpr double kShortGap = 0.06;
 constexpr double kSettle = 4;               // seconds in which a wrong amount is made good
 constexpr double kMostDrift = 0.01;         // the clocks of computer and device; more is not a clock
 constexpr double kMostCorrection = 0.005;   // on top of it, a twelfth of a semitone
-constexpr double kLow = 0.025, kMostSlowing = 0.4;  // with less than kLow left it goes slower: a game that is too slow sounds lower before it breaks off
+constexpr double kLow = 0.025, kMostSlowing = 0.4;  // with less than this left it goes slower: a game that is too slow sounds lower before it breaks off
 constexpr double kSpeedChange = 4;          // per second
 constexpr int kFadeOut = SoundQueue::kPairsPerSecond / 200, kFadeIn = SoundQueue::kPairsPerSecond / 50;
 constexpr int kQuiet = 32;                  // of 32,768
@@ -62,7 +62,8 @@ double SoundQueue::Speed(double seconds)
     const double off = level_ - aim_;
     drift_ = std::clamp(drift_ + std::clamp(off, -0.04, 0.04) * seconds / (4 * kSettle * kSettle), -kMostDrift, kMostDrift);
     double speed = 1 + drift_ + std::clamp(off / kSettle, -kMostCorrection, kMostCorrection);
-    if (left < kLow) speed -= kMostSlowing * (1 - std::max(left, 0.0) / kLow);
+    const double low = kLow + (aim_ - least_);      // earlier where gaps have shown that the game is often late
+    if (left < low) speed -= kMostSlowing * (1 - std::max(left, 0.0) / low);
     return speed_ = std::clamp(speed, speed_ - kSpeedChange * seconds, speed_ + kSpeedChange * seconds);
 }
 
