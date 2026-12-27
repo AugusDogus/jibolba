@@ -11,6 +11,17 @@
 #include "game/scene.h"
 #include "game/script.h"
 
+// An AnimPlayer in a saved game.
+struct SavedPlayer {
+    U16 frame;
+    S16 blendLeft;
+    S16 blend;
+    S16 rate;
+    U32 flags;
+    U32 unused[2];              // the console has room for the two animations here
+};
+HOST_SIZE_CHECK(SavedPlayer, 0x14);
+
 // What SaveRestore saves. The state of the scripts follows at kActorRecordSize.
 struct ActorRecord {
     Vec3f pos;
@@ -20,7 +31,7 @@ struct ActorRecord {
     F32 deathDelay;             // 0x48
     U32 deathEvents;            // 0x4C
     S32 instanceHead;           // 0x50, type, state and flags of the instance
-    AnimPlayer players[4];      // 0x54, without the animations
+    SavedPlayer players[4];     // 0x54
     S32 playing[4];             // 0xA4, not zero if the player had an animation
     S32 startedAnim[4];         // 0xB4
     S32 startedFrame[4];        // 0xC4
@@ -28,11 +39,9 @@ struct ActorRecord {
     S32 scriptSize;             // 0xE4
     U32 ignoreActor;            // 0xE8, saveKey of the actor
     S32 holdCount;              // 0xEC
-    U32 deleteWhenUnlisted : 1; // 0xF0
-    U32 dying : 1;
-    U32 active : 1;
+    BITS4(U32 deleteWhenUnlisted : 1, U32 dying : 1, U32 active : 1, U32 : 29)      // 0xF0
 };
-SIZE_CHECK(ActorRecord, 0xF4);
+HOST_SIZE_CHECK(ActorRecord, 0xF4);
 enum { kActorRecordSize = 0x100 };
 
 S32 gDrawActorDebug = 0;                // debug switch: draws the axes and the box of every actor
@@ -485,8 +494,20 @@ int CActor::GetSaveSize()
     return CActor__GetRecordSize(this) + size;
 }
 
-// Type, state and flags of an instance as one word.
+// Type, state and flags of an instance as one word, the type in its high byte.
+#if __GNUC__ >= 3
+static inline S32 GetInstanceHead(const Instance* instance) { return (U32)instance->type << 24 | instance->state << 16 | instance->flags; }
+static inline void SetInstanceHead(Instance* instance, U32 head)
+{
+    instance->type = head >> 24;
+    instance->state = head >> 16;
+    instance->flags = head;
+}
+#else
 static inline S32& InstanceHead(Instance* instance) { return *(S32*)&instance->type; }
+#define GetInstanceHead(instance) InstanceHead(instance)
+#define SetInstanceHead(instance, head) (InstanceHead(instance) = (head))
+#endif
 
 // Saves or restores the actor. The script can restore itself: its scripts and animations are only restored here if its entry
 // point before the restoring returns -2 or does not exist.
@@ -505,7 +526,7 @@ int CActor::SaveRestore(void* data, int save)
         record->deleteWhenUnlisted = deleteWhenUnlisted;
         record->dying = dying;
         record->active = active;
-        record->instanceHead = InstanceHead(ts);
+        record->instanceHead = GetInstanceHead(ts);
         record->scriptSize = 0;
         record->ignoreActor = 0;
         CActor* ignored = ignoreActor;
@@ -519,7 +540,7 @@ int CActor::SaveRestore(void* data, int save)
             record->players[i].blend = instance->players[i].blend;
             record->players[i].blendLeft = instance->players[i].blendLeft;
             record->players[i].frame = instance->players[i].frame;
-            record->playing[i] = (AddrBits)instance->players[i].current;
+            record->playing[i] = PORT_IS_SET(instance->players[i].current);
         }
         record->scriptSize = AnimScript__SaveState(ts, (SavedThread*)((char*)record + CActor__GetRecordSize(this)));
     } else {
@@ -533,7 +554,7 @@ int CActor::SaveRestore(void* data, int save)
         deleteWhenUnlisted = record->deleteWhenUnlisted;
         dying = record->dying;
         active = record->active;
-        InstanceHead(ts) = record->instanceHead;
+        SetInstanceHead(ts, record->instanceHead);
         ignoreActor = 0;
         if (record->ignoreActor) ignoreActor = (CActor*)CActorMgr__FindBySaveKey(record->ignoreActor);
         UpdateInstanceMatrix();

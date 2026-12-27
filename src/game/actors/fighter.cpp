@@ -21,13 +21,10 @@ struct FighterRecord {
     U32 weaponType;             // 0x08, kWeaponNone: nothing selected
     U32 weaponPart;             // 0x0C
     Vec3f fireTarget;           // 0x10
-    unsigned weaponEnabled : 1; // 0x1C
-    unsigned disableOnHit : 1;
-    unsigned firePending : 1;
-    unsigned fireLob : 1;
-    unsigned hasFireTarget : 1;
+    BITS2(BITS5(unsigned weaponEnabled : 1, unsigned disableOnHit : 1, unsigned firePending : 1, unsigned fireLob : 1, unsigned hasFireTarget : 1),
+        unsigned : 27)          // 0x1C
 };
-SIZE_CHECK(FighterRecord, 0x20);
+HOST_SIZE_CHECK(FighterRecord, 0x20);
 
 static inline Weapon* SelectedWeapon(CFighter* self) { return (Weapon*)WeaponInventory__GetCurrent(&self->weapons, 1); }
 static inline U32 NumSlots() { return kWeaponNone; }

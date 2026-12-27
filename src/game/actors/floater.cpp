@@ -14,19 +14,15 @@ struct FloaterRecord {
     S32 magic;
     F32 moveSpeed;
     S32 size;
-    U32 stationary : 1;
-    U32 followingPath : 1;
-    U32 hasPath : 1;
-    U32 hasMove : 1;
-    U32 movingToPos : 1;
+    BITS2(BITS5(U32 stationary : 1, U32 followingPath : 1, U32 hasPath : 1, U32 hasMove : 1, U32 movingToPos : 1), U32 : 27)
 };
-SIZE_CHECK(FloaterRecord, 0x10);
+HOST_SIZE_CHECK(FloaterRecord, 0x10);
 
 struct SavedFloaterMove {
     FloaterMove move;
     S32 unused[3];
 };
-SIZE_CHECK(SavedFloaterMove, 0x50);
+HOST_SIZE_CHECK(SavedFloaterMove, 0x50);
 
 CFloater::CFloater() : CSimple(kClass_Floater[0]) {
     pushHint = kHintJuggernaut;

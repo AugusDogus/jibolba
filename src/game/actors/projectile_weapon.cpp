@@ -35,12 +35,9 @@ struct MissileRecord {
     S32 carried;                    // 0x28, the same
     BallisticPath path;             // 0x2C
     F32 waterHeight;                // 0x68
-    unsigned dead : 1;              // 0x6C
-    unsigned hit : 1;
-    unsigned checkWater : 1;
-    unsigned inWater : 1;
+    BITS5(unsigned dead : 1, unsigned hit : 1, unsigned checkWater : 1, unsigned inWater : 1, unsigned : 28)        // 0x6C
 };
-SIZE_CHECK(MissileRecord, 0x70);
+HOST_SIZE_CHECK(MissileRecord, 0x70);
 
 extern "C" int CMissile__GetRecordSize(CMissile* self) { return sizeof(MissileRecord); }
 

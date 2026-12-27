@@ -41,31 +41,14 @@ struct SimpleRecord {
     F32 carrierBoneBlend;           // 0xD0
     S32 collisionParticipating;
     S32 ignoredActorKey;            // 0xD8
-    U32 rotatingToX : 1;            // 0xDC
-    U32 rotatingToY : 1;
-    U32 rotatingToZ : 1;
-    U32 rotateDelayed : 1;
-    U32 turned : 1;
-    U32 scaled : 1;
-    U32 flat : 1;
-    U32 scaling : 1;
-    U32 scaleDelayed : 1;
-    U32 shifted : 1;
-    U32 shiftIsLocal : 1;
-    U32 unused : 1;
-    U32 envActiveLocked : 1;
-    U32 envActive : 1;
-    U32 hasTarget : 1;
-    U32 touched : 1;
-    U32 hasAttributes : 1;
-    U32 skipScatterUpdate : 1;
-    U32 phase1Enabled : 1;
-    U32 phase2Enabled : 1;
-    U32 phase3Enabled : 1;
-    U32 onActiveList : 1;           // saved, but not restored
-    U32 alwaysOnStage : 1;
+    // 0xDC; onActiveList is saved, but not restored
+    BITS5(BITS5(U32 rotatingToX : 1, U32 rotatingToY : 1, U32 rotatingToZ : 1, U32 rotateDelayed : 1, U32 turned : 1),
+        BITS5(U32 scaled : 1, U32 flat : 1, U32 scaling : 1, U32 scaleDelayed : 1, U32 shifted : 1),
+        BITS5(U32 shiftIsLocal : 1, U32 unused : 1, U32 envActiveLocked : 1, U32 envActive : 1, U32 hasTarget : 1),
+        BITS5(U32 touched : 1, U32 hasAttributes : 1, U32 skipScatterUpdate : 1, U32 phase1Enabled : 1, U32 phase2Enabled : 1),
+        BITS4(U32 phase3Enabled : 1, U32 onActiveList : 1, U32 alwaysOnStage : 1, U32 : 9))
 };
-SIZE_CHECK(SimpleRecord, 0xE0);
+HOST_SIZE_CHECK(SimpleRecord, 0xE0);
 OFFSET_CHECK(SimpleRecord, targetAlpha, 0xAC);
 OFFSET_CHECK(SimpleRecord, carrierKey, 0xC8);
 OFFSET_CHECK(SimpleRecord, ignoredActorKey, 0xD8);

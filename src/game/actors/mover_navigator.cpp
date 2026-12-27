@@ -432,6 +432,86 @@ extern "C" void MoverNavigator__CollectIgnored(MoverNavigator* nav)
     for (; count < 3; count++) nav->ignore[count] = 0;
 }
 
+#if __GNUC__ >= 3
+// The console saves a navigator as it lies in its memory. The save keys of the owner and the target stand in place of their addresses; the other
+// addresses mean nothing in a saved game.
+struct NavigatorRecord {
+    U32 owner;                      // CActor::saveKey
+    S32 state;
+    U32 target;                     // the same, 0 for none
+    U32 targetPoint;                // an address, as the next two
+    Vec3f waypoint;                 // 0x10
+    Vec3f targetPos;
+    Vec3f targetAdjust;
+    F32 radius;                     // 0x34
+    F32 radiusSq;
+    U32 auxIgnore[2];
+    U32 ignore[3];
+    F32 speed;                      // 0x50
+    F32 turnSpeed;
+    U32 unk_58;
+    S32 moveAnim;
+    S32 turnLeftAnim;
+    S32 turnRightAnim;
+    S32 blocked;
+    S32 probed;
+    Vec3f probe;                    // 0x70
+    S32 moveWhileTurning;
+    S32 stopAtRadius;
+    S32 snapToRadius;
+    S32 unk_88;
+    S32 avoidObstacles;
+    S32 detour;                     // 0x90
+    S32 detourPositive;
+    S32 waypointMoved;
+    S32 leadTarget;
+    S32 cliffCheck;
+};
+HOST_SIZE_CHECK(NavigatorRecord, 0xA4);
+
+#define COPY(member) { if (save) record->member = nav->member; else nav->member = record->member; }
+// Saves or restores the navigator. After it has been restored it ignores its target only.
+extern "C" int MoverNavigator__Serialize(MoverNavigator* nav, MoverNavigator* data, int save)
+{
+    NavigatorRecord* record = (NavigatorRecord*)(void*)data;
+    if (save) {
+        memset(record, 0, sizeof(NavigatorRecord));
+        record->owner = nav->owner->saveKey;
+        if (nav->target) record->target = nav->target->saveKey;
+    } else {
+        nav->owner = (CSimple*)CActorMgr__FindBySaveKey(record->owner);
+        nav->target = (CActor*)CActorMgr__FindBySaveKey(record->target);
+        nav->targetPoint = 0;
+        memset(nav->auxIgnore, 0, sizeof(nav->auxIgnore));
+        MoverNavigator__CollectIgnored(nav);
+    }
+    COPY(state)
+    COPY(waypoint)
+    COPY(targetPos)
+    COPY(targetAdjust)
+    COPY(radius)
+    COPY(radiusSq)
+    COPY(speed)
+    COPY(turnSpeed)
+    COPY(moveAnim)
+    COPY(turnLeftAnim)
+    COPY(turnRightAnim)
+    COPY(blocked)
+    COPY(probed)
+    COPY(probe)
+    COPY(moveWhileTurning)
+    COPY(stopAtRadius)
+    COPY(snapToRadius)
+    COPY(avoidObstacles)
+    COPY(detour)
+    COPY(detourPositive)
+    COPY(waypointMoved)
+    COPY(leadTarget)
+    COPY(cliffCheck)
+    return PORT_IS_SET(nav->target);        // the console leaves this pointer in r3; nobody reads it
+}
+#undef COPY
+#else
 // Saves or restores the whole navigator. The record holds the save keys of the owner and the target.
 extern "C" int MoverNavigator__Serialize(MoverNavigator* nav, MoverNavigator* record, int save)
 {
@@ -446,3 +526,4 @@ extern "C" int MoverNavigator__Serialize(MoverNavigator* nav, MoverNavigator* re
         nav->target = (CActor*)CActorMgr__FindBySaveKey(*(S32*)&nav->target);
     }
 }
+#endif

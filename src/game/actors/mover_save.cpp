@@ -11,6 +11,7 @@ extern char CStageEntity__vtable[], CQuery__vtable[], CQueryXZ__vtable[];   // t
 }
 
 enum { kMoverRecordMagic = 0x12345678 };
+enum { kNavigatorRecordSize = 0xA4 };      // what MoverNavigator__Serialize saves: the size of a MoverNavigator on the console
 
 // Saved state of a mover, in front of the record of CFloater.
 struct MoverRecord {
@@ -27,19 +28,13 @@ struct MoverRecord {
     S32 unk_60;                     // written as 0, never read
     U32 mount;                      // 0x64, CActor::saveKey, 0 for none
     U32 ignoreSupport;              // 0x68, the same
-    U32 frictionEnabled : 1;        // 0x6C
-    U32 ignoreGroundCol : 1;
-    U32 hasNavigator : 1;           // a MoverNavigator follows
-    U32 keepAwayFromWall : 1;
-    U32 allowDisplace : 1;
-    U32 onGround : 1;
-    U32 noCliffFalls : 1;
-    U32 planeFitAlwaysVertical : 1;
-    U32 positionLocked : 1;
-    U32 playerDisplace : 1;
+    // 0x6C; hasNavigator: the record of a MoverNavigator follows
+    BITS3(BITS5(U32 frictionEnabled : 1, U32 ignoreGroundCol : 1, U32 hasNavigator : 1, U32 keepAwayFromWall : 1, U32 allowDisplace : 1),
+        BITS5(U32 onGround : 1, U32 noCliffFalls : 1, U32 planeFitAlwaysVertical : 1, U32 positionLocked : 1, U32 playerDisplace : 1),
+        U32 : 22)
     S32 pushedHint;                 // 0x70
 };
-SIZE_CHECK(MoverRecord, 0x74);
+HOST_SIZE_CHECK(MoverRecord, 0x74);
 
 static inline void SetXYZ(Vec3f& v, float x, float y, float z) { v.SetX(x); v.SetY(y); v.SetZ(z); }
 static inline float SquaredLength(const Vec3f& v) { const Vec3f& s = (v * v).Ref(); return s.X() + s.Y() + s.Z(); }
@@ -276,7 +271,7 @@ extern "C" void CMover__Dropped4(CMover* self, Vec3f* out)
 extern "C" int CMover__OwnSaveSize(CMover* self)
 {
     int size = sizeof(MoverRecord);
-    if (self->navigator) size = sizeof(MoverRecord) + sizeof(MoverNavigator);
+    if (self->navigator) size = sizeof(MoverRecord) + kNavigatorRecordSize;
     return Align16(size);
 }
 
@@ -313,7 +308,7 @@ int CMover::SaveRestore(void* data, int save)
         if (navigator) {
             record->hasNavigator = 1;
             MoverNavigator__Serialize(navigator, (MoverNavigator*)((char*)record + size), 1);
-            size = sizeof(MoverRecord) + sizeof(MoverNavigator);
+            size = sizeof(MoverRecord) + kNavigatorRecordSize;
         }
         size = Align16(size);
         CFloater::SaveRestore((char*)record + size, save);
@@ -345,7 +340,7 @@ int CMover::SaveRestore(void* data, int save)
             MoverNavigator* saved = (MoverNavigator*)((char*)record + sizeof(MoverRecord));
             if (!navigator) CMover__EnsureNavigator(this);
             MoverNavigator__Serialize(navigator, saved, 0);
-            size = sizeof(MoverRecord) + sizeof(MoverNavigator);
+            size = sizeof(MoverRecord) + kNavigatorRecordSize;
         } else {
             if (navigator) delete navigator;
             navigator = 0;

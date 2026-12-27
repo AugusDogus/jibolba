@@ -47,10 +47,7 @@ struct PickupRecord {
     U8 unk_18;                          // CPickup::unk_5E8
     char unk_19[7];
     U32 holder;                         // 0x20, its saveKey, 0 for none
-    unsigned taken : 1;                 // 0x24
-    unsigned landed : 1;
-    unsigned breakable : 1;
-    unsigned fuseLit : 1;
+    BITS5(unsigned taken : 1, unsigned landed : 1, unsigned breakable : 1, unsigned fuseLit : 1, unsigned : 28)     // 0x24
     F32 fuseTime;                       // 0x28
     F32 takeDelay;                      // 0x2C
     F32 lifeLeft;                       // 0x30
@@ -58,7 +55,7 @@ struct PickupRecord {
     S32 exclusive;                      // 0x38
     F32 respawnLeft;                    // 0x3C
 };
-SIZE_CHECK(PickupRecord, 0x40);
+HOST_SIZE_CHECK(PickupRecord, 0x40);
 
 extern "C" {
 extern Vec3f kZeroVector;              // zero
