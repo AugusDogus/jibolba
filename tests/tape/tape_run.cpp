@@ -155,6 +155,11 @@ void OnRetrace()
 
 int main(int argc, char** argv)
 {
+#if defined(__x86_64__) && defined(__linux__)
+    // The C library leaves its stack protector, a new number in every process, on the stacks in the arena; with a fixed one --hash can compare them.
+    // No function that is running now returns.
+    asm volatile("movq $0, %fs:0x28");
+#endif
     UnitOrder__Check();
     Parse(argc, argv);
     setvbuf(stdout, 0, _IOLBF, 0);
@@ -171,14 +176,11 @@ int main(int argc, char** argv)
     if (sOptions.hashEvery > 0) sHash = Create("hash.tsv", "retrace\tarena");
     if (sOptions.record) Pad__Record(&sRecorded);
     Retrace__On(kRetraceTest, OnRetrace);
-    // Until the port has threads, this reads the controllers in place of EngineBase__SystemThread. The thread library sets the pointer anew.
-    static void (*wait)() = gWaitForRetrace;
-    gWaitForRetrace = [] { wait(); PADRead(gEngine->pads); };
     if (sOptions.start) {
         gSkipTitle = 1;
         gLevelRequest.level = FindLevel(sOptions.start);
     }
     char* game[] = { argv[0], 0 };
     Game__Main(1, game);
-    Fail("the game's main has returned");
+    Fail("the game has left its main or asked for a reset, before the last retrace");
 }

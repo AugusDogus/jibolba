@@ -5,7 +5,8 @@
 #   build     both variants: build/native/san (sanitizers) and build/native/opt; no name of a class stands for two
 #   disc      every chunk of the disc converted and compared with the console's bytes
 #   levels    44 levels under the sanitizers, 1,500 pictures without input and 3,000 with random input
-#   tape      a recorded run and its replays are the same run: state and memory in san, state in opt; six levels, 3,000 retraces each
+#   tape      a recorded run and its replays are the same run: state in opt and san, memory in san; six levels, 3,000 retraces each,
+#             and with the reference's tapes also the way from the start through the menus
 #   quick     source, build of san, names of classes, disc and 300 pictures of each level with random input
 # Without a part: console, source, build, disc, levels, tape.
 # Environment: TAK2_DIR (default extern/tak2 or ../tak2), TAK2_ISO (default orig/G2FE78/game.iso of tak2), JOBS (default 6), INPUT (seed, default 7),
@@ -74,23 +75,28 @@ run_levels() {  # KIND PICTURES [--input SEED]
     local good all; good=$(grep -c ^good "$L/$k.result"); all=$(wc -l < "$L/$k.result"); echo "$k: $good of $all levels good, $n pictures each, $(( $(date +%s)-s )) s"
     [ "$good" = "$all" ] && [ "$all" -gt 0 ]
 }
-one_tape() {    # LEVEL: random input goes onto a tape, which is then played in both builds. Without address randomisation, so that the memory can be compared
-    local o=$L/tape/$1 l=$1 k; mkdir -p "$o"/{recorded,replayed,opt}
-    play() { timeout 300 setarch -R build/native/$1/tape_run "$ISO" "$2" 3000 "$o/$3" --level "$l" --hash 100 "${@:4}" > "$o/$3/log" 2>&1 && return; echo "BAD  $l $3: $(grep -m1 -E 'ERROR: Add|tape_run:|Retrace ' "$o/$3/log" | cut -c1-200)"; return 1; }
-    play san random:5 recorded --record "$o/tape.t2rec" && play san "$o/tape.t2rec" replayed && play opt "$o/tape.t2rec" opt || return
-    [ "$(wc -l < "$o/recorded/state.tsv")" = 3001 ] || { echo "BAD  $l: $(wc -l < "$o/recorded/state.tsv") lines in state.tsv, not 3001"; return; }
-    [ "$(cut -f8-10 "$o/recorded/state.tsv" | sort -u | wc -l)" -gt 20 ] || { echo "BAD  $l: Tak does not move, so the input does not reach the game"; return; }
-    for k in replayed/state replayed/hash opt/state; do
-        cmp -s "$o/recorded/${k#*/}.tsv" "$o/$k.tsv" || { echo "BAD  $l $k.tsv: another run from retrace $(diff "$o/recorded/${k#*/}.tsv" "$o/$k.tsv" | grep -m1 '^<' | cut -c3- | cut -f1) on"; return; }
+one_tape() {    # NAME TAPE LAST [options]: opt writes what it reads from TAPE onto a tape of its own, and san plays that twice
+    local n=$1 first=$2 last=$3 o=$L/tape/$1 k; shift 3; mkdir -p "$o"/{opt,a,b}
+    # Without address randomisation, so that the memory can be compared
+    play() { timeout 300 setarch -R build/native/$1/tape_run "$ISO" "$2" $last "$o/$3" --hash 100 "${@:4}" > "$o/$3/log" 2>&1 && return; echo "BAD  $n $3: $(grep -m1 -E 'ERROR: Add|tape_run:|Retrace |Threads: ' "$o/$3/log" | cut -c1-200)"; return 1; }
+    play opt "$first" opt --record "$o/tape.t2rec" "$@" && play san "$o/tape.t2rec" a "$@" && play san "$o/tape.t2rec" b "$@" || return
+    [ "$(wc -l < "$o/a/state.tsv")" = $((last + 1)) ] || { echo "BAD  $n: $(wc -l < "$o/a/state.tsv") lines in state.tsv, not $((last + 1))"; return; }
+    [ "$(cut -f8-10 "$o/a/state.tsv" | sort -u | wc -l)" -gt 20 ] || [ $n = menu ] || { echo "BAD  $n: Tak does not move, so the input does not reach the game"; return; }
+    # 11 bytes in front, 18 for each retrace from the first to the last but one
+    [ ! -f "$first" ] || cmp -s <(tail -c +12 "$first" | head -c $((18 * (last - 1)))) <(tail -c +12 "$o/tape.t2rec") || { echo "BAD  $n: the game has not read the whole tape once in each retrace"; return; }
+    for k in b/state b/hash opt/state; do
+        cmp -s "$o/a/${k#*/}.tsv" "$o/$k.tsv" || { echo "BAD  $n $k.tsv: another run from retrace $(diff "$o/a/${k#*/}.tsv" "$o/$k.tsv" | grep -m1 '^<' | cut -c3- | cut -f1) on"; return; }
     done
-    echo "good $l"
+    echo "good $n"
 }
 tape() {
     iso || return 1; mkdir -p "$L/tape/files"; local r=${REF_TAPES:-$R/../../../reference/tapes} more=() a=0 f
     for f in "$r"/*.t2rec; do [ -r "$f" ] && more+=("$f"); done
     build/native/san/tape_test "$L/tape/files" "${more[@]}" || a=1
-    printf '%s\n' ST1D1 ST1N1 ST1RR2 ST2RAA DRMFORT d_Arena | xargs -P "$J" -I{} bash -c 'one_tape {}' | sort > "$L/tape.result"
-    cat "$L/tape.result"; [ "$(grep -c ^good "$L/tape.result")" = 6 ] && [ $a = 0 ]
+    { for f in ST1D1 ST1N1 ST1RR2 ST2RAA DRMFORT d_Arena; do echo "$f random:5 3000 --level $f"; done
+      [ -r "$r/menu.t2rec" ] && echo "menu $r/menu.t2rec 3400" && echo "warp $r/ST1D1.t2rec 3000 --goto ST1D1 1500"; } > "$L/tape.list"
+    xargs -P "$J" -I{} bash -c 'one_tape {}' < "$L/tape.list" | sort > "$L/tape.result"
+    cat "$L/tape.result"; [ "$(grep -c ^good "$L/tape.result")" = "$(wc -l < "$L/tape.list")" ] && [ $a = 0 ]
 }
 export -f one_level one_tape clean; export L T ISO
 levels() { iso || return 1; run_levels idle 1500; local a=$?; run_levels "input${INPUT:-7}" 3000 --input "${INPUT:-7}" && [ $a = 0 ]; }
