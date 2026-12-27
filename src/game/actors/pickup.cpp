@@ -724,7 +724,7 @@ void Pickup__GetHitResponseData(PickupTouch* touch, CPickup** pickup, Vec3f* pos
 void CPickup__UpdateBob(CPickup* self)
 {
     if (self->movingToPos) return;
-    int i = (int)floorf(fmodf(self->bobTime * 0.25f, 1.0f) * 200.0f);
+    int i = ToS32(floorf(fmodf(self->bobTime * 0.25f, 1.0f) * 200.0f));
     CFloater__SetHeight(self, self->home.y + (gPickupBobCurve[i] * 0.25f + 0.5f));
 }
 }

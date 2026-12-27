@@ -245,8 +245,8 @@ void CActor__SetLightSource(CActor* self, int source)
             self->light.color.x = AtMostOne(self->light.color.x);
             self->light.color.y = AtMostOne(self->light.color.y);
             self->light.color.z = AtMostOne(self->light.color.z);
-            self->light.floorColor = ((int)(self->light.color.x * 31.0f) & 31) | (((int)(self->light.color.y * 63.0f) & 63) << 5) |
-                                     (((int)(self->light.color.z * 31.0f) & 31) << 11);
+            self->light.floorColor = (ToS32(self->light.color.x * 31.0f) & 31) | ((ToS32(self->light.color.y * 63.0f) & 63) << 5) |
+                                     ((ToS32(self->light.color.z * 31.0f) & 31) << 11);
             break;
         }
         break;
@@ -402,8 +402,8 @@ void CActor::UpdateModel() { CActor::AdvanceAnimation(0, 0); }
 void CActor::AdvanceAnimation(int force, int realTime)
 {
     short ticks;
-    if (realTime) ticks = (int)(RealFrameTime() * 300.0f + 0.5f);
-    else ticks = (int)(gTime.dt * 300.0f + 0.5f);
+    if (realTime) ticks = ToS32(RealFrameTime() * 300.0f + 0.5f);
+    else ticks = ToS32(gTime.dt * 300.0f + 0.5f);
     Profiler__Start(PROFILE_STAGE_CHAIN_PREP);
     if (forceUpdate) {
         forceUpdate = 0;

@@ -83,7 +83,7 @@ static inline float FrameRate(const TextureAnim* t) { return 1000.0f / (float)t-
 static inline void SetFrameRate(TextureAnim* t, float rate)
 {
     if (rate == 0.0f) t->frameTime = -1;
-    else t->frameTime = (int)(1000.0f / rate);
+    else t->frameTime = ToS32(1000.0f / rate);
 }
 
 // Animates the texture as the instance of the level does.

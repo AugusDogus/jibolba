@@ -481,7 +481,7 @@ void CSimple::PreUpdate()
     }
     if (envActive) {
         if (ts->threads[TS_THREAD_AI])
-            ts_Advance(ts, TS_THREAD_AI, (U16)(gTime.dt * (float)kScriptTicksPerSecond + 0.5f));
+            ts_Advance(ts, TS_THREAD_AI, (U16)ToS32(gTime.dt * (float)kScriptTicksPerSecond + 0.5f));
         touched = 0;
     }
 }

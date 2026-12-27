@@ -135,7 +135,7 @@ void CFighter::UpdateModel()
                 if (!(__builtin_fabsf(weapon->def->gravity) < 1e-7f)) target = &fireTarget;
             }
         }
-        weapon->Update(this, weaponPart, weaponEnabled, aim, (short)(gTime.dt * (float)kScriptTicksPerSecond), &firePending, firePower, target,
+        weapon->Update(this, weaponPart, weaponEnabled, aim, (short)ToS32(gTime.dt * (float)kScriptTicksPerSecond), &firePending, firePower, target,
                        fireLob == 0);
         if (firePending) {
             weapons.current = kWeaponNone;
