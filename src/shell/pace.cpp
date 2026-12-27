@@ -28,7 +28,7 @@ long long sDelay = 8 * kMillisecond;
 std::deque<long long> sWaiting;         // for each picture that is not shown yet: the retrace from which sDelay counts
 bool sSixty;
 bool sKeeps;                            // the commands of the present picture are kept, and no picture is open
-long long sBetweenTakes = 4 * kMillisecond;     // to send a picture in between
+long long sSixtyTakes;                  // to send a picture of the game with the one in between, as a mean
 bool sHandedOver;                       // the present picture, before the game waited for its retraces
 FILE* sLog;
 pace::Counts sCounts;
@@ -98,7 +98,7 @@ void Learn()
 void Show(long long retrace)
 {
     sWaiting.push_back(retrace);
-    if (Vi__Shown().black) gx_main::Blacken();
+    if (Vi__Next().black) gx_main::Blacken();
     overlay::Draw();
     gx_main::EndPictureAt(retrace + sDelay);
 }
@@ -108,19 +108,20 @@ void HandOver()
     Learn();
     if (!sKeeps) Show(TimeOf(sBegan));
     else {
-        bool between = gx_between::End();
-        // Not at the cost of the game's own picture, if the computer is behind.
-        if (between && Now() + sBetweenTakes < TimeOf(sBegan) + kMostDelay + kRetrace / 2) {
-            long long from = Now();
+        // If the computer or its graphics card is not fast enough for 60 pictures, those of the game go first, or the game would become slow. Now and then it
+        // is tried again.
+        long long from = Now();
+        bool between = gx_between::End() && sWaiting.size() < 2 && from + sSixtyTakes < TimeOf(sBegan) + kMostDelay + 4 * kMillisecond;
+        if (between) {
             Begin();
             gx_between::SendBetween();
             Show(TimeOf(sBegan));
-            sBetweenTakes += (Now() - from - sBetweenTakes) / 16;
             sCounts.between++;
         }
         Begin();
         gx_between::SendReal();
         Show(TimeOf(sBegan) + kRetrace);
+        sSixtyTakes += between ? (Now() - from - sSixtyTakes) / 8 : -sSixtyTakes / 32;
     }
     if (sSixty && !sKeeps) gx_between::Forget();
     sKeeps = sSixty;

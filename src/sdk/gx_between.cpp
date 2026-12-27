@@ -24,6 +24,9 @@ using aurora::gx::fifo::get_buffer_size;
 
 // A camera that turns or moves more in one picture has jumped, and so has a thing that moves more. In units of the game: Tak is about 2 high.
 constexpr double kMostTurn = 25, kMostCameraMove = 12, kMostMove = 6, kMostVertexMove = 4, kMostQuadMove = 3;
+// Some cuts of the cutscenes are smaller (17 degrees, or 3 units). They start from a camera that stood still, which no camera of the game does so fast by itself.
+constexpr bool IsSudden(double now, double before, double least) { return now > least && now > 4 * before + least / 3; }
+constexpr double kSuddenTurn = 5, kSuddenMove = 1.5;
 constexpr float kMostOnScreen = 0.06f;      // of a quad on the screen, which is 1 wide
 constexpr float kMostScroll = 0.1f;         // of a texture
 
@@ -162,7 +165,7 @@ uint64_t Key(uint64_t a, uint64_t b = 0)
 }
 uint64_t Key(const void* a, uint64_t b = 0) { return Key((uint64_t)(uintptr_t)a, b); }
 
-struct View { float toView[16]; };
+struct View { float toView[16]; double turn, move; };        // in degrees and units since the picture before
 struct Thing { float toWorld[16]; std::vector<float> bones; };
 struct Vertices { const void* data; int count; std::shared_ptr<std::vector<float>> positions; };
 struct Quad { float corners[12]; };
@@ -179,7 +182,7 @@ std::vector<uint8_t> sCommands, sData;
 std::vector<Change> sChanges;
 std::vector<std::unique_ptr<float[]>> sArrays;      // the commands point to them until both pictures are sent
 uint32_t sSkipFrom;
-bool sCameras, sJump;
+bool sMoves, sJump;         // there was a camera or a quad in the last picture as well; a camera has jumped
 
 void Put(uint32_t behind, const void* bytes, uint32_t size)     // `behind`: bytes from the end of the commands so far to the place
 {
@@ -256,19 +259,24 @@ void Between__BeginView(const void* key, const float* worldToView, int isCamera)
     sViewKey = Key(key, nth);
     View now;
     memcpy(now.toView, worldToView, sizeof(now.toView));
-    sViews.Add(sViewKey, now);
+    now.turn = now.move = 0;
     const View* before = sViews.Before(sViewKey);
+    View* added = sViews.Add(sViewKey, now);
+    if (!before) added->turn = added->move = 1e9;       // not known: nothing after this is sudden
     Matrix real = Matrix::From(worldToView), eye, eyeBefore, halfEye;
     sHalfView = real;
     sFromReal = Matrix{ { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } } };
     sViewMoves = false;
     sNext = Next::kStands;
-    if (isCamera && before) sCameras = true;
+    if (isCamera && before) sMoves = true;
     if (!before || !memcmp(before->toView, worldToView, sizeof(now.toView))) return;
     if (!Invert(real, &eye) || !Invert(Matrix::From(before->toView), &eyeBefore)) return;
     double cosine = (Dot(eye.m[0], eyeBefore.m[0]) + Dot(eye.m[1], eyeBefore.m[1]) + Dot(eye.m[2], eyeBefore.m[2]) - 1) / 2;
     double turn = acos(fmax(-1, fmin(1, cosine))) * (180 / M_PI);
-    if (turn > kMostTurn || Distance(eye.m[3], eyeBefore.m[3]) > kMostCameraMove) {
+    double move = Distance(eye.m[3], eyeBefore.m[3]);
+    added->turn = turn;
+    added->move = move;
+    if (turn > kMostTurn || move > kMostCameraMove || (isCamera && (IsSudden(turn, before->turn, kSuddenTurn) || IsSudden(move, before->move, kSuddenMove)))) {
         if (isCamera) sJump = true;
         return;
     }
@@ -416,6 +424,7 @@ void Between__Stream(const float* positions, int count)
         memcpy(half + (q.at - positions), q.corners, sizeof(q.corners));
     }
     sHalfQuads.clear();
+    if (half) sMoves = true;
     if (half) sSet[kBetween_Vertices] = { half, uint32_t(count * 12), 12 };
 }
 
@@ -494,7 +503,7 @@ void Begin()
     sData.clear();
     sArrays.clear();
     sHalfQuads.clear();
-    sCameras = sJump = false;
+    sMoves = sJump = false;
     gBetweenOn = 1;
 }
 
@@ -510,7 +519,7 @@ bool End()
     sVertices.Next();
     sQuads.Next();
     sTextures.Next();
-    return sCameras && !sJump && !sChanges.empty();
+    return sMoves && !sJump && !sChanges.empty();
 }
 
 void Swap()

@@ -19,8 +19,9 @@ void DrawRate()
     ImDrawList* list = ImGui::GetForegroundDrawList();
     float size = ImGui::GetIO().DisplaySize.y / 24;
     ImFont* font = ImGui::GetFont();
-    list->AddText(font, size, ImVec2(size * 0.5f + 1, size * 0.5f + 1), IM_COL32(0, 0, 0, 255), text);
-    list->AddText(font, size, ImVec2(size * 0.5f, size * 0.5f), IM_COL32(255, 220, 90, 255), text);
+    ImVec2 at(size * 0.5f, ImGui::GetIO().DisplaySize.y - size * 1.5f);       // the lower left corner, where the buttons for fingers leave room
+    list->AddText(font, size, ImVec2(at.x + 1, at.y + 1), IM_COL32(0, 0, 0, 255), text);
+    list->AddText(font, size, at, IM_COL32(255, 220, 90, 255), text);
 }
 
 // In the coordinates of the window, which are those of ImGui.

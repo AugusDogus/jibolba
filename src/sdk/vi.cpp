@@ -57,6 +57,7 @@ void Retrace__Run()
 }
 
 const VideoOutput& Vi__Shown() { return sShown; }
+const VideoOutput& Vi__Next() { return sFlushed; }
 
 extern "C" {
 void VIInit() {}

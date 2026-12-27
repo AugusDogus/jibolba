@@ -6,8 +6,11 @@
 #include <aurora/input.hpp>
 #include <aurora/webgpu.hpp>
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <atomic>
+#include <deque>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <vector>
 
@@ -21,8 +24,9 @@ std::atomic<bool> sBackground;          // of a phone or a console
 bool sAuroraPaused;
 bool sIsWayland;                        // it does not say "minimized", only "nothing of the window can be seen now"
 bool sResting;                          // as the others were told
-struct Action { Uint64 time; std::string what; };
-std::vector<Action> sActions;
+struct Action { int wait; std::string what; };         // milliseconds after the one before was done
+std::deque<Action> sActions;
+Uint64 sActed;
 
 // A picture without tearing needs a place where the next one can wait. "Mailbox" replaces the one that waits, so the drawing thread never stands still, not even
 // when nobody takes pictures from a covered window. Without it the pictures queue up for the screen ("fifo").
@@ -85,18 +89,29 @@ bool Do(const std::string& what, bool now)
     else if (what == "background") { if (now) Push(SDL_EVENT_WILL_ENTER_BACKGROUND); }
     else if (what == "foreground") { if (now) Push(SDL_EVENT_DID_ENTER_FOREGROUND); }
     else if (what == "close") { if (now) Push(SDL_EVENT_WINDOW_CLOSE_REQUESTED); }
+    else if (what == "touch") {
+        SDL_Event event = {};
+        event.type = SDL_EVENT_FINGER_DOWN;
+        event.tfinger.fingerID = 1;
+        event.tfinger.windowID = SDL_GetWindowID(sWindow);
+        event.tfinger.x = 0.2f;
+        event.tfinger.y = 0.7f;
+        if (now) SDL_PushEvent(&event);
+    }
     else if (sscanf(what.c_str(), "%dx%d", &width, &height) == 2) { if (now) SDL_SetWindowSize(sWindow, width, height); }
     else return false;
     return true;
 }
 void DoActions()
 {
-    for (size_t i = 0; i < sActions.size(); )
-        if (SDL_GetTicks() >= sActions[i].time) {
-            std::string what = sActions[i].what;
-            sActions.erase(sActions.begin() + i);
-            Do(what, true);
-        } else i++;
+    while (!sActions.empty() && SDL_GetTicks() >= sActed + sActions.front().wait) {
+        std::string what = sActions.front().what;
+        sActions.pop_front();
+        Do(what, true);
+        sActed = SDL_GetTicks();
+        // Aurora waits for an event while the window is hidden, so there has to be one.
+        if (!sActions.empty()) SDL_AddTimer(sActions.front().wait + 1, [](void*, SDL_TimerID, Uint32) -> Uint32 { Push(SDL_EVENT_USER); return 0; }, nullptr);
+    }
 }
 
 void TellRest()
@@ -136,12 +151,18 @@ void SetFullScreen(bool on)
 }
 bool IsFullScreen() { return sWindow && (SDL_GetWindowFlags(sWindow) & SDL_WINDOW_FULLSCREEN); }
 
-bool Act(const std::string& what, int milliseconds)
+bool Act(const std::string& what)
 {
-    sActions.push_back({ SDL_GetTicks() + milliseconds, what });
-    // Aurora waits for an event while the window is hidden, so there has to be one.
-    SDL_AddTimer(milliseconds + 1, [](void*, SDL_TimerID, Uint32) -> Uint32 { Push(SDL_EVENT_USER); return 0; }, nullptr);
-    return Do(what, false);
+    int wait = 0;
+    for (size_t at = 0; at < what.size(); ) {
+        size_t end = std::min(what.find('+', at), what.size());
+        std::string word = what.substr(at, end - at);
+        if (word.find_first_not_of("0123456789") == std::string::npos) wait = atoi(word.c_str());
+        else if (!Do(word, false)) return false;
+        else { sActions.push_back({ wait, word }); wait = 0; }
+        at = end + 1;
+    }
+    return true;
 }
 
 void Update()

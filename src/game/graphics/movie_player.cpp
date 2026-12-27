@@ -7,6 +7,7 @@
 #include "game/text.h"
 #include "game/texture.h"
 #include "game/inline/movie.h"
+#include "port/between.h"
 
 enum {
     kThreadStackSize = 0x8000,
@@ -153,7 +154,11 @@ extern "C" int MoviePlayer__Open(void* self, DiscErrorText errorText, float volu
     gMovieErrorText = errorText;
     GXFlush();
     GXDisableBreakPt();
+#if __GNUC__ >= 3
+    if (!gBetweenOn) GXDrawDone();      // else the commands are only kept, and nobody reads their data before the end of the picture
+#else
     GXDrawDone();
+#endif
     return 1;
 }
 

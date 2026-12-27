@@ -99,19 +99,6 @@ FILE* OpenForWriting(const char* name)
     return file;
 }
 
-// "hide+1500+show"
-void Act(const std::string& what)
-{
-    int milliseconds = 0;
-    for (size_t at = 0; at < what.size(); ) {
-        size_t end = std::min(what.find('+', at), what.size());
-        std::string word = what.substr(at, end - at);
-        if (word.find_first_not_of("0123456789") == std::string::npos) milliseconds += atoi(word.c_str());
-        else if (!window::Act(word, milliseconds)) Fail("Nothing called " + word + " can happen to the window.");
-        at = end + 1;
-    }
-}
-
 // As the setting says, from the next movie on.
 void UseMovies()
 {
@@ -125,7 +112,7 @@ void UseMovies()
 void OnRetrace()
 {
     if (sState) StateLine__Write(sState);
-    for (const Action& a : sActions) if (gRetraces == a.retrace) Act(a.what);
+    for (const Action& a : sActions) if (gRetraces == a.retrace && !window::Act(a.what)) Fail("Nothing called " + a.what + " can happen to the window.");
     if (gGame && !gWorld && sStart) gGame->setup.state = SETUP_LEVEL;
     if (gRetraces == sWarp) {
         if (!gWorld) Fail("there is no world yet at the retrace of --goto");

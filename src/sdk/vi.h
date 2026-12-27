@@ -26,3 +26,4 @@ struct VideoOutput {
     bool black;
 };
 const VideoOutput& Vi__Shown();
+const VideoOutput& Vi__Next();      // what it shows from the next retrace on

@@ -20,13 +20,15 @@ from PIL import Image
 # tape, last retrace, pictures, options. Slow and fast cameras, two players, water, a dream with its blur, the menus.
 PLACES = {
     "menu": ("menu", 2410, "1500-1508,2404-2406", []),
-    "ST1D1": ("ST1D1", 1920, "1902-1916", ["--goto", "ST1D1", "1000"]),
+    "ST1D1": ("ST1D1", 1920, "1908-1916", ["--goto", "ST1D1", "1000"]),
     "ST1RR1": ("ST1D1", 1910, "1900-1908", ["--goto", "ST1RR1", "1000"]),
     "ST2RAA": ("ST1D1", 2310, "2300-2308", ["--goto", "ST2RAA", "1000"]),
     "DRMFORT": ("ST1D1", 2310, "2300-2308", ["--goto", "DRMFORT", "1000"]),
     "D_KrashKourse": ("ST1D1", 1910, "1900-1908", ["--goto", "D_KrashKourse", "1000"]),
     "d_Vine": ("ST1D1", 1910, "1900-1908", ["--goto", "d_Vine", "1000"]),
 }
+# Where a body bends while the camera hardly moves: the place, and x, y, x, y of a part of the picture. The whole picture does not show it if bones are wrong.
+BODIES = {"ST1D1": (280, 200, 420, 390)}
 HALF = (0.45, 0.85)         # distance to a neighbour, as a share of the distance between the two
 UNEVEN = 0.12               # by how much the two distances may differ
 STRANGE = 1.0               # % of the pixels, in the median of a place
@@ -66,7 +68,7 @@ def check(name):
     for p in own:
         if open(p, "rb").read() != open(sixty + p[len(plain):], "rb").read():
             return f"another picture of the game: {p}"
-    before, behind, strange = [], [], []
+    before, behind, strange, body = [], [], [], []
     for p, q in zip(own, own[1:]):
         middle = sixty + q[len(plain):-4] + "b.ppm"
         if int(q[-9:-4]) - int(p[-9:-4]) != 2:
@@ -77,6 +79,10 @@ def check(name):
         way = abs(a - c).mean()
         before.append(abs(b - a).mean() / way)
         behind.append(abs(b - c).mean() / way)
+        if name in BODIES:
+            left, top, right, bottom = BODIES[name]
+            x, y, z = (p[top:bottom, left:right] for p in (a, b, c))
+            body.append((abs(y - x).mean() - abs(y - z).mean()) / abs(x - z).mean())
         red = ((b < np.minimum(around(a, np.min), around(c, np.min)) - 16) | (b > np.maximum(around(a, np.max), around(c, np.max)) + 16)).any(2)
         strange.append(100 * red.mean())
         shown = (b // 2).astype(np.uint8)
@@ -88,6 +94,8 @@ def check(name):
     text = f"{len(before)} in between, {x:.2f} from the one before, {y:.2f} from the one behind, {z:.2f} % strange pixels"
     if not (HALF[0] <= x <= HALF[1] and HALF[0] <= y <= HALF[1] and abs(x - y) <= UNEVEN and z <= STRANGE):
         return "not halfway: " + text
+    if body and abs(statistics.median(body)) > UNEVEN:
+        return f"a body has the pose of one of the neighbours, not one in between: uneven by {statistics.median(body):.2f}"
     shutil.rmtree(f"{OUT}/{name}")
     print(f"good {name}: {text}", flush=True)
     return ""

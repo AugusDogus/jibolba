@@ -24,7 +24,8 @@ bool IsResting();
 void Rest();                                        // waits, with Update, until the window can be seen again
 void OnRest(void (*function)(bool rests));          // for the sound device and the motors
 
-// For tests: does something to the window as the player or the system would, so many milliseconds from now, also while the game rests. false: not one of
-// full-screen (the key), minimize, restore, hide, show, background, foreground (as a phone tells it), close, 800x600 (any size).
-bool Act(const std::string& what, int milliseconds = 0);
+// For tests: does something to the window as the player or the system would. "hide+1500+show" waits 1500 ms in between, also while the game rests. false: there is
+// something else in it than full-screen (the key), minimize, restore, hide, show, background, foreground (as a phone tells it), close, touch (a finger comes down on
+// the left), 800x600 (any size) and numbers.
+bool Act(const std::string& what);
 }
