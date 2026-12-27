@@ -19,6 +19,7 @@
 #include "game/world.h"
 #include "data/chunk_converter.h"
 #include "input.h"
+#include "options/options.h"
 #include "pace.h"
 #include "player_options.h"
 #include "probe/unit_order.h"
@@ -37,6 +38,7 @@
 #include "window.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <string>
 #include <vector>
 
@@ -104,13 +106,11 @@ FILE* OpenForWriting(const char* name)
 }
 
 // As the setting says, from the next movie on.
+// Without the decoder there is nothing to choose, and no movie.
 void UseMovies()
 {
     static const MovieDecoderMaker decoder = MovieDecoder__Find();
-    static bool listens;
-    Movies__Use(app::PlayerSettings().IsOn("movies") ? decoder : 0);
-    if (!listens) app::PlayerSettings().OnChange([](const std::string& key, const std::string&) { if (key == "movies") UseMovies(); });
-    listens = true;
+    if (decoder) options::Provide("movies", [](const char* value) { Movies__Use(!strcmp(value, "on") ? decoder : 0); });
 }
 
 void OnRetrace()

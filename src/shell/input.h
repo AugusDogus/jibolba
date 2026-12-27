@@ -46,6 +46,8 @@ void Swap(int port, int other);             // the controllers of two ports chan
 bool SetKey(Control control, const char* key);      // SDL's name of a key on a US keyboard ("Return", "W", "Left Shift"). A key has one control. false: no such key
 std::string Key(Control control);           // that name, "" if there is none
 void CatchKey(void (*function)(const char* key));   // the next key goes there by its name, "" for Escape, and not into the game; 0: no longer
+// What Escape presses: asked each time it goes down, since "back" and "pause" are two buttons of the console. Without a function it does nothing.
+void OnEscape(Control (*control)());
 
 // The ports whose controller was pulled out, as bits, until one takes its place or somebody plays on there by keyboard or touch. The game itself does not notice: Tak
 // just stands there.

@@ -80,6 +80,8 @@ touch::Controller sTouch;
 touch::Screen sScreen;
 int sKeyboardPort = 0, sTouchPort = 0;
 void (*sOnKey)(const char* key);
+Control (*sOnEscape)();
+unsigned sEscape;               // the button that Escape holds down
 
 // ---- Motors ----
 
@@ -218,6 +220,11 @@ bool Catch(const SDL_KeyboardEvent& key)
 void OnKey(const SDL_KeyboardEvent& key)
 {
     if (Catch(key)) return;
+    if (key.scancode == SDL_SCANCODE_ESCAPE && sOnEscape && !key.repeat) {
+        if (key.down) sEscape = 1u << sOnEscape();
+        sKeyboard.Set(key.down ? sKeyboard.down | sEscape : sKeyboard.down & ~sEscape);
+        return;
+    }
     if (key.repeat || (key.down && IsShortcut(key.mod))) return;
     const int control = (int)(std::find(sKeys, sKeys + kControls, key.scancode) - sKeys);
     if (control == kControls || key.scancode == SDL_SCANCODE_UNKNOWN) return;
@@ -415,6 +422,7 @@ bool SetKey(Control control, const char* key)
     sKeys[control] = code;
     return true;
 }
+void OnEscape(Control (*control)()) { sOnEscape = control; }
 void CatchKey(void (*function)(const char* key)) { sOnKey = function; }
 std::string Key(Control control) { return SDL_GetScancodeName(sKeys[control]); }
 

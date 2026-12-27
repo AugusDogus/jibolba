@@ -265,6 +265,13 @@ static void TestKeyboard()
     Key(SDL_SCANCODE_W, false); Wait();
     CatchKey(keep); Key(SDL_SCANCODE_LCTRL, true, SDL_KMOD_LCTRL); Next(); EXPECT(caught == "Left Ctrl");
     CatchKey(keep); Key(SDL_SCANCODE_ESCAPE, true); Next(); EXPECT(caught == "");
+    static Control escape = kB;
+    Key(SDL_SCANCODE_ESCAPE, true); Next(); EXPECT(p[0].buttons == 0); Key(SDL_SCANCODE_ESCAPE, false); Wait();
+    OnEscape([] { return escape; });
+    Key(SDL_SCANCODE_ESCAPE, true); Next(); EXPECT(p[0].buttons == 1u << kB);
+    escape = kStart; Next(); EXPECT(p[0].buttons == 1u << kB);
+    Key(SDL_SCANCODE_ESCAPE, false); Wait(); EXPECT(p[0].buttons == 0);
+    Key(SDL_SCANCODE_ESCAPE, true); Next(); EXPECT(p[0].buttons == 1u << kStart); Key(SDL_SCANCODE_ESCAPE, false); Wait();
     CatchKey(keep); CatchKey(0); Key(SDL_SCANCODE_W, true); Next(); EXPECT(caught == "" && p[0].stickY == 100);
     Key(SDL_SCANCODE_W, false); Wait();
 }

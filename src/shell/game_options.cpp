@@ -1,9 +1,14 @@
 // The settings of the Options menu in the player's program.
+#include "game/functions.h"
+#include "game/level.h"
+#include "game/menu.h"
+#include "game/world.h"
 #include "input.h"
 #include "options/options.h"
 #include "player_options.h"
 #include "sdk/os_system.h"
 #include "sdk/os_thread.h"
+#include "shortcuts.h"
 #include "start/app.h"
 #include "window.h"
 #include <stdio.h>
@@ -13,6 +18,15 @@ extern "C" void Gfx__SetPictureShape(float aspect);        // game/graphics/vide
 
 namespace {
 template <input::Control control> void SetKeyOf(const char* key) { input::SetKey(control, key); }
+
+// Escape goes one step back: START where the game pauses or goes on, B in every other menu.
+input::Control Escape()
+{
+    if (!gWorld || !gWorld->hud) return input::kStart;              // logos and movies
+    const PauseMenu& hud = *gWorld->hud;
+    const bool inLevel = gWorld->setup->state == SETUP_LEVEL;
+    return inLevel && (hud.pauseList.isOpen || !hud.messageOpen) ? input::kStart : input::kB;
+}
 
 void ProvideInput()
 {
@@ -33,6 +47,7 @@ void ProvideInput()
     options::Provide("key_look_down", SetKeyOf<input::kCDown>);
     options::Provide("key_look_left", SetKeyOf<input::kCLeft>);
     options::Provide("key_look_right", SetKeyOf<input::kCRight>);
+    input::OnEscape(Escape);
     options::ProvideKeys([](bool on) { input::CatchKey(on ? options::Key : 0); });
 }
 
@@ -71,5 +86,6 @@ void PlayerOptions__Start(void (*quit)())
     // The game's own screen changes this one.
     gStereo = settings.Get("sound") == "stereo";
     gOnStereo = [](bool stereo) { app::PlayerSettings().Set("sound", stereo ? "stereo" : "mono"); };
+    window::OnEvent(Shortcuts__OnEvent);
     options::ShowPages();
 }
