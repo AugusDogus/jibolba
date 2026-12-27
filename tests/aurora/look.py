@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""look.py [LEVEL...]: the Look (src/sdk/gx_main.h) in the levels of PLACES. Exit code 0: all good.
+
+  - it changes nothing in the course of the game
+  - it can be switched on and off in a run: the pictures behind the change have the same bytes as those of a run that had this Look from the start
+  - the pictures in between two of the game have it too, and leave the game's own as they are
+  - each part of it changes the picture, but not the black bars and not much: that is where a broken pass shows
+  - every shader that lights could be made to light by the pixel
+  - each vertex array is copied once a picture (src/sdk/gx_arrays.cpp)
+Whether it is beautiful has to be seen: build/pictures/look/LEVEL.png has the pictures side by side.
+Environment: TAK2_ISO, REF, BUILD as in places.py, JOBS (default 3). Needs picture_run and a graphics card, no window."""
+import concurrent.futures
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+import numpy as np
+from PIL import Image
+
+from places import BUILD, ISO, REF, ROOT
+
+OUT = ROOT + "/build/pictures/look"
+JOBS = int(os.environ.get("JOBS", "3"))       # with several samples each needs about 300 MB on the graphics card
+SHOT, CHANGE, LAST = 2700, 1900, 2710
+# name: the Look, another Look from CHANGE on, how far the mean of all colours may lie from that of the original (least, most)
+RUNS = {
+    "original": ("original", None, 0, 0),
+    "light": ("original,light", None, 0.001, 3),
+    "highlights": ("original,light,highlights", None, 0.001, 4),
+    "anisotropy": ("original,anisotropy", None, 0.0005, 3),
+    "occlusion": ("original,occlusion=0.6", None, 0.1, 8),
+    "bloom": ("original,bloom=1", None, 0.05, 12),
+    "sharpening": ("original,sharpening=0.3", None, 0.05, 4),
+    "vivid": ("original,vivid=1", None, 0.5, 15),
+    "warm": ("original,warm=1", None, 0.5, 15),
+    "msaa": ("original,msaa=4", None, 0.05, 4),
+    "full": ("full,msaa=1", None, 0.5, 12),
+    "full msaa": ("full", None, 0.5, 12),
+    "60 pictures": ("full,msaa=1", None, 0.5, 12),
+    "switched on": ("original", "full", 0.5, 12),
+    "switched off": ("full,msaa=1", "original", 0, 0),
+}
+# D_KrashKourse has two players, one above the other. ST2RAB is the only level seen so far with textures that have smaller copies, so that anisotropy does something;
+# ST2RAA is bright enough for bloom.
+PLACES = {
+    "ST2RAA": [name for name in RUNS if name != "anisotropy"],
+    "ST2RAB": ["original", "anisotropy", "full", "switched on", "switched off"],
+    "D_KrashKourse": ["original", "light", "occlusion", "full", "full msaa", "60 pictures", "switched on", "switched off"],
+}
+SAME = {"60 pictures": "full", "switched on": "full", "switched off": "original"}
+
+
+def play(level, name):
+    look, later = RUNS[name][:2]
+    out = f"{OUT}/{level}/{name.replace(' ', '_')}"
+    cache = f"{ROOT}/build/pictures/cache/look_{level}_{name.replace(' ', '_')}"
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out)
+    os.makedirs(cache, exist_ok=True)
+    command = [BUILD + "/picture_run", ISO, REF + "/tapes/ST1D1.t2rec", str(LAST), out, "--goto", level, "1500", "--shots", str(SHOT), "--size", "960", "720", "--cache", cache, "--look", look]
+    if name == "60 pictures":
+        command.append("--60")
+    if later:
+        command += ["--change-look", str(CHANGE), later]
+    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+    with open(out + "/log", "w") as log:
+        code = subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=900).returncode
+    text = open(out + "/log").read()
+    counts = re.search(r"by the pixel (\d+), that could not be made so (\d+)", text)
+    if code or not counts:
+        return f"exit code {code}, see {out}/log"
+    if int(counts[1]) == 0 or int(counts[2]):
+        return f"{counts[1]} shaders light by the pixel, {counts[2]} could not be made so"
+    arrays = max(int(n) for n in re.findall(r"arrays (\d+)", text))
+    return f"{arrays} bytes of vertex arrays in one picture: they are copied more than once" if arrays > 6 << 20 else None
+
+
+def check(level, faults):
+    first = open(f"{OUT}/{level}/original/state.tsv").read()
+    pictures = {}
+    for name in PLACES[level]:
+        least, most = RUNS[name][2:]
+        out = f"{OUT}/{level}/{name.replace(' ', '_')}"
+        if faults[name]:
+            print("BAD ", level, name, faults[name])
+            continue
+        p = pictures[name] = np.asarray(Image.open(f"{out}/f{SHOT:05d}.ppm")).astype(int)
+        off = abs(p - pictures["original"]).mean()
+        why = []
+        if open(out + "/state.tsv").read() != first:
+            why.append("the game takes another course")
+        if not least <= off <= most:
+            why.append(f"the colours are off by {off:.4f}, not {least} to {most}")
+        if name in SAME and (p != pictures[SAME[name]]).any():
+            why.append(f"not the picture of \"{SAME[name]}\"")
+        if name == "60 pictures":       # other places, but the same colours
+            between = np.asarray(Image.open(f"{out}/f{SHOT:05d}b.ppm")).astype(int)
+            tint, without = (abs(between.mean((0, 1)) - pictures[n].mean((0, 1))).max() for n in ("full", "original"))
+            if tint * 4 > without:
+                why.append(f"the picture in between has not the colours of the Look: {tint:.2f} from them, {without:.2f} from the original")
+        faults[name] = "; ".join(why)
+        print("BAD " if why else "good", level, name, faults[name] or f"off by {off:.4f}")
+    if pictures:
+        Image.fromarray(np.concatenate(list(pictures.values()), 1).astype(np.uint8)).save(f"{OUT}/{level}.png")
+    return not any(faults.values())
+
+
+def main():
+    levels = sys.argv[1:] or list(PLACES)
+    if any(level not in PLACES for level in levels):
+        sys.exit("look.py: only these levels: " + " ".join(PLACES))
+    with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
+        runs = {(level, name): pool.submit(play, level, name) for level in levels for name in PLACES[level]}
+        faults = {level: {name: runs[level, name].result() for name in PLACES[level]} for level in levels}
+    good = [check(level, faults[level]) for level in levels]
+    return 0 if all(good) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
