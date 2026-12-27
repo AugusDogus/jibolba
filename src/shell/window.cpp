@@ -143,6 +143,8 @@ namespace window {
 
 bool Open(const gx_main::Settings& settings)
 {
+    // Xlib ends the program with exit() when the X server is gone. The destructors of the game's objects and of the graphics library would wait for each other then.
+    atexit([] { _Exit(1); });
     if (!gx_main::Start(settings)) return false;
     sWindow = aurora_get_window();
     if (!sWindow) return true;
