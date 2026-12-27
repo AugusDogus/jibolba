@@ -130,7 +130,7 @@ int Bone__IsRenderable(Bone* bone) {
 
 // Sets the size of a bone: 0 hides it, 1 is normal, the largest is almost 8.
 void Bone__SetScale(Bone* bone, float size) {
-    unsigned scale = (unsigned)(size * 32.0f);
+    unsigned scale = ToU32(size * 32.0f);
     if (scale > 0xFF) scale = 0xFF;
     if (bone) {
         if (bone->b.scale != scale) {

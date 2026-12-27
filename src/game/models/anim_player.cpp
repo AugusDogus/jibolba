@@ -16,7 +16,7 @@ struct RotTrans {
 extern "C" {
 
 // Length in ticks.
-unsigned short Animation__GetLength(Animation* animation) { return (int)((float)(int)animation->length * TICKS_PER_FRAME); }
+unsigned short Animation__GetLength(Animation* animation) { return ToS32((float)(int)animation->length * TICKS_PER_FRAME); }
 
 // Length in frames.
 unsigned short Animation__GetFrameCount(Animation* animation) { return animation->length; }
@@ -26,7 +26,7 @@ void AnimPlayer__SetFrameFraction(AnimPlayer* player, float fraction) {
     if (player->current) {
         if (player->flags & kAnimManual) {
             unsigned length = Animation__GetLength(player->current);
-            AnimPlayer__SetTicks(player, (int)((float)length * fraction));
+            AnimPlayer__SetTicks(player, ToS32((float)length * fraction));
         }
     }
 }
@@ -35,10 +35,10 @@ void AnimPlayer__SetFrameFraction(AnimPlayer* player, float fraction) {
 void AnimPlayer__SetTicks(AnimPlayer* player, unsigned short ticks) { player->frame = ticks; }
 
 // Sets the position in frames.
-void AnimPlayer__SetFrame(AnimPlayer* player, int frame) { player->frame = (int)((float)frame * TICKS_PER_FRAME); }
+void AnimPlayer__SetFrame(AnimPlayer* player, int frame) { player->frame = ToS32((float)frame * TICKS_PER_FRAME); }
 
 // The position in frames.
-unsigned short AnimPlayer__GetFrame(AnimPlayer* player) { return (int)((float)(unsigned)player->frame * 0.1f); }
+unsigned short AnimPlayer__GetFrame(AnimPlayer* player) { return ToS32((float)(unsigned)player->frame * 0.1f); }
 
 // The position in ticks.
 unsigned short AnimPlayer__GetTicks(AnimPlayer* player) { return player->frame; }
@@ -52,7 +52,7 @@ void AnimPlayer__Advance(AnimPlayer* player, int ticks) {
     int step = AnimPlayer__ScaleTicks(player, ticks);
     if (!AnimPlayer__FinishBlend(player)) {
         if (player->flags & kAnimAdvanceInBlend) player->frame += step;
-        player->blendLeft -= (int)__builtin_fabs((double)step);
+        player->blendLeft -= ToS32(__builtin_fabs((double)step));
         if (AnimPlayer__FinishBlend(player)) player->flags &= ~kAnimBlending;
     } else if (!(player->flags & kAnimManual)) {
         int frame = player->frame + step;
@@ -69,13 +69,13 @@ void AnimPlayer__Advance(AnimPlayer* player, int ticks) {
 }
 
 // Sets the rate; 1 is the normal speed.
-void AnimPlayer__SetRate(AnimPlayer* player, float rate) { player->rate = (int)(rate * 256.0f); }
+void AnimPlayer__SetRate(AnimPlayer* player, float rate) { player->rate = ToS32(rate * 256.0f); }
 
 // Dropped by the linker of the original, which kept its constants. The code is a guess.
 float AnimPlayer__Dropped2(AnimPlayer* player) { return (float)player->rate * (1.0f / 256.0f); }
 
 // Sets the weight for kAnimFixedBlend, 0 to 1.
-void AnimPlayer__SetBlend(AnimPlayer* player, float weight) { player->blend = (int)(weight * 32767.0f); }
+void AnimPlayer__SetBlend(AnimPlayer* player, float weight) { player->blend = ToS32(weight * 32767.0f); }
 
 // Dropped by the linker of the original, which kept its constants. The code is a guess.
 float AnimPlayer__Dropped3(AnimPlayer* player) { return (float)(unsigned)player->blendLeft * (1.0f / 32767.0f); }
@@ -111,7 +111,7 @@ int AnimPlayer__FinishBlend(AnimPlayer* player) {
 
 // Starts a blend that takes a number of frames.
 void AnimPlayer__StartBlend(AnimPlayer* player, unsigned frames) {
-    unsigned ticks = (unsigned)(frames * TICKS_PER_FRAME);
+    unsigned ticks = ToU32(frames * TICKS_PER_FRAME);
     if (ticks > 0x7FFF) player->blendLeft = 0x7FFF;
     else player->blendLeft = ticks;
     player->flags |= kAnimBlending;

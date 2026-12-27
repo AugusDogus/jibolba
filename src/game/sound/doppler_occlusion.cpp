@@ -117,12 +117,12 @@ float Sound__Dropped2(float distance, float range)
 int Sound__Dropped3(int percent)
 {
     float part = (float)percent * 0.01f;
-    return (int)(part * 255.0f + 0.5f);
+    return ToS32(part * 255.0f + 0.5f);
 }
 int Sound__Dropped4(int byte)
 {
     float part = (float)byte * (1.0f / 255.0f);
-    return (int)(part * 100.0f);
+    return ToS32(part * 100.0f);
 }
 
 float Sound__Dropped5(float log) { return Clamp(powf(10.0f, Clamp(log, -100.0f, 0.0f) * 0.03f), 0.0f, 1.0f); }
@@ -140,7 +140,7 @@ extern "C" float Sound__VolumeToLog(float volume)
 float Sound__Dropped6(int hundredths) { return Sound__Dropped5((float)hundredths * 0.01f); }
 
 // The same in hundredths: -10000 to 0.
-extern "C" int Sound__VolumeToLogHundredths(float volume) { return (int)(Sound__VolumeToLog(volume) * 100.0f); }
+extern "C" int Sound__VolumeToLogHundredths(float volume) { return ToS32(Sound__VolumeToLog(volume) * 100.0f); }
 
 // The linker dropped the functions here, only their constants are left. The bodies are guesses: a pan from -1 to 1
 // on a logarithmic scale from -100 to 100, and the reverse from hundredths.

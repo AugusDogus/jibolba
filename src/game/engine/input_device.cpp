@@ -97,8 +97,8 @@ void InputDevice__DeriveStickDirections(InputDevice* self) {
 int InputDevice__BuildResponseCurve(InputDevice* self, F32* table, int count, int curve, float gain, float lead, float tail) {
     int half = (unsigned)count >> 1;
     float t = 0.0f;
-    int first = (unsigned)((float)half * lead * 0.01f);
-    int last = half - (unsigned)((float)half * tail * 0.01f);
+    int first = ToU32((float)half * lead * 0.01f);
+    int last = half - ToU32((float)half * tail * 0.01f);
     float step = 1.0f / (((float)half - 1.0f) * (100.0f - lead - tail) * 0.01f);
     if (gain == 0.0f) gain = 1.0f;
     for (int i = 0; i < half + 1; i++) {

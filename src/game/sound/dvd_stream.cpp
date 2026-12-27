@@ -92,7 +92,7 @@ int DvdStream::ReturnsOne() { return 1; }
 
 int DvdStream::SetVolume(float level)
 {
-    volume = (int)(level * 255.0f);
+    volume = ToS32(level * 255.0f);
     AISetStreamVolLeft(volume);
     AISetStreamVolRight(volume);
     return 1;

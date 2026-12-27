@@ -127,14 +127,14 @@ ZoneGrid* ZoneGrid__ctor(ZoneGrid* self, const RectXZ* rect, float cellSize, int
     float depth = self->rect.Depth();
     self->invCellSize = 1.0f / cellSize;
     self->cellSize = cellSize;
-    self->countX = (int)(width * self->invCellSize) + 1;
-    self->countZ = (int)(depth * self->invCellSize) + 1;
+    self->countX = ToS32(width * self->invCellSize) + 1;
+    self->countZ = ToS32(depth * self->invCellSize) + 1;
     if (self->countX > maxCells || self->countZ > maxCells) {
         float s = 1.0f / (float)maxCells;
         self->cellSize = Max(width * s, depth * s);
         self->invCellSize = 1.0f / self->cellSize;
-        self->countX = (int)(width * self->invCellSize) + 1;
-        self->countZ = (int)(depth * self->invCellSize) + 1;
+        self->countX = ToS32(width * self->invCellSize) + 1;
+        self->countZ = ToS32(depth * self->invCellSize) + 1;
     }
     self->built = 0;
     self->lists = 0;
@@ -300,10 +300,10 @@ int ZoneGrid__GetCell(ZoneGrid* self, const Vec3f* p, S32* x, S32* z)
     float dx = p->x - self->rect.minX;
     float fx = dx * self->invCellSize;
     float dz = p->z - self->rect.minZ;
-    int ix = (int)fx;
+    int ix = ToS32(fx);
     *x = ix;
     if (ix < 0 || ix >= self->countX) return 0;
-    int iz = (int)(dz * self->invCellSize);
+    int iz = ToS32(dz * self->invCellSize);
     *z = iz;
     if (iz < 0 || iz >= self->countZ) return 0;
     return 1;
@@ -314,11 +314,11 @@ void ZoneGrid__GetClampedCell(ZoneGrid* self, float px, float pz, S32* x, S32* z
 {
     float fx = (px - self->rect.minX) * self->invCellSize;
     float dz = pz - self->rect.minZ;
-    int ix = (int)fx;
+    int ix = ToS32(fx);
     *x = ix;
     if (ix < 0) *x = 0;
     else if (ix >= self->countX) *x = self->countX - 1;
-    int iz = (int)(dz * self->invCellSize);
+    int iz = ToS32(dz * self->invCellSize);
     *z = iz;
     if (iz < 0) *z = 0;
     else if (iz >= self->countZ) *z = self->countZ - 1;
