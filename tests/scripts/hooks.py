@@ -44,6 +44,7 @@ HOOKS = [
     ("game/level/loading_screen.cpp", BEGIN, r'extern "C" void\* LoadingScreen__LoadLevelArchive\(LoadingScreen\*, const char\* name\)', "ScriptLog__Open(name);"),
     ("game/level/loading_screen.cpp", BEGIN, r'extern "C" void LoadingScreen__End\(LoadingScreen\* self\)', "ScriptLog__Loaded();"),
     ("game/engine/packed_variables.cpp", BEGIN, r'extern "C" void VariableContext__LoadWorldDbv\(const char\* world\)', "ScriptLog__Archive();"),
+    ("game/creatures/enemy_hits.cpp", BEGIN, r"void CEnemy__SetState\(CEnemy\* self, int state\)", "if (self->state == state) ScriptLog__OldMemory(self, self->statePhase);"),
     ("game/effects/particle.cpp", FILE_END, "", "S32* ScriptLog__ParticleSeed() { return &particleRandom.seed; }"),
     ("game/effects/swoosh.cpp", FILE_END, "", "S32* ScriptLog__SwooshSeed() { return &swooshRandom.seed; }"),
     (THREADS, INSTEAD, r"gWaitForRetrace = \[\] \{ WaitFor\(Wait::kRetrace, 0\); \};", LAST_WAITER_FIRST),

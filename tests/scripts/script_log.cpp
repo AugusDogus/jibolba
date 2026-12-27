@@ -85,7 +85,9 @@ std::string Value(U32 cell, int type)
         void* actor = Peek<void>(p, offsetof(ts_Actor, actorInfo) + offsetof(InstanceInfo, actor));
         if (IsActor(actor) && ((CActor*)actor)->ts == p) return "instance:" + InstanceName((ts_Actor*)p);
     }
-    return cell - kCellHeap < (U32)(kArenaSize - MemHeap__GetFreeBytes(0)) ? "address" : std::to_string((int)cell);
+    // An object without a name, or a number that looks like one: the reference cannot tell either. The game uses 27 MB of the arena,
+    // and all of it with the sanitizers, where freed memory is not used again.
+    return cell < (__has_feature(address_sanitizer) ? kCellHeap + kArenaSize : 0x84000000u) ? "address" : std::to_string((int)cell);
 }
 void* Thread() { return OSGetCurrentThread(); }
 Call* Running(ts_Actor* ts, int thread)

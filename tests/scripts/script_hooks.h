@@ -2,6 +2,7 @@
 #ifndef TESTS_SCRIPT_HOOKS_H
 #define TESTS_SCRIPT_HOOKS_H
 #include "port/types.h"
+class CActor;
 struct ts_Actor;
 void ScriptLog__Register(const char* name);                                     // ts_RegisterNative
 void ScriptLog__Begin(ts_Actor* ts, int thread, int import, bool exists);       // around the call of a native function
@@ -15,6 +16,7 @@ void ScriptLog__Open(const char* level);                                        
 void ScriptLog__Archive();                                                      // it is in the memory
 void ScriptLog__Loaded();                                                       // the loading screen ends
 void ScriptLog__Update();                                                       // a picture of the level begins
+void ScriptLog__OldMemory(CActor* enemy, S32& phase);                           // an enemy is made
 S32* ScriptLog__ParticleSeed();                                                 // the two generators that are private to their files
 S32* ScriptLog__SwooshSeed();
 #endif

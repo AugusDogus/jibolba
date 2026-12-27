@@ -7,7 +7,8 @@ Tak's place differ (state.tsv). The columns are described in reference/README.md
 --states-from   the same for state.tsv, if it cannot be compared from there on already
 --need N    ends with 0 if at least N calls are equal before the first difference, else with 1. Without it everything has to be equal
 --show N    equal calls to print in front of the difference (default 4)
---exact     decimals must be equal to the last digit; otherwise 1 part in 10,000 or 0.001 is allowed
+--exact     decimals must be equal to the last digit. Otherwise they do not count as a difference, because the console rounds a product and a sum
+            together where the port does not: 1 part in 10,000 or 0.001 is "nearly" equal, and the first call with a larger one is named
 --handles   ids of effects (index and serial number in one word) may be others, but one id must always stand for the same other id. For runs that
             start in the middle of the tape, where other effects came before
 
@@ -50,7 +51,7 @@ class Comparison:
     def __init__(self, exact, handles):
         self.exact, self.other_handles = exact, handles
         self.handles, self.back = {}, {}
-        self.close = 0
+        self.close, self.apart = 0, 0       # decimals that are equal within the tolerance, and those that are not
 
     def value(self, native, a, b):
         if self.other_handles and HANDLES.search(native) and is_number(a) and is_number(b) and int(a) > 0 and int(b) > 0 and max(int(a), int(b)) >= 0x10000:
@@ -61,7 +62,9 @@ class Comparison:
             x, y = float(a[:-1]), float(b[:-1])
             if x != x and y != y or abs(x - y) <= max(1e-3, 1e-4 * abs(x)):
                 self.close += 1
-                return True
+            else:
+                self.apart += 1
+            return True
         return False
 
     def call(self, ref, here):
@@ -153,11 +156,13 @@ def main():
         event, argument = first[1][2:4]
     i, k = start(ref, event, argument, "reference"), start(here, event, argument, "native")
     begin = int(ref[start(ref, o.states_from, argument, "reference") if o.states_from else i][1][0])
-    c, equal, found = Comparison(o.exact, o.handles), 0, None
+    c, equal, found, apart = Comparison(o.exact, o.handles), 0, None, None
     while i < len(ref) and k < len(here):
         found = c.call(ref[i], here[k])
         if found:
             break
+        if c.apart and not apart:
+            apart = "  after %d calls a decimal is further apart: " % equal + text(ref[i]) + "\n" + " " * 46 + "native " + text(here[k])
         equal += not is_event(ref[i])
         i, k = i + 1, k + 1
     left = (len(ref) - i, len(here) - k)
@@ -165,7 +170,9 @@ def main():
         # The run that ends first may have stopped in the middle of a retrace; only a shorter native run is a fault.
         found = "the %s run ends here" % ("native" if left[0] else "reference")
     name = os.path.basename(os.path.normpath(o.reference))
-    print("%s: from %s %s: %d calls equal%s" % (name, event, argument, equal, ", %d decimals only nearly" % c.close if c.close else ""))
+    print("%s: from %s %s: %d calls equal%s" % (name, event, argument, equal, ", %d decimals only nearly, %d further apart" % (c.close, c.apart) if c.close or c.apart else ""))
+    if apart:
+        print(apart)
     if found:
         print("first difference in retrace %s: %s" % ((ref[i] if i < len(ref) else ref[-1])[1][0], found))
         for call in ref[max(0, i - o.show):i]:

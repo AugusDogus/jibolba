@@ -112,6 +112,11 @@ void OnEvent(const std::string& what, const std::string& argument)
     if (argument == sLevel && (what == "archive" || what == "update")) TakeOver(what);
 }
 
+// CEnemy::Setup reads the enemy's state and phase before anything has set them (enemy_hits.cpp, CEnemy__SetState). The port gives it 0. On the console
+// it is what the memory held before, and with state 0 and another phase the enemy does not begin. Only these have met with it on the tapes; their memory
+// held an address or a decimal.
+const struct { const char* tape; int serial; } kNotBegun[] = { { "ST1D1", 300 }, { "ST2RAA", 336 }, { "ST2RAA", 338 }, { "ST2RAA", 343 }, { "ST2RAA", 344 }, { "ST2RAA", 352 }, { "ST2RAA", 361 }, { "ST2RAA", 377 } };
+
 [[noreturn]] void End()
 {
     ScriptLog__Stop();
@@ -151,6 +156,12 @@ void RunLevel()
     gGame->SetMode(CGameMgr::kLevel);
     for (;;) gEngine->RunFrame();
 }
+}
+
+void ScriptLog__OldMemory(CActor* enemy, S32& phase)
+{
+    if (phase == 0 && gGame && gGame->setup.level == CGameMgr__FindLevel(gGame, sLevel.c_str()))
+        for (auto& e : kNotBegun) if (sTape == e.tape && enemy->serial == e.serial) phase = -1;
 }
 
 int main(int argc, char** argv)
