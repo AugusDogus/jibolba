@@ -106,14 +106,13 @@ int Try(const Move& m)
     S8 x = 0, y = 0;
     int status = Look(v), anyX = 0, anyY = 0;
     U16 any = 0;
-    Vec3f landing(0.0f, 0.0f, 0.0f);
-    int left = -1000, second = m.second;    // n: when he left the ground, and how long after that the second jump comes
+    NavWalker walker(1.5f + m.x * m.x * 2.0f, m.seed);
     for (int i = 0; i < m.length + kSettle && status == kRunning; i++) {
         if (i >= m.length && (v.ground || v.mode != AVATAR_MODE_ROAM || !v.there)) break;      // he comes down first
         U16 buttons = 0;
         if (v.there) {
             float dx = m.x, dz = m.z;
-            if (m.kind == 't' || m.kind == 'T') { dx = sOptions.target.x - v.pos.x; dz = sOptions.target.z - v.pos.z; }
+            if (m.kind == 't' || m.kind == 'T' || m.kind == 'G') { dx = sOptions.target.x - v.pos.x; dz = sOptions.target.z - v.pos.z; }
             if (i % 6 == 0) Player__Stick(dx, dz, 1.0f, &x, &y);
         }
         const int press = 4;
@@ -121,7 +120,7 @@ int Try(const Move& m)
         switch (m.kind) {
         case 'j': if (at(m.first)) buttons = 0x100; break;
         case 'd': case 'T': if (at(m.first) || at(m.first + 8 + m.second)) buttons = 0x100; break;
-        case 'g': if (at(m.first) || i >= m.first + 8 + m.second) buttons = 0x100; break;
+        case 'g': case 'G': if (at(m.first) || i >= m.first + 8 + m.second) buttons = 0x100; break;
         case 'u': if (i < 8) x = y = 0; if (at(4)) buttons = 0x400; if (i < 12) x = y = 0; break;
         case 'b': if (at(m.first)) buttons = 0x200; break;
         case 'B': if (i % 14 < 4) buttons = 0x200; break;
@@ -133,19 +132,7 @@ int Try(const Move& m)
             break;
         case 'l': buttons = 0x40; break;
         case 'w': x = y = 0; break;
-        case 'n': {
-            NavStep step;
-            const bool jumping = i - left < 90 && (i - left < 8 || !v.ground) && v.mode == AVATAR_MODE_ROAM;
-            if (!jumping && Nav__Next(v.pos, 1.5f + m.x * m.x * 2.0f, step)) {
-                landing = step.to;
-                if (step.jump && v.ground) { left = i; second = 8 + (int)(Part(seed) * 26); if (hypotf(landing.x - v.pos.x, landing.z - v.pos.z) < 4.0f && landing.y < v.pos.y + 1.5f && Next(seed) % 3) second = 1000; }
-            }
-            float dx = landing.x - v.pos.x, dz = landing.z - v.pos.z, away = hypotf(dx, dz);
-            Player__Stick(dx, dz, away < 0.4f ? 0.0f : away < 1.2f ? 0.7f : 1.0f, &x, &y);
-            if (at(left) || at(left + second)) buttons = 0x100;
-            if (v.mode == AVATAR_MODE_LEDGE && i % 30 == 10) buttons = 0x100;
-            break;
-        }
+        case 'n': if (walker.Step(&x, &y)) buttons = 0x100; break;
         case 's':
             if (i % 15 == 0) { anyX = (int)(Part(seed) * 200) - 100; anyY = (int)(Part(seed) * 200) - 100; any = Next(seed) % 2 ? 0 : 0x100 << Next(seed) % 4; if (Next(seed) % 6 == 0) any |= 0x40; }
             x = anyX; y = anyY; buttons = any;
@@ -231,7 +218,7 @@ bool Search__Find(const Goal& goal, const SearchOptions& options, std::vector<Ke
     if (goal.kind == Goal::kNear && !options.hasTarget) { sOptions.hasTarget = true; sOptions.target = goal.at; }
     if (Goal__Reached(goal, Player__Look())) return true;
     Nav__Forget();
-    if (sOptions.hasTarget && sOptions.margin > 0.0f) Nav__Make(Player__Look().pos, sOptions.target, goal.kind == Goal::kNear ? goal.radius : 2.0f, sOptions.margin);
+    if (sOptions.hasTarget && sOptions.margin > 0.0f) Nav__Make(Player__Look().pos, sOptions.target, goal.kind == Goal::kNear ? goal.radius : 2.0f, goal.kind == Goal::kNear ? goal.height : 4.0f, sOptions.margin);
     fflush(0);
     if (!sShared) {
         sShared = (Shared*)mmap(0, sizeof(Shared), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
@@ -318,7 +305,7 @@ bool Search__Find(const Goal& goal, const SearchOptions& options, std::vector<Ke
             Move& m = s.move;
             m.kind = options.moves[Next(seed) % options.moves.size()];
             if (m.kind == 't' && Next(seed) % 3 == 0 && options.moves.find('d') != std::string::npos) m.kind = 'T';
-            if ((m.kind == 't' || m.kind == 'T') && !sOptions.hasTarget) m.kind = 'r';
+            if ((m.kind == 't' || m.kind == 'T' || m.kind == 'G') && !sOptions.hasTarget) m.kind = 'r';
             float angle = Part(seed) * 6.2831853f;
             if (sOptions.hasTarget && Next(seed) % 2)       // more or less towards the target
                 angle = atan2f(sOptions.target.x - from.view.pos.x, sOptions.target.z - from.view.pos.z) + (Part(seed) - 0.5f) * 1.6f;

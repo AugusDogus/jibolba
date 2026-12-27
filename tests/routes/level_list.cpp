@@ -7,6 +7,9 @@
 #include "game/simple.h"
 #include "game/enemy_class.h"
 #include "game/fighter.h"
+#include "game/entity.h"
+#include "game/exploder.h"
+#include "game/rope.h"
 #include "game/game_mgr.h"
 #include "game/avatar.h"
 #include "game/world.h"
@@ -139,8 +142,16 @@ bool LevelList__Show(const std::string& what, const std::string& more)
                 CSimple* s = (CSimple*)a;
                 printf(" %s|%s size %.1f %.1f %.1f%s", s->name, a->ts ? a->ts->Name() : "-", s->obbHalfSize.x, s->obbHalfSize.y, s->obbHalfSize.z, s->envActive ? "" : " asleep");
                 if (!solid.count(a)) printf(" off");
+                if (s->hasTarget) printf(" target %.1f %.1f %.1f", s->targetPos.x, s->targetPos.y, s->targetPos.z);
+                if (IsType(a, kClass_Exploder) && ((CExploder*)a)->acornBreaks) printf(" breaks by acorns");
             }
             if (a->ts && a->ts->threads[TS_THREAD_ANIM]) printf(" plays %d", a->ts->threads[TS_THREAD_ANIM]->label);
+            if (IsType(a, kClass_Rope)) {
+                CRope* rope = (CRope*)a;
+                int last = rope->chain.Count() - 1;
+                const Vec3f &top = rope->chain.Pos(0), &end = rope->chain.Pos(last);
+                printf("%s%s from %.1f %.1f %.1f to %.1f %.1f %.1f", rope->grabable ? "" : " not to be caught", rope->pump ? " swings" : "", top.x, top.y, top.z, end.x, end.y, end.z);
+            }
             if (IsType(a, kClass_Enemy)) printf(" state %d", (int)((CEnemy*)a)->state);
             printf("  %.2f %.2f %.2f\n", a->pos.x, a->pos.y, a->pos.z);
         }

@@ -2,6 +2,7 @@
 //   picture_run IMAGE TAPE LAST_RETRACE OUT [options]       OUT/state.tsv: a line for each retrace, OUT/f01234.ppm: pictures
 //   --shots R,R-R,...       R: the first picture that the game ends at or after this retrace, f and this number. R-R: all pictures that it ends in this
 //                           time, f and the retrace in which each ends. The console shows a picture 2 or more retraces after its end
+//   --from RETRACE          draws nothing before it, for pictures far into a long tape. What the game draws only once and keeps can then be missing
 //   --level LEVEL           starts in this level instead of with the title
 //   --goto LEVEL RETRACE    changes to a level at this retrace, as the reference does
 //   --60                    with the pictures in between (sdk/gx_between.h): of a wanted picture also f01234b.ppm, the one before it
@@ -53,10 +54,13 @@ extern "C" int Game__Main(int argc, char** argv);
 extern "C" S32 gSkipTitle;
 extern "C" void Gfx__SetPictureShape(float aspect);
 
+extern "C" void GXFlush();
+namespace aurora::gx::fifo { void clear_buffer(); }
+
 namespace {
 const char* sStart;
 const char* sLevel;
-int sWarp = -1, sLast;
+int sWarp = -1, sLast, sFrom;
 std::string sOut;
 struct Shots { int first, last; bool all; };
 std::vector<Shots> sShots;
@@ -133,8 +137,27 @@ int Wanted()
     return -1;
 }
 
+void DropCommands() { GXFlush(); aurora::gx::fifo::clear_buffer(); }
+// Without an open picture Aurora only collects the commands (src/sdk/gx_between.cpp).
+bool Skips()
+{
+    static bool open = true;
+    if (gRetraces < sFrom) {
+        if (open) gx_main::EndPicture();
+        else DropCommands();
+        open = false;
+        return true;
+    }
+    if (!open && !gx_main::BeginPicture()) Fail("a picture was not begun");
+    if (!open) DropCommands();
+    bool begins = !open;
+    open = true;
+    return begins;
+}
+
 void OnEndPicture()
 {
+    if (sFrom && Skips()) return;
     sMeasure.Picture(gRetraces);
     int number = Wanted();
     static bool keeps;                      // not yet in the first picture
@@ -254,6 +277,7 @@ int main(int argc, char** argv)
         else if (a == "--card") card = next();
         else if (a == "--host-words") gHostWords = true;
         else if (a == "--shots") AddShots(next());
+        else if (a == "--from") sFrom = atoi(next());
         else if (a == "--measure") { if (!sMeasure.Set(next())) Fail("--measure wants two retraces with a - between them"); }
         else if (a == "--look") ReadLook(next(), settings.look, settings.msaa);
         else if (a == "--change-look") { sChangeLook = atoi(next()); unsigned msaa; sOtherLook = settings.look; ReadLook(next(), sOtherLook, msaa); }

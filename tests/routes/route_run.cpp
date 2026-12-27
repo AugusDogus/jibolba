@@ -19,13 +19,19 @@
 //   wait N                        nothing is pressed for N retraces
 //   press BUTTONS [N]             held for N retraces (4), then released for as many
 //   until GOAL [press BUTTONS] [most N]     waits for a goal (goal.h), and presses the buttons every 40 retraces
-//   walk X Z [within R] [most N] [with BUTTONS]    straight there
+//   walk X Z [within R] [most N] [with BUTTONS] [run] [anyhow]    straight there; run: with L held, the juju run
+//   meet ACTOR [the same]         straight to an actor, also if it moves
+//   go X Y Z [within R] [height H] [seed N] [ahead D] [most N] [run] [dry]     along the way of the map (nav.h), with jumps
+//   flea ACTOR [up U] [sleep]     sends the flea to bite an actor, or to put it to sleep
+//   take ACTOR [within R]         goes to the nearest one and presses X: lifts it, gets onto it
+//   vary N LINE [/ LINE...]       plays these lines N times from here, with another number for each ?A:B in them, and keeps the first time that all went well
 //   find GOAL [OPTION VALUE...]   searches: toward "X Y Z" or @ACTOR, seconds, grid, moves, short, long, up, most, seed, health, stay 1, falls 1, margin, never GOAL
 //   fight [only NAME] [within R] [until GOAL] [most N]     goes to the nearest enemy and hits it, until none is left within R (12) or the goal is reached.
 //        keep D opening ANIMATION flee ANIMATION     stays at this distance until it plays an animation in which it can be hurt, and runs from others;
-//        aside 1 or -1: runs to the side; jump N: jumps N retraces after that begins
+//        run: holds L on the way, for what is faster than he;     aside 1 or -1: runs to the side; jump N: jumps N retraces after that begins
 //   expect GOAL                   has to be true now
 //   keys                          only the input below it
+//   play KEYS                     this input (keys.h)
 //   list DIR                      writes the level's actors and scripts (level_list.h)
 //   stop                          leaves out the rest
 #include "driver.h"
@@ -54,6 +60,7 @@
 #include "tests/movies/show_movies.h"
 #include "tests/tape/state_line.h"
 #include <algorithm>
+#include <atomic>
 #include <errno.h>
 #include <fcntl.h>
 #include <map>
@@ -63,6 +70,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -179,15 +187,22 @@ bool Until(Words& w)
     }
     return false;
 }
-bool Walk(Words& w)
+// Straight to a place, or to an actor that may move.
+bool Walk(Words& w, bool toActor)
 {
-    float x = w.Number(), z = w.Number(), within = 1.0f;
+    std::string name;
+    float x = 0.0f, z = 0.0f, within = toActor ? 1.5f : 1.0f;
+    if (toActor) name = w.Next();
+    else { x = w.Number(); z = w.Number(); }
     int most = 1200;
-    U16 buttons = 0;
+    bool anyhow = false;        // good, too, if something holds him up on the way
+    U16 buttons = 0, hold = 0;
     while (w.More()) {
         std::string s = w.Next();
         if (s == "within") within = w.Number();
         else if (s == "most") most = (int)w.Number();
+        else if (s == "run") hold = 0x40;
+        else if (s == "anyhow") anyhow = true;
         else if (s == "with") { if (!Keys__Buttons(w.Next(), buttons)) Fail("no buttons in: " + w.line); }
         else Fail(s + " is unknown in: " + w.line);
     }
@@ -195,10 +210,143 @@ bool Walk(Words& w)
     for (int i = 0; i < most; i++) {
         PlayerView v = Player__Look();
         if (!v.there) return false;
+        if (toActor) {
+            CActor* a = Player__FindActor(name.c_str());
+            if (!a) return false;
+            x = a->pos.x;
+            z = a->pos.z;
+        }
         float dx = x - v.pos.x, dz = z - v.pos.z, away = hypotf(dx, dz);
         if (away <= within) return true;
         if (i % 4 == 0) Player__Stick(dx, dz, away < 1.5f ? 0.6f : 1.0f, &sx, &sy);
-        Give(i % 14 < 4 ? buttons : 0, sx, sy);
+        Give((i % 14 < 4 ? buttons : 0) | hold, sx, sy);
+    }
+    return anyhow;
+}
+// Aims the flea at an actor, throws it, steers it there and lets it bite.
+bool Flea(Words& w)
+{
+    enum { kAim = 0, kFly = 5, kOnTarget = 7 };         // FleaStep (avatar/flea_state_2.cpp)
+    std::string name = w.Next();
+    float up = 0.0f, lead = 1.0f;
+    bool sleep = false;
+    while (w.More()) {
+        std::string s = w.Next();
+        if (s == "up") up = w.Number();
+        else if (s == "lead") lead = w.Number();        // how much it goes ahead of a target that moves, 1: as if that goes on straight
+        else if (s == "sleep") sleep = true;            // does not bite, but puts it to sleep
+        else Fail(s + " is unknown in: " + w.line);
+    }
+    for (int i = 0; i < 20; i++) Give(0, 0, 0);
+    AvatarModeRoam& roam = gWorld->players[0]->roamMode;
+    AvatarRoamFlea& flea = roam.flea;
+    auto on = [&] { return AvatarModeRoam__GetStateId(&roam) == AVATAR_ROAM_FLEA; };
+    for (int i = 0; i < 200 && !on(); i++) Give(i % 40 < 4 ? 0x10 : 0, 0, 0);
+    if (!on()) return false;
+    bool bitten = false;
+    int steady = 0;
+    std::vector<Vec3f> places;          // of the target in each retrace, for where it will be
+    for (int i = 0; i < 1500 && on(); i++) {
+        CActor* a = Player__FindActor(name.c_str());
+        if (!a) { if (!bitten) return false; Give(0, 0, 0); continue; }
+        if (flea.step == kOnTarget) {
+            if (flea.target != a) printf("flea: it is on %s\n", flea.target->ts ? flea.target->ts->Name() : "?");
+            bitten = flea.target == a;
+            Give(i % 10 < 4 ? sleep ? 0x400 : 0x100 : 0, 0, 0);
+            continue;
+        }
+        Vec3f from = flea.step == kAim ? gWorld->cameraMgrs[0].pos : (Vec3f)flea.flea->pos, at = a->pos;
+        at.y += up;
+        if (IsType(a, kClass_Simple) && !up) at = ((CSimple*)a)->obbCenter;
+        places.push_back(a->pos);
+        const size_t past = 20;
+        if (places.size() > past) {
+            Vec3f move = a->pos - places[places.size() - 1 - past];
+            float later = (hypotf(at.x - from.x, at.z - from.z) / 5.0f + (flea.step == kAim ? 1.2f : 0.0f)) * 60.0f / past;     // it flies 5 units a second
+            if (hypotf(move.x, move.z) * later < 12.0f) at += move * (later * lead);
+        }
+        float dx = at.x - from.x, dz = at.z - from.z, dy = at.y - from.y, flat = hypotf(dx, dz), rise = dy / (flat > 0.1f ? flat : 0.1f);
+        float turn = remainderf(atan2f(dx, dz) - flea.aimYaw, 6.2831853f), tilt = asinf(rise > 0.86f ? 0.86f : rise < -0.86f ? -0.86f : rise) - flea.aimPitch;
+        float gain = flea.step == kFly ? 60.0f : 6.0f;
+        auto stick = [&](float error) {
+            float v = -error * gain, least = flea.step == kFly ? 0.0f : 0.4f;       // the game ignores a stick that is hardly moved
+            if (fabsf(error) < 0.015f) return (S8)0;
+            if (fabsf(v) < least) v = v < 0 ? -least : least;
+            return (S8)lrintf(100.0f * (v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v));
+        };
+        steady = fabsf(turn) < 0.03f && fabsf(tilt) < 0.03f ? steady + 1 : 0;
+        if (sSay && i % sSay == 0) printf("flea: step %d turn %.3f tilt %.3f at %.1f %.1f %.1f, %.1f away\n", flea.step, turn, tilt, from.x, from.y, from.z, flat);
+        Give(flea.step == kAim && steady > 6 && i % 10 < 4 ? 0x100 : 0, stick(turn), stick(tilt));
+    }
+    for (int i = 0; i < 400 && !Player__Look().control; i++) Give(0, 0, 0);
+    return bitten;
+}
+// Goes up to the nearest actor of a name, faces it, and presses X until he is in another state: lifts a barrel or a sheep, gets onto something.
+bool Take(Words& w)
+{
+    std::string name = w.Next();
+    float within = 0.85f;
+    int most = 600;
+    while (w.More()) {
+        std::string s = w.Next();
+        if (s == "within") within = w.Number();
+        else if (s == "most") most = (int)w.Number();
+        else Fail(s + " is unknown in: " + w.line);
+    }
+    const PlayerView start = Player__Look();
+    int close = 0;
+    for (int i = 0; i < most; i++) {
+        PlayerView v = Player__Look();
+        if (!v.there) return false;
+        if (v.mode != start.mode || v.state != start.state) return true;
+        CActor* nearest = 0;
+        float best = 1e6f;
+        for (ActorListNode* n = gActorMgr->protagonists.head; n; n = n->next) {
+            float away = hypotf(n->actor->pos.x - v.pos.x, n->actor->pos.z - v.pos.z);
+            if (Player__HasName(n->actor, name.c_str()) && fabsf(n->actor->pos.y - v.pos.y) < 3.0f && away < best) { best = away; nearest = n->actor; }
+        }
+        if (!nearest) return false;
+        float dx = nearest->pos.x - v.pos.x, dz = nearest->pos.z - v.pos.z, off = remainderf(atan2f(dx, dz) - v.yaw, 6.2831853f);
+        S8 x, y;
+        Player__Stick(dx, dz, best > 1.6f ? 1.0f : 0.5f, &x, &y);
+        if (best <= within) close++;
+        if (best <= within && fabsf(off) < 0.6f) Give(close % 12 < 4 ? 0x400 : 0, 0, 0);
+        else Give(0, x, y);
+    }
+    return false;
+}
+bool Go(Words& w)
+{
+    float x = w.Number(), y = w.Number(), z = w.Number(), within = 1.5f, ahead = 2.0f, height = 2.0f;
+    int most = 1200;
+    U16 hold = 0;
+    float wet = gNavWet;
+    unsigned seed = 1;
+    while (w.More()) {
+        std::string s = w.Next();
+        if (s == "within") within = w.Number();
+        else if (s == "height") height = w.Number();
+        else if (s == "most") most = (int)w.Number();
+        else if (s == "seed") seed = (unsigned)w.Number();
+        else if (s == "run") hold = 0x40;
+        else if (s == "dry") wet = 60.0f;
+        else if (s == "ahead") ahead = w.Number();
+        else Fail(s + " is unknown in: " + w.line);
+    }
+    Vec3f to(x, y, z);
+    std::swap(gNavWet, wet);
+    bool made = Nav__Make(Player__Look().pos, to, within * 0.5f, height, 30.0f);
+    std::swap(gNavWet, wet);
+    if (!made) return false;
+    NavWalker walker(ahead, seed);
+    for (int i = 0; i < most; i++) {
+        PlayerView v = Player__Look();
+        if (!v.there) return false;
+        if (v.ground && hypotf(v.pos.x - x, v.pos.z - z) <= within && fabsf(v.pos.y - y) <= height) return true;
+        S8 sx, sy;
+        bool jump = walker.Step(&sx, &sy);
+        if (!v.control) Give(i % 40 < 4 ? 0x100 : 0, 0, 0);
+        else Give((jump ? 0x100 : 0) | hold, sx, sy);
     }
     return false;
 }
@@ -245,7 +393,8 @@ CActor* NearestEnemy(const Vec3f& at, float within, const std::string& name)
     CActor* nearest = 0;
     for (ActorListNode* n = gActorMgr->protagonists.head; n; n = n->next) {
         CActor* a = n->actor;
-        if (!IsType(a, kClass_Fighter) || !((CSimple*)a)->envActive || ((CFighter*)a)->IsDead() || (!name.empty() && !Player__HasName(a, name.c_str()))) continue;
+        if (!name.empty() && !Player__HasName(a, name.c_str())) continue;
+        if (!IsType(a, name.empty() ? kClass_Fighter : kClass_Mover) || !((CSimple*)a)->envActive || (IsType(a, kClass_Fighter) && ((CFighter*)a)->IsDead())) continue;
         float away = hypotf(a->pos.x - at.x, a->pos.z - at.z);
         if (away < within && fabsf(a->pos.y - at.y) < 8.0f) { within = away; nearest = a; }
     }
@@ -257,6 +406,7 @@ bool Fight(Words& w)
     std::string only;
     std::vector<int> opening, flee;     // animations (ts_Thread::label) in which it can be hurt, and in which it hurts
     float keep = 0.0f;
+    U16 run = 0;
     int aside = 0, jump = 0, before = -1, changed = 0;     // before: the animation that it played
     int most = 6000, alone = 0;
     Goal goal;
@@ -265,6 +415,7 @@ bool Fight(Words& w)
         std::string s = w.Next();
         if (s == "within") within = w.Number();
         else if (s == "only") only = w.Next();
+        else if (s == "run") run = 0x40;
         else if (s == "keep") keep = w.Number();
         else if (s == "opening") opening.push_back((int)w.Number());
         else if (s == "aside") aside = (int)w.Number();
@@ -276,7 +427,7 @@ bool Fight(Words& w)
     }
     S8 x = 0, y = 0;
     PlayerView start = Player__Look();
-    if (start.there) Nav__Make(start.pos, start.pos, 1.0f, within + 12.0f);
+    if (start.there) Nav__Make(start.pos, start.pos, 1.0f, 4.0f, within + 12.0f);
     CActor* last = 0;
 
     int since = 0;              // when he began with this enemy
@@ -313,17 +464,114 @@ bool Fight(Words& w)
         if (shoot || (edge && i % 14 >= 2)) {       // turns to it with a short push, then throws
             if (i % 60 >= 3) x = y = 0;
             Give(i % 60 >= 10 && i % 60 < 14 ? 0x800 : near && i % 14 < 4 ? 0x200 : 0, x, y);
-        } else Give(near && i % 14 < 4 ? 0x200 : 0, x, y);
+        } else Give((near && i % 14 < 4 ? 0x200 : 0) | (near ? 0 : run), x, y);
     }
     return false;
+}
+
+// Each variant is played in a process of its own. The parent plays the input of the first one that reached all its goals.
+bool PlayParts(const std::string& text, int* parts);
+bool Vary(Words& w)
+{
+    struct Result { std::atomic<int> state; int parts; char line[200], end[200], keys[60000]; };
+    const int count = (int)w.Number();
+    std::string text = w.line.substr(w.line.find(w.w[1]) + w.w[1].size());
+    Result* results = (Result*)mmap(0, sizeof(Result) * count, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (results == MAP_FAILED) Fail("no memory for vary");
+    std::vector<pid_t> pids(count, 0);
+    signal(SIGCHLD, SIG_DFL);
+    fflush(0);
+    int started = 0, found = -1, running = 0;
+    auto finished = [&](int i) { return results[i].state != 0; };
+    while (found < 0) {
+        while (running < sJobs && started < count) {
+            const int i = started++;
+            pid_t pid = fork();
+            if (!pid) {
+                Driver__OwnFiles();
+                Nav__OwnMap();
+                if (!sSay) { int none = open("/dev/null", O_WRONLY); dup2(none, 1); }
+                unsigned seed = 7919u * (i + 1);
+                auto part = [&] { seed = seed * 1103515245u + 12345u; return (seed >> 16 & 0x7FFF) / 32767.0f; };
+                std::string mine;
+                for (size_t c = 0; c < text.size(); c++) {
+                    if (text[c] == '?') {
+                        char* end;
+                        float a = strtof(&text[c + 1], &end), b = strtof(end + 1, &end);
+                        char number[32];
+                        snprintf(number, sizeof number, "%.2f", i ? a + (b - a) * part() : (a + b) / 2);
+                        mine += number;
+                        c = end - text.c_str() - 1;
+                    } else mine += text[c];
+                }
+                const long long start = Driver__Given();
+                bool good = PlayParts(mine, &results[i].parts);
+                snprintf(results[i].line, sizeof results[i].line, "%s", mine.c_str());
+                snprintf(results[i].end, sizeof results[i].end, "%lld: %s", gRetraces, Player__Text(Player__Look()).c_str());
+                std::string keys = Keys__Text(Driver__Since(start));
+                if (keys.size() >= sizeof results[i].keys) good = false;
+                else memcpy(results[i].keys, keys.c_str(), keys.size() + 1);
+                results[i].state = good ? 1 : 2;
+                fflush(0);
+                _exit(0);
+            }
+            if (pid < 0) { perror("fork"); break; }
+            pids[i] = pid;
+            running++;
+        }
+        if (!running) break;
+        int status;
+        pid_t ended = waitpid(-1, &status, 0);
+        for (int i = 0; i < started; i++) if (pids[i] == ended) { running--; pids[i] = 0; if (!finished(i)) results[i].state = 2; }
+        // The first one in their order, so that it does not depend on how fast each is.
+        for (int i = 0; i < started && finished(i); i++) if (results[i].state == 1) { found = i; break; }
+    }
+    for (pid_t pid : pids) if (pid > 0) { kill(pid, SIGKILL); waitpid(pid, 0, 0); }     // ours, by their numbers
+    std::vector<Keys> keys;
+    if (found >= 0) Keys__Parse(results[found].keys, keys);
+    if (found < 0) {        // how far they got, and what ended the best one
+        std::map<int, int> reached;
+        int best = 0;
+        for (int i = 0; i < started; i++) { reached[results[i].parts]++; if (results[i].parts > results[best].parts) best = i; }
+        for (auto& r : reached) printf("vary: %d of them did %d parts\n", r.second, r.first);
+        printf("vary: the best was%s\nvary: %s\n", results[best].line, results[best].end);
+    }
+    munmap(results, sizeof(Result) * count);
+    printf("vary: %s %d of %d\n", found >= 0 ? "variant" : "none in", found >= 0 ? found : started, count);
+    if (found < 0) return false;
+    PlayKeys(keys);
+    return true;
 }
 
 // Is what the line wants true now?
 bool IsReached(Words w)
 {
     std::string what = w.Next();
+    if (what == "vary") {               // the goal of its last line
+        size_t last = w.line.rfind(" / ");
+        size_t from = last != std::string::npos ? last + 3 : w.line.find(w.w[1]) + w.w[1].size();
+        std::string text = w.line.substr(from), plain;
+        for (size_t c = 0; c < text.size(); c++) {          // ?A:B is A
+            if (text[c] == '?') continue;
+            if (text[c] == ':') { while (c + 1 < text.size() && text[c + 1] != ' ') c++; continue; }
+            plain += text[c];
+        }
+        return IsReached(Words(plain));
+    }
     PlayerView v = Player__Look();
     if (what == "until" || what == "find" || what == "expect") return Goal__Reached(w.ReadGoal(), v);
+    if (what == "meet") {
+        CActor* a = Player__FindActor(w.Next().c_str());
+        float within = 1.5f;
+        while (w.More()) if (w.Next() == "within") within = w.Number();
+        return a && v.there && hypotf(a->pos.x - v.pos.x, a->pos.z - v.pos.z) <= within + 0.5f;
+    }
+    if (what == "go") {
+        float x = w.Number(), y = w.Number(), z = w.Number(), within = 1.5f;
+        while (w.More()) { std::string s = w.Next(); if (s == "run" || s == "dry") continue; float value = w.Number(); if (s == "within") within = value; }
+        return v.there && v.ground && hypotf(x - v.pos.x, z - v.pos.z) <= within && fabsf(y - v.pos.y) < 6.0f;
+    }
+    if (w.line.find(" anyhow") != std::string::npos) return true;
     if (what == "walk") { float x = w.Number(), z = w.Number(); return v.there && hypotf(x - v.pos.x, z - v.pos.z) <= 1.5f; }
     if (what == "fight") {
         float within = 12.0f;
@@ -338,6 +586,23 @@ bool IsReached(Words w)
     }
     return true;
 }
+// One or more lines with " / " between them, without anything known about them.
+bool PlayLine(Line& line);
+bool PlayParts(const std::string& text, int* parts)
+{
+    size_t at = 0;
+    while (at <= text.size()) {
+        size_t end = text.find(" / ", at);
+        std::string one = text.substr(at, end == std::string::npos ? std::string::npos : end - at);
+        Line line = { one, {} };
+        if (!PlayLine(line)) return false;
+        ++*parts;
+        if (end == std::string::npos) break;
+        at = end + 3;
+    }
+    return true;
+}
+
 // Plays one line, with the input that it had the last time if that is known; false if it did not reach its goal.
 bool PlayLine(Line& line)
 {
@@ -363,8 +628,18 @@ bool PlayLine(Line& line)
     }
     else if (what == "keys") {}
     else if (what == "expect") good = IsReached(Words(line.text));
+    else if (what == "play") {
+        std::vector<Keys> keys;
+        if (!Keys__Parse(line.text.substr(line.text.find("play") + 4), keys)) Fail("this is no input: " + line.text);
+        PlayKeys(keys);
+    }
     else if (what == "until") good = Until(w);
-    else if (what == "walk") good = Walk(w);
+    else if (what == "walk") good = Walk(w, false);
+    else if (what == "meet") good = Walk(w, true);
+    else if (what == "go") good = Go(w);
+    else if (what == "flea") good = Flea(w);
+    else if (what == "take") good = Take(w);
+    else if (what == "vary") good = Vary(w);
     else if (what == "fight") good = Fight(w);
     else if (what == "find") good = Find(w);
     else Fail("unknown: " + line.text);
@@ -372,7 +647,7 @@ bool PlayLine(Line& line)
         printf("%lld: the known input does not reach the goal any more: %s\n", gRetraces, line.text.c_str());
         Words again(line.text);
         again.Next();
-        good = what == "until" ? Until(again) : what == "walk" ? Walk(again) : what == "fight" ? Fight(again) : what == "find" ? Find(again) : false;
+        good = what == "until" ? Until(again) : what == "walk" || what == "meet" ? Walk(again, what == "meet") : what == "go" ? Go(again) : what == "flea" ? Flea(again) : what == "take" ? Take(again) : what == "vary" ? Vary(again) : what == "fight" ? Fight(again) : what == "find" ? Find(again) : false;
     }
     if (!known || (good && !sPlayOnly)) line.keys = Driver__Since(start);
     printf("%lld: %s%s: %s\n", gRetraces, good ? "" : "NOT REACHED ", line.text.c_str(), Player__Text(Player__Look()).c_str());
@@ -414,13 +689,15 @@ std::string ReadLine(int from)          // letter by letter, because other proce
             if (what == "trace") { sTrace = more; gScriptTrace = more == "off" ? 0 : Trace; continue; }
             if (LevelList__Show(what, more)) continue;
             if (what == "tape") { WriteTape(more); continue; }
-            if (what == "map") {        // "map FILE X Y Z [MARGIN]"
+            if (what == "map") {        // "map FILE X Y Z [MARGIN [dry]]"
                 std::istringstream in(more);
                 std::string file;
                 Vec3f to = Player__Look().pos;
                 float margin = 40.0f;
                 in >> file >> to.x >> to.y >> to.z >> margin;
-                Nav__Make(Player__Look().pos, to, 2.0f, margin);
+                std::string dry;
+                gNavWet = in >> dry && dry == "dry" ? 60.0f : 1.2f;
+                Nav__Make(Player__Look().pos, to, 2.0f, 2.0f, margin);
                 Nav__Write(file, to);
                 continue;
             }

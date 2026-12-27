@@ -45,6 +45,18 @@ bool Goal__Parse(const std::vector<std::string>& w, size_t& i, Goal& g)
         if (!a) return false;
         g.at = a->pos;
         i += 3;
+    } else if (kind == "close" && left >= 3) {
+        g.kind = Goal::kPlace;
+        name(1);
+        snprintf(g.other, sizeof g.other, "%s", w[i + 2].c_str());
+        g.value = number(3);
+        i += 4;
+    } else if (kind == "at" && left >= 4) {
+        g.kind = Goal::kAt;
+        name(1);
+        g.at = Vec3f(number(2), 0.0f, number(3));
+        g.radius = number(4);
+        i += 5;
     } else if (kind == "data" && left >= 2) { g.kind = Goal::kData; name(1); g.number = (int)number(2); i += 3; }
     else if (kind == "control") { g.kind = Goal::kControl; i++; }
     else if (kind == "scene") { g.kind = Goal::kScene; i++; }
@@ -73,6 +85,12 @@ bool Goal__Reached(const Goal& g, const PlayerView& p)
     case Goal::kMoved:
         a = Player__FindActor(g.name);
         return !a || hypotf(hypotf(a->pos.x - g.at.x, a->pos.z - g.at.z), a->pos.y - g.at.y) >= g.value;
+    case Goal::kAt: a = Player__FindActor(g.name); return a && hypotf(a->pos.x - g.at.x, a->pos.z - g.at.z) <= g.radius;
+    case Goal::kPlace: {
+        a = Player__FindActor(g.name);
+        CActor* b = Player__FindActor(g.other);
+        return a && b && hypotf(a->pos.x - b->pos.x, a->pos.z - b->pos.z) <= g.value;
+    }
     case Goal::kData:
         for (int i = 0; i < gGame->persistentData.count; i++) {
             const PersistentEntry& e = gGame->persistentData.entries[i];
