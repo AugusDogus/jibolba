@@ -38,6 +38,16 @@ tools/same_run build/native/opt IMAGE OUT                         # on both syst
 tools/same_run --compare OUT_OF_LINUX OUT_OF_MACOS
 ```
 
+For Windows (10 of 2019 or newer, 64 bits) the program is built on Linux with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw), whose folder is `LLVM_MINGW`. The folder that this makes starts by a double click and needs nothing that Windows does not have; a DLL that a player might miss stops the script:
+
+```sh
+tools/cross windows-x86_64
+tools/package_windows.py OUT                                      # OUT/Jibolba and OUT/Jibolba-windows-x86_64.zip
+tests/start/windows.sh OUT/Jibolba IMAGE                          # uses it as a player does, under Wine
+```
+
+`tools/arm64_sysroot.py FOLDER` fetches what a build with pictures for 64-bit ARM needs of Debian; then `ARM64_SYSROOT=FOLDER tools/cross --run linux-arm64-debian` builds it and draws under QEMU with Mesa's software renderer, a picture in 0.2 to 4 seconds.
+
 `tools/levels` prints one table: each of the 44 levels with input at random, on foot, on every button, through the guises and modes of the avatar, and with its cutscenes. The sanitizers may find nothing, and the runs of the other builds, of Windows and with other values in new memory have to be the same in every actor, random number and tick of the clock. When two part, `tools/levels --where RUN INPUT LEVEL` names the first actor that differs. `JIBOLBA_SANITIZE` can also be `memory` (reads of memory that nobody has written) or `strict` (every check for undefined behaviour); `tests/levels/known_*.txt` have what is known of these two.
 
 `tape_run IMAGE TAPE LAST_RETRACE OUT` starts the game's own `main` with recorded input and writes one line of state for each retrace, in the terms of `reference/README.md`. `TAPE` is a file (`src/sdk/input_tape.h` has the format, the reference plays the same files) or `random:SEED`; `--record FILE` makes a new one, `--level LEVEL` leaves out the title. `tools/check tape` proves that a tape gives the same run again.
