@@ -56,6 +56,9 @@ elseif(movies)
     add_library(ffmpeg_${library} SHARED IMPORTED GLOBAL)
     set_target_properties(ffmpeg_${library} PROPERTIES IMPORTED_LOCATION "${file}" IMPORTED_IMPLIB "${ffmpeg_dir}/built/lib/lib${library}.dll.a"
       INTERFACE_INCLUDE_DIRECTORIES ${ffmpeg_dir}/built/include)
+    if(WIN32)
+      file(COPY ${file} DESTINATION ${CMAKE_BINARY_DIR})      # beside the programs, where Windows looks for it
+    endif()
   endforeach()
   set(ffmpeg ffmpeg_avcodec ffmpeg_avutil)
 endif()

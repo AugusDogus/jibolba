@@ -7,6 +7,7 @@
 //   --60                    with the pictures in between (sdk/gx_between.h): of a wanted picture also f01234b.ppm, the one before it
 //   --size WIDTH HEIGHT     of the pictures, default 640 480
 //   --cache FOLDER          for compiled pipelines; must exist
+//   --movies HOW            decoded, blank or skipped (tests/movies/show_movies.h); without it there are none
 // place_run is the same with the logged units of the game (tests/scripts), for comparisons with the reference (places.py): state.tsv has all random numbers, and
 //   --old-memory N,N,...    these enemies (CActor::serial) do not begin, because on the console old memory was in their state (tests/state/state_run.cpp)
 #include "game/functions.h"
@@ -23,6 +24,7 @@
 #include "sdk/os_thread.h"
 #include "sdk/pad.h"
 #include "sdk/vi.h"
+#include "tests/movies/show_movies.h"
 #ifdef WITH_SCRIPT_LOG
 #include "tests/scripts/script_log.h"
 #else
@@ -158,7 +160,8 @@ void OnEndPicture()
 void OnRetrace()
 {
     WriteState();
-    if (gGame) gGame->idleTime = 0;         // the title screen starts no movies by itself
+    ShowMovies__Write(sOut);
+    if (gGame && !gShowMovies) gGame->idleTime = 0;         // the title screen starts no movies by itself
     if (gGame && !gWorld && sStart) gGame->setup.state = SETUP_LEVEL;
     if (gRetraces == sWarp) {
         if (!gWorld) Fail("there is no world yet at the retrace of --goto");
@@ -203,6 +206,7 @@ int main(int argc, char** argv)
         else if (a == "--size") { settings.width = atoi(next()); settings.height = atoi(next()); }
         else if (a == "--60") sSixty = true;
         else if (a == "--cache") settings.folder = next();
+        else if (a == "--movies") { std::string how = next(); if (!ShowMovies__Set(how)) Fail("--movies wants decoded, blank or skipped, not " + how); }
         else if (a == "--shots") AddShots(next());
 #ifdef WITH_SCRIPT_LOG
         else if (a == "--old-memory") { for (char* p = next(); *p; ) { sOldMemory.insert(strtol(p, &p, 10)); if (*p == ',') p++; else if (*p) Fail("--old-memory wants numbers"); } }
@@ -214,7 +218,7 @@ int main(int argc, char** argv)
     Pad__Play(&sTape);
     StartState();
     Disc__Open(argv[1]);
-    Disc__HideMovies();
+    if (!gShowMovies) Disc__HideMovies();
     if (!gx_main::Start(settings) || !gx_main::BeginPicture()) return 1;
     gx_main::OnEndPicture(OnEndPicture);
     Retrace__On(kRetraceTest, OnRetrace);

@@ -10,6 +10,7 @@
 //   --retrace-every POLLS   retraces also come in the middle of things, after so many polls (sdk/os_time.h), so that threads change there
 //   --real                  the clock of the host instead of the counted one: the run takes as long as on the console and is never the same twice
 //   --sound FILE            a .wav file of all that is played
+//   --movies HOW            decoded, blank or skipped (tests/movies/show_movies.h); without it there are none
 //   --gaps MS               prints each stretch of this length in which no thread could change and no callback come
 #include "game/functions.h"
 #include "game/engine.h"
@@ -27,6 +28,7 @@
 #include "sdk/vi.h"
 #include "sound_file.h"
 #include "state_line.h"
+#include "tests/movies/show_movies.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
@@ -71,6 +73,7 @@ void Parse(int argc, char** argv)
         else if (a == "--hash") o.hashEvery = atoi(next());
         else if (a == "--retrace-every") o.retraceEvery = atoi(next());
         else if (a == "--real") o.real = true;
+        else if (a == "--movies") { std::string how = next(); if (!ShowMovies__Set(how)) Fail("--movies wants decoded, blank or skipped, not " + how); }
         else if (a == "--gaps") o.gaps = atof(next());
         else if (a == "--sound") o.sound = next();
         else if (a[0] == '-') Fail("unknown option " + a);
@@ -146,7 +149,8 @@ void OnRetrace()
 {
     StateLine__Write(sState);
     if (sHash && gRetraces % sOptions.hashEvery == 0) WriteHash();
-    if (gGame) gGame->idleTime = 0;         // the title screen starts no movies by itself
+    ShowMovies__Write(sOptions.out);
+    if (gGame && !gShowMovies) gGame->idleTime = 0;         // the title screen starts no movies by itself
     if (gGame && !gWorld && sOptions.start) gGame->setup.state = SETUP_LEVEL;
     if (gRetraces == sOptions.warp) {
         if (!gWorld) Fail("there is no world yet at the retrace of --goto");
@@ -178,7 +182,7 @@ int main(int argc, char** argv)
         Pad__Play(&sTape);
     }
     Disc__Open(sOptions.image);
-    Disc__HideMovies();
+    if (!gShowMovies) Disc__HideMovies();
     sState = Create("state.tsv", STATE_LINE_HEAD);
     DiscLog__Open(Create("files.tsv", DISC_LOG_HEAD));
     if (sOptions.hashEvery > 0) sHash = Create("hash.tsv", "retrace\tarena");
