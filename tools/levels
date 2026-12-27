@@ -10,7 +10,7 @@
 #             arm64     built by tools/cross linux-arm64, plays under QEMU, about 20 times slower than opt
 #             memory    MemorySanitizer: reads of memory that nobody has written; known places are in tests/levels/known_unwritten.txt
 #             strict    every check of UndefinedBehaviorSanitizer; known ones are in tests/levels/known_strict.txt
-#   --inputs "idle random walk mash tour scenes"    what presses the buttons, or "scenes" for the cutscenes (tests/levels/input.h)
+#   --inputs "idle random walk mash tour scenes deaths"    what presses the buttons, or "scenes" for the cutscenes (tests/levels/input.h)
 #   --pictures N    retraces (3000)     --seed N    of the input (7)     --no-build    takes the programs as they are
 #   --accept        writes the list of known places of memory or strict anew from this run. The lists may only become shorter.
 #   --where RUN INPUT LEVEL    plays one level in RUN and in the run it has to equal, and prints the first actors that differ
@@ -19,7 +19,7 @@ set -u
 {   # read to the end before it runs, so that the file may change meanwhile
 R=$(cd "$(dirname "$0")/.." && pwd); cd "$R" || exit 1
 ISO=${TAK2_ISO:-$R/orig/G2FE78/game.iso}; J=${JOBS:-6}; O=$R/build/native/levels
-runs="san late opt filled windows" inputs="idle random walk mash tour scenes" N=3000 SEED=7 build=1 accept= where=()
+runs="san late opt filled windows" inputs="idle random walk mash tour scenes deaths" N=3000 SEED=7 build=1 accept= where=()
 die() { echo "levels: $*" >&2; exit 2; }
 while [ $# -gt 0 ]; do
     case $1 in
@@ -30,7 +30,7 @@ while [ $# -gt 0 ]; do
 done
 [ $# -gt 0 ] && levels="$*" || levels=$(cat tests/levels/levels.txt)
 for r in $runs; do case $r in san|late|opt|filled|windows|arm64|memory|strict) ;; *) die "no run $r (san, late, opt, filled, windows, arm64, memory, strict)";; esac; done
-for i in $inputs; do case $i in idle|random|walk|mash|tour|scenes) ;; *) die "no input $i (idle, random, walk, mash, tour, scenes)";; esac; done
+for i in $inputs; do case $i in idle|random|walk|mash|tour|scenes|deaths) ;; *) die "no input $i (idle, random, walk, mash, tour, scenes, deaths)";; esac; done
 [ -r "$ISO" ] || die "no disc image at $ISO: set TAK2_ISO to your own image"
 ISO=$(realpath "$ISO"); mkdir -p "$O"; result=$(mktemp "$O/result.XXXXXX")
 exec 8> "$O/.lock"; flock -n 8 || { echo "levels: waiting for another run in this folder"; flock 8; }       # both would write the same files
@@ -66,6 +66,7 @@ one() {     # RUN INPUT LEVEL: "good" or "bad", then what is wrong
     if ! tail -1 "$o" | grep -qx 'exit 0' || ! grep -aqx finished "$o"; then
         why="$(tail -1 "$o"), last retrace $(grep -a '^state' "$o" | tail -1 | cut -d: -f1 | cut -d' ' -f2): $(grep -aE -m1 'ERROR: |script cell|The game stopped|level_run:|Threads:|Retrace ' "$o" | sed -E 's/^==[0-9]+==//; s/0x[0-9a-f]+/N/g; s/ at pc .*//' | cut -c1-150) $(grep -a -m1 -A9 'ERROR: ' "$o" | grep -oE '#[0-9] .* in .*' | grep -vE 'asan_|interceptor' | head -3 | sed 's/^.* in //' | clean | tr '\n' '<')"
     fi
+    [ -n "$why" ] || why=$(grep -a -m1 '^hair ' "$o")
     found "$o" | sort -u > "$o.found"
     [ -n "$ACCEPT" ] || new=$(grep -vxFf <(grep -v '^#' "$known"; echo -) "$o.found")
     [ -z "$why" ] && [ -z "${new:-}" ] && { echo "good $1 $2 $3"; return; }

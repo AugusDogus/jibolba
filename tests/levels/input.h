@@ -7,8 +7,9 @@
 // walk    one direction for seconds, a new one when Tak gets no further; jumps and attacks: covers ground
 // tour    all buttons, and every 45 retraces the avatar gets another guise, weapon, spirit animal or mode, is thrown, hit or killed; later also in cutscenes
 // scenes  nothing pressed; the cutscenes of the level are started one after the other, at the latest after 900 retraces: first the one of a new power, then those of the level from the one that the seed chooses
+// deaths  walk, and every 240 retraces a hit that kills: the avatar and the actors of the checkpoint come back in the middle of an update
 // mash    every button with START, both sticks and the triggers in bursts, two controllers that are pulled out at times
-enum InputKind { INPUT_NONE, INPUT_IDLE, INPUT_RANDOM, INPUT_WALK, INPUT_MASH, INPUT_TOUR, INPUT_SCENES };
+enum InputKind { INPUT_NONE, INPUT_IDLE, INPUT_RANDOM, INPUT_WALK, INPUT_MASH, INPUT_TOUR, INPUT_SCENES, INPUT_DEATHS };
 
 InputKind Input__Kind(const char* name);        // INPUT_NONE if there is no such kind
 void Input__Begin(InputKind kind, U32 seed);

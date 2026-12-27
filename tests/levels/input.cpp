@@ -178,10 +178,24 @@ void Scenes(int reading)
 }
 }
 
+// The death by a hit takes its natural way: the animation, then CAvatar__Die in the update of the avatar.
+void Deaths(int reading)
+{
+    enum { kFirst = 300, kEvery = 240 };
+    Walk(reading);
+    if (reading < kFirst || reading % kEvery || !InPlay()) return;
+    CAvatar* tak = gWorld->players[0];
+    if (tak->mode >= AVATAR_MODE_NONE) return;
+    Vec3f from = tak->CActor::pos, ahead(0.0f, 0.0f, 1.0f);
+    S32 result = 0;
+    tak->CurrentMode()->Hit(from, ahead, 1.0f, 100.0f, 3, -1, &result);
+    printf("death %d: mode %d, health %g\n", reading, tak->mode, tak->health);
+}
+
 InputKind Input__Kind(const char* name)
 {
     return !strcmp(name, "idle") ? INPUT_IDLE : !strcmp(name, "random") ? INPUT_RANDOM : !strcmp(name, "walk") ? INPUT_WALK :
-        !strcmp(name, "mash") ? INPUT_MASH : !strcmp(name, "scenes") ? INPUT_SCENES : !strcmp(name, "tour") ? INPUT_TOUR : INPUT_NONE;
+        !strcmp(name, "mash") ? INPUT_MASH : !strcmp(name, "scenes") ? INPUT_SCENES : !strcmp(name, "tour") ? INPUT_TOUR : !strcmp(name, "deaths") ? INPUT_DEATHS : INPUT_NONE;
 }
 
 void Input__Begin(InputKind kind, U32 seed)
@@ -198,6 +212,7 @@ void Input__Read(PadState* pads)
     else if (sKind == INPUT_WALK) Walk(reading);
     else if (sKind == INPUT_MASH) Mash(reading);
     else if (sKind == INPUT_TOUR) Tour(reading);
+    else if (sKind == INPUT_DEATHS) Deaths(reading);
     else if (sKind == INPUT_SCENES) Scenes(reading);
     reading++;
     memcpy(pads, sPads, sizeof sPads);
