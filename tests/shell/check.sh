@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/shell/check.sh: the player's program with its window (tests/shell/window.sh), then the pictures in between (between.py). Exit code 0: all good.
 # The window gets another size, goes to full screen and back, is minimized by the desktop, hidden, and put into the background as on a phone, with 30 and with 60
-# pictures. The game has to take the course of tape_run each time, and to stand still for as long as nobody can see it.
+# pictures. The game has to take the course of tape_run each time, and to stand still for as long as nobody can see it. Waiting threads have to sleep (wakes.py).
 # Environment: TAK2_ISO, REF as in tools/check. QUIET=1: nothing else runs on this computer, so the pictures also have to come evenly.
 set -u
 R=$(cd "$(dirname "$0")/../.." && pwd); cd "$R" || exit 1
@@ -29,7 +29,15 @@ play() {    # RATE VIDEO
     echo "good $1 pictures, $2: $(grep " pictures, " "$o/folder/jibolba.log")"
     [ "${QUIET:-0}" = 0 ] || tests/shell/gaps.py "$o/pace.txt" --least 95
 }
+wakes() {   # the threads sleep while they wait. On a busy computer they wait less, so what is too much here is too much everywhere
+    local o=$O/wakes; mkdir -p "$o"
+    timeout 280 "$B/jibolba" "$ISO" --headless --folder "$o/folder" --set framerate=60 --level ST1D1 --tape "$tape" --until 1100 > "$o/log" 2>&1 & local p=$!
+    if tests/shell/wakes.py "$o/folder" --after 4 --seconds 8 --most 400 > "$o/wakes.txt" 2>&1; then echo "good wakes: $(tail -1 "$o/wakes.txt")"
+    else echo "BAD  wakes: the first or the drawing thread wakes more than 400 times a second"; cat "$o/wakes.txt"; fail=1; fi
+    wait $p || { echo "BAD  wakes: the program failed, see $o/log"; fail=1; }
+}
 play 60 wayland || fail=1
 play 30 x11 || fail=1
+wakes
 JOBS=${JOBS:-6} BUILD=$B TAK2_ISO=$ISO REF=$REF tests/shell/between.py || fail=1
 exit $fail

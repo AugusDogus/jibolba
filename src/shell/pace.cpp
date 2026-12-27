@@ -1,20 +1,21 @@
 #include "pace.h"
 #include "options/options.h"
 #include "overlay.h"
+#include "sdk/host_clock.h"
 #include "sdk/gx_between.h"
 #include "sdk/gx_main.h"
 #include "sdk/os_thread.h"
 #include "sdk/os_time.h"
 #include "sdk/vi.h"
 #include "window.h"
-#include <SDL3/SDL_timer.h>
 #include <algorithm>
-#include <chrono>
 #include <deque>
 #include <string.h>
 
+using host_clock::kMillisecond, host_clock::Now;
+
 namespace {
-constexpr long long kSecond = 1000000000, kMillisecond = 1000000;
+constexpr long long kSecond = 1000000000;
 constexpr long long kRetrace = kTicksPerRetrace * kSecond / kTicksPerSecond;
 constexpr long long kMostLate = 3 * kRetrace;           // the game catches up with so much; what is more counts as time that did not pass
 constexpr long long kMostDelay = 2 * kRetrace;
@@ -33,7 +34,6 @@ bool sHandedOver;                       // the present picture, before the game 
 FILE* sLog;
 pace::Counts sCounts;
 
-long long Now() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 long long TimeOf(long long retrace) { return sStart + retrace * kTicksPerRetrace * 2000 / 81; }      // 81 ticks are 2 microseconds
 
 void Update()
@@ -48,12 +48,6 @@ void Update()
     sLastUpdate = Now();
 }
 
-void SleepUntil(long long time)
-{
-    long long left = time - Now();
-    if (left > 0) SDL_DelayPrecise(left);
-}
-
 void WaitForRetrace()
 {
     long long late = Now() - TimeOf(gRetraces + 1);
@@ -62,9 +56,9 @@ void WaitForRetrace()
         sCounts.lost += late;
     }
     // The game reads the controllers right after the retrace, so this is the moment to look for news.
-    SleepUntil(TimeOf(gRetraces + 1) - kMillisecond);
+    host_clock::SleepAbout(TimeOf(gRetraces + 1) - kMillisecond);
     Update();
-    SleepUntil(TimeOf(gRetraces + 1));
+    host_clock::SleepUntil(TimeOf(gRetraces + 1));
 }
 
 // While the game loads it may not wait for a long time. The system must not think that the program hangs.
@@ -75,7 +69,7 @@ void Begin()
 {
     while (!gx_main::BeginPicture()) {
         long long from = Now();
-        SleepUntil(from + 10 * kMillisecond);
+        host_clock::SleepAbout(from + 10 * kMillisecond);
         sStart += Now() - from;
         sCounts.rested += Now() - from;
         Update();

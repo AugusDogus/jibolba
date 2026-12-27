@@ -11,9 +11,11 @@
 | 5 MiB for the vertices of a picture and 2 MiB for its indices; more ends the program without a message. D_KrashKourse has 5.2 and 5.3 MB in a very wide picture. For uniforms, arrays and textures there is far more room than needed, and all of it five times. | 8 MiB each, less for the others, and three times. A header in front of Aurora's files gives the constants another value. The program needs 390 MB in place of 1,000. | `extern/picture_room.h` |
 | Each strip of a model is read by itself, and each display list wakes the thread that reads them: 20,000 and 4,000 in a picture. | Strips are joined when a model is loaded, and lists are handed over in pieces of 16 KB. | `HostList` in `src/data/chunk_converter.cpp`, `src/sdk/gx_lists.cpp` |
 | A vertex array is copied again whenever the game comes back to it: 15 to 37 MB in one picture. | One name of a function in one file of Aurora leads to ours, which remembers the copies of a picture: less than 2 MB. | `src/sdk/gx_arrays.cpp` |
+| The drawing thread looks for work every millisecond. | A header in front of one file lets it wait a second at a time; work wakes it. | `extern/idle_worker.h` |
+| `aurora_begin_frame` asks every 0.1 ms whether one of the two pictures on their way is finished. | `BeginPicture` waits for that before it calls Aurora. The drawing thread tells it, by work that Aurora takes with a function of its own. | `CountPicture` in `src/sdk/gx_main.cpp` |
 | Light at the corners of a triangle only. | The function of WebGPU that makes shaders leads to ours, which adds light by the pixel to the text of the shader. | `src/sdk/gx_lighting.cpp` |
 
-The last three depend on names or texts inside Aurora. When a new version changes them, the build stops (`picture_room.h`, or an undefined function), or `tests/aurora/look.py` fails: it counts the bytes of the arrays and the shaders that could not be changed. A shader that `gx_lighting.cpp` does not know stays as it is, so the worst case is the console's light.
+All but the first two depend on names or texts inside Aurora. When a new version changes them, the build stops (`picture_room.h`, or an undefined function), or `tests/aurora/look.py` fails: it counts the bytes of the arrays and the shaders that could not be changed. A shader that `gx_lighting.cpp` does not know stays as it is, so the worst case is the console's light.
 
 ## The first start
 

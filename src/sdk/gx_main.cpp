@@ -1,19 +1,24 @@
 #include "gx_look.h"
+#include "host_clock.h"
 #include <aurora/aurora.h>
 #include <aurora/gfx.h>
 #include <aurora/gfx.hpp>
 #include <dolphin/gx.h>
 #include <dolphin/gx/GXAurora.h>
 #include <dolphin/vi.h>
-#include <SDL3/SDL_timer.h>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <string>
 #include <thread>
+
+// Work for Aurora's drawing thread, behind all that it has already.
+namespace aurora::gfx::render_worker { void enqueue_work(std::function<void()> work); }
 
 namespace {
 bool sRunning, sStopping;
@@ -54,8 +59,6 @@ void MapPicture(const aurora::gfx::EncoderTaskCompletionContext&, const void*, s
         [](wgpu::MapAsyncStatus status, wgpu::StringView) { sRead.state = status == wgpu::MapAsyncStatus::Success ? Read::kDone : Read::kFailed; });
 }
 
-long long Now() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
-
 // EndPictureAt: a task of the picture that has nothing to draw. Aurora calls it on its drawing thread between the commands of the picture and handing it
 // to the screen, which is the place to wait.
 aurora::gfx::EncoderTaskId sTimer;
@@ -66,11 +69,25 @@ void WaitForDueTime(const aurora::gfx::EncoderTaskCompletionContext&, const void
 {
     gx_main::Shown times;
     times.due = *(const long long*)payload;
-    times.ready = Now();
-    if (times.due > times.ready) SDL_DelayPrecise(times.due - times.ready);
-    times.shown = Now();
+    times.ready = host_clock::Now();
+    host_clock::SleepUntil(times.due);
+    times.shown = host_clock::Now();
     std::lock_guard lock(sShownMutex);
     sShown.push_back(times);
+}
+
+// Pictures that Aurora's drawing thread has not finished. It takes two; BeginPicture waits here for the older one, because Aurora would ask every 0.1 ms.
+constexpr int kMostPictures = 2;
+std::mutex sDrawingMutex;
+std::condition_variable sDrawn;
+int sDrawing;
+void CountPicture()
+{
+    { std::lock_guard lock(sDrawingMutex); sDrawing++; }
+    aurora::gfx::render_worker::enqueue_work([] {
+        { std::lock_guard lock(sDrawingMutex); sDrawing--; }
+        sDrawn.notify_one();
+    });
 }
 
 AuroraBackend Interface(const char* name)
@@ -189,6 +206,10 @@ bool BeginPicture()
     if (sNextMode) Aurora__VIConfigure(sNextMode);      // here, because Aurora places the commands of a picture until it ends
     sNextMode = nullptr;
     VISetFrameBufferScale(sLook.resolution);
+    {
+        std::unique_lock lock(sDrawingMutex);
+        sDrawn.wait(lock, [] { return sDrawing < kMostPictures; });
+    }
     if (!aurora_begin_frame()) return false;
     gx_lighting::Load(sLook.light_by_pixel, sLook.highlights);      // each time, because the game's GXInit takes it away
     return true;
@@ -196,6 +217,7 @@ bool BeginPicture()
 void EndPicture()
 {
     aurora_end_frame();
+    CountPicture();
     // Aurora ends the program without a word when a picture does not fit (extern/picture_room.h), so say it before.
     static bool said;
     const uint32_t room = 8 << 20, nearly = room / 8 * 7;
