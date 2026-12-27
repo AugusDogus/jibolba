@@ -140,6 +140,12 @@ extern "C" void DynamicBoneChain__Integrate(DynamicBoneChain* chain, float dt, C
                 chain->links[i].pos = chain->nodes[i].force;
                 if (chain->nodes[i].controlMask & kChainWind) {
                     float k = chain->nodes[i].dragCoefficient * chain->windSpeed;
+#if __GNUC__ >= 3
+                    // In one step the drag brings a node at most to the speed of the wind. The console lets it go on: after a jump of
+                    // some units (4 for Tak's feather) each step turns the velocity round and makes it larger, until nothing is a number.
+                    float most = chain->nodes[i].activeInvMass * chain->dt;
+                    if (k * most > 1.0f) k = 1.0f / most;
+#endif
                     chain->links[i].pos += Minus(chain->wind, chain->nodes[i].vel) * k;
                 }
                 chain->links[i].pos *= chain->nodes[i].activeInvMass;
@@ -380,22 +386,23 @@ extern "C" int DynamicBoneChain__TestSegmentBox(DynamicBoneChain* chain, ObbShap
     float sq;
     int axis = overlap[0] < overlap[1] ? (overlap[0] < overlap[2] ? 0 : 2) : (overlap[1] < overlap[2] ? 1 : 2);
     *depthSq = overlap[axis] * overlap[axis];
-    // For a segment along an axis of the box this is 0 / 0 if they only just touch. The console takes that for the smallest.
+    // A segment along an axis of the box has no cross product with it: that test is 0 / 0 and says nothing. The console takes it for
+    // the smallest overlap. Along z the hair is no number from then on until the next animation, along x and y it is pushed aside.
     scale[0] = overlap[3] / (Y(*half) * Y(*half) + Z(*half) * Z(*half));
     sq = overlap[3] * scale[0];
-    if (!(sq >= *depthSq)) {
+    if (sq < *depthSq) {
         *depthSq = sq;
         axis = 3;
     }
     scale[1] = overlap[4] / (X(*half) * X(*half) + Z(*half) * Z(*half));
     sq = overlap[4] * scale[1];
-    if (!(sq >= *depthSq)) {
+    if (sq < *depthSq) {
         *depthSq = sq;
         axis = 4;
     }
     scale[2] = overlap[5] / (X(*half) * X(*half) + Y(*half) * Y(*half));
     sq = overlap[5] * scale[2];
-    if (!(sq >= *depthSq)) {
+    if (sq < *depthSq) {
         *depthSq = sq;
         axis = 5;
     }

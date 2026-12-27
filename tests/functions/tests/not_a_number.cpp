@@ -1,6 +1,7 @@
 // Comparisons with 0 / 0. The console's compiler had -ffast-math, so most of its tests let a NaN into what they guard (docs/port.md). The run with
 // --zeros finds such places too, where made-up numbers can lead to them.
 #include "case.h"
+#include <algorithm>
 #include <cmath>
 
 static float OrNan(Case& t, float f) { return t.Chance(3) ? NAN : f; }
@@ -57,11 +58,26 @@ TEST(BallisticPathWithoutTime)
 
 // ---- Chains of bones ----
 
-// A segment along an axis of the box: the axes that are products with it have no length, and 0 / 0 if there is no overlap either.
+// A segment along an axis of the box has no cross product with it, and that test is 0 / 0. The console takes this for the smallest overlap, and along z
+// the way out is no number then. Here it says nothing: another test has to give a way out, not longer than those along the axes of the box.
 TEST(SegmentsAlongBoxes)
 {
     int axis = t.Int(0, 2);
-    Vec3f half(0, 0, 0), ext(t.Range(0.1f, 2), t.Range(0.1f, 2), t.Range(0.1f, 2));
+    Vec3f center = t.Vector(2), half(0, 0, 0), ext(t.Range(0.1f, 2), t.Range(0.1f, 2), t.Range(0.1f, 2)), push(0, 0, 0);
+    (&half.x)[axis] = t.Range(-2, 2);
+    F32 depthSq = 0;
+    int contact = DynamicBoneChain__TestSegmentBox(0, 0, &center, &half, &ext, &depthSq, &push);
+    if (!contact) return;
+    float least = 1e9f;
+    for (int i = 0; i < 3; i++) least = std::min(least, (&ext.x)[i] + std::fabs((&half.x)[i]) - std::fabs((&center.x)[i]));
+    t.Expect("the way out of a box is not the shortest", depthSq <= least * least * 1.00001f, 1);
+    if (contact == 7) t.Expect("the way out of a box over an edge is a number", std::isfinite(LenSq(push)), 1);
+}
+// Beside the axes both have the same numbers.
+TEST(SegmentsNearlyAlongBoxes)
+{
+    int axis = t.Int(0, 2);
+    Vec3f half(t.Range(0.01f, 0.02f), t.Range(0.01f, 0.02f), t.Range(0.01f, 0.02f)), ext(t.Range(0.1f, 2), t.Range(0.1f, 2), t.Range(0.1f, 2));
     (&half.x)[axis] = t.Range(-2, 2);
     CALL(DynamicBoneChain__TestSegmentBox, (DynamicBoneChain*)0, (ObbShape*)0, t.Put(t.Vector(2)), t.Put(half), t.Put(ext), t.New<F32>(), t.New<Vec3f>());
 }
