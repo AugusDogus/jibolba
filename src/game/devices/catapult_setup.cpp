@@ -30,11 +30,16 @@ enum {
     kEventHide = 0x137
 };
 
-// Data of kEventAssignDriver. The next free enemy of the list becomes the driver, and its entry is cleared. The last entry is -1.
+// Data of kEventAssignDriver, a list of a script. The next free enemy of the list becomes the driver, and its entry is cleared. The last
+// entry is -1.
+#if __GNUC__ >= 3
+struct DriverList : Array<int> {};      // the items are cells of 32 bits
+#else
 struct DriverList {
     GP(GP(CEnemy)) drivers;
     GP(CEnemy)& operator[](int i) { return drivers[i]; }
 };
+#endif
 
 static const float kNeverReached = 3.39e38f;       // also health that no hit can use up
 
@@ -166,6 +171,15 @@ CCatapult::CCatapult(int unused, const char* prefix, InputDevice* pad, void* sha
                      Vec3f* position, float heading, int avatar)
     : CRigidBody(*kClass_Catapult), weapons(0)
 {
+#if __GNUC__ >= 3
+    tuning.set = 0;         // read before they are set
+    rollSound = 0;          // stays unset when the sound cannot be played
+    tensionSound = 0;
+    platform = 0;
+    fireTime = 0.0f;
+    wakeTime = 0.0f;
+    for (int i = 0; i < 4; i++) axles[i >> 1].side[i & 1].wheel.hitPart = 0;
+#endif
     unk_2B74.Clear();
     avatarIndex = avatar;
     fireWanted = 0;
@@ -426,8 +440,13 @@ void CCatapult::HandleEvent(int id, void* data, CActor* sender)
         DriverList& list = *(DriverList*)data;
         int i = 0;
         while (list[i] == 0) i++;
+#if __GNUC__ >= 3
+        if (list[i] == -1) break;
+        rider = PORT_PTR(CEnemy, list[i]);
+#else
         if ((int)(FileBits)PORT_ADDR(list[i]) == -1) break;
         rider = list[i];
+#endif
         list[i] = 0;
         rider->deathEvents |= EVENT_TO_ACTORS;
         Enemy_SetStateByName((CEnemy*)rider, "catapultdriver", 0, 0, 0.0f);
