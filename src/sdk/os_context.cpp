@@ -65,6 +65,9 @@ StackContext* StackContext__Create(void (*entry)(void*), void* argument, const c
         fprintf(stderr, "There is no stack for %s: the arena is full, or the system refused the context.\n", name);
         abort();
     }
+#if defined(__x86_64__) && defined(MCO_USE_ASM)
+    *(void**)context->registers.rsp = 0;        // nobody called the first function: whoever walks up the stack for a report stops here
+#endif
     return context;
 }
 

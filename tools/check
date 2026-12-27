@@ -9,7 +9,7 @@
 #   tape      a recorded run and its replays are the same run: state in opt and san, memory in san; six levels, 3,000 retraces each,
 #             and with the reference's tapes also the way from the start through the menus,
 #             which has to be the reference's own run up to a retrace that is written down there
-#   threads   order, messages, mutexes and tasks, both clocks, and a level whose retraces come in the middle of its loading
+#   threads   order, messages, mutexes and tasks, both clocks, the game's own tasks in a level, and a level whose retraces come in the middle of its loading
 #   quick     source, build of san, names of classes, disc, heap and 300 pictures of each level with random input
 # Without a part: console, source, build, disc, heap, levels, tape, threads.
 # Environment: TAK2_DIR (default extern/tak2 or ../tak2), TAK2_ISO (default orig/G2FE78/game.iso of tak2), JOBS (default 6), INPUT (seed, default 7),
@@ -119,6 +119,7 @@ tape() {
 threads() {
     iso || return 1; local o=$L/threads a=0 k; mkdir -p "$o/50" "$o/400"
     for k in san opt; do timeout 60 build/native/$k/thread_test > "$o/$k.txt" 2>&1 || { a=1; tail -5 "$o/$k.txt"; }; done
+    build/native/san/task_run "$ISO" > "$o/tasks.txt" 2>&1 || { a=1; echo "BAD  the tasks: $(grep -m1 -E 'ERROR: Add|FAILED' "$o/tasks.txt" | cut -c1-200)"; }
     for k in 50 400; do
         timeout 300 build/native/san/tape_run "$ISO" random:3 900 "$o/$k" --level ST1D1 --retrace-every $k > "$o/$k/log" 2>&1 && grep -q '^finished$' "$o/$k/log" || { a=1; echo "BAD  a retrace every $k polls: $(grep -m1 -E 'ERROR: Add|Threads:|tape_run:' "$o/$k/log" | cut -c1-200)"; }
     done
