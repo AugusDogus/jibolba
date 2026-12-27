@@ -156,6 +156,7 @@ function(jibolba_program name)
   target_link_options(${name} PRIVATE ${SANITIZE_FLAGS})
 endfunction()
 
+include(extern/movies.cmake)
 include(extern/pictures.cmake)
 if(JIBOLBA_AURORA)
   include(src/shell/start/start.cmake)
@@ -189,3 +190,4 @@ if(JIBOLBA_AURORA)
   jibolba_program(start_test tests/start/start_test.cpp)
   target_link_libraries(start_test PRIVATE start)
 endif()
+include(tests/movies/movies.cmake)     # behind the programs that can show movies

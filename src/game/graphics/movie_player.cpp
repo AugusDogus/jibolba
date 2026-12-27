@@ -281,6 +281,9 @@ extern "C" void* MoviePlayer__ThreadMain(void*)
         BinkCopyToBuffer(gMovie, image, width * 4, height, 0, 0, kBinkSurface32A);
         DCFlushRange(image, imageSize);
         GXInvalidateTexAll();
+#if __GNUC__ >= 3
+        TexBind__ImageChanged(gMovieTexture);
+#endif
         VertexStream__Draw(kPrimitive_Quads, 0, 4);
         Gfx__EndFrame(1);
         if (gMovie->frameNum == gMovie->frames) {

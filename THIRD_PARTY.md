@@ -41,5 +41,6 @@ licenses; the GPL-3.0 is compatible with each license named here.
 | [nlohmann/json](https://github.com/nlohmann/json) | the same | MIT (Niels Lohmann) |
 | [Tracy](https://github.com/wolfpld/tracy), switched off | the same | BSD 3-Clause (Bartosz Taudul) |
 | [xxHash](https://github.com/Cyan4973/xxHash) | the same | BSD 2-Clause (Yann Collet) |
+| [FFmpeg](https://ffmpeg.org) 9.0.3, libavcodec and libavutil with the Bink decoders only | downloaded and built by CMake (`extern/movies.cmake`, `extern/build_ffmpeg.sh`), unchanged; shared libraries beside the program | GNU LGPL 2.1 or later (the FFmpeg developers): no part under the GPL is switched on. Who gives the program away gives FFmpeg's sources or their address with it, and leaves the libraries replaceable |
 | [SDL 3](https://libsdl.org) | the system's, or downloaded by Aurora's CMake | zlib license (Sam Lantinga and contributors) |
 | FreeType, libpng, SQLite, zstd, zlib | the system's, or downloaded by Aurora's CMake (zlib-ng for zlib) | their own licenses: FreeType License or GPL 2.0; libpng license; public domain; BSD 3-Clause or GPL 2.0; zlib license |

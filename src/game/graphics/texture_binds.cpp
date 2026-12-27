@@ -354,6 +354,16 @@ int TexBind__SetImageData(int id, TextureDesc* desc)
     return 1;
 }
 
+#if __GNUC__ >= 3
+// The image was written over: it has to be read again.
+void TexBind__ImageChanged(int id)
+{
+    TexBind* bind = GetTexBind(id);
+    bind->state |= kTexBind_Dirty;
+    NEW_CONTENT(bind);
+}
+#endif
+
 int TexBind__GetWidth(int id)
 {
     return GetTexBind(id)->width;
