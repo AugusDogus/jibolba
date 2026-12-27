@@ -21,10 +21,23 @@ S32 gTexCoordStream = 0;                       // texture coordinate that Vertex
 S32 kGxPrimitives[] = { GX_LINES, GX_LINESTRIP, GX_LINESTRIP, GX_TRIANGLES, GX_TRIANGLESTRIP, GX_QUADS };
 static S32 kPositionMatrixIds[] = { GX_PNMTX0, GX_PNMTX1, GX_PNMTX2, GX_PNMTX3 };      // no code uses it
 
+#if __GNUC__ >= 3
+#include "port/sdk.h"
+static inline void PositionIndex(U16 i) { GXPosition1x16(i); }
+static inline void NormalIndex(U16 i) { GXNormal1x16(i); }
+static inline void ColorIndex(U16 i) { GXColor1x16(i); }
+static inline void TexCoordIndex(U16 i) { GXTexCoord1x16(i); }
+// Gives the graphics library the vertices of one draw call and no others: it copies all that it is told of.
+static inline void SetStream(int attr, const VertexStream* stream, int first, int count)
+{
+    SET_ARRAY(attr, (const char*)stream->data + first * stream->stride8, count * stream->stride8, stream->stride8);
+}
+#else
 static inline void PositionIndex(U16 i) { GXWGFifo[0].u16 = i; }
 static inline void NormalIndex(U16 i) { GXWGFifo[0].u16 = i; }
 static inline void ColorIndex(U16 i) { GXWGFifo[0].u16 = i; }
 static inline void TexCoordIndex(U16 i) { GXWGFifo[0].u16 = i; }
+#endif
 
 extern "C" {
 // Called after a scene is drawn; does nothing.
@@ -73,7 +86,9 @@ void VertexStream__SetPositionArray(int count, int type, int gap, void* data)
     stream->gap = gap;
     stream->stride = count * VertexStream__GetComponentSize(type);
     stream->stride8 = (U8)stream->stride + gap;
+#if __GNUC__ < 3
     GXSetArray(GX_VA_POS, stream->data, stream->stride8);
+#endif
 }
 
 void VertexStream__SetColorArray(int count, int type, int gap, void* data)
@@ -85,7 +100,9 @@ void VertexStream__SetColorArray(int count, int type, int gap, void* data)
     stream->gap = gap;
     stream->stride = count * VertexStream__GetComponentSize(type);
     stream->stride8 = (U8)stream->stride + gap;
+#if __GNUC__ < 3
     GXSetArray(GX_VA_CLR0, stream->data, stream->stride8);
+#endif
 }
 
 void VertexStream__SetTexCoordArray(int count, int type, int gap, void* data)
@@ -97,7 +114,9 @@ void VertexStream__SetTexCoordArray(int count, int type, int gap, void* data)
     gTexCoordStreams[unit].data = data;
     gTexCoordStreams[unit].stride = count * VertexStream__GetComponentSize(type);
     gTexCoordStreams[unit].stride8 = (U8)gTexCoordStreams[unit].stride + gap;
+#if __GNUC__ < 3
     GXSetArray(unit + GX_VA_TEX0, gTexCoordStreams[unit].data, gTexCoordStreams[unit].stride8);
+#endif
 }
 
 // Draws `count` vertices as VertexPrimitive `primitive` from number `first` on, with the enabled arrays and the textures of the first two texture stages.
@@ -167,6 +186,14 @@ void VertexStream__Draw(int primitive, int first, int count)
         }
     }
     gGfxContext->Load(tev);
+#if __GNUC__ >= 3
+    SetStream(GX_VA_POS, &gPositionStream, first, count);
+    if (arrays & kNormal) SetStream(GX_VA_NRM, &gNormalStream, first, count);
+    if (arrays & kColor) SetStream(GX_VA_CLR0, &gColorStream, first, count);
+    if (arrays & kTexCoord0) SetStream(GX_VA_TEX0, &gTexCoordStreams[0], first, count);
+    if (arrays & kTexCoord1) SetStream(GX_VA_TEX0 + 1, &gTexCoordStreams[1], first, count);
+    first = 0;
+#endif
     GXBegin(kGxPrimitives[primitive], GX_VTXFMT0, count);
     switch (arrays) {
     case 0:
@@ -230,6 +257,7 @@ void VertexStream__Draw(int primitive, int first, int count)
         }
         break;
     }
+    END_PRIMITIVE();
     GXFlush();
 }
 }

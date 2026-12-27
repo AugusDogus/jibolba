@@ -236,12 +236,26 @@ extern "C" volatile GxFifo GXWGFifo[];
 #if __GNUC__ < 3
 __asm__(".set GXWGFifo,0xCC008000");
 #endif
+#if __GNUC__ >= 3
+#include "port/sdk.h"
+static inline void PositionIndex(U16 i) { GXPosition1x16(i); }
+static inline void ColorIndex(U16 i) { GXColor1x16(i); }
+static inline void TexCoordIndex(U8 i) { GXTexCoord1x8(i); }
+#else
 static inline void PositionIndex(U16 i) { GXWGFifo[0].u16 = i; }
 static inline void ColorIndex(U16 i) { GXWGFifo[0].u16 = i; }
 static inline void TexCoordIndex(U8 i) { GXWGFifo[0].u8 = i; }
+#endif
 
 extern "C" void ParticleMgr__DrawIndexedQuads(int first, int count)
 {
+#if __GNUC__ >= 3
+    // Only the vertices of this call: the graphics library copies all that it is told of.
+    SET_ARRAY(9, gParticleSystem.quadPos + first, count * sizeof(Vec3f), sizeof(Vec3f));            // GX_VA_POS
+    SET_ARRAY(11, gParticleSystem.quadColor + (first >> 2), (count >> 2) * sizeof(U32), sizeof(U32));   // GX_VA_CLR0
+    SET_ARRAY(13, gParticleSystem.quadTexCoord, 4 * sizeof(Vec2f), sizeof(Vec2f));                  // GX_VA_TEX0
+    first = 0;
+#endif
     GXBegin(0x80, 0, (U16)count);   // GX_QUADS
     int i = first;
     int end = count + i;
@@ -250,6 +264,7 @@ extern "C" void ParticleMgr__DrawIndexedQuads(int first, int count)
         ColorIndex(i >> 2);
         TexCoordIndex(i & 3);
     }
+    END_PRIMITIVE();
     GXFlush();
 }
 
