@@ -1,6 +1,7 @@
 #include "input.h"
 #include "game/functions.h"
 #include "game/avatar.h"
+#include "game/avatar_modes.h"
 #include "game/cutscene.h"
 #include "game/game_mgr.h"
 #include "game/world.h"
@@ -72,13 +73,79 @@ void Mash(int reading)
     }
 }
 
+bool InPlay() { return gWorld && (AppState*)gWorld == gGame->state && gWorld->players[0]; }
+
+// Written for the review of the folder `avatar`. Left out: the jaguar, whose player model only its own levels load,
+// changes during a cutscene, and a jump without gravity, which divides 0 by 0 on the console as well.
+void Tour(int reading)
+{
+    enum { kFirst = 60, kEvery = 45 };
+    PadState& pad = sPads[0];
+    if (reading % 15 == 0) {
+        pad.stickX = Stick();
+        pad.stickY = Stick();
+        pad.cStickX = Stick();
+        pad.cStickY = Stick();
+        pad.button = 0;
+        for (int n = Next() % 4; n > 0; n--) {
+            int bit = Next() % 11;                              // cross, Z, R, L, A, B, X, Y
+            pad.button |= bit < 7 ? 1 << bit : 1 << (bit + 1);
+        }
+        pad.triggerL = pad.button & 0x40 ? 255 : 0;
+    }
+    if (reading < kFirst || reading % kEvery || !InPlay() || ((CutscenePlayer*)gGame->cutscenePlayer)->IsRunning()) return;
+    CAvatar* tak = gWorld->players[0];
+    if (tak->mode >= AVATAR_MODE_NONE || tak->mode == AVATAR_MODE_IDLE) return;
+    AvatarInventory* inv = tak->inventory;
+    tak->powerLevel = 8;
+    tak->health = tak->maxHealth;
+    AvatarInventory__AddJuju(inv, 1, 2000.0f);
+    static const int guises[] = { AVATAR_ITEM_BEAR, AVATAR_ITEM_SQUIRREL, AVATAR_ITEM_FROG, AVATAR_ITEM_BOAR, AVATAR_ITEM_CHICKEN_SUIT, AVATAR_ITEM_GUARDIAN };
+    AvatarModeRoam* roam = (AvatarModeRoam*)tak->modes[AVATAR_MODE_ROAM];
+    switch (Next() % 16) {
+    case 0: case 1: case 2: case 3:
+        if (inv->guise) AvatarInventory__UseItem(inv, inv->guise, 0, 1.0f);
+        else {
+            static const int models[] = { 8, 9, 10, 11, 1, 12 };
+            for (int t = 0; t < 8; t++) {
+                int g = Next() % 6;
+                AvatarGuiseModel& m = tak->guises.models[models[g]];
+                if (!m.loaded) AvatarGuises__Load(&tak->guises, models[g]);
+                if (!m.model || !m.model->threads[0] || !m.model->animations) continue;
+                AvatarInventory__AddItem(inv, guises[g], 0, 1.0f);
+                break;
+            }
+        }
+        break;
+    case 4: AvatarInventory__AddItem(inv, AVATAR_ITEM_BOLAS, 0, 1.0f); tak->heldWeapon = Next() % 2; break;
+    case 5: gGame->guise = Next() % 5; if (gGame->guise == SPIRIT_JAGUAR) gGame->guise = 0; break;
+    case 6: if (tak->mode == AVATAR_MODE_ROAM && roam->flea.hasFlea) roam->StartFlea(); break;
+    case 7: if (tak->tuning.Gravity <= 0.0f) break; else { Vec3f to = tak->CActor::pos; to.x += Next() % 5; to.z += 2.0f; CAvatar__JumpToAboveBoth(tak, to, 2.0f); break; }
+    case 8: {
+        static const int kinds[] = { 0x44, 0x4D, 15, 3, 60 };
+        Vec3f from = tak->CActor::pos, ahead(0.0f, 0.0f, 1.0f);
+        S32 result = 0;
+        int speed = Next() % 10, kind = kinds[Next() % 5];
+        tak->CurrentMode()->Hit(from, ahead, speed, 0.05f, kind, -1, &result);
+        break;
+    }
+    case 9: CAvatar__SetUpdraft(tak, 1.0f, 0.5f, 6.0f, &tak->CActor::pos); break;
+    case 10: CAvatar__SetUpdraft(tak, -1.0f, 0.0f, 0.0f, &tak->CActor::pos); break;
+    case 11: AvatarInventory__AddItem(inv, AVATAR_ITEM_MANA_MANIA, 0, 3.0f); break;
+    case 12: CAvatar__Say(tak, (char*)"hit_grunt", 1.0f); PlayIdleVoiceOver(tak); break;
+    case 13: tak->HandleEvent(EVENT_TO_AVATARS | 0x57, 0, 0); break;
+    case 14: AvatarInventory__TurnWheel(inv, 1); tak->boardMode.board.adrenaline = 1.0f; break;
+    case 15: if (Next() % 3 == 0) CAvatar__Kill(tak, 1); else AvatarModeRoam__DrawDebug(roam); break;
+    }
+}
+
 // Called by the thread of the game that reads the controllers, while its first thread waits for the retrace.
 void Scenes(int reading)
 {
     enum { kFirst = 120, kLongest = 900, kBetween = 60 };
     static int started = -kLongest, ended;
     static U32 next = sSeed;
-    if (reading < kFirst || !gWorld || (AppState*)gWorld != gGame->state || !gWorld->players[0]) { ended = reading; return; }
+    if (reading < kFirst || !InPlay()) { ended = reading; return; }
     CutscenePlayer* player = (CutscenePlayer*)gGame->cutscenePlayer;
     if (player->flags & CUTSCENE_RUNNING) ended = reading;
     if (reading < started + kLongest && reading < ended + kBetween) return;
@@ -101,7 +168,7 @@ void Scenes(int reading)
 InputKind Input__Kind(const char* name)
 {
     return !strcmp(name, "idle") ? INPUT_IDLE : !strcmp(name, "random") ? INPUT_RANDOM : !strcmp(name, "walk") ? INPUT_WALK :
-        !strcmp(name, "mash") ? INPUT_MASH : !strcmp(name, "scenes") ? INPUT_SCENES : INPUT_NONE;
+        !strcmp(name, "mash") ? INPUT_MASH : !strcmp(name, "scenes") ? INPUT_SCENES : !strcmp(name, "tour") ? INPUT_TOUR : INPUT_NONE;
 }
 
 void Input__Begin(InputKind kind, U32 seed)
@@ -117,6 +184,7 @@ void Input__Read(PadState* pads)
     if (sKind == INPUT_RANDOM) Wander(reading);
     else if (sKind == INPUT_WALK) Walk(reading);
     else if (sKind == INPUT_MASH) Mash(reading);
+    else if (sKind == INPUT_TOUR) Tour(reading);
     else if (sKind == INPUT_SCENES) Scenes(reading);
     reading++;
     memcpy(pads, sPads, sizeof sPads);

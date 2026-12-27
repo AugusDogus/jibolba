@@ -3,7 +3,7 @@
 //   level_run IMAGE --disc                          converts every chunk of the disc and compares it with the console's bytes
 // Options:
 //   --input KIND SEED       the game's own main, with its threads, from the start of the program: PICTURES counts retraces then. KIND is idle, random,
-//                           walk, mash or scenes (input.h); a number alone is the seed of random. Without --input only the world is updated, picture by picture
+//                           walk, mash, tour or scenes (input.h); a number alone is the seed of random. Without --input only the world is updated, picture by picture
 //   --actors FROM TO        every actor with all digits in these pictures, to find where two runs part
 //   --heap-fill BYTE        value of new memory
 //   --heap-wait             freed memory waits as long as under AddressSanitizer before it is used again
@@ -26,6 +26,7 @@
 #include "probe/unit_order.h"
 #include "sdk/dvd.h"
 #include "sdk/null_functions.h"
+#include "sdk/os_thread.h"
 #include "sdk/pad.h"
 #include "sdk/vi.h"
 #include "tests/actors/save_records.h"
@@ -80,7 +81,7 @@ Options Parse(int argc, char** argv)
         else if (a == "--input") {
             const char* kind = next();
             o.input = isdigit(*kind) ? INPUT_RANDOM : Input__Kind(kind);
-            if (o.input == INPUT_NONE) Usage(("there is no input " + std::string(kind) + ", only idle, random, walk, mash and scenes").c_str());
+            if (o.input == INPUT_NONE) Usage(("there is no input " + std::string(kind) + ", only idle, random, walk, mash, tour and scenes").c_str());
             o.seed = strtoul(isdigit(*kind) ? kind : next(), 0, 0);
         }
         else if (a == "--actors") { o.actorsFrom = atoi(next()); o.actorsTo = atoi(next()); }
@@ -117,7 +118,9 @@ double sStart;
 [[noreturn]] void Finish(double since)
 {
     State__Summary();
-    printf("%d pictures in %.0f ms\n%.1f MB in use, %d addresses outside of the heap in cells\n", sOptions.pictures, Now() - since, gLiveBytes / 1e6, gOutsideCount);
+    printf("%d pictures in %.0f ms, %d addresses outside of the heap in cells\n", sOptions.pictures, Now() - since, gOutsideCount);
+    Heap__Report();
+    Heap__Check();
     if (sOptions.compare) DiscChunks__Compare(sOptions.compare);
     NullFunctions__Report();
     printf("finished\n");
@@ -146,8 +149,8 @@ void OnRetrace()
     gPadSource = Input__Read;
     Retrace__On(kRetraceTest, OnRetrace);
     sStart = Now();
-    char* game[] = { program, 0 };
-    Game__Main(1, game);
+    static char* game[] = { program, 0 };
+    Threads__Run([] { Game__Main(1, game); });          // on a stack in the arena, whose objects scripts can name
     fprintf(stderr, "level_run: the game has left its main or asked for a reset at retrace %lld, before the last one.\n", gRetraces);
     _exit(1);
 }

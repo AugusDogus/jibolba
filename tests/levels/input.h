@@ -5,9 +5,10 @@
 // idle    controller connected, nothing pressed
 // random  a new stick direction every quarter of a second, now and then one of the four face buttons
 // walk    one direction for seconds, a new one when Tak gets no further; jumps and attacks: covers ground
+// tour    all buttons, and every 45 retraces the avatar gets another guise, weapon, spirit animal or mode, is thrown, hit or killed
 // scenes  nothing pressed; the cutscenes of the level are started one after the other, at the latest after 900 retraces, the first one chosen by the seed
 // mash    every button with START, both sticks and the triggers in bursts, two controllers that are pulled out at times
-enum InputKind { INPUT_NONE, INPUT_IDLE, INPUT_RANDOM, INPUT_WALK, INPUT_MASH, INPUT_SCENES };
+enum InputKind { INPUT_NONE, INPUT_IDLE, INPUT_RANDOM, INPUT_WALK, INPUT_MASH, INPUT_TOUR, INPUT_SCENES };
 
 InputKind Input__Kind(const char* name);        // INPUT_NONE if there is no such kind
 void Input__Begin(InputKind kind, U32 seed);
