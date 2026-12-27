@@ -10,12 +10,24 @@ static inline StickCamera* FindStickCamera(CameraStack* stack) { return (StickCa
 
 extern "C" {
 
-// These two are for the current camera, which has to be the path camera. A cutscene of ST2RR3 sets the speed of the flexible camera: on the console
-// that empties a list which is empty anyway, on the host it would spoil a pointer.
+// These two are for the current camera, which has to be the path camera, but scripts call them with others: the dream tower sets the speed of the
+// follow camera, a cutscene of ST2RR3 that of the flexible camera. The console then writes whatever lies at the place of the speed. That is flags of the
+// follow camera, which the host sets as well. In three other cameras it is a pointer or the size of a list, which stay as they are here.
+#if __GNUC__ >= 3
+static inline bool HasPointerForSpeed(Camera* camera) { return camera->id == kFlexibleCam || camera->id == kUserCam || camera->id == kStickCam; }
+#endif
+
 void PathCamera__GetSpeed(ts_Actor* ts, int thread) {
 #if __GNUC__ >= 3
-    if (gCameraMgr->stack.cur->id == kFlexibleCam) {
+    Camera* current = gCameraMgr->stack.cur;
+    if (HasPointerForSpeed(current)) {
         ts_PushFloat(ts, thread, 0.0f);
+        return;
+    }
+    if (current->id == kFollowCam) {
+        union { U32 i; F32 f; } bits;
+        bits.i = ((FollowCamera*)current)->flags;
+        ts_PushFloat(ts, thread, bits.f);
         return;
     }
 #endif
@@ -25,8 +37,12 @@ void PathCamera__GetSpeed(ts_Actor* ts, int thread) {
 void PathCamera__SetSpeed(ts_Actor* ts, int thread) {
     PathCamera* camera = (PathCamera*)(Camera*)gCameraMgr->stack.cur;
 #if __GNUC__ >= 3
-    if (camera->id == kFlexibleCam) {
+    if (HasPointerForSpeed(camera)) {
         ts_PopFloat(ts, thread);
+        return;
+    }
+    if (camera->id == kFollowCam) {
+        ((FollowCamera*)(Camera*)camera)->flags = FloatBits(ts_PopFloat(ts, thread));
         return;
     }
 #endif
