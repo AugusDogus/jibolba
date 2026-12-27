@@ -9,6 +9,8 @@ import subprocess
 import sys
 import zipfile
 
+from package_licences import licences
+
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
 # What Windows 10 brings itself. A name that is not here is a DLL that a player might not have.
 WINDOWS = re.compile(r"^(api-ms-win-(core|crt)-.*|advapi32|bcrypt|bcryptprimitives|cfgmgr32|combase|crypt32|d3d11|d3d12|d3dcompiler_47|dbghelp|dwmapi|dxgi|gdi32|hid|imm32|"
@@ -51,28 +53,6 @@ def needed(build):
     if missing:
         sys.exit("package_windows: these DLLs are neither in the build nor a part of Windows, and nothing was made:\n  " + "\n  ".join(missing))
     return sorted(found)
-
-
-def licences(build, folder):
-    """The licence files of everything that the build has taken from the store of the libraries."""
-    shutil.copy(f"{ROOT}/LICENSE", f"{folder}/LICENSE.txt")
-    shutil.copy(f"{ROOT}/THIRD_PARTY.md", f"{folder}/THIRD_PARTY.md")
-    shutil.copy(f"{ROOT}/src/shell/start/licence_nod.txt", f"{folder}/nod_LICENSE.txt")      # its archive has none
-    store = re.search(r"^JIBOLBA_DEPS:\w+=(.*)$", open(f"{build}/CMakeCache.txt").read(), re.M)[1]
-    used = set(re.findall(re.escape(store) + r"/([\w.+-]+)-[0-9a-f]{10}/", open(f"{build}/build.ninja").read()))
-    named = {}
-    for library in sorted(os.listdir(store)):
-        name = library.rpartition("-")[0]
-        if name not in used or library.endswith(".lock") or f"{store}/{library}/" not in open(f"{build}/build.ninja").read():
-            continue
-        for at in ("", "built/", "docs/"):
-            path = f"{store}/{library}/{at}"
-            for file in sorted(os.listdir(path)) if os.path.isdir(path) else ():
-                if re.match(r"(LICEN[CS]E|COPYING|FTL|OFL)", file, re.I) and os.path.isfile(path + file):
-                    named[f"{name}_{file}" + ("" if "." in file else ".txt")] = path + file
-    for name, path in named.items():
-        shutil.copy(path, f"{folder}/{name}")
-    return sorted(used - {"nod", "sqlite3"} - {name.split("_LIC")[0].split("_COP")[0] for name in named})      # SQLite is in the public domain
 
 
 def main():

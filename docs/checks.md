@@ -63,4 +63,6 @@ tools/same_run --compare OUT_OF_LINUX OUT_OF_MACOS
 
 The folder for players of Windows is tested as a player uses it, under Wine: `tests/start/windows.sh OUT/Jibolba IMAGE`.
 
+The AppImage for Linux is tested in containers of other distributions, which need podman and have no network, display or sound: `tests/start/linux.sh OUT/Jibolba-x86_64.AppImage IMAGE docker.io/library/debian:11 docker.io/library/fedora:36`. The head of the script says how it also draws there.
+
 Always give the player's program `--folder FOLDER` in a test, so that it does not touch your own saved games.

@@ -22,7 +22,17 @@ sudo apt install git curl clang make libx11-dev libxext-dev libxrandr-dev libxcu
     libpipewire-0.3-dev libudev-dev libdbus-1-dev
 ```
 
-`tools/package_linux.sh OUT` puts the program and the libraries that belong beside it into a folder. It is for the computer that built it, or one like it.
+### One file for other computers
+
+That build runs only on a computer like the one that made it. This one runs on every distribution on x86-64 with glibc 2.28 (2018) or newer and a Vulkan driver:
+
+```sh
+uv run tools/package_linux.sh OUT/Jibolba-x86_64.AppImage         # or OUT/FOLDER for the same files in a folder
+```
+
+It also needs `lld`, `strip`, `objdump` and `wayland-scanner`. The first time it downloads the C library of AlmaLinux 8 and the headers of a desktop (`tools/linux_sysroot.py`), and the clang of your computer compiles against those (`cmake/toolchains/linux-x86_64.cmake`). All libraries go into the program but FFmpeg's, which lie beside it. SDL and Dawn load Wayland, X11, the sound and Vulkan from the player's system while the game runs. The script makes nothing if the program needs another library or a newer glibc, or if SDL was built without one of these.
+
+`tools/package_linux.sh OUT build/native/opt` packs a build that is already there, for computers like yours.
 
 ## macOS
 

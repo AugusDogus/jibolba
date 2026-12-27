@@ -7,10 +7,14 @@ You need your own image of the USA version of *Tak 2: The Staff of Dreams* for t
 The game looks for it in this order:
 
 1. the image that it used the last time,
-2. any image that lies in the folder of the program,
+2. any image that lies in the folder of the program (or of the `.AppImage`),
 3. the one that you pick in the window that opens then.
 
 `jibolba /path/to/Tak2.iso` takes another one from then on. The image is only read, never changed.
+
+## The AppImage on Linux
+
+Make the file executable and start it. It needs no installation; where the system cannot mount it (FUSE), it unpacks itself for the time of the game. `./Jibolba-x86_64.AppImage --add-to-menu` puts the game with its icon into the menu of your desktop, `--remove-from-menu` takes it out again. After you have moved the file, add it once more.
 
 ## Controls
 
