@@ -118,7 +118,7 @@ extern "C" void SaveGame__SaveActors(SaveGame* self, SavedPickup* pickups, Saved
                 pickups++;
                 if (self->checkpoint == 0)
                     CmdCon__Print(gConsole, "Saving Pickup   -> %25s, %30s, id=%lx\n", pickup->name, actor->ts->actorInfo.name,
-                                  actor->saveKey);
+                                  (unsigned long)actor->saveKey);
             }
             break;
         }
@@ -163,7 +163,7 @@ extern "C" char* SaveGame__SerializeActor(SaveGame* self, char* data, CActor* ac
         if (SaveGame__SavesActorState(self, actor)) {
             char* name = simple->name;
             if (IsType(actor, kClass_Simple) && (actor->saveKey & SAVE_GAME_RESPAWN)) {
-                DebugPrintf("Respawner found - %s, %s, id = %lx\n", name, actor->ts->info->name, actor->saveKey);
+                DebugPrintf("Respawner found - %s, %s, id = %lx\n", name, actor->ts->info->name, (unsigned long)actor->saveKey);
                 if (self->environment->loaded) {
                     int index = Environment__FindActor(self->environment, (CSimple*)actor);
                     int size = Environment__GetSettingsSize(self->environment, index);
@@ -183,14 +183,14 @@ extern "C" char* SaveGame__SerializeActor(SaveGame* self, char* data, CActor* ac
                 saved->dataSize += actor->SaveRestore(start + saved->settingsSize, 1);
                 actor->GetSaveSize();
             }
-            CmdCon__Print(gConsole, "Saving Env Actor-> %25s, %30s, id=%lx\n", name, actor->ts->actorInfo.name, actor->saveKey);
+            CmdCon__Print(gConsole, "Saving Env Actor-> %25s, %30s, id=%lx\n", name, actor->ts->actorInfo.name, (unsigned long)actor->saveKey);
         }
         data = start + saved->dataSize;
     } else {
         if (SaveGame__SavesActorState(self, actor)) {
             actor->restoreArg = self->restoreArg;
             CmdCon__Print(gConsole, "Loading Env Actor-> %25s, %30s, id=%lx\n", simple->name, actor->ts->actorInfo.name,
-                          actor->saveKey);
+                          (unsigned long)actor->saveKey);
             actor->SaveRestore(data + saved->settingsSize, 0);
             if ((saved->flags & SAVED_NON_PROTAGONIST) && Cast__IsProtagonist(actor)) CProtagonist__DisableCollision((CProtagonist*)actor);
         }

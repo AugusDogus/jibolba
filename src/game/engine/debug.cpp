@@ -65,6 +65,10 @@ void Debug__InitializeMessageBuffer(U8 value, int fillWithOnes) {
 void DebugPrintf(const char* format, ...) {
     va_list args;
     va_start(args, format);
+#if __GNUC__ >= 3
+    vsnprintf(gDebugStream, sizeof(gDebugStream), format, args);     // a path of the host can be longer
+#else
     vsprintf(gDebugStream, format, args);
+#endif
 }
 }

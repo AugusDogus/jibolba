@@ -67,8 +67,8 @@ int MemInit() {
     unsigned size = gRuntimeInfo.heapSize;
     char* last = base + size - 1;
     int handles = gRuntimeInfo.heapHandles;
-    DebugPrintf("Layers heap: 0x%08x to 0x%08x, %d bytes, %d handles, %d bytes available for malloc\n", base, last, size,
-                handles, MemHeap__GetSize(gRuntimeInfo.mainHeap));
+    DebugPrintf("Layers heap: 0x%08x to 0x%08x, %d bytes, %d handles, %d bytes available for malloc\n",
+                (unsigned)(AddrBits)base, (unsigned)(AddrBits)last, size, handles, MemHeap__GetSize(gRuntimeInfo.mainHeap));
     return 1;
 }
 
@@ -84,7 +84,9 @@ void App__ShutdownRuntime() {
     Task__ShutdownPool();
     FileStream__ShutdownPools();
     if (gRuntimeInfo.heapBase) {
+#if __GNUC__ < 3                 // the arena of the host is not from malloc
         free(gRuntimeInfo.heapBase);
+#endif
         gRuntimeInfo.heapBase = 0;
     }
     gRuntimeInfo.mainHeap = 0;
