@@ -1,6 +1,8 @@
 // Tests of the disc drive and the auxiliary memory.
 //   disc_run IMAGE                     table of files, reads, callbacks, transfers, built-in files, damaged images
-//   disc_run IMAGE --level LEVEL FILE  loads a level as level_run does, and writes the operations of both in the form of files.tsv of the reference
+//   disc_run IMAGE --level LEVEL FILE [ARAM]
+//                                      loads a level as level_run does, and writes the operations of both in the form of files.tsv of the reference;
+//                                      ARAM is an image of the reference (loaded_LEVEL.aram) to compare the sounds of the level with
 #include "game/functions.h"
 #include "game/data/built_in_files.h"
 #include "game/engine.h"
@@ -11,6 +13,7 @@
 #include "game/world.h"
 #include "sdk/ar.h"
 #include "sdk/dvd.h"
+#include <filesystem>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
@@ -145,18 +148,19 @@ void TestProgram()
 }
 
 // The first bytes of the image with a change, as a file of the length of the image that takes no place.
-std::string Damaged(const char* image, const char* folder, long at, const char* bytes, int count, long length)
+std::string Damaged(const char* image, const std::string& path, long at, const char* bytes, int count, long length)
 {
-    std::string path = std::string(folder) + "/damaged";
     FILE* in = fopen(image, "rb");
     FILE* out = fopen(path.c_str(), "wb");
     std::vector<char> start(0x500000);
-    if (!in || !out || fread(start.data(), 1, start.size(), in) != start.size()) { printf("BAD  no copy of the image can be made in %s\n", folder); _exit(1); }
+    if (!in || !out || fread(start.data(), 1, start.size(), in) != start.size()) { printf("BAD  no copy of the image can be made as %s\n", path.c_str()); _exit(1); }
     if (bytes) memcpy(&start[at], bytes, count);
     fwrite(start.data(), 1, (size_t)length < start.size() ? length : start.size(), out);
     fclose(in);
     fclose(out);
-    if (truncate(path.c_str(), length)) sBad++;
+    std::error_code error;
+    std::filesystem::resize_file(path, length, error);
+    if (error) sBad++;
     std::string problem = Disc__TryOpen(path.c_str());
     remove(path.c_str());
     return problem;
@@ -164,8 +168,7 @@ std::string Damaged(const char* image, const char* folder, long at, const char* 
 
 void TestDamaged(const char* image)
 {
-    char folder[] = "/tmp/disc_run.XXXXXX";
-    if (!mkdtemp(folder)) { Check(false, "a folder in /tmp"); return; }
+    const std::string folder = (std::filesystem::temp_directory_path() / ("disc_run." + std::to_string(getpid()))).string();
     FILE* f = fopen(image, "rb");
     fseek(f, 0, SEEK_END);
     long length = ftell(f);
@@ -185,14 +188,26 @@ void TestDamaged(const char* image)
     CHECK(Damaged(image, folder, table + 13, "\xFF\xFF\xFF", 3, length).find("not complete") != std::string::npos);        // place of a name
     CHECK(Damaged(image, folder, program + 0x38E700 + 0x100, "\0\0\0\0", 4, length).find("damaged or was changed") != std::string::npos);
     CHECK(Disc__TryOpen("/no/such/image").find("not there") != std::string::npos);
-    rmdir(folder);
+}
+
+// The sounds lie behind the console's virtual memory, up to the buffers of the streams.
+void TestSounds(const char* path)
+{
+    std::vector<unsigned char> theirs(kAramSize);
+    FILE* f = fopen(path, "rb");
+    if (!f || fread(theirs.data(), 1, kAramSize, f) != kAramSize) { printf("BAD  %s cannot be read\n", path); sBad++; return; }
+    fclose(f);
+    int from = gSoundDriver->aramSilence, to = gSoundDriver->aramTop, different = 0;
+    for (int i = from; i < to; i++) different += gAram[i] != theirs[i];
+    printf("%d bytes of sounds, %d differ\n", to - from, different);
+    if (different) sBad++;
 }
 }
 
 int main(int argc, char** argv)
 {
-    const bool level = argc == 5 && !strcmp(argv[2], "--level");
-    if (argc != 2 && !level) { fprintf(stderr, "usage: disc_run IMAGE [--level LEVEL FILE]\n"); return 2; }
+    const bool level = (argc == 5 || argc == 6) && !strcmp(argv[2], "--level");
+    if (argc != 2 && !level) { fprintf(stderr, "usage: disc_run IMAGE [--level LEVEL FILE [ARAM]]\n"); return 2; }
     setvbuf(stdout, 0, _IONBF, 0);
     Disc__Open(argv[1]);
     if (!level) {
@@ -217,5 +232,6 @@ int main(int argc, char** argv)
     int ok = ((CWorld*)gGame->nextState)->Init();
     fclose(log);
     printf("level %s: %d\n", argv[3], ok);
-    _exit(ok ? 0 : 1);
+    if (argc == 6) TestSounds(argv[5]);
+    _exit(ok && !sBad ? 0 : 1);
 }

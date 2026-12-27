@@ -26,7 +26,5 @@ struct DiscStream {
 };
 extern DiscStream gDiscStream;
 
-inline void Dvd__RunCallbacks() { WaitingCall call; }   // for functions that do not have a WaitingCall of their own yet
-
 extern int gDiscReads;
 extern long long gDiscBytes;

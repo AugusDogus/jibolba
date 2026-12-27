@@ -3,6 +3,7 @@
 #include "game/files.h"
 #include "ar.h"
 #include "dvd.h"
+#include "os_thread.h"
 #include "vi.h"
 #include <map>
 #include <stdio.h>
@@ -72,6 +73,21 @@ BlockState& StateOf(void* block) { return *(BlockState*)((DvdCommandBlock*)block
 const int kFatalError = -1;     // DVD_RESULT_FATAL_ERROR
 const int kCanceled = -3;       // DVD_RESULT_CANCELED
 const int kCallbackWaits = 2;
+
+// A level has 13 MB: with the real clock retraces, sound and other threads have to come in between.
+int ReadInPieces(int entry, unsigned offset, char* to, unsigned size)
+{
+    const unsigned kPiece = 512 << 10;
+    unsigned done = 0;
+    for (;;) {
+        unsigned count = size - done < kPiece ? size - done : kPiece;
+        int got = Disc__ReadFile(entry, offset + done, to + done, count);
+        if (got < 0) return got;
+        done += got;
+        if (done == size || (unsigned)got < count) return done;
+        Threads__Poll();
+    }
+}
 }
 
 std::string Disc__TryOpen(const char* path)
@@ -94,8 +110,8 @@ std::string Disc__TryOpen(const char* path)
     }
     if (problem.empty()) {
         // A copy that was cut short has the program and the table, which lie in front, but not all levels.
-        long end = 0;
-        for (const DiscFile& file : sFiles) if (!file.directory && (long)file.offset + (long)file.size > end) end = (long)file.offset + (long)file.size;
+        long long end = 0;
+        for (const DiscFile& file : sFiles) if (!file.directory && (long long)file.offset + file.size > end) end = (long long)file.offset + file.size;
         if (fseek(image, 0, SEEK_END) || ftell(image) < end) problem = cut;
     }
     if (!problem.empty()) { fclose(image); return problem; }
@@ -215,7 +231,7 @@ int DVDReadAsyncPrio(void* file, void* to, unsigned size, unsigned offset, void 
     DvdFileInfo* info = (DvdFileInfo*)file;
     BlockState& state = StateOf(file);
     if (state.closed) return 0;
-    int got = Disc__ReadFile(state.entry, offset, to, size);
+    int got = ReadInPieces(state.entry, offset, (char*)to, size);
     DiscLog__Write("read", Disc__NameOf(file), offset, size, got);
     gDiscReads++;
     if (got < 0) sDriveStatus = kFatalError;
@@ -242,6 +258,7 @@ int DVDGetCommandBlockStatus(void* block)
 int DVDGetDriveStatus()
 {
     WaitingCall call;
+    Threads__Poll();
     return sDriveStatus;
 }
 
