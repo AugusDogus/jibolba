@@ -14,12 +14,11 @@
 #   --pictures N    retraces (3000)     --seed N    of the input (7)     --no-build    takes the programs as they are
 #   --accept        writes the list of known places of memory or strict anew from this run. The lists may only become shorter.
 #   --where RUN INPUT LEVEL    plays one level in RUN and in the run it has to equal, and prints the first actors that differ
-# Environment: TAK2_DIR, TAK2_ISO and JOBS as in tools/check. Output: build/native/levels/INPUT.LEVEL.RUN
+# Environment: TAK2_ISO and JOBS as in tools/check. Output: build/native/levels/INPUT.LEVEL.RUN
 set -u
 {   # read to the end before it runs, so that the file may change meanwhile
 R=$(cd "$(dirname "$0")/.." && pwd); cd "$R" || exit 1
-T=${TAK2_DIR:-}; [ -n "$T" ] || { [ -d extern/tak2/src/game ] && T=$R/extern/tak2 || T=$(cd .. && pwd)/tak2; }
-ISO=${TAK2_ISO:-$T/orig/G2FE78/game.iso}; J=${JOBS:-6}; O=$R/build/native/levels
+ISO=${TAK2_ISO:-$R/orig/G2FE78/game.iso}; J=${JOBS:-6}; O=$R/build/native/levels
 runs="san late opt filled windows" inputs="idle random walk mash tour scenes" N=3000 SEED=7 build=1 accept= where=()
 die() { echo "levels: $*" >&2; exit 2; }
 while [ $# -gt 0 ]; do
@@ -33,7 +32,7 @@ done
 for r in $runs; do case $r in san|late|opt|filled|windows|arm64|memory|strict) ;; *) die "no run $r (san, late, opt, filled, windows, arm64, memory, strict)";; esac; done
 for i in $inputs; do case $i in idle|random|walk|mash|tour|scenes) ;; *) die "no input $i (idle, random, walk, mash, tour, scenes)";; esac; done
 [ -r "$ISO" ] || die "no disc image at $ISO: set TAK2_ISO to your own image"
-ISO=$(realpath "$ISO"); T=$(realpath "$T"); mkdir -p "$O"; result=$(mktemp "$O/result.XXXXXX")
+ISO=$(realpath "$ISO"); mkdir -p "$O"; result=$(mktemp "$O/result.XXXXXX")
 exec 8> "$O/.lock"; flock -n 8 || { echo "levels: waiting for another run in this folder"; flock 8; }       # both would write the same files
 
 program() { case $1 in windows) echo build/native/windows-x86_64/level_run.exe;; arm64) echo build/native/linux-arm64/level_run;; late|filled) echo build/native/opt/level_run;; *) echo "build/native/$1/level_run";; esac; }
@@ -42,9 +41,9 @@ make_one() {
     case $1 in late|filled) set -- opt;; esac
     local s=$1 log=$O/build_$1.txt
     case $1 in
-        windows|arm64) [ $1 = windows ] && s=windows-x86_64 || s=linux-arm64; TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J tools/cross $s > "$log" 2>&1 && return; tail -8 "$log" | cut -c1-300; return 1;;
+        windows|arm64) [ $1 = windows ] && s=windows-x86_64 || s=linux-arm64; TAK2_ISO=$ISO JOBS=$J tools/cross $s > "$log" 2>&1 && return; tail -8 "$log" | cut -c1-300; return 1;;
         opt) s=OFF;; san) s=ON;; *) s=$1;; esac
-    { cmake -S . -B "build/native/$1" -G Ninja -DJIBOLBA_SANITIZE=$s -DTAK2_DIR="$T" && cmake --build "build/native/$1" -j "$J" --target level_run; } > "$log" 2>&1 && return
+    { cmake -S . -B "build/native/$1" -G Ninja -DJIBOLBA_SANITIZE=$s && cmake --build "build/native/$1" -j "$J" --target level_run; } > "$log" 2>&1 && return
     grep -E 'CMake Error|error:|undefined' "$log" | cut -c1-240 | head; echo "levels: $1 cannot be built, all of it is in $log"; return 1
 }
 
@@ -56,7 +55,7 @@ play() {    # RUN INPUT LEVEL [options of level_run]: the output of the program,
         *) timeout 600 "$p" "$ISO" "$3" "$N" --input "$2" "$SEED" "${@:4}" 2>&1; echo "exit $?";;
     esac
 }
-clean() { sed -E "s#$T/##; s#$R/##; s#(\.\./)+tak2/##; s#(\.\./)+(tests|src)/#\2/#"; }
+clean() { sed -E "s#$R/##; s#(\.\./)+(include|src|tests)/#\2/#"; }
 found() {   # OUTPUT: what a sanitizer says, without numbers and lines, so that it can be compared with the lists of known faults
     grep -a 'runtime error:' "$1" | clean | sed -E 's/^([^:]+):[0-9:]+ runtime error: /\1: /; s/0x[0-9a-f]+|-?[0-9]+(\.[0-9]+)?(e[+-]?[0-9]+)?|-?nan/N/g'
     grep -a -A1 'WARNING: MemorySanitizer' "$1" | grep -a '#0 ' | clean | sed -E 's/^ *#0 0x[0-9a-f]+ in (.*) ([^ ]+)$/\2 \1/; s/^([^: ]+)(:[0-9]+)* /\1: reads unwritten memory in /'

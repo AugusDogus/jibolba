@@ -152,7 +152,7 @@ void Console::Run(CallInfo& call)
 bool Console::Open(const char* dol, const char* symbols)
 {
     FILE* f = fopen(symbols, "r");
-    if (!f) { fprintf(stderr, "The names of the console's functions are missing: %s cannot be read. It is config/G2FE78/symbols.txt of tak2.\n", symbols); return false; }
+    if (!f) { fprintf(stderr, "The names of the console's functions are missing: %s cannot be read. It is config/G2FE78/symbols.txt.\n", symbols); return false; }
     char line[1024], name[512];
     unsigned address;
     while (fgets(line, sizeof line, f))
@@ -166,7 +166,7 @@ bool Console::Open(const char* dol, const char* symbols)
         sCpu->record_calls = false;
         InstallHooks();
     } catch (const std::exception& e) {
-        fprintf(stderr, "The console's program cannot be used: %s (%s). It is build/G2FE78/main.dol of tak2.\n", e.what(), dol);
+        fprintf(stderr, "The console's program cannot be used: %s (%s). It is build/G2FE78/main.dol, which configure.py and ninja make.\n", e.what(), dol);
         return false;
     }
     CallInfo start = {};

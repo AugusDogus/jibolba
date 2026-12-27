@@ -1,4 +1,4 @@
-# The native port: the game's source from tak2, compiled for this computer. (The older app that runs translated code is built by build.sh.)
+# Jibolba: the game's source, compiled for the host. The console's program comes from the same source by configure.py and ninja.
 cmake_minimum_required(VERSION 3.24)
 if(NOT CMAKE_C_COMPILER AND NOT DEFINED ENV{CC})
   set(CMAKE_C_COMPILER clang)
@@ -20,19 +20,12 @@ if(CMAKE_CROSSCOMPILING)
 else()
   option(JIBOLBA_AURORA "Build Aurora, which draws the pictures" ON)
 endif()
-if(EXISTS "${CMAKE_SOURCE_DIR}/extern/tak2/src/game")
-  set(TAK2_DEFAULT "${CMAKE_SOURCE_DIR}/extern/tak2")
-else()
-  cmake_path(SET TAK2_DEFAULT NORMALIZE "${CMAKE_SOURCE_DIR}/../tak2")
-endif()
-set(TAK2_DIR "${TAK2_DEFAULT}" CACHE PATH "The decompilation, branch pc")
 
 # ---- Compiler ----
 find_program(CCACHE ccache)
 if(CCACHE)
-  # Paths count from the folder above this one, so that several clones of the pair share what they compile.
-  cmake_path(GET CMAKE_SOURCE_DIR PARENT_PATH ABOVE)
-  set(CMAKE_C_COMPILER_LAUNCHER ${CCACHE} base_dir=${ABOVE} hash_dir=false compiler_type=clang)
+  # Paths count from this folder, so that several clones share what they compile.
+  set(CMAKE_C_COMPILER_LAUNCHER ${CCACHE} base_dir=${CMAKE_SOURCE_DIR} hash_dir=false compiler_type=clang)
   set(CMAKE_CXX_COMPILER_LAUNCHER ${CMAKE_C_COMPILER_LAUNCHER})
 endif()
 set(CMAKE_CXX_EXTENSIONS ON)
@@ -63,37 +56,37 @@ else()
   set(BUILD_FLAGS -O2 -g1)
   set(SANITIZE_FLAGS)
 endif()
-set(TAK2_INCLUDES ${TAK2_DIR}/include ${TAK2_DIR}/src)
+set(GAME_INCLUDES ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)
 # Z_PREFIX: the game brings zlib 1.1.4, whose functions must not take the place of those that other libraries of the program call.
-set(TAK2_DEFINES BUILD_VERSION=0 VERSION_G2FE78 Z_PREFIX)
+set(GAME_DEFINES BUILD_VERSION=0 VERSION_G2FE78 Z_PREFIX)
 
 # Flags of everything that is written in the C++ of the game.
 set(GAME_FLAGS -std=gnu++98 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fwritable-strings -fno-exceptions -fno-rtti -fno-threadsafe-statics
-  "SHELL:-include ${TAK2_DIR}/include/port/game_new.h" "SHELL:-include ${CMAKE_SOURCE_DIR}/src/clib/game_libc.h" -Wno-everything -Werror=class-varargs -Werror=int-conversion -Werror=return-type -Wno-return-type-c-linkage
+  "SHELL:-include ${CMAKE_SOURCE_DIR}/include/port/game_new.h" "SHELL:-include ${CMAKE_SOURCE_DIR}/src/clib/game_libc.h" -Wno-everything -Werror=class-varargs -Werror=int-conversion -Werror=return-type -Wno-return-type-c-linkage
   -Werror=int-to-pointer-cast -Werror=int-to-void-pointer-cast)
 
 # ---- The units of the game, in the console's order ----
 # The console runs their constructors from the last unit of units.tsv to the first. ELF and Mach-O run them in link order, MinGW in the reverse.
-set(TAK2_UNITS)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${TAK2_DIR}/config/G2FE78/units.tsv)
-file(STRINGS ${TAK2_DIR}/config/G2FE78/units.tsv rows REGEX "^\\.text\t")
+set(GAME_UNITS)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/config/G2FE78/units.tsv)
+file(STRINGS config/G2FE78/units.tsv rows REGEX "^\\.text\t")
 foreach(row IN LISTS rows)
   if(row MATCHES "^\\.text\t[^\t]+\t[^\t]+\t([a-z0-9_]+)\t")       # a name in brackets is a library
-    list(PREPEND TAK2_UNITS ${CMAKE_MATCH_1})
+    list(PREPEND GAME_UNITS ${CMAKE_MATCH_1})
   endif()
 endforeach()
-list(REMOVE_DUPLICATES TAK2_UNITS)
-file(GLOB unit_files CONFIGURE_DEPENDS ${TAK2_DIR}/src/game/units/*.cpp)
+list(REMOVE_DUPLICATES GAME_UNITS)
+file(GLOB unit_files CONFIGURE_DEPENDS src/game/units/*.cpp)
 list(LENGTH unit_files files)
-list(LENGTH TAK2_UNITS units)
+list(LENGTH GAME_UNITS units)
 if(NOT files EQUAL units)
   message(FATAL_ERROR "units.tsv names ${units} units, src/game/units has ${files}.")
 endif()
-list(JOIN TAK2_UNITS "\",\n\"" lines)
+list(JOIN GAME_UNITS "\",\n\"" lines)
 file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/gen/unit_order.inc CONTENT "\"${lines}\"\n" @ONLY)
 set(sources)
-foreach(unit IN LISTS TAK2_UNITS)
-  set(file ${TAK2_DIR}/src/game/units/${unit}.cpp)
+foreach(unit IN LISTS GAME_UNITS)
+  set(file ${CMAKE_SOURCE_DIR}/src/game/units/${unit}.cpp)
   set_source_files_properties(${file} PROPERTIES COMPILE_DEFINITIONS PORT_UNIT="${unit}")
   if(WIN32)
     list(PREPEND sources ${file})
@@ -102,26 +95,26 @@ foreach(unit IN LISTS TAK2_UNITS)
   endif()
 endforeach()
 add_library(game_units OBJECT ${sources})
-target_include_directories(game_units PRIVATE ${TAK2_INCLUDES})
-target_compile_definitions(game_units PRIVATE ${TAK2_DEFINES} main=Game__Main)
+target_include_directories(game_units PRIVATE ${GAME_INCLUDES})
+target_compile_definitions(game_units PRIVATE ${GAME_DEFINES} main=Game__Main)
 target_compile_options(game_units PRIVATE ${GAME_FLAGS} "SHELL:-include ${CMAKE_SOURCE_DIR}/src/probe/unit_probe.h")
 
 # ---- What the game expects around its units ----
-add_library(game_glue OBJECT ${TAK2_DIR}/src/libsn/commons.cpp src/clib/c_names.cpp src/clib/cxx_names.cpp)
-target_include_directories(game_glue PRIVATE ${TAK2_INCLUDES})
-target_compile_definitions(game_glue PRIVATE ${TAK2_DEFINES})
+add_library(game_glue OBJECT src/libsn/commons.cpp src/clib/c_names.cpp src/clib/cxx_names.cpp)
+target_include_directories(game_glue PRIVATE ${GAME_INCLUDES})
+target_compile_definitions(game_glue PRIVATE ${GAME_DEFINES})
 target_compile_options(game_glue PRIVATE ${GAME_FLAGS})
 
 # Files of the console's C library that are used as they are: qsort leaves equal elements in another order than the host's.
-add_library(console_libc OBJECT ${TAK2_DIR}/src/xml/xml.c ${TAK2_DIR}/src/libc/ctype_.c ${TAK2_DIR}/src/libc/qsort.c)
+add_library(console_libc OBJECT src/xml/xml.c src/libc/ctype_.c src/libc/qsort.c)
 target_compile_options(console_libc PRIVATE ${COMMON_FLAGS} ${BUILD_FLAGS} -w)
-set_source_files_properties(${TAK2_DIR}/src/libc/ctype_.c ${TAK2_DIR}/src/libc/qsort.c PROPERTIES COMPILE_OPTIONS "-include;stddef.h;-Dqsort=Game__Qsort"
-  INCLUDE_DIRECTORIES ${TAK2_DIR}/include/newlib)
-set_property(SOURCE ${TAK2_DIR}/src/libc/ctype_.c APPEND PROPERTY COMPILE_DEFINITIONS _ctype_=Game__CharacterClasses)     # the name in game/string.h
+set_source_files_properties(src/libc/ctype_.c src/libc/qsort.c PROPERTIES COMPILE_OPTIONS "-include;stddef.h;-Dqsort=Game__Qsort"
+  INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/include/newlib)
+set_property(SOURCE src/libc/ctype_.c APPEND PROPERTY COMPILE_DEFINITIONS _ctype_=Game__CharacterClasses)     # the name in game/string.h
 
 # The console's C library alone, without the game: its results are the same on every system.
-add_executable(libc_test tests/libc/libc_test.cpp src/clib/console_math.cpp src/clib/console_text.cpp ${TAK2_DIR}/src/libc/qsort.c)
-target_include_directories(libc_test PRIVATE ${CMAKE_SOURCE_DIR}/src ${TAK2_DIR}/include)
+add_executable(libc_test tests/libc/libc_test.cpp src/clib/console_math.cpp src/clib/console_text.cpp src/libc/qsort.c)
+target_include_directories(libc_test PRIVATE ${GAME_INCLUDES})
 target_compile_options(libc_test PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++20> ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -w)
 target_link_options(libc_test PRIVATE ${SANITIZE_FLAGS})
 
@@ -129,8 +122,8 @@ target_link_options(libc_test PRIVATE ${SANITIZE_FLAGS})
 file(GLOB port_sources CONFIGURE_DEPENDS src/data/*.cpp src/sdk/*.cpp src/clib/console_*.cpp src/probe/*.cpp)
 list(FILTER port_sources EXCLUDE REGEX "/(gx_main|null_)[^/]*$")
 add_library(port OBJECT ${port_sources})
-target_include_directories(port PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR} ${TAK2_INCLUDES} ${CMAKE_BINARY_DIR}/gen)
-target_compile_definitions(port PUBLIC ${TAK2_DEFINES})
+target_include_directories(port PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/gen)
+target_compile_definitions(port PUBLIC ${GAME_DEFINES})
 target_compile_options(port PUBLIC -std=gnu++20 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fno-exceptions -fno-rtti -fwritable-strings -w)
 
 # Stubs for the functions of the console's libraries that nothing else has. They are weak and in an archive: link it behind everything that has real ones.

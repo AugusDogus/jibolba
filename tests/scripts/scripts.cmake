@@ -7,7 +7,7 @@ if(NOT Python3_FOUND)
   message(STATUS "Without Python 3 the target script_run is not there.")
   return()
 endif()
-execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/hooks.py ${TAK2_DIR} ${SCRIPT_HOOKS}
+execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/hooks.py ${CMAKE_SOURCE_DIR} ${SCRIPT_HOOKS}
   OUTPUT_VARIABLE hooked OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE failed)
 string(REPLACE "\n" ";" hooked "${hooked}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${hooked})
@@ -17,7 +17,7 @@ if(failed)      # everything else can be built
 endif()
 
 add_library(game_units_logged OBJECT EXCLUDE_FROM_ALL ${sources})
-target_include_directories(game_units_logged PRIVATE ${SCRIPT_HOOKS} ${CMAKE_SOURCE_DIR} ${TAK2_INCLUDES})
+target_include_directories(game_units_logged PRIVATE ${SCRIPT_HOOKS} ${CMAKE_SOURCE_DIR} ${GAME_INCLUDES})
 get_target_property(definitions game_units COMPILE_DEFINITIONS)
 get_target_property(options game_units COMPILE_OPTIONS)
 target_compile_definitions(game_units_logged PRIVATE ${definitions})

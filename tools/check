@@ -1,6 +1,6 @@
 #!/bin/bash
 # tools/check [PART...]: builds and checks the native port. Exit code 0: everything asked for is good.
-#   console   tak2 still gives the console's program: SHA-1 of main.dol, and the objects of the 35 units are those of the last accepted build
+#   console   the source still gives the console's program: SHA-1 of main.dol, and the objects of the 35 units are those of the last accepted build
 #   source    no more compiler warnings of the kinds that hide 64-bit faults than tools/warnings_known.txt allows
 #   build     both variants: build/native/san (sanitizers) and build/native/opt; no name of a class stands for two
 #   libc      the console's maths, printing and reading give the recorded results, 5 million calls each; no unit of the game uses the host's
@@ -27,37 +27,36 @@
 #   pictures  not in m1: the picture tests of Aurora (tests/aurora/check.sh), which need a graphics card; PLACES=none leaves out the comparison with the reference
 #   m1        all of the above but pictures: what milestone 1 of the port has to reach. The same without a part
 #   quick     source, stubs, build of san, names of classes, libc with 200,000 calls, 20 calls of each of the single functions, disc, heap and 300 pictures of each level with random input
-# Environment: TAK2_DIR (default extern/tak2 or ../tak2), TAK2_ISO (default orig/G2FE78/game.iso of tak2), JOBS (default 6), INPUT (seed, default 7),
-#   LEVELS (default all), WINDOWS=0 (levels without Wine). Output of the runs: build/native/levels. REF_TAPES (default ../../../reference/tapes, if it is there): more tapes to read and write.
+# Environment: TAK2_ISO (default orig/G2FE78/game.iso), JOBS (default 6), INPUT (seed, default 7),
+#   LEVELS (default all), WINDOWS=0 (levels without Wine). Output of the runs: build/native/levels. REF (default ~/.cache/jibolba/reference, if it is there): what reference/README.md makes.
 set -u
 R=$(cd "$(dirname "$0")/.." && pwd); cd "$R" || exit 1
-T=${TAK2_DIR:-}; [ -n "$T" ] || { [ -d extern/tak2/src/game ] && T=$R/extern/tak2 || T=$(cd .. && pwd)/tak2; }
-[ -d "$T/src/game/units" ] || { echo "check: no tak2 in $T. Set TAK2_DIR to a clone of its branch pc."; exit 1; }
-ISO=${TAK2_ISO:-$T/orig/G2FE78/game.iso}; J=${JOBS:-6}; L=$R/build/native/levels; mkdir -p "$L"
+ISO=${TAK2_ISO:-$R/orig/G2FE78/game.iso}; J=${JOBS:-6}; L=$R/build/native/levels; mkdir -p "$L"
 DOL_SHA1=ef623a8ce7bbc1e320bacae8ea62be4664ec92c6
+export REF=${REF:-$HOME/.cache/jibolba/reference}
 export UBSAN_OPTIONS=print_stacktrace=0:print_summary=0 ASAN_OPTIONS=detect_leaks=0:check_initialization_order=0
-clean() { sed -E "s#(\.\./)+tak2/##; s#^$T/##"; }
+clean() { sed -E "s#(\.\./)+(include|src|tests)/#\2/#g; s#$R/##g"; }
 
 console() {
-    local log=$L/console.txt sum bad=0 n=0 o ref=$T/build/reference_units
-    [ -f "$T/build.ninja" ] || { echo "$T has no build.ninja: run configure.py there (its README says how)"; return 1; }
-    ninja -C "$T" -j "$J" > "$log" 2>&1; local rc=$?
+    local log=$L/console.txt sum bad=0 n=0 o ref=build/reference_units
+    [ -f build.ninja ] || { echo "There is no build.ninja: run configure.py (docs/getting_started.md)"; return 1; }
+    ninja -j "$J" > "$log" 2>&1; local rc=$?
     [ $rc = 0 ] || { grep -m5 -A12 -E 'FAILED|error' "$log" | cut -c1-240; echo "ninja stopped with $rc, all of it is in $log"; }
-    sum=$(sha1sum "$T/build/G2FE78/main.dol" | cut -d' ' -f1)
+    sum=$(sha1sum build/G2FE78/main.dol | cut -d' ' -f1)
     if [ -d "$ref" ]; then
-        for o in "$ref"/*.o; do n=$((n+1)); cmp -s "$o" "$T/build/G2FE78/src/game/units/${o##*/}" || { bad=$((bad+1)); echo "another object: $(basename "$o" .o)"; }; done
+        for o in "$ref"/*.o; do n=$((n+1)); cmp -s "$o" "build/G2FE78/src/game/units/${o##*/}" || { bad=$((bad+1)); echo "another object: $(basename "$o" .o)"; }; done
         echo "objects of the units: $((n-bad)) of $n identical"
     else echo "objects of the units: not compared, $ref is missing"; fi
     [ "$sum" = $DOL_SHA1 ] && echo "main.dol: SHA-1 equal" || { echo "main.dol: SHA-1 $sum, should be $DOL_SHA1"; return 1; }
     [ $rc = 0 ] && [ $bad = 0 ]
 }
 
-FLAGS=(-std=gnu++98 -fsigned-char -fwrapv -fno-strict-aliasing -fno-exceptions -fno-rtti -fwritable-strings -fno-caret-diagnostics -include "$T/include/port/game_new.h"
-    -I "$T/include" -I "$T/src" -DBUILD_VERSION=0 -DVERSION_G2FE78 -Dmain=Game__Main -Wno-everything -Wreturn-type -Wno-return-type-c-linkage
+FLAGS=(-std=gnu++98 -fsigned-char -fwrapv -fno-strict-aliasing -fno-exceptions -fno-rtti -fwritable-strings -fno-caret-diagnostics -include include/port/game_new.h
+    -I include -I src -DBUILD_VERSION=0 -DVERSION_G2FE78 -Dmain=Game__Main -Wno-everything -Wreturn-type -Wno-return-type-c-linkage
     -Wint-to-pointer-cast -Wint-to-void-pointer-cast -Wclass-varargs -Wint-conversion -Wcast-function-type-strict)
 source_() {
     local d; d=$(mktemp -d); local f
-    ls "$T"/src/game/units/*.cpp | xargs -P "$J" -I{} bash -c 'o=$1/$(basename "$2" .cpp); shift; shift; clang++ -fsyntax-only "$@" "{}" > "$o" 2>&1' _ "$d" {} "${FLAGS[@]}"
+    ls src/game/units/*.cpp | xargs -P "$J" -I{} bash -c 'o=$1/$(basename "$2" .cpp); shift; shift; clang++ -fsyntax-only "$@" "{}" > "$o" 2>&1' _ "$d" {} "${FLAGS[@]}"
     if grep -hE 'error:' "$d"/* | clean | sort -u | head -10 | grep .; then rm -r "$d"; echo "the units do not compile"; return 1; fi
     cat "$d"/* | clean | grep 'warning:' | sort -u > "$L/warnings.txt"; rm -r "$d"
     sed -E 's/^([^:]+):.*\[-W([a-z-]+)\]$/\2 \1/' "$L/warnings.txt" | sort | uniq -c | awk '{print $1, $2, $3}' > "$L/warnings_now.txt"
@@ -69,7 +68,7 @@ source_() {
 
 build_one() {
     local b=build/native/$1 on=OFF log=$L/build_$1.txt; [ "$1" = san ] && on=ON
-    { cmake -S . -B "$b" -G Ninja -DJIBOLBA_SANITIZE=$on -DTAK2_DIR="$T" && cmake --build "$b" -j "$J" -- -k 0; } > "$log" 2>&1 && { echo "$1: built"; return 0; }
+    { cmake -S . -B "$b" -G Ninja -DJIBOLBA_SANITIZE=$on && cmake --build "$b" -j "$J" -- -k 0; } > "$log" 2>&1 && { echo "$1: built"; return 0; }
     grep -E 'CMake Error|error:|undefined|>>> ' -A3 "$log" | clean | cut -c1-240 | head -30; echo "$1: the build failed, all of it is in $log"; return 1
 }
 names() { find build/native/san -path "*game_units.dir*" -name '*.o' -print0 | xargs -0 tools/doubled_classes.py; }
@@ -89,7 +88,7 @@ disc() {
     build/native/san/disc_run "$ISO" > "$L/drive.txt" 2>&1; local drive=$?; tail -5 "$L/drive.txt" | cut -c1-240
     build/native/san/level_run "$ISO" --disc > "$L/disc.txt" 2>&1; local rc=$?; tail -1 "$L/disc.txt" | cut -c1-240; [ $drive = 0 ] && [ $rc = 0 ] || return 1
     tests/data/chunks.sh "$ISO" || return 1
-    [ ! -d "${REF:-$HOME/.cache/jibolba/reference}/runs" ] || TAK2_ISO=$ISO tests/disc/reference.sh levels
+    [ ! -d "$REF/runs" ] || TAK2_ISO=$ISO tests/disc/reference.sh levels
 }
 
 heap() {        # [VARIANT...]
@@ -128,14 +127,14 @@ one_tape() {    # NAME TAPE LAST [options]: opt writes what it reads from TAPE o
     echo "good $n"
 }
 tape() {
-    iso || return 1; mkdir -p "$L/tape/files"; local r=${REF_TAPES:-$R/../../../reference/tapes} more=() a=0 f
+    iso || return 1; mkdir -p "$L/tape/files"; local r=$REF/tapes more=() a=0 f
     for f in "$r"/*.t2rec; do [ -r "$f" ] && more+=("$f"); done
     build/native/san/tape_test "$L/tape/files" "${more[@]}" || a=1
     { for f in ST1D1 ST1N1 ST1RR2 ST2RAA DRMFORT d_Arena; do echo "$f random:5 3000 --level $f"; done
       [ -r "$r/menu.t2rec" ] && echo "menu $r/menu.t2rec 3400" && echo "warp $r/ST1D1.t2rec 3000 --goto ST1D1 1500"; } > "$L/tape.list"
     xargs -P "$J" -I{} bash -c 'one_tape {}' < "$L/tape.list" | sort > "$L/tape.result"
     # The run of the reference itself: the same retraces, time and random numbers up to this one, the last of the tape.
-    local same=3400 ref=$r/../runs/menu/state.tsv
+    local same=3400 ref=$REF/runs/menu/state.tsv
     [ ! -r "$ref" ] || cmp -s <(head -$((same + 1)) "$ref" | cut -f1-5,8,9) <(head -$((same + 1)) "$L/tape/menu/a/state.tsv" | cut -f1-7) \
         || { echo "BAD  menu: not the run of the reference up to retrace $same"; a=1; }
     [ ! -r "$ref" ] || BUILD=build/native/opt TAK2_ISO=$ISO tests/disc/reference.sh tapes || a=1
@@ -158,18 +157,18 @@ function_run() {  # VARIANT
 functions() {
     iso || return 1; local k a=0 l o=$L/functions m
     for k in opt san; do function_run $k || return 1; done
-    run() { local n=$1 k=$2; shift 2; build/native/$k/function_run "$T/build/G2FE78/main.dol" "$T/config/G2FE78/symbols.txt" --jobs "$J" "$@" > "$o/$n.txt" 2> "$o/$n.err" || { grep -A1 -E '^BAD|did not reach' "$o/$n.txt" | cut -c1-240 | head -20; a=1; }; echo "$n: $(tail -1 "$o/$n.txt")"; }
+    run() { local n=$1 k=$2; shift 2; build/native/$k/function_run build/G2FE78/main.dol config/G2FE78/symbols.txt --jobs "$J" "$@" > "$o/$n.txt" 2> "$o/$n.err" || { grep -A1 -E '^BAD|did not reach' "$o/$n.txt" | cut -c1-240 | head -20; a=1; }; echo "$n: $(tail -1 "$o/$n.txt")"; }
     run opt opt --known tests/functions/known.txt; run san san --known tests/functions/known.txt --times 300
     grep 'runtime error:' "$o/san.err" | clean | sort -u | cut -c1-200 | grep . && a=1
     run spoiled opt --spoil --times 100
     for l in ST1D1 ST1N1 ST1RR2 ST2RAA ST2MJINT DRMFORT; do
-        m=${REF_TAPES:-$R/../../../reference/tapes}/../runs/$l/dumps/loaded_$l.mem
+        m=$REF/runs/$l/dumps/loaded_$l.mem
         [ ! -r "$m" ] || run "$l" opt --level "$ISO" "$l" "$m"
     done
     return $a
 }
-export -f one_level one_tape clean; export L T ISO
-matrix() { TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J tools/levels --seed "${INPUT:-7}" "$@" ${LEVELS:-}; }
+export -f one_level one_tape clean; export L R ISO
+matrix() { TAK2_ISO=$ISO JOBS=$J tools/levels --seed "${INPUT:-7}" "$@" ${LEVELS:-}; }
 levels() {
     local w=" windows"
     if [ "${WINDOWS:-1}" = 0 ]; then w=; echo "WINDOWS=0: the Windows program is left out"
@@ -203,15 +202,15 @@ saves() {
     iso || return 1; xargs -P "$J" -I{} bash -c 'one_save {}' < tests/levels/levels.txt > "$L/saves.result"
     grep BAD "$L/saves.result" | sort | head -20; echo "saves: $(grep -c ^good "$L/saves.result") of $(wc -l < tests/levels/levels.txt) levels good"; ! grep -q BAD "$L/saves.result"
 }
-reference() { [ -d "${REF:-$HOME/.cache/jibolba/reference}/unfused/runs" ] || { echo "no reference: make it with reference/build.sh, reference/run.sh and reference/unfused.sh, and set REF"; return 1; }; }
-scripts() { iso && reference && TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J tests/scripts/run.sh; }
-state() { iso && reference && TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J SHOW=12 tests/state/check.sh; }
-systems() { iso && TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J tools/cross --run; }
-pictures() { iso && TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J tests/aurora/check.sh; }
-stubs() { TAK2_DIR=$T JOBS=$J tools/stubs --prototypes | sed "s/; not used by a unit:.*//"; return "${PIPESTATUS[0]}"; }
+reference() { [ -d "$REF/unfused/runs" ] || { echo "no reference: make it with reference/build.sh, reference/run.sh and reference/unfused.sh, and set REF"; return 1; }; }
+scripts() { iso && reference && TAK2_ISO=$ISO JOBS=$J tests/scripts/run.sh; }
+state() { iso && reference && TAK2_ISO=$ISO JOBS=$J SHOW=12 tests/state/check.sh; }
+systems() { iso && TAK2_ISO=$ISO JOBS=$J tools/cross --run; }
+pictures() { iso && TAK2_ISO=$ISO JOBS=$J tests/aurora/check.sh; }
+stubs() { JOBS=$J tools/stubs --prototypes | sed "s/; not used by a unit:.*//"; return "${PIPESTATUS[0]}"; }
 single_functions() {    # a short run of "functions", for quick
     local o=$L/functions/quick.txt
-    build/native/san/function_run "$T/build/G2FE78/main.dol" "$T/config/G2FE78/symbols.txt" --jobs "$J" --known tests/functions/known.txt --times 20 > "$o" 2> "$o.err" && ! grep -q 'runtime error:' "$o.err" && { tail -1 "$o"; return; }
+    build/native/san/function_run build/G2FE78/main.dol config/G2FE78/symbols.txt --jobs "$J" --known tests/functions/known.txt --times 20 > "$o" 2> "$o.err" && ! grep -q 'runtime error:' "$o.err" && { tail -1 "$o"; return; }
     grep -A1 -E '^BAD|did not reach' "$o" | cut -c1-240 | head -20; grep 'runtime error:' "$o.err" | clean | sort -u | cut -c1-200 | head -5; tail -1 "$o"; return 1
 }
 quick() {

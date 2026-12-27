@@ -50,7 +50,7 @@ Options Parse(int argc, char** argv)
         else if (!o.symbols) o.symbols = argv[i];
         else Usage(("one argument too many: " + a).c_str());
     }
-    if (!o.symbols) Usage("main.dol and symbols.txt of tak2 are needed");
+    if (!o.symbols) Usage("build/G2FE78/main.dol and config/G2FE78/symbols.txt are needed");
     return o;
 }
 

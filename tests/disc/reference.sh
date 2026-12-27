@@ -6,7 +6,7 @@
 # Environment: BUILD (default build/native/san, for the tapes build/native/opt), REF, TAK2_ISO, JOBS as for tools/check. Exit code 0: equal.
 set -u
 cd "$(dirname "$0")/../.." || exit 1
-B=${BUILD:-build/native/$([ "${1:-}" = tapes ] && echo opt || echo san)}; REF=${REF:-$PWD/../../../reference}; [ -d "$REF/runs" ] || REF=$HOME/.cache/jibolba/reference
+B=${BUILD:-build/native/$([ "${1:-}" = tapes ] && echo opt || echo san)}; REF=${REF:-$HOME/.cache/jibolba/reference}
 [ -d "$REF/runs" ] || { echo "no reference in $REF: reference/README.md says how to make it"; exit 1; }
 ISO=${TAK2_ISO:-$REF/bin/game.iso}; O=$B/disc; mkdir -p "$O"; export B REF ISO O
 level() {

@@ -4,9 +4,11 @@
 Each unit was a world of its own on the console. In one program the linker joins the inline functions of classes with the same name, and one
 of the two classes then runs the other's code. Exit code 1 if there is such a name: give one of the classes another.
 """
-import collections, multiprocessing, re, subprocess, sys
+import collections, multiprocessing, os, re, subprocess, sys
 
 CLASS = ('structure_type', 'class_type', 'union_type')
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OURS = re.compile(r'^(?:%s/|(?:\.\.?/)+)((?:src|include)/.*)' % re.escape(ROOT))      # a file of this repository, not of the system
 
 
 def classes(path):
@@ -18,8 +20,9 @@ def classes(path):
         if not head or head[1] not in CLASS or 'DW_AT_byte_size' not in entry:
             continue
         name, file, line = (re.search(r'DW_AT_%s\t\("?([^"\n]*)"?\)' % a, entry) for a in ('name', 'decl_file', 'decl_line'))
-        if name and file and '/tak2/' in file[1]:
-            found.add((name[1], file[1].split('/tak2/')[-1] + ':' + (line[1] if line else '?')))
+        ours = file and OURS.match(file[1])
+        if name and ours:
+            found.add((name[1], ours[1] + ':' + (line[1] if line else '?')))
     return found
 
 

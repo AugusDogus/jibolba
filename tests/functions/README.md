@@ -4,7 +4,7 @@
 
 ```sh
 tools/check functions                                                   # everything below; half a minute with a warm build
-R="build/native/opt/function_run ../tak2/build/G2FE78/main.dol ../tak2/config/G2FE78/symbols.txt"
+R="build/native/opt/function_run build/G2FE78/main.dol config/G2FE78/symbols.txt"
 $R --known tests/functions/known.txt                                    # all functions
 $R --only Matrix3 --input 5                                             # one input, with everything that goes in and comes out
 $R --level IMAGE ST1D1 loaded_ST1D1.mem                                 # searches in a level; the memory image is one of the reference's
@@ -23,7 +23,7 @@ $R --level IMAGE ST1D1 loaded_ST1D1.mem                                 # search
 
 **A new test.** The quick way is a line `ANY(1, Function)` or `ANY_METHOD(1, Class, Function)`. The number says how many levels of pointers lead to objects before they are null. Integers are 0 to 3 then, so a function that takes them for places in an array reads outside of it: run it once with the sanitizers, and write a `TEST` if it does. A function that calls into the libraries of the console is no candidate: they have no hardware here.
 
-**When it does not compile**, a member or a function has another name in tak2: rename it here, and run `make_types.sh`.
+**When it does not compile**, a member or a function has another name: rename it here, and run `make_types.sh`.
 
 The comparison itself is tested with `--spoil`, which changes one value after each call: nearly all of these calls have to be bad.
 

@@ -24,7 +24,7 @@ struct CallInfo {
     char error[160];                // empty if the function returned
 };
 
-// Loads the program and runs its global constructors. symbols: config/G2FE78/symbols.txt of tak2. Prints what is wrong and returns false if it cannot.
+// Loads the program and runs its global constructors. symbols: config/G2FE78/symbols.txt. Prints what is wrong and returns false if it cannot.
 bool Open(const char* dol, const char* symbols);
 // Takes a memory image of the reference (reference/README.md) for its memory, for functions that need a level. From then on what calls change outside
 // of kBlocks and kHeap is undone by Undo.

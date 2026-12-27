@@ -1,4 +1,4 @@
-// The stacks of the tasks (engine/task.cpp in tak2). A task runs inside the thread that calls Task__UpdateAll, on a stack of its own. The memory that the
+// The stacks of the tasks (src/game/engine/task.cpp). A task runs inside the thread that calls Task__UpdateAll, on a stack of its own. The memory that the
 // game gives it, Task::buf, only holds its arguments.
 #include "port/task_stack.h"
 #include "game/functions.h"

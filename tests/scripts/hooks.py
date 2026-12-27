@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""hooks.py TAK2 OUT: copies the few source files in which the script log listens, with one call added at each place, into OUT.
+"""hooks.py ROOT OUT: copies the few source files in which the script log listens, with one call added at each place, into OUT.
 The build of the test puts OUT in front of the include path; the source itself and the game stay without these calls.
 It prints the files that it read, for CMake. If a place is not found it ends with 1, and the test cannot be built: change the table below with the source."""
 import os
@@ -52,9 +52,9 @@ def add(path, text, kind, pattern, code):
 
 
 def main():
-    tak2, out = sys.argv[1:]
+    root, out = sys.argv[1:]
     for name in dict.fromkeys(h[0] for h in HOOKS):
-        path = os.path.join(tak2, "src", name)
+        path = os.path.join(root, "src", name)
         text = open(path, encoding="utf-8").read()
         for _, kind, pattern, code in (h for h in HOOKS if h[0] == name):
             text = add(path, text, kind, pattern, code)

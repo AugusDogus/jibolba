@@ -6,19 +6,18 @@
 # tests/scripts/reached.txt says how many calls were equal before. Ends with 1 if a tape gets less far than that, or stops with an error.
 # Milestone 1 also wants the first 2,000 calls of each of the six levels to be equal, counted from the loading of the level: fewer are BAD.
 #   ACCEPT=1   writes the numbers of this run into reached.txt
-# Environment: REF (the reference, see reference/README.md; its runs in unfused/ are used, which round as the port does), TAK2_DIR, TAK2_ISO, JOBS (default 6).
+# Environment: REF (the reference, see reference/README.md; its runs in unfused/ are used, which round as the port does), TAK2_ISO, JOBS (default 6).
 set -uo pipefail
 R=$(cd "$(dirname "$0")/../.." && pwd); cd "$R" || exit 1
 export REF=${REF:-$HOME/.cache/jibolba/reference}/unfused MODE=whole ISO; V=opt J=${JOBS:-6}
 while getopts "ls" o; do case $o in l) MODE=level;; s) V=san_logged;; *) exit 2;; esac; done; shift $((OPTIND - 1))
-T=${TAK2_DIR:-}; [ -n "$T" ] || { [ -d extern/tak2/src/game ] && T=$R/extern/tak2 || T=$(cd .. && pwd)/tak2; }
-ISO=${TAK2_ISO:-$T/orig/G2FE78/game.iso}
+ISO=${TAK2_ISO:-$R/orig/G2FE78/game.iso}
 [ -r "$ISO" ] || { echo "no disc image at $ISO: set TAK2_ISO to your own image"; exit 1; }
 [ -d "$REF/runs" ] || { echo "no reference in $REF: make it with reference/build.sh, reference/run.sh and reference/unfused.sh, or set REF"; exit 1; }
 [ $# -gt 0 ] || { [ $MODE = level ] && set -- ST1D1 ST1N1 ST1RR2 ST2RAA ST2MJINT DRMFORT || set -- $(ls "$REF/runs"); }
 export OUT=$R/build/native/scripts RUN=$R/build/native/$V/script_run ASAN_OPTIONS=detect_leaks=0:check_initialization_order=0 UBSAN_OPTIONS=print_stacktrace=0; mkdir -p "$OUT"
 on=OFF; [ $V = opt ] || on=ON      # a folder of its own: tools/check looks at all units in build/native/san
-{ cmake -S . -B build/native/$V -G Ninja -DJIBOLBA_SANITIZE=$on -DTAK2_DIR="$T" && cmake --build build/native/$V --target script_run -j "$J"; } > "$OUT/build.txt" 2>&1 ||
+{ cmake -S . -B build/native/$V -G Ninja -DJIBOLBA_SANITIZE=$on && cmake --build build/native/$V --target script_run -j "$J"; } > "$OUT/build.txt" 2>&1 ||
     { grep -E 'CMake Error|hooks.py|error:|undefined' -A3 "$OUT/build.txt" | head -20; echo "the build failed, all of it is in $OUT/build.txt"; exit 1; }
 
 one() {

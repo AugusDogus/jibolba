@@ -239,23 +239,23 @@ def console_unit(path):
     return elf, dies, units, rel
 
 
-def load_console(objects, tak2):
+def load_console(objects, root):
     """Reading the console's side takes most of the time, so what comes out is kept beside the objects."""
-    keep = objects + '/console.pkl'; inputs = glob.glob(objects + '/*.o') + [__file__, tak2 + '/config/G2FE78/splits.txt', tak2 + '/config/G2FE78/symbols.txt']
+    keep = objects + '/console.pkl'; inputs = glob.glob(objects + '/*.o') + [__file__, root + '/config/G2FE78/splits.txt', root + '/config/G2FE78/symbols.txt']
     if os.path.exists(keep) and os.path.getmtime(keep) > max(map(os.path.getmtime, inputs)):
         return pickle.load(open(keep, 'rb'))
-    side = read_console(objects, tak2)
+    side = read_console(objects, root)
     with open(keep + '.new', 'wb') as f: pickle.dump(side, f)
     os.replace(keep + '.new', keep); return side
 
 
-def read_console(objects, tak2):
+def read_console(objects, root):
     side = Side(True); starts = {}; unit = None; address = {}
-    for l in open(tak2 + '/config/G2FE78/splits.txt'):
+    for l in open(root + '/config/G2FE78/splits.txt'):
         if l[:1] not in '\t \n' and l.rstrip().endswith(':'): unit = os.path.basename(l.strip()[:-1]).split('.')[0]
         m = re.match(r'\s+(\.\w+)\s+start:0x([0-9A-F]+)', l)
         if m: starts[unit, m[1]] = int(m[2], 16)
-    for l in open(tak2 + '/config/G2FE78/symbols.txt'):
+    for l in open(root + '/config/G2FE78/symbols.txt'):
         m = re.match(r'(\S+) = (\.\w+):0x([0-9A-F]+); // type:(\w+)', l)
         if m: address[m[1]] = (int(m[3], 16), m[4])
     for path in sorted(glob.glob(objects + '/*.o')):
@@ -362,8 +362,8 @@ class Join:
 
 
 def main():
-    objects, program, tak2, out = sys.argv[1:]
-    (console, address), (host, elf) = load_console(objects, tak2), load_host(program)
+    objects, program, root, out = sys.argv[1:]
+    (console, address), (host, elf) = load_console(objects, root), load_host(program)
     j = Join(console, host); variables = []; seen = set()
     for unit, there in console.units.items():
         here = host.units.get(unit, {})

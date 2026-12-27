@@ -6,9 +6,8 @@
 set -euo pipefail
 R=$(cd "$(dirname "$0")/../.." && pwd); cd "$R"; tape=${1:?usage: counts.sh TAPE RETRACE}; at=${2:?usage: counts.sh TAPE RETRACE}
 export REF=${REF:-$HOME/.cache/jibolba/reference}/unfused TAK2_ROUNDING=unfused; J=${JOBS:-6}
-T=${TAK2_DIR:-}; [ -n "$T" ] || { [ -d extern/tak2/src/game ] && T=$R/extern/tak2 || T=$(cd .. && pwd)/tak2; }
-ISO=${TAK2_ISO:-$T/orig/G2FE78/game.iso}; B=build/native/counts O=$R/build/native/scripts; D=$O/counts.$tape.$at; mkdir -p "$D"
-{ cmake -S . -B $B -G Ninja -DTAK2_DIR="$T" -DCMAKE_CXX_FLAGS="-finstrument-functions" && cmake --build $B --target script_run -j "$J"; } > "$O/build_counts.txt" 2>&1 ||
+ISO=${TAK2_ISO:-$R/orig/G2FE78/game.iso}; B=build/native/counts O=$R/build/native/scripts; D=$O/counts.$tape.$at; mkdir -p "$D"
+{ cmake -S . -B $B -G Ninja -DCMAKE_CXX_FLAGS="-finstrument-functions" && cmake --build $B --target script_run -j "$J"; } > "$O/build_counts.txt" 2>&1 ||
     { grep -E 'CMake Error|hooks.py|error:|undefined' -A3 "$O/build_counts.txt" | head -20; echo "the build failed, all of it is in $O/build_counts.txt"; exit 1; }
 warp=$(awk -F'\t' '$2 == "goto" { print $3, $1 }' "$REF/runs/$tape/events.tsv")
 TAK2_CALLSET=$at-$((at + 1)) reference/play.sh "$D/ref" --replay "$REF/tapes/$tape.t2rec" ${warp:+--goto-level $warp} --frames $((at + 3)) &
