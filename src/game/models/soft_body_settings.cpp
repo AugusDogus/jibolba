@@ -208,6 +208,10 @@ SoftBodyParams* SoftBodyParams__Acquire(void* body, const char* name, const char
     }
     params = new SoftBodyParams;
     params->prev = 0;
+#if __GNUC__ >= 3
+    // Without this link the settings that are freed first stay in the list when they are not at its head.
+    if (gSoftBodyParams) gSoftBodyParams->prev = params;
+#endif
     params->next = gSoftBodyParams;
     gSoftBodyParams = params;
     SoftBodyParams__Load(params, name, directory);
@@ -292,6 +296,9 @@ void SoftBodyParams__AddUser(SoftBodyParams* self, void* body)
 {
     SoftBodyUser* user = new SoftBodyUser;
     user->prev = 0;
+#if __GNUC__ >= 3
+    if (self->users) self->users->prev = user;      // as in SoftBodyParams__Acquire
+#endif
     user->next = self->users;
     self->users = user;
     user->body = body;
