@@ -1,0 +1,64 @@
+# Playing
+
+## The disc image
+
+You need your own image of the USA version of *Tak 2: The Staff of Dreams* for the GameCube (`G2FE78`), as `.iso`, `.rvz`, `.ciso` or `.gcz`. Other versions are refused, and so are images that are cut short.
+
+The game looks for it in this order:
+
+1. the image that it used the last time,
+2. any image that lies in the folder of the program,
+3. the one that you pick in the window that opens then.
+
+`jibolba /path/to/Tak2.iso` takes another one from then on. The image is only read, never changed.
+
+## Controls
+
+Every controller that SDL knows works, also several at once. A button on it, pressed for the first time, makes it the next player's. The buttons go by their place: A is the lower one, B the left, X the right, Y the upper one, Z the right bumper, L and R the triggers. The game's own hints show the buttons of the GameCube.
+
+| | Key |
+|---|---|
+| Stick, C stick, D-pad | `W` `A` `S` `D`, `I` `J` `K` `L`, arrows |
+| A: jump, choose | `Return` |
+| B: use the weapon, back | `Backspace` |
+| X: use | `X` |
+| Y: throw | `C` |
+| Z: ready Jibolba | `V` |
+| L: juju, R: select a weapon | `Q`, `E` |
+| Start: pause | `Space` |
+| Pause, or back in a menu | `Escape` |
+| The original look and yours | `F9` |
+| Full screen | `F11`, or `Alt` and `Enter` |
+
+All but the arrows, `Escape`, `F9` and `F11` can be changed under *Options*, *Controls*. The keyboard plays for player 1 unless you give it to another player there. X, B and Start held together start the game anew, as on the console: what you have not saved is lost.
+
+## Options
+
+The game's *Options* menu, in the main menu and in the pause menu, has pages of its own for this port:
+
+- **Picture**: full screen, shape (4:3 to 21:9), resolution, 30 or 60 pictures a second, smooth edges
+- **Look**: light, shadows, glow, colours, sharpness. *Original* looks like the console, *Enhanced* is the default
+- **Controls**: rumble, keys, whose the keyboard is
+- **Game**: movies on or off
+
+They change only what you see and hear. The game takes the same course with every setting.
+
+The same settings and a few more, such as the graphics interface (`graphics`), are in the text file `settings.conf`, where each has a comment. `jibolba --help` lists the options of the command line.
+
+## Your files
+
+| | Settings | Saved games | Log |
+|---|---|---|---|
+| Linux | `~/.config/jibolba` | `~/.local/share/jibolba/card` | `~/.local/share/jibolba` |
+| macOS | `~/Library/Application Support/Jibolba` | `card` in the same folder | `~/Library/Logs/Jibolba` |
+| Windows | `%APPDATA%\Jibolba` | `card` in the same folder | `%LOCALAPPDATA%\Jibolba` |
+
+`--folder FOLDER` puts everything into one folder instead.
+
+The saved games lie on a memory card, the file `MemoryCardA.USA.raw`. It has the format of Dolphin's, so you can carry a card over in both directions; close the game first. `jibolba --import-save FILE.gci` copies a single saved game onto it.
+
+## If something goes wrong
+
+- **Short stops the first time you see something**: the graphics card's programs are compiled then and kept. They are gone the next time.
+- **No picture, or a wrong one**: update the graphics driver, or try another interface: `jibolba --set graphics=opengles` on Linux, `d3d11` or `vulkan` on Windows.
+- **The game has stopped**: `jibolba.log` says where, `jibolba.before.log` is the log of the run before. Send it along when you report the error.

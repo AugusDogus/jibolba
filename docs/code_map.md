@@ -89,6 +89,8 @@ With the size of their code. `config/G2FE78/units.tsv` has their address ranges.
 
 ## The rest of the repository
 
+[The port](port.md) has a table of its own folders. These are the others:
+
 | Path | Contents |
 |---|---|
 | `src/dolphin/`, `src/Runtime/` | Nintendo's Dolphin SDK and two functions of CodeWarrior's runtime |

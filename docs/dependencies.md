@@ -1,6 +1,8 @@
-# Dependencies
+# Dependencies of the console's program
 
-You install [git](https://git-scm.com) and [uv](https://docs.astral.sh/uv/getting-started/installation/). uv puts ninja, and Python 3.12 or newer if you do not have it, into place for this project alone; `pyproject.toml` names them.
+This page is about the build that gives the console's `main.dol` again. [Building](building.md) has the one that gives a program to play.
+
+You install [git](https://git-scm.com) and [uv](https://docs.astral.sh/uv/getting-started/installation/). uv puts ninja, CMake (for the port), and Python 3.12 or newer if you do not have it, into place for this project alone; `pyproject.toml` names them.
 `configure.py` and `ninja` download the rest into `build/`: the compilers, binutils, [decomp-toolkit](https://github.com/encounter/decomp-toolkit), [objdiff](https://github.com/encounter/objdiff) and
 [wibo](https://github.com/decompals/wibo), which runs the Windows compilers. All together takes about 350 MB.
 

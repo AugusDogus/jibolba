@@ -1,10 +1,12 @@
 # Contributing
 
-`main.dol` must stay byte-identical. Everything else can get better: names, comments, types, clearer code.
+A change to the port alone (`src/data`, `src/sdk`, `src/shell`, `src/options`, `src/clib`, `tests`) needs [the port](port.md), its rules, and `tools/check quick` from [Checks](checks.md). Never change the course of the game by accident: the same input has to give the same run on every system.
+
+The rest of this page is about the game's own source, `src/game` and `include/game`. It still gives the console's program, and `main.dol` must stay byte-identical: that is the proof that an edit for the port has not changed the game. Everything else can get better: names, comments, types, clearer code. What only other systems need stands under `#if __GNUC__ >= 3`.
 
 ## Steps
 
-1. Build once as the [README](../README.md#the-consoles-program) says. The tools below use what the first `ninja` downloads.
+1. Build [the console's program](building.md#the-consoles-program) once. The tools below use what the first `ninja` downloads.
 2. Read [Source layout](source_layout.md), at least "Working on a unit" and "Traps".
 3. Change a part in `src/game/FOLDER/`, a header, or a unit in `src/game/units/`.
 4. Compare the unit. Everything in it depends on what stands before it, so look at all of the output, not only at the function you changed:

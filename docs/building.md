@@ -1,0 +1,78 @@
+# Building
+
+The [README](../README.md#building) has the short way. In all cases you need [git](https://git-scm.com), [uv](https://docs.astral.sh/uv/getting-started/installation/), which brings CMake and Ninja, and clang. Other compilers do not work: g++ and MSVC evaluate the arguments of a function in another order, and the game depends on it.
+
+The first configuration downloads [Aurora](aurora.md) and its libraries and builds the decoder of the movies. All of that is kept in `~/.cache/jibolba/deps`, and later builds need no internet. `-DJIBOLBA_DEPS=FOLDER` takes another folder.
+
+## Linux
+
+These packages are enough on a new system:
+
+```sh
+sudo pacman -S --needed git uv clang make sdl3              # Arch
+sudo dnf install git uv clang make SDL3-devel               # Fedora
+sudo apt install git curl clang make libsdl3-dev            # Ubuntu 26.04; uv has an installer of its own
+```
+
+The build takes the system's SDL 3 if it is there, and it has to be 3.4 or newer. Debian 13 has an older one. Leave `libsdl3-dev` out there, then SDL is built along, with what it needs for windows, sound and controllers:
+
+```sh
+sudo apt install git curl clang make libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev \
+    libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libegl-dev libgles-dev libasound2-dev libpulse-dev \
+    libpipewire-0.3-dev libudev-dev libdbus-1-dev
+```
+
+`tools/package_linux.sh OUT` puts the program and the libraries that belong beside it into a folder. It is for the computer that built it, or one like it.
+
+## macOS
+
+macOS 13 or newer, with Xcode. The target `app` makes `Jibolba.app`:
+
+```sh
+uv run cmake -S . -B build/native/opt -G Ninja
+uv run cmake --build build/native/opt --target app
+open build/native/opt/Jibolba.app
+```
+
+The app is signed for the Mac that built it only.
+
+## Windows
+
+The program for Windows is built on Linux, with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw). A build on Windows itself has not been tried.
+
+```sh
+export LLVM_MINGW=/path/to/llvm-mingw
+uv run tools/cross windows-x86_64
+uv run tools/package_windows.py OUT
+```
+
+`OUT/Jibolba` is then a folder that starts by a double click on Windows 10 (version 1903) or newer, `OUT/Jibolba-windows-x86_64.zip` the same as an archive. The first build takes much longer than the others, because Dawn, Aurora's graphics library, is built from its sources.
+
+## Other systems
+
+`tools/cross` also builds for Linux on ARM, and compiles the game for macOS and Android; `cmake/toolchains` says what each one needs. `tools/arm64_sysroot.py FOLDER` fetches what a build with pictures for 64-bit ARM needs of Debian; then `ARM64_SYSROOT=FOLDER tools/cross linux-arm64-debian` builds it.
+
+A new system needs a file `src/shell/start/platform_NAME.cpp`, a graphics interface that [Dawn](https://dawn.googlesource.com/dawn) knows, and SDL 3. Nothing in the game's source should have to change.
+
+## Options
+
+| Option of CMake | |
+|---|---|
+| `JIBOLBA_SANITIZE=ON` | with AddressSanitizer and UndefinedBehaviorSanitizer, for tests; `memory` and `strict` are two more kinds |
+| `JIBOLBA_MOVIES=system` | the FFmpeg of the system in place of our own small build of it; `OFF`: no movies |
+| `JIBOLBA_NOD=OFF` | without packed disc images (`.rvz`) |
+| `JIBOLBA_AURORA=OFF` | without pictures: only the programs for tests |
+| `JIBOLBA_FAST_AURORA=ON` | Aurora with [two changes](aurora.md#what-could-be-offered-to-aurora) that save work and the stops of a first start |
+| `AURORA_DIR=FOLDER` | your own checkout of Aurora |
+
+## The console's program
+
+The same source also gives the `main.dol` of the disc, byte for byte. That needs no clang; uv and the build download the original compilers. [Dependencies](dependencies.md) has the details for each system.
+
+```sh
+uv run tools/setup/check_disc.py /path/to/Tak2.iso
+uv run configure.py
+uv run ninja
+```
+
+It ends with `build/G2FE78/main.dol: OK`.
