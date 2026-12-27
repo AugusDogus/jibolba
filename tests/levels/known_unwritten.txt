@@ -1,4 +1,5 @@
 # Functions of the game that read memory which nobody has written, found by MemorySanitizer. The list is made by tools/levels --runs memory --accept; it may only become shorter.
+# Why they may stay for now: the run "filled" (205 in each new byte in place of 0) is the same run as opt in all levels and inputs, so nothing of the course depends on them.
 include/game/inline/helpers.h: reads unwritten memory in Same(Vec3f const&, Vec3f const&)
 include/game/inline/surface_map.h: reads unwritten memory in SurfaceMap::GetSurfaceType(Vec3f const&, Vec3f const&, int)
 src/game/actors/fighter.cpp: reads unwritten memory in CFighter::UpdateModel()
