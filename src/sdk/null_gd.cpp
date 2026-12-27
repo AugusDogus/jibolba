@@ -18,7 +18,7 @@ void GDInitGDLObj(void* to, void* start, int length)
 void GDFlushCurrToMem() { NULL_CALL(); }
 void GDPadCurr32() { NULL_CALL(); }
 void GDOverflowed() { NULL_CALL(); }
-void GDSetOverflowCallback(void* callback) { NULL_CALL(callback); }
+void GDSetOverflowCallback(void (*callback)()) { NULL_CALL(callback); }
 
 void GDSetVtxDescv(void* list) { NULL_CALL(list); }
 void GDSetCurrentMtx(int positions, int t0, int t1, int t2, int t3, int t4, int t5, int t6, int t7) { NULL_CALL(positions, t0, t1, t2, t3, t4, t5, t6, t7); }

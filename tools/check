@@ -13,7 +13,7 @@
 #             (these three are tools/levels, which can also play single levels and find where two runs part)
 #   tape      a recorded run and its replays are the same run: state in opt and san, memory in san; six levels, 3,000 retraces each,
 #             and with the reference's tapes also the way from the start through the menus,
-#             which has to be the reference's own run up to a retrace that is written down there
+#             which has to be the reference's own run; and what nine tapes read from the disc, against the reference
 #   threads   order, messages, mutexes and tasks, both clocks, the game's own tasks in a level, and a level whose retraces come in the middle of its loading
 #   functions about 1,200 single functions of the game against the console's program, and searches in levels if the reference's memory images are there
 #   menus     every menu and display opened and moved through in three levels, under the sanitizers
@@ -54,7 +54,7 @@ console() {
 
 FLAGS=(-std=gnu++98 -fsigned-char -fwrapv -fno-strict-aliasing -fno-exceptions -fno-rtti -fwritable-strings -fno-caret-diagnostics -include "$T/include/port/game_new.h"
     -I "$T/include" -I "$T/src" -DBUILD_VERSION=0 -DVERSION_G2FE78 -Dmain=Game__Main -Wno-everything -Wreturn-type -Wno-return-type-c-linkage
-    -Wint-to-pointer-cast -Wint-to-void-pointer-cast -Wclass-varargs -Wint-conversion)
+    -Wint-to-pointer-cast -Wint-to-void-pointer-cast -Wclass-varargs -Wint-conversion -Wcast-function-type-strict)
 source_() {
     local d; d=$(mktemp -d); local f
     ls "$T"/src/game/units/*.cpp | xargs -P "$J" -I{} bash -c 'o=$1/$(basename "$2" .cpp); shift; shift; clang++ -fsyntax-only "$@" "{}" > "$o" 2>&1' _ "$d" {} "${FLAGS[@]}"
@@ -134,11 +134,11 @@ tape() {
     { for f in ST1D1 ST1N1 ST1RR2 ST2RAA DRMFORT d_Arena; do echo "$f random:5 3000 --level $f"; done
       [ -r "$r/menu.t2rec" ] && echo "menu $r/menu.t2rec 3400" && echo "warp $r/ST1D1.t2rec 3000 --goto ST1D1 1500"; } > "$L/tape.list"
     xargs -P "$J" -I{} bash -c 'one_tape {}' < "$L/tape.list" | sort > "$L/tape.result"
-    # The run of the reference itself: the same retraces, time and random numbers up to this one. The number may only grow.
-    # Behind it rand() differs, because tape_run has no voices. With silent ones (stream_run) the run is equal to its end
-    local same=1046 ref=$r/../runs/menu/state.tsv
+    # The run of the reference itself: the same retraces, time and random numbers up to this one, the last of the tape.
+    local same=3400 ref=$r/../runs/menu/state.tsv
     [ ! -r "$ref" ] || cmp -s <(head -$((same + 1)) "$ref" | cut -f1-5,8,9) <(head -$((same + 1)) "$L/tape/menu/a/state.tsv" | cut -f1-7) \
         || { echo "BAD  menu: not the run of the reference up to retrace $same"; a=1; }
+    [ ! -r "$ref" ] || BUILD=build/native/opt TAK2_ISO=$ISO tests/disc/reference.sh tapes || a=1
     cat "$L/tape.result"; [ "$(grep -c ^good "$L/tape.result")" = "$(wc -l < "$L/tape.list")" ] && [ $a = 0 ]
 }
 threads() {

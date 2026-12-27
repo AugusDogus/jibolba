@@ -65,7 +65,7 @@ void VIConfigure(void* mode) { sSet.mode = (const _GXRenderModeObj*)mode; }
 void VISetNextFrameBuffer(void* buffer) { sSet.frameBuffer = buffer; }
 void VISetBlack(int black) { sSet.black = black != 0; }
 void VIFlush() { sFlushed = sSet; }
-void VISetPreRetraceCallback(void* f) { sGameCallback = (void (*)())f; }
+void VISetPreRetraceCallback(void (*callback)()) { sGameCallback = callback; }
 void VIWaitForRetrace()
 {
     WaitingCall call;

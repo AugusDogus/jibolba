@@ -19,7 +19,7 @@ NULL_FUNCTIONS_BEGIN
 static unsigned short sTokens[2];
 void GXSetDrawSync(unsigned short token) { sTokens[0] = sTokens[1]; sTokens[1] = token; }
 unsigned short GXReadDrawSync() { unsigned short token = sTokens[0]; sTokens[0] = sTokens[1]; return token; }
-void GXSetDrawSyncCallback(void* callback) { NULL_CALL(callback); }
+void GXSetDrawSyncCallback(void (*callback)(S16 token)) { NULL_CALL(callback); }
 
 int GXGetTexBufferSize(unsigned short w, unsigned short h, int format, int, int)
 {

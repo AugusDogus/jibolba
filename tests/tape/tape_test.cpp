@@ -125,7 +125,7 @@ static void TestLibraries()
     Retrace__On(kRetraceSound, [] { sOrder += "A"; });
     Retrace__On(kRetraceTest, [] { sOrder += gRetraces == 1 ? "1" : "T"; });
     EXPECT(shown->black);
-    VISetPreRetraceCallback((void*)+[] { sOrder += "G"; if (gRetraces == 2) { VISetNextFrameBuffer(&buffer); VIFlush(); } });
+    VISetPreRetraceCallback(+[] { sOrder += "G"; if (gRetraces == 2) { VISetNextFrameBuffer(&buffer); VIFlush(); } });
     VISetBlack(0);
     VIWaitForRetrace();
     EXPECT(sOrder == "1ADWGs" && shown->black);         // not flushed yet

@@ -2,7 +2,7 @@
 #include "null_call.h"
 
 NULL_FUNCTIONS_BEGIN
-void RADSetMemory(void* alloc, void* free) { NULL_CALL(alloc, free); }
+void RADSetMemory(void* (*alloc)(int size), int (*free)(void* memory)) { NULL_CALL(alloc, free); }
 int BinkSetSoundSystem(void* open, void* memory) { NULL_CALL(open, memory); return 0; }
 void BinkOpenNGCSound() { NULL_CALL(); }
 struct Bink* BinkOpen(const char* path, int flags) { NULL_CALL(path, flags); return 0; }
