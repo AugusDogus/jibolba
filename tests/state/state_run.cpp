@@ -17,7 +17,6 @@
 #include "sdk/pad.h"
 #include "sdk/vi.h"
 #include "tests/scripts/script_log.h"
-#include "tests/scripts/silent_voices.h"
 #include "state_compare.h"
 #include <map>
 #include <set>
@@ -144,7 +143,6 @@ int main(int argc, char** argv)
     ScriptLog__Start(sOut);
     gScriptLogEvent = [](const std::string& what, const std::string& argument) { Compare(what + "_" + argument); };
     Retrace__On(kRetraceTest, OnRetrace);
-    SilentVoices__Start();
     Threads__Run([] {
         static char name[] = "tak2";
         char* arguments[] = { name, 0 };

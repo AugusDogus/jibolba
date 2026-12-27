@@ -21,7 +21,6 @@
 #include "sdk/os_thread.h"
 #include "sdk/pad.h"
 #include "sdk/vi.h"
-#include "tests/scripts/silent_voices.h"
 #ifdef WITH_SCRIPT_LOG
 #include "tests/scripts/script_log.h"
 #else
@@ -197,7 +196,6 @@ int main(int argc, char** argv)
     if (!gx_main::Start(settings) || !gx_main::BeginPicture()) return 1;
     gx_main::OnEndPicture(OnEndPicture);
     Retrace__On(kRetraceTest, OnRetrace);
-    SilentVoices__Start();
     if (sStart) {
         gSkipTitle = 1;
         gLevelRequest.level = FindLevel(sStart);

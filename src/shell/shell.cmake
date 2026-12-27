@@ -6,6 +6,6 @@ list(REMOVE_ITEM shell_sources ${CMAKE_SOURCE_DIR}/src/shell/main.cpp ${shell_ga
 add_library(shell STATIC ${shell_sources})
 target_link_libraries(shell PUBLIC gx_main)
 
-jibolba_picture_program(jibolba src/shell/main.cpp ${shell_game_sources} tests/scripts/silent_voices.cpp)
+jibolba_picture_program(jibolba src/shell/main.cpp ${shell_game_sources})
 set_target_properties(jibolba PROPERTIES WIN32_EXECUTABLE ON)      # no console window behind the game
 target_link_libraries(jibolba PRIVATE shell start gx_main ${AURORA_LIBRARIES} null_sdk)

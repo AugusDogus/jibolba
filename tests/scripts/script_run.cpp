@@ -1,8 +1,8 @@
 // Plays a tape of the reference without a window and writes what the scripts of the game did, for a comparison with the reference (compare.py).
-//   script_run IMAGE REFERENCE TAPE OUT [--level] [--last RETRACE] [--count RETRACE] [--sound] [--music]
+//   script_run IMAGE REFERENCE TAPE OUT [--level] [--last RETRACE] [--count RETRACE] [--sound] [--music] [--as-reference]
 // REFERENCE is the folder of the reference ($REF of reference/README.md); OUT has to be there and gets script.tsv, state.tsv and events.tsv.
 // Without --level the game's own main runs from the first retrace on, with the warp of the reference.
-// --sound writes what is played to OUT/sound.wav, --music the music alone.
+// --sound writes what is played to OUT/sound.wav, --music the music alone. --as-reference mixes the voices as the reference does (sdk/ax.h).
 // --count writes how often each function was called in that retrace (counts.sh).
 // --level starts the last level of the tape directly. What the time before it has left behind is taken from the reference's memory images, twice: when
 // the archive of the level is in the memory, and at its first picture. It finds faults of a level even if the way to it is still different.
@@ -17,7 +17,7 @@
 #include "probe/unit_order.h"
 #include "call_counts.h"
 #include "script_log.h"
-#include "silent_voices.h"
+#include "sdk/ax.h"
 #include "sdk/dvd.h"
 #include "sdk/dvd_callbacks.h"
 #include "sdk/null_functions.h"
@@ -171,7 +171,7 @@ void ScriptLog__OldMemory(CActor* enemy, S32& phase)
 int main(int argc, char** argv)
 {
     UnitOrder__Check();
-    if (argc < 5) Fail("usage: script_run IMAGE REFERENCE TAPE OUT [--level] [--last RETRACE] [--count RETRACE] [--sound] [--music]");
+    if (argc < 5) Fail("usage: script_run IMAGE REFERENCE TAPE OUT [--level] [--last RETRACE] [--count RETRACE] [--sound] [--music] [--as-reference]");
     setvbuf(stdout, 0, _IONBF, 0);
     sReference = argv[2];
     sTape = argv[3];
@@ -182,6 +182,7 @@ int main(int argc, char** argv)
         if (a == "--level") level = true;
         else if (a == "--sound") sound = true;
         else if (a == "--music") sound = gMusicAlone = true;
+        else if (a == "--as-reference") gSoundAsReference = true;
         else if (a == "--last" && i + 1 < argc) sLast = atoi(argv[++i]);
         else if (a == "--count" && i + 1 < argc) gCountedRetrace = atoi(argv[++i]);
         else Fail("unknown option " + a);
@@ -198,7 +199,6 @@ int main(int argc, char** argv)
     DiscLog__Open(files);
     if (sound && !SoundFile__Open((sOut + "/sound.wav").c_str())) Fail(sOut + "/sound.wav cannot be written");
     Retrace__On(kRetraceTest, OnRetrace);
-    SilentVoices__Start();
     if (level) {
         Threads__Run(RunLevel);
     } else {

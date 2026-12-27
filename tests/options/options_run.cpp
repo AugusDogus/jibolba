@@ -27,7 +27,6 @@
 #include "sdk/os_thread.h"
 #include "sdk/pad.h"
 #include "sdk/vi.h"
-#include "tests/scripts/silent_voices.h"
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -197,7 +196,6 @@ int main(int argc, char** argv)
     if (!gx_main::Start(settings) || !gx_main::BeginPicture()) return 1;
     gx_main::OnEndPicture(OnEndPicture);
     Retrace__On(kRetraceTest, OnRetrace);
-    SilentVoices__Start();
     Threads__Run([] {
         static char name[] = "tak2";
         char* arguments[] = { name, 0 };

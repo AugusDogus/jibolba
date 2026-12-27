@@ -24,7 +24,7 @@ target_compile_definitions(game_units_logged PRIVATE ${definitions})
 target_compile_options(game_units_logged PRIVATE ${options})
 
 # Linked like level_run, but for the units.
-add_executable(script_run EXCLUDE_FROM_ALL tests/scripts/script_run.cpp tests/scripts/script_log.cpp tests/scripts/silent_voices.cpp tests/scripts/call_counts.cpp
+add_executable(script_run EXCLUDE_FROM_ALL tests/scripts/script_run.cpp tests/scripts/script_log.cpp tests/scripts/call_counts.cpp
   $<TARGET_OBJECTS:port>)
 foreach(property INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
   get_target_property(value port ${property})

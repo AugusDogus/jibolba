@@ -56,7 +56,9 @@ QuadColor.c[]	*	*	a quad with one colour: the console copies three more words be
 ClothDef.links	*	*	an array without elements: the pointer leads to another place without any
 ClothDef.points	*	*	an array without elements: the pointer leads to another place without any
 AnimPlayer.*	*	*	leftover in the memory of the frame, which is used again and again
-_AXVPB.*	*	*	parameter blocks of the AX library, which has no voices yet (C14)
+_AXVPB.unk*	*	*	the port's sound library keeps what the game does not read of a voice elsewhere (src/sdk/ax.cpp)
+SoundChannel.reverbOn	*	*	SoundChannel::SoundChannel sets these to 1 on the host; on the console they are what the memory held, hardly ever 0
+SoundChannel.dryOn	*	*	SoundChannel::SoundChannel sets these to 1 on the host; on the console they are what the memory held, hardly ever 0
 Colliders.*	*	*	leftover of the stack or of freed memory in a chain without colliders
 CEnemy.flightStarted	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
 CEnemy.flightStart	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them

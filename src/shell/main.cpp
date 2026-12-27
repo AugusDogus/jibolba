@@ -23,7 +23,6 @@
 #include "sdk/vi.h"
 #include "sound_device.h"
 #include "start/app.h"
-#include "tests/scripts/silent_voices.h"
 #include "tests/tape/sound_file.h"
 #include "window.h"
 #include <stdio.h>
@@ -160,7 +159,6 @@ int main(int argc, char** argv)
     pace::Log(sLog);
     pace::Start();
     Retrace__On(kRetraceTest, OnRetrace);
-    SilentVoices__Start();
     if (sStart) {
         gSkipTitle = 1;
         gLevelRequest.level = FindLevel(sStart);

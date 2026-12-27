@@ -9,6 +9,7 @@
 #include "game/world.h"
 #include "port/arena.h"
 #include "clib/rand.h"
+#include "sdk/ai.h"
 #include "sdk/vi.h"
 #include "script_log.h"
 #include <deque>
@@ -128,7 +129,7 @@ void ScriptLog__Retrace()
     fprintf(sState, "%lld\t%d\t%u\t%u\t%08X\t%08X\t%08X\t%08X\t%d", gRetraces, gTime.frame, gTime.now, gTime.ms, gRandom.seed, *ScriptLog__ParticleSeed(), *ScriptLog__SwooshSeed(), gRandNext, gGame ? gGame->setup.level : -1);
     CActor* tak = gWorld ? gWorld->players[0] : 0;
     if (tak) fprintf(sState, "\t%.9g\t%.9g\t%.9g", tak->pos.x, tak->pos.y, tak->pos.z); else fprintf(sState, "\t-\t-\t-");
-    fprintf(sState, "\t-\n");       // the sound ticks are not counted here
+    fprintf(sState, "\t%lld\n", gSoundTicks);
     for (FILE* f : { sScript, sState, sEvents }) fflush(f);         // what was written is there after a crash
 }
 
