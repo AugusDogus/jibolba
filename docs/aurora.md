@@ -39,7 +39,7 @@ Nothing of this has been posted. The patches in `docs/aurora/` are for commit f7
    - The indices of strips are written straight into the buffer; the thread that reads the commands is woken for each 16 KB, not for each draw; the thread that draws sets only what is new for a draw, and sleeps while there is nothing to do, where it woke up 1,000 times a second; a clear before the first draw becomes the begin of the pass.
    - It also repairs two faults: draws that are joined to more than 65,535 vertices got wrong indices, and `ByteBuffer` forgot its size when it was asked for no more room.
 
-   Milliseconds of the processor for a picture of 960x720, all threads, on a quiet Ryzen 9 5950X (`tests/aurora/speed.sh`), without the Look and without a window; in brackets on the clock, when nothing waits. All rows but the first draw the same pictures to the last bit. The older app's numbers are the difference of two runs of different length, in a hidden window and with its sound.
+   Milliseconds of the processor for a picture of 960x720, all threads, on a quiet Ryzen 9 5950X (`tests/aurora/speed.sh`), without the Look and without a window; in brackets on the clock, when nothing waits. All rows but the first draw the same pictures to the last bit. The older app's numbers are the difference of two runs of different length, in a hidden window.
 
    | | ST1D1 | ST2RAA | D_KrashKourse | d_Vine |
    |---|---:|---:|---:|---:|
