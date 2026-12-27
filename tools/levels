@@ -34,6 +34,7 @@ for r in $runs; do case $r in san|late|opt|filled|windows|arm64|memory|strict) ;
 for i in $inputs; do case $i in idle|random|walk|mash|tour|scenes) ;; *) die "no input $i (idle, random, walk, mash, tour, scenes)";; esac; done
 [ -r "$ISO" ] || die "no disc image at $ISO: set TAK2_ISO to your own image"
 ISO=$(realpath "$ISO"); T=$(realpath "$T"); mkdir -p "$O"; result=$(mktemp "$O/result.XXXXXX")
+exec 8> "$O/.lock"; flock -n 8 || { echo "levels: waiting for another run in this folder"; flock 8; }       # both would write the same files
 
 program() { case $1 in windows) echo build/native/windows-x86_64/level_run.exe;; arm64) echo build/native/linux-arm64/level_run;; late|filled) echo build/native/opt/level_run;; *) echo "build/native/$1/level_run";; esac; }
 base() { [ "$1" = san ] && echo late || echo opt; }     # the run that RUN has to equal
@@ -50,7 +51,7 @@ make_one() {
 play() {    # RUN INPUT LEVEL [options of level_run]: the output of the program, then "exit CODE"
     local p; p=$(program "$1"); case $1 in late) set -- "$@" --heap-wait;; filled) set -- "$@" --heap-fill 205;; esac
     case $1 in
-        windows) timeout 600 wine "$p" "Z:$ISO" "$3" "$N" --input "$2" "$SEED" "${@:4}" 2>&1 | tr -d '\r'; echo "exit ${PIPESTATUS[0]}";;
+        windows) timeout 600 wine "$p" "Z:$ISO" "$3" "$N" --input "$2" "$SEED" "${@:4}" 2>&1 8>&- | tr -d '\r'; echo "exit ${PIPESTATUS[0]}";;
         arm64) timeout 1200 "${QEMU:-qemu-aarch64}" "$p" "$ISO" "$3" "$N" --input "$2" "$SEED" "${@:4}" 2>&1; echo "exit $?";;
         *) timeout 600 "$p" "$ISO" "$3" "$N" --input "$2" "$SEED" "${@:4}" 2>&1; echo "exit $?";;
     esac
@@ -91,7 +92,7 @@ fi
 
 if [ -n "$build" ]; then for r in $runs; do make_one "$r" || exit 1; done; fi
 # Once, before many of them start at the same time. mscoree and mshtml: no question about Mono and Gecko
-case " $runs " in *" windows "*) WINEDLLOVERRIDES="mscoree,mshtml=" timeout 120 wine wineboot -i > /dev/null 2>&1;; esac
+case " $runs " in *" windows "*) WINEDLLOVERRIDES="mscoree,mshtml=" timeout 120 wine wineboot -i > /dev/null 2>&1 8>&-;; esac
 s=$(date +%s)
 for i in $inputs; do for l in $levels; do for r in $runs; do echo "$r $i $l"; done; done; done | xargs -P "$J" -L1 bash -c 'one "$@"' _ > "$result"
 for r in $runs; do

@@ -76,10 +76,11 @@ void Mash(int reading)
 bool InPlay() { return gWorld && (AppState*)gWorld == gGame->state && gWorld->players[0]; }
 
 // Written for the review of the folder `avatar`. Left out: the jaguar, whose player model only its own levels load,
-// changes during a cutscene, and a jump without gravity, which divides 0 by 0 on the console as well.
+// changes during a cutscene, and a jump without gravity or out of an updraft, which
+// divides 0 by 0 on the console as well.
 void Tour(int reading)
 {
-    enum { kFirst = 60, kEvery = 45 };
+    enum { kFirst = 180, kEvery = 45 };       // not while the scripts of the level are still starting
     PadState& pad = sPads[0];
     if (reading % 15 == 0) {
         pad.stickX = Stick();
@@ -102,7 +103,9 @@ void Tour(int reading)
     AvatarInventory__AddJuju(inv, 1, 2000.0f);
     static const int guises[] = { AVATAR_ITEM_BEAR, AVATAR_ITEM_SQUIRREL, AVATAR_ITEM_FROG, AVATAR_ITEM_BOAR, AVATAR_ITEM_CHICKEN_SUIT, AVATAR_ITEM_GUARDIAN };
     AvatarModeRoam* roam = (AvatarModeRoam*)tak->modes[AVATAR_MODE_ROAM];
-    switch (Next() % 16) {
+    int what = Next() % 16;
+    printf("tour %d: %d, mode %d\n", reading, what, tak->mode);
+    switch (what) {
     case 0: case 1: case 2: case 3:
         if (inv->guise) AvatarInventory__UseItem(inv, inv->guise, 0, 1.0f);
         else {
@@ -120,7 +123,7 @@ void Tour(int reading)
     case 4: AvatarInventory__AddItem(inv, AVATAR_ITEM_BOLAS, 0, 1.0f); tak->heldWeapon = Next() % 2; break;
     case 5: gGame->guise = Next() % 5; if (gGame->guise == SPIRIT_JAGUAR) gGame->guise = 0; break;
     case 6: if (tak->mode == AVATAR_MODE_ROAM && roam->flea.hasFlea) roam->StartFlea(); break;
-    case 7: if (tak->tuning.Gravity <= 0.0f) break; else { Vec3f to = tak->CActor::pos; to.x += Next() % 5; to.z += 2.0f; CAvatar__JumpToAboveBoth(tak, to, 2.0f); break; }
+    case 7: if (tak->tuning.Gravity <= 0.0f || tak->mode != AVATAR_MODE_ROAM) break; else { Vec3f to = tak->CActor::pos; to.x += Next() % 5; to.z += 2.0f; CAvatar__JumpToAboveBoth(tak, to, 2.0f); break; }
     case 8: {
         static const int kinds[] = { 0x44, 0x4D, 15, 3, 60 };
         Vec3f from = tak->CActor::pos, ahead(0.0f, 0.0f, 1.0f);
