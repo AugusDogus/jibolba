@@ -27,7 +27,8 @@
 #   systems   built for Windows, arm64 Linux, macOS and Android; the tests of threads, tasks, heap and maths, and 300 pictures of each level, on Windows (Wine)
 #             and arm64 Linux (QEMU)
 #   pictures  not in m1, needs a graphics card and the reference, no window: boot, menu, title and about six places in each of the 44 levels, drawn by the game and compared with the
-#             reference (tests/aurora/places.py), 1 to 2 minutes, the first time on a computer 5 more; and pictures recorded from the reference, drawn by Aurora
+#             reference (tests/aurora/places.py), 1 to 2 minutes, the first time on a computer 5 more; seven levels in wide pictures, which have to be the same
+#             run as at 4:3 (tests/aurora/wide.py), 1 to 4 minutes; and pictures recorded from the reference, drawn by Aurora
 #             (tests/aurora/check.sh; PLACES=none leaves these out)
 #   program   not in m1, needs a graphics card, no window: the player's program from outside (tests/start/program.sh)
 #   sound     not in m1, needs the reference: the music of nine tapes, and voices and music together, sample by sample (tests/sound/music.sh, voices.sh); the voices, their
@@ -236,6 +237,7 @@ pictures() {
     { cmake -S . -B build/native/opt -G Ninja -DJIBOLBA_SANITIZE=OFF && cmake --build build/native/opt -j "$J" --target place_run play_pictures empty_picture; } > "$o" 2>&1 ||
         { grep -E 'CMake Error|hooks.py|error:|undefined' -A3 "$o" | clean | cut -c1-240 | head -20; echo "the build failed, all of it is in $o"; return 1; }
     TAK2_ISO=$ISO JOBS=$J tests/aurora/places.py || a=1
+    TAK2_ISO=$ISO JOBS=$J tests/aurora/wide.py || a=1
     TAK2_ISO=$ISO JOBS=$J tests/aurora/check.sh || a=1; return $a
 }
 sound_queue() { build/native/$1/sound_test > "$L/sound_queue.txt" 2>&1 || { grep -E 'BAD|ERROR|runtime error' "$L/sound_queue.txt" | head -5; return 1; }; echo "queue of the sound device: $(tail -1 "$L/sound_queue.txt")"; }

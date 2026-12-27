@@ -6,7 +6,10 @@
 #include "sdk/os_thread.h"
 #include "start/app.h"
 #include "window.h"
+#include <stdio.h>
 #include <stdlib.h>
+
+extern "C" void Gfx__SetPictureShape(float aspect);        // game/graphics/video.cpp
 
 namespace {
 template <input::Control control> void SetKeyOf(const char* key) { input::SetKey(control, key); }
@@ -58,6 +61,10 @@ void PlayerOptions__Start(void (*quit)())
     window::OnFullScreen([](bool on) {
         sFullScreen = on;                                               // it is done already
         options::Set("fullscreen", on ? "on" : "off");
+    });
+    options::Provide("aspect", [](const char* shape) {
+        float across, down;
+        if (sscanf(shape, "%f:%f", &across, &down) == 2 && down > 0) Gfx__SetPictureShape(across / down);
     });
     sQuit = quit;
     options::Provide("quit", [](const char*) { Threads__OnHostStack(sQuit); });
