@@ -1,0 +1,126 @@
+# The native port: the game's source from tak2, compiled for this computer. (The older app that runs translated code is built by build.sh.)
+cmake_minimum_required(VERSION 3.24)
+if(NOT CMAKE_C_COMPILER AND NOT DEFINED ENV{CC})
+  set(CMAKE_C_COMPILER clang)
+endif()
+if(NOT CMAKE_CXX_COMPILER AND NOT DEFINED ENV{CXX})
+  set(CMAKE_CXX_COMPILER clang++)
+endif()
+project(jibolba LANGUAGES C CXX)
+# g++ and MSVC evaluate arguments from right to left; 13 places of the game would swap values.
+if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR MSVC)
+  message(FATAL_ERROR "The game needs clang with the Itanium C++ ABI (on Windows the mingw target), not ${CMAKE_CXX_COMPILER_ID}.")
+endif()
+
+option(JIBOLBA_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+if(EXISTS "${CMAKE_SOURCE_DIR}/extern/tak2/src/game")
+  set(TAK2_DEFAULT "${CMAKE_SOURCE_DIR}/extern/tak2")
+else()
+  cmake_path(SET TAK2_DEFAULT NORMALIZE "${CMAKE_SOURCE_DIR}/../tak2")
+endif()
+set(TAK2_DIR "${TAK2_DEFAULT}" CACHE PATH "The decompilation, branch pc")
+set(TAK2_DATA_INCLUDE "${TAK2_DIR}/build/G2FE78/include" CACHE PATH "The files that tak2's build takes from main.dol")
+if(NOT EXISTS "${TAK2_DATA_INCLUDE}/game/data/karavan_dbl.inc")
+  message(FATAL_ERROR "${TAK2_DATA_INCLUDE} has no game/data/*.inc. Build tak2 once from your own main.dol (configure.py, ninja), or set TAK2_DATA_INCLUDE.")
+endif()
+
+# ---- Compiler ----
+find_program(CCACHE ccache)
+if(CCACHE)
+  # Paths count from the folder above this one, so that several clones of the pair share what they compile.
+  cmake_path(GET CMAKE_SOURCE_DIR PARENT_PATH ABOVE)
+  set(CMAKE_C_COMPILER_LAUNCHER ${CCACHE} base_dir=${ABOVE} hash_dir=false)
+  set(CMAKE_CXX_COMPILER_LAUNCHER ${CMAKE_C_COMPILER_LAUNCHER})
+endif()
+set(CMAKE_CXX_EXTENSIONS ON)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_BUILD_TYPE "" CACHE STRING "Not used: the flags are the same for everybody" FORCE)
+
+# The same floating point results on every system: no contraction, never -ffast-math.
+set(COMMON_FLAGS -fsigned-char -fwrapv -fno-strict-aliasing -fno-strict-return -fno-delete-null-pointer-checks -ffp-contract=off
+  -ftrivial-auto-var-init=zero -fno-caret-diagnostics -fdebug-compilation-dir=.)
+if(WIN32)
+  list(APPEND COMMON_FLAGS -mno-ms-bitfields)
+endif()
+if(JIBOLBA_SANITIZE)
+  # return, vptr, function, alignment, shift-base: known findings of the original source
+  set(BUILD_FLAGS -O1 -g -fno-omit-frame-pointer)
+  set(SANITIZE_FLAGS -fsanitize=address,undefined -fno-sanitize=return,vptr,function,alignment,shift-base)
+else()
+  set(BUILD_FLAGS -O2 -g1)
+  set(SANITIZE_FLAGS)
+endif()
+set(TAK2_INCLUDES ${TAK2_DIR}/include ${TAK2_DIR}/src ${TAK2_DATA_INCLUDE})
+set(TAK2_DEFINES BUILD_VERSION=0 VERSION_G2FE78)
+
+# Flags of everything that is written in the C++ of the game.
+set(GAME_FLAGS -std=gnu++98 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fwritable-strings -fno-exceptions -fno-rtti -fno-threadsafe-statics
+  "SHELL:-include ${TAK2_DIR}/include/port/game_new.h" -Wno-everything -Werror=class-varargs -Werror=int-conversion)
+
+# ---- The units of the game, in the console's order ----
+# The console runs their constructors from the last unit of units.tsv to the first. ELF and Mach-O run them in link order, MinGW in the reverse.
+set(TAK2_UNITS)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${TAK2_DIR}/config/G2FE78/units.tsv)
+file(STRINGS ${TAK2_DIR}/config/G2FE78/units.tsv rows REGEX "^\\.text\t")
+foreach(row IN LISTS rows)
+  if(row MATCHES "^\\.text\t[^\t]+\t[^\t]+\t([a-z0-9_]+)\t")       # a name in brackets is a library
+    list(PREPEND TAK2_UNITS ${CMAKE_MATCH_1})
+  endif()
+endforeach()
+list(REMOVE_DUPLICATES TAK2_UNITS)
+file(GLOB unit_files CONFIGURE_DEPENDS ${TAK2_DIR}/src/game/units/*.cpp)
+list(LENGTH unit_files files)
+list(LENGTH TAK2_UNITS units)
+if(NOT files EQUAL units)
+  message(FATAL_ERROR "units.tsv names ${units} units, src/game/units has ${files}.")
+endif()
+list(JOIN TAK2_UNITS "\",\n\"" lines)
+file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/gen/unit_order.inc CONTENT "\"${lines}\"\n" @ONLY)
+set(sources)
+foreach(unit IN LISTS TAK2_UNITS)
+  set(file ${TAK2_DIR}/src/game/units/${unit}.cpp)
+  set_source_files_properties(${file} PROPERTIES COMPILE_DEFINITIONS PORT_UNIT="${unit}")
+  if(WIN32)
+    list(PREPEND sources ${file})
+  else()
+    list(APPEND sources ${file})
+  endif()
+endforeach()
+add_library(game_units OBJECT ${sources})
+target_include_directories(game_units PRIVATE ${TAK2_INCLUDES})
+target_compile_definitions(game_units PRIVATE ${TAK2_DEFINES} main=Game__Main)
+target_compile_options(game_units PRIVATE ${GAME_FLAGS} "SHELL:-include ${CMAKE_SOURCE_DIR}/src/probe/unit_probe.h")
+
+# ---- What the game expects around its units ----
+add_library(game_glue OBJECT ${TAK2_DIR}/src/libsn/commons.cpp src/libc/c_names.cpp src/libc/cxx_names.cpp)
+target_include_directories(game_glue PRIVATE ${TAK2_INCLUDES})
+target_compile_definitions(game_glue PRIVATE ${TAK2_DEFINES})
+target_compile_options(game_glue PRIVATE ${GAME_FLAGS})
+
+# The console's maths functions and qsort: those of the host give other results in the last digit, or another order, and the game runs differently.
+file(GLOB libm CONFIGURE_DEPENDS ${TAK2_DIR}/src/libm/*.c)
+add_library(console_libm OBJECT ${libm} ${TAK2_DIR}/src/libc/qsort.c src/libc/exp2f.c)
+target_include_directories(console_libm PRIVATE ${TAK2_DIR}/include/newlib ${TAK2_DIR}/src/libm ${TAK2_DIR}/src/libc)
+target_compile_options(console_libm PRIVATE -O2 -w -fno-builtin -fsigned-char -fwrapv -fno-strict-aliasing -ffp-contract=off)
+set_source_files_properties(${TAK2_DIR}/src/libm/s_infconst.c PROPERTIES COMPILE_DEFINITIONS __IEEE_LITTLE_ENDIAN)
+add_library(console_libc OBJECT ${TAK2_DIR}/src/xml/xml.c ${TAK2_DIR}/src/libc/ctype_.c)
+target_compile_options(console_libc PRIVATE ${COMMON_FLAGS} ${BUILD_FLAGS} -w)
+set_source_files_properties(${TAK2_DIR}/src/libc/ctype_.c PROPERTIES COMPILE_OPTIONS "-include;stddef.h" INCLUDE_DIRECTORIES ${TAK2_DIR}/include/newlib)
+
+# ---- The port ----
+file(GLOB port_sources CONFIGURE_DEPENDS src/data/*.cpp src/sdk/*.cpp src/libc/console_libc.cpp src/probe/*.cpp)
+add_library(port OBJECT ${port_sources})
+target_include_directories(port PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR} ${TAK2_INCLUDES} ${CMAKE_BINARY_DIR}/gen)
+target_compile_definitions(port PUBLIC ${TAK2_DEFINES})
+target_compile_options(port PUBLIC -std=gnu++20 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fno-exceptions -fno-rtti -fwritable-strings -w)
+
+# jibolba_program(NAME source...): a program with the whole game in it. With the default linker: what lld 23 makes of the build without sanitizers
+# dies in the dynamic loader (seen with glibc on Arch).
+find_package(ZLIB REQUIRED)
+function(jibolba_program name)
+  add_executable(${name} ${ARGN})
+  target_link_libraries(${name} PRIVATE port game_units game_glue console_libm console_libc ZLIB::ZLIB)
+  target_link_options(${name} PRIVATE ${SANITIZE_FLAGS})
+endfunction()
+
+jibolba_program(level_run tests/levels/level_run.cpp tests/levels/probes.cpp tests/data/disc_chunks.cpp)
