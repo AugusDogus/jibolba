@@ -87,5 +87,5 @@ Never commit files from the disc or made from them. Check your copy with
 uv run tools/setup/audit.py /path/to/Tak2.iso
 ```
 
-It compares every tracked file with your disc and looks for personal paths and secrets. It ends with an error because of 37 known problems: number tables in the library code (`src/bink`, `src/dolphin`, `src/libm`).
-It also lists two large text files and the banner to review. Any other line needs a look.
+It compares every tracked file with your disc and looks for personal paths and secrets. It ends with an error because of 42 known problems: number tables in the library code (`src/bink`, `src/dolphin`, `src/libm`, `src/clib`) and the address of an author in his own file (`src/third_party/minicoro.h`).
+It also lists two large text files to review. Any other line needs a look.
