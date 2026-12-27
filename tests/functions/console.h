@@ -1,5 +1,5 @@
 #pragma once
-// The console's program (main.dol) in the interpreter of the older app (runtime/src/ppc.h): single functions of it can be called.
+// The console's program (main.dol) in the interpreter of the older app (interpreter/ppc.h): single functions of it can be called.
 // Everything in its memory is big-endian. Memory for a call: kBlocks for what the test hands over, kHeap for what the program allocates. Both lie
 // where the console has nothing, between its virtual heap and its main memory.
 namespace Console {

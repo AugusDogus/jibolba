@@ -1,6 +1,6 @@
 # Functions against the console's program
 
-`function_run` calls a function of the game twice with the same input: as it is compiled here, and in the console's `main.dol`, which the interpreter of the older app runs (`runtime/src/ppc.cpp`). It compares the result, all objects of the test, what the function has allocated and freed, and with a level also what it has found there. No game has to run for it.
+`function_run` calls a function of the game twice with the same input: as it is compiled here, and in the console's `main.dol`, which the interpreter of the older app runs (`interpreter/ppc.cpp`). It compares the result, all objects of the test, what the function has allocated and freed, and with a level also what it has found there. No game has to run for it.
 
 ```sh
 tools/check functions                                                   # everything below; half a minute with a warm build

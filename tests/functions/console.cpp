@@ -1,6 +1,6 @@
 #include "console.h"
-#include "runtime/src/dol.h"
-#include "runtime/src/ppc.h"
+#include "interpreter/dol.h"
+#include "interpreter/ppc.h"
 #include <cfenv>
 #include <cstdio>
 #include <cstdlib>
