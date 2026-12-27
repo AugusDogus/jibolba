@@ -128,7 +128,6 @@ OctreeCell.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr::po
 TriangleHit.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool): what lies there now
 TriangleCells.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool): what lies there now
 RayHit.pair	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool): what lies there now
-BoneDef.box.lo.z	*	*	two boxes in the file bellyjuju.dbl that the console turns into nonsense by swapping them wrongly; they keep their sense here
 GroundShadow.up.*	number<0.25	ST1D1/*,ST2RAA/*	rounding: the ray goes down through a corner of several triangles, and the last digit decides which one is hit. Checked for the five in ST2RAA
 Instance.mtx.m[]	number<0.25	ST1D1/*,ST2RAA/*	rounding: the ray goes down through a corner of several triangles, and the last digit decides which one is hit. Checked for the five in ST2RAA
 ActorLight.floorColor	*	ST2RAA/*	rounding: the colour of that triangle
