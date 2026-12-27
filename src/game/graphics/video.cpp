@@ -29,6 +29,7 @@ struct HardwareRegisters {
     GxPipe pipe;
 };
 #if __GNUC__ >= 3
+#include "port/sdk.h"
 extern "C" volatile GxPipe GXWGFifo[];
 #define GX_PIPE GXWGFifo[0]
 #else
@@ -319,6 +320,9 @@ extern "C" int Gfx__EndFrame(int waitForThis)
     gFrameBufferIndex = buffer;
     gFrameToken = token;
     if (!waitForThis) GXEnableBreakPt(writePtr);
+#if __GNUC__ >= 3
+    Gx__EndPicture();
+#endif
     return 1;
 }
 
