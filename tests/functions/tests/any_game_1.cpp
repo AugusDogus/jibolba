@@ -3,7 +3,8 @@
 ANY(1, CutsceneCommand__Reset)
 ANY(1, CutsceneCommand__LinkToBone)
 ANY(1, Scene__SetFadeColor)
-ANY(1, CutscenePlayer__OnSoundStart)
+// Callbacks, which take their object as void*.
+TEST(SoundOfCutsceneStarts) { CALL(CutscenePlayer__OnSoundStart, t.Object<CutscenePlayer>(), (Stream*)0); }
 ANY(1, CutscenePlayer__UseFollowCamera)
 ANY(1, TitleState__UpdateStep4)
 ANY_METHOD(1, MainMenuList, GetSelected)
@@ -107,7 +108,7 @@ ANY(1, ZiplineChain__MoveLoad)
 ANY(1, ZiplineChain__ReleaseLoad)
 ANY(1, ZiplineChain__LoadAtEnd)
 ANY(1, ZiplineChain__BeginStep)
-ANY(1, CBeeSwarm__OnParticleFreed)
+TEST(ParticleOfBeeFreed) { CALL(CBeeSwarm__OnParticleFreed, t.Object<CBeeSwarm>(), t.Int(0, 3)); }
 ANY(1, CBeeSwarm__ForgetParticle)
 ANY_METHOD(1, CBeeSwarm, CanRemove)
 ANY_METHOD(1, CBeeSwarm, SaveRestore)
