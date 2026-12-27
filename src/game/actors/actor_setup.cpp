@@ -2,12 +2,14 @@
 #include "game/functions.h"
 #include "game/actor.h"
 #include "game/animation.h"
+#include "game/avatar.h"
 #include "game/chain.h"
 #include "game/events.h"
 #include "game/files.h"
 #include "game/model.h"
 #include "game/script.h"
 #include "game/sound.h"
+#include "game/world.h"
 #include "game/inline/actor.h"
 
 enum { kMixerEntries = 7 };
@@ -21,12 +23,28 @@ CActor::CActor(const TypeId& id) : CStageEntity(id) { CActor__Construct(this); }
 
 #if __GNUC__ >= 3
 extern "C" void Audio__ClearSourcesIn(CSoundMgr* self, const void* from, const void* to);
+extern "C" int Cast__Has(CActorMgr* self, const CActor* actor);
+
+// The lists of what is near the avatars are made once in a frame. Between two of them the console finds deleted actors there.
+static void LeaveNearbyLists(const CActor* actor)
+{
+    if (!gWorld || !gActorMgr) return;
+    for (U32 i = 0; i < gWorld->numPlayers; i++) {
+        CAvatar* avatar = gWorld->players[i];
+        if (!avatar || avatar == actor || !Cast__Has(gActorMgr, avatar)) continue;
+        int kept = 0;
+        for (int k = 0; k < avatar->nearby.count; k++)
+            if (avatar->nearby[k] != actor) avatar->nearby[kept++] = avatar->nearby[k];
+        avatar->nearby.count = kept;
+    }
+}
 #endif
 
 CActor::~CActor()
 {
 #if __GNUC__ >= 3
     Audio__ClearSourcesIn(gSound, this, this + 1);
+    LeaveNearbyLists(this);
 #endif
     if (chains) BoneChainSet__Destroy(chains, 3);
     AnimMixer__Destroy(ts->mixer);

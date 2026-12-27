@@ -55,6 +55,11 @@ AvatarRoamFrog::AvatarRoamFrog(CAvatar* avatar, AvatarModeRoam* mode)
       onTongueReleased(this, &AvatarRoamFrog::OnTongueReleased),
       marks(8, 8)
 {
+#if __GNUC__ >= 3
+    // B released without a throw begins with the end of a throw, whose tongue comes back from here. The console has old memory there.
+    tip.Set(0.0f, 0.0f, 0.0f);
+    target.Set(0.0f, 0.0f, 0.0f);
+#endif
 }
 
 // A jumps, B throws the tongue as long as it is held.

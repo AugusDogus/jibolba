@@ -144,6 +144,8 @@ AvatarModeRoam::AvatarModeRoam(CAvatar* avatar)
     surface = 0;
     oldSurface = 0;
     groundNormal.Set(0.0f, 0.0f, 0.0f);
+    smoothVerticalSpeed = 0.0f;
+    doubleJumping = 0;
 #endif
     ground = 0;
     sampleDirections = 0;

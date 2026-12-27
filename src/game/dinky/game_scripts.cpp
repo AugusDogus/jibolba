@@ -158,10 +158,24 @@ void DinkyGames__ShowTime(ts_Actor* ts, int thread) {
 
 void DinkyGames__GetTime(ts_Actor* ts, int thread) {
     DinkyTimer* timer = (DinkyTimer*)ts_PopInt(ts, thread);
+#if __GNUC__ >= 3
+    if (!timer) {       // see DinkyGames__StopTimer
+        ts_PushFloat(ts, thread, 0.0f);
+        return;
+    }
+#endif
     ts_PushFloat(ts, thread, timer->GetTime());
 }
 
+#if __GNUC__ >= 3
+// The script of a race stops its timer when Tak dies, also during the countdown, when there is none yet. The console calls a function of address 0.
+void DinkyGames__StopTimer(ts_Actor* ts, int thread) {
+    DinkyTimer* timer = (DinkyTimer*)ts_PopInt(ts, thread);
+    if (timer) timer->Stop();
+}
+#else
 void DinkyGames__StopTimer(ts_Actor* ts, int thread) { ((DinkyTimer*)ts_PopInt(ts, thread))->Stop(); }
+#endif
 
 void DinkyGames__GetScore(ts_Actor* ts, int thread) { ts_PushFloat(ts, thread, gDinkyScores[ts_PopInt(ts, thread)]); }
 

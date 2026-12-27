@@ -34,6 +34,9 @@ CRigidBody::CRigidBody() : CProtagonist(kClass_RigidBody[0])
     boxRot = rot;
     SetFrame(box, &boxRot, &boxPos);
     forceAdded = 0;
+#if __GNUC__ >= 3
+    energyLoss = 0.0f;      // contacts add to it before the first step; the console begins with old memory
+#endif
     collision = this;
 }
 
@@ -55,6 +58,9 @@ CRigidBody::CRigidBody(const TypeId& id) : CProtagonist(id)
     boxRot = rot;
     SetFrame(box, &boxRot, &boxPos);
     forceAdded = 0;
+#if __GNUC__ >= 3
+    energyLoss = 0.0f;      // contacts add to it before the first step; the console begins with old memory
+#endif
     collision = this;
 }
 
