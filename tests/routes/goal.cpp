@@ -36,6 +36,7 @@ bool Goal__Parse(const std::vector<std::string>& w, size_t& i, Goal& g)
     else if (kind == "juju" && left >= 1) { g.kind = Goal::kJuju; g.value = number(1); i += 2; }
     else if (kind == "above" && left >= 1) { g.kind = Goal::kAbove; g.value = number(1); i += 2; }
     else if (kind == "gone" && left >= 1) { g.kind = Goal::kGone; name(1); i += 2; }
+    else if (kind == "beaten" && left >= 1) { g.kind = Goal::kBeaten; name(1); i += 2; }
     else if (kind == "there" && left >= 1) { g.kind = Goal::kThere; name(1); i += 2; }
     else if (kind == "moved" && left >= 2) {
         g.kind = Goal::kMoved;
@@ -81,6 +82,7 @@ bool Goal__Reached(const Goal& g, const PlayerView& p)
     case Goal::kControl: return p.control;
     case Goal::kScene: return Player__InScene();
     case Goal::kGone: return !Player__FindActor(g.name);
+    case Goal::kBeaten: return !Player__Foes(g.name).nearest;
     case Goal::kThere: return Player__FindActor(g.name) != 0;
     case Goal::kMoved:
         a = Player__FindActor(g.name);

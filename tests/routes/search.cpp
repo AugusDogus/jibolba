@@ -32,6 +32,8 @@ struct Slot {
     int signal;
     double since;
     PlayerView view;
+    FoeView foes;
+    long long retrace;
     int length, keyCount;
     Keys keys[kMostKeys];
 };
@@ -42,7 +44,7 @@ struct Shared {
     int ring[4096];
     Slot slots[kSlots];
 };
-struct Node { int parent, slot, tries, length; float away; PlayerView view; std::vector<Keys> keys; Move move; };
+struct Node { int parent, slot, tries, length; float away; PlayerView view; std::vector<Keys> keys; Move move; FoeView foes; long long retrace; };
 
 Shared* sShared;
 Goal sGoal;
@@ -115,6 +117,15 @@ int Try(const Move& m)
             if (m.kind == 't' || m.kind == 'T' || m.kind == 'G') { dx = sOptions.target.x - v.pos.x; dz = sOptions.target.z - v.pos.z; }
             if (i % 6 == 0) Player__Stick(dx, dz, 1.0f, &x, &y);
         }
+        if (!sOptions.beat.empty() && v.there && strchr("eqcxka", m.kind)) {
+            FoeView f = Player__Foes(sOptions.beat.c_str());
+            if (f.nearest) {
+                float dx = f.nearest->pos.x - v.pos.x, dz = f.nearest->pos.z - v.pos.z;
+                if (m.kind == 'a') { dx = -dx + m.x * f.away; dz = -dz + m.z * f.away; }
+                Player__Stick(dx, dz, 1.0f, &x, &y);
+                if ((m.kind == 'q' && i > 5) || (m.kind != 'a' && f.away < 0.9f)) x = y = 0;
+            }
+        }
         const int press = 4;
         auto at = [&](int start) { return i >= start && i < start + press; };
         switch (m.kind) {
@@ -132,6 +143,12 @@ int Try(const Move& m)
             break;
         case 'l': buttons = 0x40; break;
         case 'w': x = y = 0; break;
+        case 'e': if (i % 14 < 4) buttons = 0x200; break;
+        case 'q': if (at(8)) buttons = 0x800; break;
+        case 'c': if (i < 60) buttons = 0x200; break;
+        case 'x': if (at(m.first)) buttons = 0x200; if (at(m.first + 10)) buttons = 0x400; break;
+        case 'k': if (at(m.first) || at(m.first + 14)) buttons = 0x100; if (at(m.first + 26)) buttons = 0x200; break;
+        case 'a': if (m.second > 13 && at(m.first)) buttons = 0x100; break;
         case 'n': if (walker.Step(&x, &y)) buttons = 0x100; break;
         case 's':
             if (i % 15 == 0) { anyX = (int)(Part(seed) * 200) - 100; anyY = (int)(Part(seed) * 200) - 100; any = Next(seed) % 2 ? 0 : 0x100 << Next(seed) % 4; if (Next(seed) % 6 == 0) any |= 0x40; }
@@ -148,6 +165,8 @@ int Try(const Move& m)
         }
     }
     me.view = v;
+    me.retrace = gRetraces;
+    if (!sOptions.beat.empty()) me.foes = Player__Foes(sOptions.beat.c_str());
     if (status == kRunning && (v.level != level || (sOptions.stay && v.mode != mode))) return kDropped;
     return status == kRunning ? kWaiting : status;
 }
@@ -175,15 +194,18 @@ void Wait()
 
 // ---- The plan ----
 std::vector<Node> sNodes;
-std::string CellOf(const PlayerView& v)
+float sFoesAtFirst;
+std::string CellOf(const PlayerView& v, const FoeView& f, long long retrace)
 {
-    char b[120];
+    char b[160];
     auto cell = [](float f) { return (int)floorf(f / sOptions.grid); };
     snprintf(b, sizeof b, "%d %d %d %d.%d %d %d", cell(v.pos.x), cell(v.pos.y), cell(v.pos.z), v.mode, v.state, v.guise, v.hand);
+    if (!sOptions.beat.empty()) snprintf(b, sizeof b, "%d %d  %d %d  %lld %d", (int)floorf(v.pos.x / 3), (int)floorf(v.pos.z / 3), (int)lrintf(f.health * 50), (int)lrintf(v.health * 20), retrace / 40, f.state);
     return b;
 }
-float Away(const PlayerView& v)
+float Away(const PlayerView& v, const FoeView& f)
 {
+    if (!sOptions.beat.empty()) return f.health / (sFoesAtFirst > 0 ? sFoesAtFirst : 1.0f) * 100.0f + f.away * 0.5f + (1.5f - v.health) * 60.0f;
     if (!sOptions.hasTarget) return 0.0f;
     if (Nav__There()) return Nav__Away(v.pos);
     float x = v.pos.x - sOptions.target.x, y = (v.pos.y - sOptions.target.y) * sOptions.up, z = v.pos.z - sOptions.target.z;
@@ -231,10 +253,12 @@ bool Search__Find(const Goal& goal, const SearchOptions& options, std::vector<Ke
     signal(SIGCHLD, SIG_IGN);
 
     sNodes.clear();
-    sNodes.push_back({ -1, 0, 0, 0, 0.0f, Player__Look(), {}, {} });
-    sNodes[0].away = Away(sNodes[0].view);
+    sNodes.push_back({ -1, 0, 0, 0, 0.0f, Player__Look(), {}, {}, {}, gRetraces });
+    if (!options.beat.empty()) sNodes[0].foes = Player__Foes(options.beat.c_str());
+    sFoesAtFirst = sNodes[0].foes.health;
+    sNodes[0].away = Away(sNodes[0].view, sNodes[0].foes);
     std::map<std::string, int> cells;
-    cells[CellOf(sNodes[0].view)] = 0;
+    cells[CellOf(sNodes[0].view, sNodes[0].foes, sNodes[0].retrace)] = 0;
     std::vector<int> parentOf(kSlots, -1);
     const pid_t planner = getpid();
     sShared->slots[0].status = kWaiting;
@@ -272,13 +296,13 @@ bool Search__Find(const Goal& goal, const SearchOptions& options, std::vector<Ke
     while (reached < 0 && Now() - start < options.seconds && !living.empty()) {
         while (running < options.jobs) {
             // Of a few by chance the one that is nearest and least tried, or only the least tried.
-            bool greedy = sOptions.hasTarget && Next(seed) % 100 < 60;
+            bool greedy = !sOptions.beat.empty() ? Next(seed) % 100 < 80 : sOptions.hasTarget && Next(seed) % 100 < 60;
             int chosen = -1;
             float best = 0;
             for (int i = 0; i < (greedy ? 12 : 6); i++) {
                 int n = living[Next(seed) % living.size()];
                 const Node& node = sNodes[n];
-                float cost = greedy ? (node.away + 1.0f) * (1.0f + 0.12f * node.tries) : node.tries + node.length * 0.0005f;
+                float cost = greedy ? (node.away + 1.0f) * (1.0f + (sOptions.beat.empty() ? 0.12f : 0.05f) * node.tries) : node.tries + node.length * 0.0005f;
                 if (chosen < 0 || cost < best) { chosen = n; best = cost; }
             }
             int free = -1;
@@ -351,8 +375,8 @@ bool Search__Find(const Goal& goal, const SearchOptions& options, std::vector<Ke
             else if (s.status == kDropped) end(slot);
             else {
                 const Node& from = sNodes[parentOf[slot]];
-                Node node = { parentOf[slot], slot, 0, from.length + s.length, Away(s.view), s.view, std::vector<Keys>(s.keys, s.keys + s.keyCount), s.move };
-                auto cell = cells.find(CellOf(node.view));
+                Node node = { parentOf[slot], slot, 0, from.length + s.length, Away(s.view, s.foes), s.view, std::vector<Keys>(s.keys, s.keys + s.keyCount), s.move, s.foes, s.retrace };
+                auto cell = cells.find(CellOf(node.view, node.foes, node.retrace));
                 bool keep = node.length <= options.most;
                 if (keep && cell != cells.end()) {
                     const Node& old = sNodes[cell->second];
@@ -363,21 +387,23 @@ bool Search__Find(const Goal& goal, const SearchOptions& options, std::vector<Ke
                 else {
                     int n = (int)sNodes.size();
                     sNodes.push_back(node);
-                    cells[CellOf(node.view)] = n;
+                    cells[CellOf(node.view, node.foes, node.retrace)] = n;
                     living.push_back(n);
-                    if (node.away < sNodes[closest].away) closest = n;
+                    if (node.away < sNodes[closest].away && (node.view.ground || node.view.mode != AVATAR_MODE_ROAM)) closest = n;
                 }
             }
         }
         if (Now() - said > 10) {
             said = Now();
             printf("search: %.0f s, %d tries, %lld retraces, %zu places, nearest %.1f: %s\n", said - start, tries, (long long)sShared->played, cells.size(), sNodes[closest].away, Player__Text(sNodes[closest].view).c_str());
+            if (!options.beat.empty()) printf("search: the enemies have %.2f of %.2f left\n", sNodes[closest].foes.health, sFoesAtFirst);
         }
     }
     if (reached >= 0) way = WayTo(parentOf[reached], &sShared->slots[reached]);
     else {
         printf("search: nothing in %.0f s, %d tries, %zu places. The nearest was %s\n", Now() - start, tries, cells.size(), Player__Text(sNodes[closest].view).c_str());
         if (sOptions.hasTarget) way = WayTo(closest, 0);
+        if (options.partial > 0.0f && sNodes[0].away - sNodes[closest].away >= options.partial) reached = 0;
     }
     for (int i = 0; i < kSlots; i++) end(i);
     int length = 0;

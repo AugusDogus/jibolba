@@ -25,3 +25,6 @@ void Player__Stick(float x, float z, float length, signed char* stickX, signed c
 // NAME is the name of one actor, *NAME that of a kind of them (CSimple::name).
 bool Player__HasName(CActor* actor, const char* name);
 CActor* Player__FindActor(const char* name);        // the first actor of that name, 0 if there is none
+// The enemies of this name (or "all") within 40 units that live: the sum of their health, and the nearest one. An actor without health counts as 1.
+struct FoeView { float health, away; CActor* nearest; int state; };
+FoeView Player__Foes(const char* name);

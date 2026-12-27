@@ -5,7 +5,7 @@
 #include <vector>
 
 struct Goal {
-    enum Kind { kNear, kLevel, kMode, kNotMode, kGuise, kHand, kGone, kThere, kData, kJuju, kMoved, kControl, kAbove, kItem, kScene, kPlace, kAt } kind;
+    enum Kind { kNear, kLevel, kMode, kNotMode, kGuise, kHand, kGone, kThere, kData, kJuju, kMoved, kControl, kAbove, kItem, kScene, kPlace, kAt, kBeaten } kind;
     Vec3f at;               // kNear, kMoved (the actor's place then)
     float radius, height;   // kNear: on the ground plan, and up and down; he has to stand, swim or ride there, not hang
     int number, state;      // kLevel, kMode, kGuise, kHand, kItem

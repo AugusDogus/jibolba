@@ -25,10 +25,11 @@
 //   flea ACTOR [up U] [sleep]     sends the flea to bite an actor, or to put it to sleep
 //   take ACTOR [within R]         goes to the nearest one and presses X: lifts it, gets onto it
 //   vary N LINE [/ LINE...]       plays these lines N times from here, with another number for each ?A:B in them, and keeps the first time that all went well
-//   find GOAL [OPTION VALUE...]   searches: toward "X Y Z" or @ACTOR, seconds, grid, moves, short, long, up, most, seed, health, stay 1, falls 1, margin, never GOAL
+//   find GOAL [OPTION VALUE...]   searches: toward "X Y Z" or @ACTOR, seconds, grid, moves, short, long, up, most, seed, health, stay 1, falls 1, margin, partial, beat NAME or all, never GOAL
 //   fight [only NAME] [within R] [until GOAL] [most N]     goes to the nearest enemy and hits it, until none is left within R (12) or the goal is reached.
 //        keep D opening ANIMATION flee ANIMATION     stays at this distance until it plays an animation in which it can be hurt, and runs from others;
-//        run: holds L on the way, for what is faster than he;     aside 1 or -1: runs to the side; jump N: jumps N retraces after that begins
+//        attack KEYS reach R: presses these beside the enemy, with commas in place of blanks: 4:B,6,4:X,50 is the lightning. With a stick in them he goes on
+//        charge N: holds B for N retraces before it lets go, against shields;     run: holds L on the way, for what is faster than he;     aside 1 or -1: runs to the side; jump N: jumps N retraces after that begins
 //   expect GOAL                   has to be true now
 //   keys                          only the input below it
 //   play KEYS                     this input (keys.h)
@@ -376,6 +377,8 @@ bool Find(Words& w)
         else if (s == "seed") o.seed = (unsigned)w.Number();
         else if (s == "health") o.leastHealth = w.Number();
         else if (s == "stay") o.stay = w.Number() != 0;
+        else if (s == "beat") { o.beat = w.Next(); if (o.moves == SearchOptions().moves) o.moves = "eeeqcxkaajr"; }
+        else if (s == "partial") o.partial = w.Number();
         else if (s == "margin") o.margin = w.Number();
         else if (s == "falls") o.falls = w.Number() != 0;
         else if (s == "never") o.never.push_back(w.ReadGoal());
@@ -384,7 +387,7 @@ bool Find(Words& w)
     std::vector<Keys> way;
     if (!Search__Find(goal, o, way)) return false;
     PlayKeys(way);
-    if (!Goal__Reached(goal, Player__Look())) { printf("%lld: the way that was found does not reach the goal when it is played again\n", gRetraces); return false; }
+    if (o.partial <= 0.0f && !Goal__Reached(goal, Player__Look())) { printf("%lld: the way that was found does not reach the goal when it is played again\n", gRetraces); return false; }
     return true;
 }
 
@@ -394,7 +397,7 @@ CActor* NearestEnemy(const Vec3f& at, float within, const std::string& name)
     for (ActorListNode* n = gActorMgr->protagonists.head; n; n = n->next) {
         CActor* a = n->actor;
         if (!name.empty() && !Player__HasName(a, name.c_str())) continue;
-        if (!IsType(a, name.empty() ? kClass_Fighter : kClass_Mover) || !((CSimple*)a)->envActive || (IsType(a, kClass_Fighter) && ((CFighter*)a)->IsDead())) continue;
+        if (!IsType(a, name.empty() ? kClass_Fighter : kClass_Simple) || !((CSimple*)a)->envActive || (IsType(a, kClass_Fighter) && ((CFighter*)a)->IsDead())) continue;
         float away = hypotf(a->pos.x - at.x, a->pos.z - at.z);
         if (away < within && fabsf(a->pos.y - at.y) < 8.0f) { within = away; nearest = a; }
     }
@@ -405,9 +408,10 @@ bool Fight(Words& w)
     float within = 12.0f;
     std::string only;
     std::vector<int> opening, flee;     // animations (ts_Thread::label) in which it can be hurt, and in which it hurts
-    float keep = 0.0f;
+    std::vector<Keys> attack;           // what he presses beside the enemy in place of B
+    float keep = 0.0f, reach = 1.8f;
     U16 run = 0;
-    int aside = 0, jump = 0, before = -1, changed = 0;     // before: the animation that it played
+    int charge = 0, aside = 0, jump = 0, before = -1, changed = 0;     // before: the animation that it played
     int most = 6000, alone = 0;
     Goal goal;
     bool hasGoal = false;
@@ -416,6 +420,13 @@ bool Fight(Words& w)
         if (s == "within") within = w.Number();
         else if (s == "only") only = w.Next();
         else if (s == "run") run = 0x40;
+        else if (s == "reach") reach = w.Number();
+        else if (s == "charge") charge = (int)w.Number();
+        else if (s == "attack") {
+            std::string keys = w.Next();
+            std::replace(keys.begin(), keys.end(), ',', ' ');
+            if (!Keys__Parse(keys, attack)) Fail("this is no input: " + keys);
+        }
         else if (s == "keep") keep = w.Number();
         else if (s == "opening") opening.push_back((int)w.Number());
         else if (s == "aside") aside = (int)w.Number();
@@ -431,6 +442,11 @@ bool Fight(Words& w)
     CActor* last = 0;
 
     int since = 0;              // when he began with this enemy
+    CActor* mapped = 0;
+    Vec3f mappedAt(0.0f, 0.0f, 0.0f);
+    int mappedTime = 0;
+    bool way = false;
+    NavWalker walker(1.8f, 7);
     for (int i = 0; i < most; i++) {
         PlayerView v = Player__Look();
         if (hasGoal && Goal__Reached(goal, v)) return true;
@@ -457,6 +473,35 @@ bool Fight(Words& w)
                 Give(is(flee) && i - changed >= jump && i - changed < jump + 4 ? 0x100 : 0, x, y);
                 continue;
             }
+        }
+        // Not beside it yet: along the way of a map that is made anew when the enemy has gone somewhere else.
+        U16 step = 0;
+        bool leads = false;
+        if (away > 2.6f && keep == 0.0f) {
+            if (enemy != mapped || hypotf(enemy->pos.x - mappedAt.x, enemy->pos.z - mappedAt.z) > 3.0f || i > mappedTime + 300) {
+                mapped = enemy;
+                mappedAt = enemy->pos;
+                mappedTime = i;
+                Vec3f floor = enemy->pos;
+                way = Nav__Make(v.pos, floor, 1.5f, 6.0f, 14.0f);
+                walker = NavWalker(1.8f, 7);
+            }
+            if (way) { leads = true; if (walker.Step(&x, &y)) step = 0x100; }
+        }
+        if (!leads) Player__Stick(dx, dz, 1.0f, &x, &y);
+        if (leads) { Give(step | run, x, y); continue; }
+        if (!attack.empty()) {
+            const float off = remainderf(atan2f(dx, dz) - v.yaw, 6.2831853f);
+            if (away < reach && fabsf(off) < 0.5f) {
+                for (const Keys& k : attack) for (int n = 0; n < k.count; n++, i++) Give(k.buttons, k.x || k.y ? x : 0, k.x || k.y ? y : 0);
+            } else if (v.ground && !Nav__Ground(v.pos.x + dx / away * 1.2f, v.pos.y, v.pos.z + dz / away * 1.2f)) Give(0, 0, 0);
+            else Give(0, away < 1.5f ? x / 2 : x, away < 1.5f ? y / 2 : y);
+            continue;
+        }
+        if (charge) {           // holds B on the way and lets go beside the enemy
+            const int t = i % (charge + 40);
+            Give(t < charge || away > 2.6f ? 0x200 : 0, away > 1.2f ? x : 0, away > 1.2f ? y : 0);
+            continue;
         }
         bool near = away < 3.0f && fabsf(up) < 3.0f, edge = v.ground && !Nav__Ground(v.pos.x + dx / away * 1.5f, v.pos.y, v.pos.z + dz / away * 1.5f);
         bool shoot = !near && (edge || fabsf(up) > 3.0f || (i - since) % 480 > 300);
@@ -559,7 +604,11 @@ bool IsReached(Words w)
         return IsReached(Words(plain));
     }
     PlayerView v = Player__Look();
-    if (what == "until" || what == "find" || what == "expect") return Goal__Reached(w.ReadGoal(), v);
+    if (w.line.find(" partial ") != std::string::npos) return true;
+    if (what == "until" || what == "find" || what == "expect") {
+        Goal goal = w.ReadGoal();
+        return goal.kind == Goal::kMoved || Goal__Reached(goal, v);     // how far something has moved since then nobody knows any more
+    }
     if (what == "meet") {
         CActor* a = Player__FindActor(w.Next().c_str());
         float within = 1.5f;
@@ -572,7 +621,11 @@ bool IsReached(Words w)
         return v.there && v.ground && hypotf(x - v.pos.x, z - v.pos.z) <= within && fabsf(y - v.pos.y) < 6.0f;
     }
     if (w.line.find(" anyhow") != std::string::npos) return true;
-    if (what == "walk") { float x = w.Number(), z = w.Number(); return v.there && hypotf(x - v.pos.x, z - v.pos.z) <= 1.5f; }
+    if (what == "walk") {
+        float x = w.Number(), z = w.Number(), within = 1.0f;
+        while (w.More()) if (w.Next() == "within") within = w.Number();
+        return v.there && hypotf(x - v.pos.x, z - v.pos.z) <= within + 0.5f;
+    }
     if (what == "fight") {
         float within = 12.0f;
         std::string only;

@@ -3,10 +3,12 @@
 #include "game/actor_mgr.h"
 #include "game/avatar.h"
 #include "game/cutscene.h"
+#include "game/enemy_class.h"
 #include "game/game_mgr.h"
 #include "game/level.h"
 #include "game/menu.h"
 #include "game/script.h"
+#include "game/fighter.h"
 #include "game/simple.h"
 #include "game/world.h"
 #include "sdk/bink.h"
@@ -71,4 +73,21 @@ CActor* Player__FindActor(const char* name)
     if (!gWorld || !gActorMgr) return 0;
     for (ActorListNode* n = gActorMgr->all.head; n; n = n->next) if (Player__HasName(n->actor, name)) return n->actor;
     return 0;
+}
+FoeView Player__Foes(const char* name)
+{
+    FoeView f = { 0.0f, 40.0f, 0, 0 };
+    if (!gWorld || !gActorMgr || !gWorld->players[0]) return f;
+    const Vec3f at = gWorld->players[0]->CActor::pos;
+    const bool all = !strcmp(name, "all");
+    for (ActorListNode* n = gActorMgr->protagonists.head; n; n = n->next) {
+        CActor* a = n->actor;
+        if (all ? !IsType(a, kClass_Enemy) : !Player__HasName(a, name)) continue;
+        if (IsType(a, kClass_Fighter) && ((CFighter*)a)->IsDead()) continue;
+        float away = hypotf(a->pos.x - at.x, a->pos.z - at.z);
+        if (away > 40.0f || fabsf(a->pos.y - at.y) > 12.0f || (all && away > 25.0f)) continue;
+        f.health += IsType(a, kClass_Enemy) ? fmaxf(((CEnemy*)a)->health, 0.02f) : 1.0f;
+        if (away < f.away) { f.away = away; f.nearest = a; f.state = IsType(a, kClass_Enemy) ? (int)((CEnemy*)a)->state : a->ts && a->ts->threads[TS_THREAD_ANIM] ? a->ts->threads[TS_THREAD_ANIM]->label >> 8 : 0; }
+    }
+    return f;
 }
