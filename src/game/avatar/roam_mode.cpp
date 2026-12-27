@@ -140,9 +140,10 @@ AvatarModeRoam::AvatarModeRoam(CAvatar* avatar)
 {
 #if __GNUC__ >= 3
     // Read before the avatar has stood on anything: for the friction of its turns, and for a jump, which needs ground that is not vertical. The
-    // console has old memory there. These are the values that decide as the reference does in ST1RR2, where Tak never stands.
-    surface = 0;
-    oldSurface = 0;
+    // console has old memory there. 0xFF is no surface, so that the defaults count; the console finds no entry for its old memory either (ST1RR2,
+    // where Tak never stands).
+    surface = 0xFF;
+    oldSurface = 0xFF;
     groundNormal.Set(0.0f, 0.0f, 0.0f);
     smoothVerticalSpeed = 0.0f;
     doubleJumping = 0;
