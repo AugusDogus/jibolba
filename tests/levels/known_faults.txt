@@ -1,5 +1,4 @@
 # What UBSan finds in the original source and nobody has put right yet: FILE: message, with N for each number. A run with anything else fails.
 include/game/avatar.h: index N out of bounds for type 'AvatarMode *[N]'
-src/game/devices/rope.cpp: member access within null pointer of type 'NamedPoint'
 src/game/dinky/hud_elements.cpp: N is outside the range of representable values of type 'unsigned int'
 src/game/effects/particle_manager.cpp: member access within null pointer of type 'ParticleMgr'

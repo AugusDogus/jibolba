@@ -11,7 +11,6 @@
 2 return-type src/game/avatar/ledge_hang.cpp
 2 return-type src/game/avatar/script_functions.cpp
 1 return-type src/game/collision/obb_mesh_pair.cpp
-1 return-type src/game/creatures/enemy_hits.cpp
 2 return-type src/game/engine/game_startup.cpp
 1 return-type src/game/engine/heap_setup.cpp
 1 return-type src/game/files/file.cpp
