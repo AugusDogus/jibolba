@@ -1,6 +1,7 @@
 // The cutscene player: reads the tokens of a compiled cutscene script, starts, runs and ends a cutscene.
 #include "game/functions.h"
 #include "game/actor.h"
+#include "game/animation.h"
 #include "game/avatar.h"
 #include "game/avatar_modes.h"
 #include "game/camera.h"
@@ -10,7 +11,9 @@
 #include "game/events.h"
 #include "game/files.h"
 #include "game/light.h"
+#include "game/model.h"
 #include "game/path.h"
+#include "game/script.h"
 #include "game/sound.h"
 #include "game/world.h"
 
@@ -306,12 +309,62 @@ CutscenePlayer::CutscenePlayer()
     }
 }
 
+#if __GNUC__ >= 3
+static bool Contains(const AnimationTable* table, const Animation* animation)
+{
+    for (int i = 0; i < table->count; i++)
+        if (table->animations[i] == animation) return true;
+    return false;
+}
+
+// Takes the animations of a table away from a model, which goes back to its own.
+static void ForgetAnimations(ts_Actor* ts, AnimationTable* table)
+{
+    for (int i = 0; i < 4; i++) {
+        AnimPlayer& player = ts->players[i];
+        if (!Contains(table, player.current) && !Contains(table, player.next)) continue;
+        Instance__StopAnimation(ts, i);
+        player.current = 0;
+        player.next = 0;
+    }
+    if (ts->animationSlots[1] == table) Instance__ClearAnimationSlot(ts, 1);
+    if (ts->animations == table) Instance__SelectAnimationSlot(ts, 0);
+    // The address may soon belong to another animation, which would then count as bound already.
+    if (!ts->skeleton) return;
+    for (int i = 0; i < ts->skeleton->groupCount; i++) {
+        BoneGroup& group = ts->skeleton->groups[i];
+        if (Contains(table, (const Animation*)(group.boundAnimation & ~(AddrBits)1))) group.boundAnimation = 0;
+    }
+}
+
+// CutsceneCommand__Release gives the model that the avatar wears at the end its own animations and scripts back. When the guise has
+// changed meanwhile, the console leaves the other one paused and with the animations of the cutscene, and it reads the freed file when the
+// avatar wears it again.
+static void LeaveGuises(CutscenePlayer* self)
+{
+    AnimationTable* table = gCutsceneFile ? (AnimationTable*)dblFindSection(kChunkAnimations, "1000", gCutsceneFile, 0) : 0;
+    for (CutsceneCommand* c = self->commands; c; c = c->next) {
+        if (c->type != kCommand_Actor || !IsType(c->actor, kClass_Avatar)) continue;
+        AvatarGuises& guises = ((CAvatar*)(CActor*)c->actor)->guises;
+        for (int i = 0; i < GUISE_COUNT; i++) {
+            ts_Actor* ts = guises.models[i].model;
+            if (!ts) continue;
+            if (table) ForgetAnimations(ts, table);
+            if (ts != c->actor->ts) Instance__SetScriptPaused(ts, 0, -1);      // that of the worn one goes on when the avatar has its place again
+        }
+    }
+}
+#endif
+
 // Frees the cutscene and undoes its global effects; full: also the command records. Returns whether one was loaded.
 extern "C" int CutscenePlayer__Unload(CutscenePlayer* self, int full)
 {
     bool wasLoaded = true;
     if (!self->script) wasLoaded = false;
     self->flags &= ~CUTSCENE_RUNNING;
+#if __GNUC__ >= 3
+    LeaveGuises(self);
+#endif
     if (self->databases[0]) Database__UnloadFile((DatabaseFile*)self->databases[0], 0);
     if (self->databases[1]) Database__UnloadFile((DatabaseFile*)self->databases[1], 0);
     if (self->databases[2]) Database__UnloadFile((DatabaseFile*)self->databases[2], 0);

@@ -94,7 +94,20 @@ void AvatarGuises__Init(AvatarGuises* self)
 int AvatarGuises__Change(AvatarGuises* self, int guise)
 {
     if (guise != self->current) {
+#if __GNUC__ >= 3
+        // A cutscene pauses the scripts of the model that the avatar wears. On the console the script of the old model then does not call
+        // what it has to at the end of an entry, and the copy of the variables below gives the new script an address in the code of the old one.
+        ts_Actor* old = self->avatar->ts;
+        bool paused = old->threads[0] && (old->threads[0]->flags & TS_PAUSED);
+        if (paused) {
+            Instance__SelectAnimationSlot(old, 0);
+            Instance__SetScriptPaused(old, 0, -1);
+        }
+#endif
         if (self->current != GUISE_FISH) CAvatar__StartAnimation(self->avatar, 0x2100, 1, 1, 0, 1);
+#if __GNUC__ >= 3
+        if (paused) Instance__SetScriptPaused(old, 1, -1);      // until the end of the cutscene, see LeaveGuises
+#endif
         if (!self->models[guise].loaded) AvatarGuises__Load(self, guise);
         if (!self->models[guise].model) return 0;
         int i;
