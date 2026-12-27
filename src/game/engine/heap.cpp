@@ -1,5 +1,5 @@
 #if __GNUC__ >= 3
-// The PC has a heap of its own: src/port/heap.cpp.
+// The PC has a heap of its own: src/data/heap.cpp of the port.
 #else
 // The heaps behind MemAlloc, MemFree and the operators new and delete: up to four regions of memory, each with a list of
 // free blocks in address order. Block sizes are multiples of 4 and at least 0x3C.

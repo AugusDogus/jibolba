@@ -1,6 +1,6 @@
 #ifndef PORT_FILE_LAYOUT_H
 #define PORT_FILE_LAYOUT_H
-// Where the members of the structures of the disc files lie on the console and here. The table is generated (src/port/file_layouts.inc).
+// Where the members of the structures of the disc files lie on the console and here. The table is generated (src/data/file_layouts.inc of the port).
 #include <stddef.h>
 #include "port/types.h"
 
