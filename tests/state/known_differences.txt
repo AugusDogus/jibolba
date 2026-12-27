@@ -102,6 +102,7 @@ ButtonHint.on	*	*	set to 0 on the host; the console does not set it before it is
 AvatarModeRoam.surface	*	*	set to no surface on the host; the console does not set it before it is needed
 AvatarModeRoam.oldSurface	*	*	set to no surface on the host; the console does not set it before it is needed
 AvatarModeRoam.groundNormal.*	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarModeRoam.boxBottom	*	*/loaded_*,*/update_*	set to 0 on the host; the console does not set it before it is needed
 AvatarModeRoam.smoothVerticalSpeed	*	*	set to 0 on the host; the console does not set it before it is needed
 AvatarModeRoam.doubleJumping	*	*	set to 0 on the host; the console does not set it before it is needed
 AvatarRoamStandard.jumping	*	*	set to 0 on the host; the console does not set it before it is needed

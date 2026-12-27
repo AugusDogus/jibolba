@@ -152,6 +152,8 @@ AvatarModeRoam::AvatarModeRoam(CAvatar* avatar)
     // Init looks the toes up only where the avatar walks, but scripts of the mini games measure them too. The reference has 0 in ST1RR2.
     toesLeftBone = 0;
     toesRightBone = 0;
+    boxBottom = 0.0f;       // this and groundPos: for DrawDebug before the first step; only tests draw it
+    groundPos.Set(0.0f, 0.0f, 0.0f);
 #endif
     ground = 0;
     sampleDirections = 0;

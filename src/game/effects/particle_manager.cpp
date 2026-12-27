@@ -200,6 +200,9 @@ extern "C" Emitter* Emitter__AllocEntry(int group)
 #endif
     if (!e) return 0;
     e->flags = 0;
+#if __GNUC__ >= 3
+    e->axis = 0;        // only emitters with an orbit get one, but CActor::~CActor looks at it in all of them
+#endif
     ParticleMgr* mgr = &gParticleSystem;
 #if __GNUC__ >= 3
     U16& nextSerial = sideTurn ? sideSerial : mgr->nextSerial;
