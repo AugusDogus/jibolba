@@ -147,7 +147,7 @@ functions() {
     done
     run() { local n=$1 k=$2; shift 2; build/native/$k/function_run "$T/build/G2FE78/main.dol" "$T/config/G2FE78/symbols.txt" --jobs "$J" "$@" > "$o/$n.txt" 2> "$o/$n.err" || { grep -A1 -E '^BAD|did not reach' "$o/$n.txt" | cut -c1-240 | head -20; a=1; }; echo "$n: $(tail -1 "$o/$n.txt")"; }
     run opt opt --known tests/functions/known.txt; run san san --known tests/functions/known.txt --times 300
-    grep 'runtime error:' "$o/san.err" | grep -v 'ui_animator_targets.cpp:28:' | clean | sort -u | cut -c1-200 | grep . && a=1      # that one: a negative float as unsigned
+    grep 'runtime error:' "$o/san.err" | clean | sort -u | cut -c1-200 | grep . && a=1
     run spoiled opt --spoil --times 100
     for l in ST1D1 ST1N1 ST1RR2 ST2RAA ST2MJINT DRMFORT; do
         m=${REF_TAPES:-$R/../../../reference/tapes}/../runs/$l/dumps/loaded_$l.mem

@@ -187,6 +187,7 @@ struct UnlockListener : EventHandler {
 void Alchemy()
 {
     Step("alchemy cards");
+    CHECK(!gWorld->hud->alchemy.messageShown && gWorld->hud->alchemy.messageTime == 0.0f);      // never opened yet
     CWorld__ShowAlchemyCards(gWorld, 1);
     AlchemyCardMenu& cards = gWorld->hud->alchemy;
     CHECK(cards.IsOpen());
