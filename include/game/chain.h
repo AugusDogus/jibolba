@@ -260,7 +260,11 @@ struct ChainVars {
     F32 constraintScale;            // 0x54
     ChainVars()
     {
+#if __GNUC__ >= 3
+        chain = 0;                  // all of the union, not only the half that count has
+#else
         count = 0;
+#endif
         nodes = 0;
     }
     ~ChainVars() { delete[] nodes; }
