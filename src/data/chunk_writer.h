@@ -66,7 +66,7 @@ public:
     // ---- The new block ----
 
     U32 End() const { return out.size(); }
-    // Empty room at the end. The structures of this computer are less than twice as large as those of the file, so a block that grows much more than
+    // Empty room at the end. The structures of the host are less than twice as large as those of the file, so a block that grows much more than
     // that comes from a chunk that uses the same bytes again and again.
     U32 Room(U64 bytes, U32 align)
     {
@@ -87,7 +87,7 @@ public:
         return *(T*)nowhere;
     }
 
-    // `count` elements of 1, 2 or 4 bytes, in the byte order of this computer.
+    // `count` elements of 1, 2 or 4 bytes, in the byte order of the host.
     void Copy(U32 from, U32 to, U32 elementSize, U32 count)
     {
         U64 bytes = (U64)elementSize * count;

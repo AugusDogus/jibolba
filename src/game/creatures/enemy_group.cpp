@@ -17,7 +17,7 @@ extern "C" {
 extern char CStageEntity__vtable[], CQuery__vtable[], CQueryLine__vtable[], SingleShapeInterface__vtable[], PooledListChunk__vtable[];
 }
 #if __GNUC__ >= 3
-// The console's copies of the classes store their vtable pointers by hand. The PC uses the classes themselves.
+// The console's copies of the classes store their vtable pointers by hand. The host uses the classes themselves.
 typedef CQueryLine EnemyLineQuery;
 #define RAY_OF(query) (query).GetRay()
 typedef PooledListChunk LineQueryResult;

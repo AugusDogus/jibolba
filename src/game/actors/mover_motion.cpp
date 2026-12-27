@@ -15,7 +15,7 @@ extern char CStageEntity__vtable[], CQuery__vtable[], CQueryLine__vtable[];
 
 // CQueryLine once more, for the feelers of CMover__AvoidWalls, which need the constructors to store in this order.
 #if __GNUC__ >= 3
-// The console's copies of the classes store their vtable pointers by hand. The PC uses the classes themselves.
+// The console's copies of the classes store their vtable pointers by hand. The host uses the classes themselves.
 struct Feeler : CQueryLine {
     float T() const { return ray.t; }
     float Length() const { return ray.dir.Length(); }

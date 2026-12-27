@@ -1,5 +1,5 @@
 #!/bin/bash
-# tools/check [PART...]: builds and checks the native port. Exit code 0: everything asked for is good.
+# tools/check [PART...]: builds and checks Jibolba. Exit code 0: everything asked for is good.
 #   console   the source still gives the console's program: SHA-1 of main.dol, and the objects of the 35 units are those of the last accepted build
 #   source    no more compiler warnings of the kinds that hide 64-bit faults than tools/warnings_known.txt allows
 #   build     both variants: build/native/san (sanitizers) and build/native/opt; no name of a class stands for two

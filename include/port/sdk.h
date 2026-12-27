@@ -1,4 +1,4 @@
-// The functions of the console's libraries that game/functions.h and game/gx.h do not declare, for the PC. Each is written once in the port's
+// The functions of the console's libraries that game/functions.h and game/gx.h do not declare, for the host. Each is written once in
 // src/sdk, with this header included, so that a difference is an error. The game's files keep their own declarations, which have to agree.
 #ifndef PORT_SDK_H
 #define PORT_SDK_H

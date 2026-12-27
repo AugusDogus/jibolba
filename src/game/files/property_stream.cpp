@@ -5,7 +5,7 @@
 #include "game/files.h"
 #include "game/simple.h"
 
-// The stream has no types, so the PC converts each value when it is read.
+// The stream has no types, so the host converts each value when it is read.
 #if __GNUC__ >= 3
 #define FROM_STREAM(p) ReadBigEndian(p)
 static inline S32 ReadBigEndian(const S32* p) { return __builtin_bswap32(*p); }

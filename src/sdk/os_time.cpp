@@ -9,7 +9,7 @@
 #include <time.h>
 
 namespace {
-// So much lateness counts. What is more was no time of the game: the computer slept or the program was stopped.
+// So much lateness counts. What is more was no time of the game: the system slept or the program was stopped.
 enum { kMostLate = 15 * kTicksPerRetrace };
 enum { kTicksPerQuestion = 5000 };          // of the counted clock
 

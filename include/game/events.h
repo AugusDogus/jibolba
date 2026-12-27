@@ -66,7 +66,7 @@ struct TypeId {
 };
 SIZE_CHECK(TypeId, 0x10);
 
-// The object is a CStageEntity, whose first member is its type. The PC has the vtable pointer in front of it.
+// The object is a CStageEntity, whose first member is its type. The host has the vtable pointer in front of it.
 #if __GNUC__ >= 3
 static inline bool IsType(const void* object, const TypeId* id) { return (*(const U32*)((const char*)object + sizeof(void*)) & id->mask) == id->value; }
 #else

@@ -1,5 +1,5 @@
 """file_layouts.py TYPES.PKL > src/data/file_layouts.inc: where the members of the structures of the disc files lie on the console.
-TYPES.PKL comes from console_layouts.py. The place on the PC comes from offsetof, so nothing here depends on the host."""
+TYPES.PKL comes from console_layouts.py. The place on the host comes from offsetof, so nothing here depends on the host."""
 import pickle, sys
 CLASSES, _ = pickle.load(open(sys.argv[1], 'rb'))
 # structure: (name in C++, member that begins the part of variable length)

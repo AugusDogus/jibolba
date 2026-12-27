@@ -98,7 +98,7 @@ struct SightHit : RayHit {
 // Result of a cast. PooledListChunk without its base class: the constructor of the base stores another vtable first, which
 // changes two instructions of FollowCamera__FindDetourCrumb.
 #if __GNUC__ >= 3
-// The console's copies of the classes store their vtable pointers by hand. The PC uses the classes themselves.
+// The console's copies of the classes store their vtable pointers by hand. The host uses the classes themselves.
 typedef PooledListChunk CastResult;
 #else
 struct CastResult {

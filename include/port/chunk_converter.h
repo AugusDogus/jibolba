@@ -1,7 +1,7 @@
 #ifndef PORT_CHUNK_CONVERTER_H
 #define PORT_CHUNK_CONVERTER_H
 // The chunks of the .dbl files come from the disc in the layout of the console: pointers of 4 bytes, mostly big-endian. Before a chunk is given
-// to its loader it is converted into a new block with the structures of this computer. The loaders of the game then run as they are: a pointer
+// to its loader it is converted into a new block with the structures of the host. The loaders of the game then run as they are: a pointer
 // member still holds the offset or the item number that the loader turns into a pointer, only counted in the new block.
 #include "game/files.h"
 

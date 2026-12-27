@@ -46,7 +46,7 @@ typedef PointerBits IdBits;            // a pointer that holds an id or another 
 typedef PointerBits ArgValue;          // an argument that is handed on to a callback, often a pointer
 typedef PointerBits MemberBits;        // the offset of a member, computed with a null pointer or a pointer to member
 typedef __SIZE_TYPE__ USize;              // what sizeof gives: unsigned int on the console
-// Bit fields over a word that is also used as a number: the console starts at the high bit, the PC at the low one.
+// Bit fields over a word that is also used as a number: the console starts at the high bit, the host at the low one.
 #if __GNUC__ >= 3
 #define BITS2(a, b) b; a;
 #define BITS3(a, b, c) c; b; a;
@@ -68,7 +68,7 @@ typedef __SIZE_TYPE__ USize;              // what sizeof gives: unsigned int on 
 #define LOW_BYTE(v) (((U8*)&(v))[3])
 #define FOUR_BYTES(A, a, B, b, C, c, D, d) A a; B b; C c; D d;
 #endif
-// The place where the console runs into an illegal instruction: the PC says where and stops.
+// The place where the console runs into an illegal instruction: the host says where and stops.
 #if __GNUC__ >= 3
 extern "C" void Port__Stop(const char* file, int line) __attribute__((noreturn));
 #endif

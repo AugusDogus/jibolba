@@ -14,7 +14,7 @@ struct ChunkUse {
 enum { kLevelMaterials = 0x10000 };     // the materials of the level, not those of the same file
 
 struct ConvertedChunk {
-    std::vector<U8> data;               // the block with the structures of this computer; empty after a fault
+    std::vector<U8> data;               // the block with the structures of the host; empty after a fault
     std::vector<ChunkRun> runs;         // what became of each byte of the chunk
     std::vector<ChunkUse> uses;         // one for each type
     std::string fault;                  // empty: good. Else what is wrong and where; nothing of the chunk can be used then

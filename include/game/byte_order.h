@@ -5,7 +5,7 @@
 #include "math/vec.h"
 
 #if __GNUC__ >= 3
-// The PC converts every chunk to its own byte order before a loader sees it (port/chunk_converter.h): the swaps of the loaders do nothing there.
+// The host converts every chunk to its own byte order before a loader sees it (port/chunk_converter.h): the swaps of the loaders do nothing there.
 // Only the heads of the files and chunks are read as they are.
 template <class T> static inline T Swapped(T v) { return v; }
 template <class T> static inline void Swap(T&) {}

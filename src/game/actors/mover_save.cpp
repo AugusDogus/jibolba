@@ -53,7 +53,7 @@ static inline int NormalizeXYZ(Vec3f& v)
 
 // CQueryXZ with the vtable pointers as members: the constructors of the shared class store in another order.
 #if __GNUC__ >= 3
-// The console's copies of the classes store their vtable pointers by hand. The PC uses the classes themselves.
+// The console's copies of the classes store their vtable pointers by hand. The host uses the classes themselves.
 typedef CQueryXZ LocalQueryXZ;
 #define LAYERS(flags) (flags)
 #define GROUND_POINT(query) (query).end

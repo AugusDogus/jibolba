@@ -1,4 +1,4 @@
-// One converter for each kind of chunk: from the bytes on the disc to the structures of this computer (port/chunk_converter.h).
+// One converter for each kind of chunk: from the bytes on the disc to the structures of the host (port/chunk_converter.h).
 // Each one checks what the loader of the game trusts: links, counts, and numbers of things in the same chunk (chunk_writer.h).
 #include "data/chunk_converter.h"
 #include "data/chunk_writer.h"
