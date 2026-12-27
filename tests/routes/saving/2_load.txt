@@ -1,0 +1,20 @@
+# From the title: Load Game, the first place, and into ST1D1.
+wait 2300
+= 2300
+press S
+= 4:S 4
+wait 200
+= 200
+play 4::100:0 20
+= 4::100:0 20
+press A
+= 4:A 4
+wait 300
+= 300
+press A
+= 4:A 4
+wait 400
+= 400
+until control press A most 3000
+walk -47 34 within 2 most 200 anyhow
+= 8::-24:97 4::-25:97 4::-26:97 4::-26:96 4::-27:96 4::-28:96 4::-29:96 4::-30:95 4::-31:95 4::-32:95 4::-33:94
