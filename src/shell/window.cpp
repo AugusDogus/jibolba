@@ -23,6 +23,7 @@ void (*sOnFullScreen)(bool);
 std::atomic<bool> sBackground;          // of a phone or a console
 bool sAuroraPaused;
 bool sIsWayland;                        // it does not say "minimized", only "nothing of the window can be seen now"
+float sShape;                           // of the window, once it is asked for; 0: done
 bool sResting;                          // as the others were told
 struct Action { int wait; std::string what; };         // milliseconds after the one before was done
 std::deque<Action> sActions;
@@ -114,6 +115,22 @@ void DoActions()
     }
 }
 
+// As high as the window is now, unless the screen is too narrow for that.
+void TakeShape()
+{
+    float shape = sShape;
+    sShape = 0;
+    int width, height;
+    SDL_Rect room;
+    if (!sWindow || window::IsFullScreen() || (SDL_GetWindowFlags(sWindow) & SDL_WINDOW_MAXIMIZED) || !SDL_GetWindowSize(sWindow, &width, &height)) return;
+    int wanted = (int)(height * shape + 0.5f);
+    if (SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(sWindow), &room) && wanted > room.w) {
+        wanted = room.w;
+        height = (int)(wanted / shape + 0.5f);
+    }
+    if (wanted != width) SDL_SetWindowSize(sWindow, wanted, height);
+}
+
 void TellRest()
 {
     if (window::IsResting() == sResting) return;
@@ -149,6 +166,7 @@ void SetFullScreen(bool on)
 {
     if (sWindow && !SDL_SetWindowFullscreen(sWindow, on)) fprintf(stderr, "The window cannot %s full screen: %s\n", on ? "go to" : "leave", SDL_GetError());
 }
+void SetShape(float aspect) { sShape = aspect; }
 bool IsFullScreen() { return sWindow && (SDL_GetWindowFlags(sWindow) & SDL_WINDOW_FULLSCREEN); }
 
 bool Act(const std::string& what)
@@ -177,6 +195,7 @@ void Update()
         default: break;
         }
     }
+    if (sShape) TakeShape();
     TellRest();
 }
 

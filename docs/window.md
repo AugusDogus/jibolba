@@ -12,6 +12,6 @@
 
 **While nobody can see the window** (minimized, hidden, a phone's background) the game stands still, and the time does not count.
 
-`F11` and `Alt`+`Enter` switch to full screen and back; the picture keeps its shape in any window.
+`F11` and `Alt`+`Enter` switch to full screen and back; the picture keeps its shape in any window, and the window takes the shape of the picture when the player chooses another one.
 
 Tests: `tools/check window`. `tests/shell/window.sh OUT COMMAND` runs a program on a virtual desktop that nobody sees, `tests/shell/gaps.py` says how evenly the pictures came (`--pace-log`), `tests/shell/between.py` looks at the pictures in between.

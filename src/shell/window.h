@@ -11,6 +11,7 @@ void Close();
 
 void SetFullScreen(bool on);
 bool IsFullScreen();
+void SetShape(float aspect);                        // width : height of the pictures. At the next Update a window with a frame takes this shape, so that it has no bars
 void OnFullScreen(void (*function)(bool on));       // the player has switched with F11 or Alt+Enter: for the settings
 
 // Handles what the system has to say. pace.h calls it before each retrace, and now and then while the game loads.

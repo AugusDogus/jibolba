@@ -12,6 +12,7 @@
 #include "start/app.h"
 #include "window.h"
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 
 extern "C" void Gfx__SetPictureShape(float aspect);        // game/graphics/video.cpp
@@ -79,7 +80,9 @@ void PlayerOptions__Start(void (*quit)())
     });
     options::Provide("aspect", [](const char* shape) {
         float across, down;
-        if (sscanf(shape, "%f:%f", &across, &down) == 2 && down > 0) Gfx__SetPictureShape(across / down);
+        if (sscanf(shape, "%f:%f", &across, &down) != 2 || !(across > 0) || !(down > 0)) return;
+        Gfx__SetPictureShape(across / down);
+        window::SetShape(fmaxf(across / down, 4 / 3.0f));
     });
     sQuit = quit;
     options::Provide("quit", [](const char*) { Threads__OnHostStack(sQuit); });
