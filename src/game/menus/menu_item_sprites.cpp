@@ -76,6 +76,11 @@ void MenuItem::RebuildSprites()
                     if (sprites.quads[i]) EffectHandle__SetFlags(sprites.quads[i], 0);
                 }
             }
+#if __GNUC__ >= 3
+            for (int i = 0; i < sprites.count; i++) {
+                if (across && sprites.quads[i]) EffectHandle__SetFlags(sprites.quads[i], kQuadAcross);
+            }
+#endif
             sprites.textureSet = props.textureSet;
             sprites.textures = props.textures;
             sprites.image = props.image;

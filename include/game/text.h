@@ -311,6 +311,9 @@ struct MenuItem {
     S32 queued;                             // 0x190
     S32 treeReleased;                       // 0x194, no item of the subtree has screen quads
     // vtable pointer at 0x198, vtable 0x80389160
+#if __GNUC__ >= 3
+    S32 across;                             // 1: its quads get kQuadAcross; one as wide as the screen then covers a wider picture from edge to edge
+#endif
 
     MenuItem();                                                 // 0x802D208C
 

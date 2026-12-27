@@ -314,6 +314,9 @@ int DinkyMenu__ShowNextPage(int number) {
         gDinkyMenu->back->SetPos(GetScreenWidthF() * 0.5f, GetScreenHeightF() * 0.5f);
         gDinkyMenu->back->SetLayer(0x1500);
         gDinkyMenu->back->SetScale(40.0f, 30.0f);
+#if __GNUC__ >= 3
+        gDinkyMenu->back->across = 1;       // it darkens the whole level: a picture of 16 by 16 equal texels, enlarged to the size of the screen
+#endif
         gDinkyMenu->back->Draw();
         if (gDinkyMenu->line1) {
             gDinkyMenu->icon1 = new MenuItem;
