@@ -246,9 +246,8 @@ private:
     U32 colorSize, low = 0, high = 0;
 };
 
-// The numbers of the normals and of the colours are in members that tak2 has not named yet. About every eighth model has 256 for its colours,
-// whether it has fewer or more. Here that becomes the number that its display lists use.
-enum { kManyColors = 256, kNormalCount = 0x84, kColorCount = 0x94, kToNormalCount = offsetof(Model, unk_7C) + 8, kToColorCount = offsetof(Model, unk_94) };
+// About every eighth model has 256 as the number of its colours, whether it has fewer or more. Here that becomes the number that its display lists use.
+enum { kManyColors = 256 };
 
 void Bones(Writer& w, U32 from)
 {
@@ -287,7 +286,7 @@ U32 ConvertModel(Writer& w, Item item)
     U32 to = w.Records<Model>(from, 1, 32);
     Model m = w.At<Model>(to);
     U32 positions = (U32)(PointerBits)m.positions, normals = (U32)(PointerBits)m.normals, texCoords = (U32)(PointerBits)m.texCoords;
-    U32 batches = (U32)(PointerBits)m.batches, sets = (U32)(PointerBits)m.colorSets, normalCount = w.Word(from + kNormalCount);
+    U32 batches = (U32)(PointerBits)m.batches, sets = (U32)(PointerBits)m.colorSets, normalCount = m.normalCount;
     DisplayLists lists(w, m.flags & kModelColors32);
     if (m.batchCount) {
         U32 at = from + batches, previous = 0;
@@ -321,10 +320,9 @@ U32 ConvertModel(Writer& w, Item item)
         places[normals] = place = w.Array(from + normals, 1, normalCount * (U64)3, 32) - to;
         w.At<Model>(to).normals = (void*)(PointerBits)place;
     }
-    w.Copy(from + kNormalCount, to + kToNormalCount, 4, 1);
-    U32 colorCount = w.Word(from + kColorCount);
+    U32 colorCount = m.colorCount;
     if (colorCount == kManyColors) colorCount = lists.used[DisplayLists::kColors];
-    if (colorCount && !m.colorSetCount) w.Fault(from + kColorCount, "a model with %u colours, but no set of them", colorCount);
+    if (colorCount && !m.colorSetCount) w.Fault(from + 0x94, "a model with %u colours, but no set of them", colorCount);
     if (m.colorSetCount && w.Has(from + sets, m.colorSetCount * (U64)4)) {
         U32 table = w.Room(m.colorSetCount * (U64)sizeof(void*), 8), size = m.flags & kModelColors32 ? 4 : 2;
         w.At<Model>(to).colorSets = (GP(void)*)(PointerBits)(table - to);
@@ -335,7 +333,7 @@ U32 ConvertModel(Writer& w, Item item)
             w.At<PointerBits>(table + i * sizeof(void*)) = places[colors];
         }
     }
-    w.At<U32>(to + kToColorCount) = colorCount;
+    w.At<Model>(to).colorCount = colorCount;
     // The bones follow the texture coordinates (Model__GetBoneDefs).
     places[texCoords] = place = w.Array(from + texCoords, 4, m.texCoordCount * (U64)2, 32) - to;
     w.At<Model>(to).texCoords = (void*)(PointerBits)place;

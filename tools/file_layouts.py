@@ -15,8 +15,6 @@ UNIONS = {('Instance', 0x78): [('model', 0, 'p')], ('Instance', 0x90): [('fileAn
     ('PartitionVolume::Neighbour', 0): [('index', 0, 4)], ('SceneNode', 0): [('index', 0, 4)], ('SceneGroupNode', 0): [('index', 0, 4)], ('TextureAnimFile', 0x10): [('target.index', 0, 4)]}
 # classes of which another one has the same short name
 BY_HAND = {'ParticleEffectDef::Item': (0x10, [('particle', 0, 'p'), ('delay', 4, 4), ('duration', 8, 4), ('count', 0xC, 1), ('flags', 0xD, 1), ('unk_0E[0]', 0xE, 1), ('unk_0E[1]', 0xF, 1)])}
-# Counts in members without a name: the converter writes them itself (ConvertModel). (structure, member): elements that are left
-COUNTS = {('Model', 'unk_7C[0]'): 8, ('Model', 'unk_94[0]'): 0}
 def leaves(top, cls, base, path, stop=None):
     for off, name, t, bits, _ in CLASSES[cls][2]:
         if name == stop: return
@@ -47,7 +45,6 @@ if __name__ == '__main__':
         else:
             size = CLASSES[short][0]; L = list(leaves(name, short, 0, '', stop))
             if stop: size = next(o for o, n, *_ in CLASSES[short][2] if n == stop)
-        L = [(n, o, k, COUNTS.get((name, n), c)) for n, o, k, c in L]; L = [m for m in L if m[3]]
         print('LAYOUT(%s, %#x,' % (name, size))
         for n, o, k, c in L: print('    POINTER(%#x, %s, %d)' % (o, n, c) if k == 'p' else '    MEMBER(%#x, %s, %d, %d)' % (o, n, k, c))
         print(')')

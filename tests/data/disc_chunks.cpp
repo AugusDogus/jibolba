@@ -162,7 +162,7 @@ private:
         case kChunkModels22: case kChunkModels23:
             if (r.members == FileLayout<Model>::kMembers) {
                 const Model model = Here<Model>(r.to);
-                if ((m == "batches" && !model.batchCount) || (m == "positions" && !model.positionCount) || (m == "colorSets" && !model.colorSetCount) || (m == "normals" && !Word(r.from + 0x84)) ||
+                if ((m == "batches" && !model.batchCount) || (m == "positions" && !model.positionCount) || (m == "colorSets" && !model.colorSetCount) || (m == "normals" && !model.normalCount) ||
                     (m == "texCoords" && !model.texCoordCount && !(model.flags & kModelSkinned))) return kNothing;
             }
             if (r.members == FileLayout<Model>::kMembers) return one({ "positions", "normals", "texCoords", "batches", "colorSets" }) ? kRecord : kNumber;
@@ -189,15 +189,11 @@ private:
         if (r.members == FileLayout<Model>::kMembers || r.members == FileLayout<ClothDef>::kMembers || r.members == FileLayout<TerrainPartHeader>::kMembers) { outer = r.from; toOuter = r.to; }
         for (const FileMember* m = r.members; m->name; m++) for (int k = 0; k < m->count; k++) {
             U32 from = r.from + m->from + k * m->fromSize, to = r.to + m->to + k * m->toSize;
+            if (!strcmp(m->name, "colorCount") && Word(from) == 256) { Claim(from, 4); continue; }           // can stand for any number
             bool part = !strcmp(m->name, "partOffset"), bank = !strcmp(m->name, "sampleBase");
             if (m->fromSize != m->toSize) Link(from, Here<long long>(to), BaseOf(r, m->name), r.from, r.to, to, m->name);
             else if (part || bank) Link(from, Here<int>(to), part && !Here<TextureSetFile>(0).partCount ? kNothing : kChunk, 0, 0, to, m->name);
             else Value(from, to, m->fromSize, m->name);
-        }
-        if (r.members == FileLayout<Model>::kMembers) {         // the number of the colours: 256 in the file can stand for any number
-            U32 at = r.from + 0x94, count = Word(at);
-            if (count != 256 && count != Here<U32>(r.to + offsetof(Model, unk_94))) Bad("the number of colours", at);
-            Claim(at, 4);
         }
     }
     void Array(const ChunkRun& r)
@@ -227,7 +223,7 @@ private:
         for (U32 k = 0; k < r.count; k++) {
             U32 to = r.to + 8 * k;
             Base base = disc.type == kChunkAnimations || disc.type == kChunkSoundBank ? kSelf : r.from != 4 && (disc.type == kChunkModels22 || disc.type == kChunkModels23 || disc.type == 0x280) ? kOuter : kChunk;
-            if (base == kOuter && disc.type != 0x280 && !Here<U32>(toOuter + offsetof(Model, unk_94))) base = kNothing;      // sets without colours
+            if (base == kOuter && disc.type != 0x280 && !Here<U32>(toOuter + offsetof(Model, colorCount))) base = kNothing;      // sets without colours
             Link(r.from + 4 * k, Here<long long>(to), base, 0, 0, to, "a table of links");
         }
     }
@@ -441,8 +437,8 @@ void DiscChunks__Compare(const char* image)
         { kChunkAnimatedTexture, { "current", "target.index" } },
         { kChunkAnimations, { "current" } },
         { 0x280, { "stamp", "array of 4" } },                                   // the last search, and the sizes of the layers
-        // The loader swaps the boxes of two bones of bellyjuju.dbl by mistake (BoneDef__FixupTree), but here its Swap does nothing.
-        { kChunkModels23, { "box.lo.x", "box.lo.y", "box.lo.z", "box.hi.x", "box.hi.y", "box.hi.z" } },
+        { kChunkModels22, { "colorCount" } },                                   // here the true number for 256
+        { kChunkModels23, { "colorCount" } },
     };
     int bad = missing || records.empty();
     for (auto& e : sums) {
