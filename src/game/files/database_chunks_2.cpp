@@ -69,7 +69,7 @@ extern "C" int PartitionVolume__Fixup(PartitionVolume* self, SceneNode* root, Da
     self->node = node;
     for (i = 0; i < self->neighbourCount; i++)
         self->neighbours[i].volume = (PartitionVolume*)dblGetItem(volumes, self->neighbours[i].index);
-    self->box = OrientedBox__Construct((ObbShape*)Heap_New(sizeof(ObbShape)), &self->rot, &self->pos, (const Aabb*)&self->half);
+    self->box = OrientedBox__Construct((ObbShape*)Heap_New(sizeof(ObbShape)), &self->rot, &self->pos, &self->extents);
     if (self->fileNumber == -1) self->flags |= kVolumeLoaded;
     else self->flags &= ~kVolumeLoaded;
     return 1;

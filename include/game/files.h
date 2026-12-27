@@ -536,8 +536,7 @@ struct PartitionVolume {
     Aabb bounds;                    // 0x00
     char name[0x20];                // 0x18
     GP(ObbShape) box;               // 0x38, made by PartitionVolume__Fixup
-    Vec3f half;                     // 0x3C, size of the box
-    char unk_048[0xC];
+    Aabb extents;                   // 0x3C, the box before it is turned and moved
     Mtx33 rot;                      // 0x54
     Vec3f pos;                      // 0x78
     U32 flags;                      // 0x84, PartitionVolumeFlags
