@@ -232,9 +232,6 @@ FollowCamera::FollowCamera() : box(&boxRot, &boxCentre, 0)
     freeEye.Zero();
     freeAngles.Zero();
     noCollide = -1;
-#if __GNUC__ >= 3
-    crumb = -1;     // read before the first detour. The console has old memory there, in the levels a 1.0f, which is no breadcrumb either
-#endif
     memset(gFollowCrumbs, 0, sizeof(gFollowCrumbs));
 #if __GNUC__ >= 3
     // Compared with the first breadcrumb of a detour. The reference has old memory in crumb, which is no index, and 0 in crumbRaw.
