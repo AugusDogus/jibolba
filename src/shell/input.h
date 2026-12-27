@@ -58,7 +58,7 @@ Device LastDevice(int port);                // with what somebody played in this
 std::string Name(int port, Control control);
 
 // The buttons on the screen, for whoever draws over the picture. Empty while the last player has not used his fingers.
-void SetTouchScreen(const touch::Screen& screen);   // at the start and whenever the window has another size
-void ShowTouch(bool on);                            // at the start of a system that has nothing but a touch screen
-std::vector<touch::Shape> TouchShapes();
+std::vector<touch::Shape> TouchShapes();            // in the coordinates of the window
+void ShowTouch(bool on);                            // before the first touch. Start does it on a phone
+void SetTouchScreen(const touch::Screen& screen);   // Start and OnEvent do it with the size of the window
 }

@@ -245,12 +245,32 @@ void SteerByKeys(int* toX, int* toY, unsigned down, Control left)
 }
 
 enum { kButtonMask = (1 << kButtons) - 1 };
+
+// The size of the window for the buttons on the screen, in its own coordinates, which are those of the fingers.
+void MeasureWindow(SDL_Window* window)
+{
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
+    const float kDots = 160;                // dots per inch of a screen whose scale is 1
+#else
+    const float kDots = 96;
+#endif
+    int width, height;
+    SDL_Rect safe;
+    if (!window || !SDL_GetWindowSize(window, &width, &height) || !SDL_GetWindowSafeArea(window, &safe)) return;
+    SetTouchScreen({ (float)width, (float)height, (float)safe.x, (float)safe.y, (float)(width - safe.x - safe.w), (float)(height - safe.y - safe.h),
+        kDots * SDL_GetWindowDisplayScale(window) / SDL_GetWindowPixelDensity(window) });
+}
 }
 
 void Start()
 {
     if (sStarted) return;
     sStarted = true;
+    int windows = 0;
+    SDL_Window** window = SDL_GetWindows(&windows);
+    if (windows) MeasureWindow(window[0]);
+    SDL_free(window);
+    if (windows && SDL_HasScreenKeyboardSupport() && !SDL_HasKeyboard()) ShowTouch(true);      // a phone
     int count = 0;
     SDL_JoystickID* ids = SDL_GetGamepads(&count);
     for (int i = 0; ids && i < count; i++) Add(ids[i]);
@@ -292,6 +312,9 @@ void OnEvent(const SDL_Event& e)
     case SDL_EVENT_FINGER_MOTION: OnFinger(e.tfinger, false); break;
     case SDL_EVENT_FINGER_UP:
     case SDL_EVENT_FINGER_CANCELED: OnFinger(e.tfinger, true); break;
+    case SDL_EVENT_WINDOW_RESIZED:
+    case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
+    case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED: MeasureWindow(SDL_GetWindowFromEvent(&e)); break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
     case SDL_EVENT_DID_ENTER_BACKGROUND: LetGo(); break;
     }
