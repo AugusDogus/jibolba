@@ -6,7 +6,8 @@
 #   disc      the drive, its callbacks and the auxiliary memory; every chunk of the disc converted, put back into the console's layout and compared
 #   levels    44 levels under the sanitizers, 1,500 pictures without input and 3,000 with random input
 #   tape      a recorded run and its replays are the same run: state in opt and san, memory in san; six levels, 3,000 retraces each,
-#             and with the reference's tapes also the way from the start through the menus
+#             and with the reference's tapes also the way from the start through the menus,
+#             which has to be the reference's own run up to a retrace that is written down there
 #   threads   order, messages, mutexes and tasks, both clocks, and a level whose retraces come in the middle of its loading
 #   quick     source, build of san, names of classes, disc and 300 pictures of each level with random input
 # Without a part: console, source, build, disc, levels, tape, threads.
@@ -101,6 +102,10 @@ tape() {
     { for f in ST1D1 ST1N1 ST1RR2 ST2RAA DRMFORT d_Arena; do echo "$f random:5 3000 --level $f"; done
       [ -r "$r/menu.t2rec" ] && echo "menu $r/menu.t2rec 3400" && echo "warp $r/ST1D1.t2rec 3000 --goto ST1D1 1500"; } > "$L/tape.list"
     xargs -P "$J" -I{} bash -c 'one_tape {}' < "$L/tape.list" | sort > "$L/tape.result"
+    # The run of the reference itself: the same retraces, time and random numbers up to this one. The number may only grow
+    local same=594 ref=$r/../runs/menu/state.tsv
+    [ ! -r "$ref" ] || cmp -s <(head -$((same + 1)) "$ref" | cut -f1-5,8,9) <(head -$((same + 1)) "$L/tape/menu/a/state.tsv" | cut -f1-7) \
+        || { echo "BAD  menu: not the run of the reference up to retrace $same"; a=1; }
     cat "$L/tape.result"; [ "$(grep -c ^good "$L/tape.result")" = "$(wc -l < "$L/tape.list")" ] && [ $a = 0 ]
 }
 threads() {
