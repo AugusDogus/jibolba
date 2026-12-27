@@ -94,7 +94,7 @@ TEST(BezierPaths)
 TEST(OtherPaths)
 {
     Bounds(t);
-    // The track is closed: TrackPath reads the segment behind the nearest knot, and the last knot of an open path has none.
+    // The track is closed: for the last knot of an open one the console reads behind its array, see KnotDistances.
     Knots k = MakeKnots(t, t.Int(2, 8), 3), beside = MakeKnots(t, t.Int(1, 5), 3);
     k.points[k.count - 1] = k.points[0];
     BezierPath* track = t.New<BezierPath>();
@@ -104,6 +104,20 @@ TEST(OtherPaths)
     CopiedBezierPath* copied = t.New<CopiedBezierPath>();
     t.Call("CopiedBezierPath__Construct", ConstructCopied, copied, t.Text("Copied"), k.points, k.count, 0);
     CALL(CopiedBezierPath__Transform, copied, t.Put(t.Place(100)));
+}
+// The knots of an open path. No segment starts at the last one, and the console reads behind the array there, so it is only asked for the others.
+TEST(KnotDistances)
+{
+    Bounds(t);
+    Knots k = MakeKnots(t, t.Int(2, 8), 3), beside = MakeKnots(t, t.Int(1, 5), 3);
+    k.points[k.count - 1] = k.points[0] + Vec3f(200, 0, 0);
+    BezierPath* track = t.New<BezierPath>();
+    t.Call("BezierPath__Construct", ConstructBezier, track, t.Text("Track"), k.points, k.count, 1);
+    for (int i = 0; i < track->segmentCount; i++) CALL(SplinePath__GetSegmentStart, track, i);
+    t.Expect("distance of the last knot", SplinePath__GetSegmentStart(track, track->segmentCount), track->length);
+    beside.points[beside.count - 1] = track->points[track->pointCount - 1];
+    TrackPath path("Beside", beside.points, beside.count, track);
+    t.Expect("end of a path that ends at the last knot of its track", path.segments[0].start + path.length, track->length);
 }
 TEST(PathGroups)
 {

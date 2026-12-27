@@ -399,6 +399,18 @@ void Case::Nudge()
 
 // ---- Calls ----
 
+void Case::Expect(const char* what, double value, double wanted)
+{
+    if (sSpoil) return;
+    sRunning = what;
+    sRunningNumber = mNumber;
+    mStats = &sStats[what];
+    mStats->calls++;
+    if (value == wanted) mStats->equal++;
+    else if (std::fabs(value - wanted) <= kClose * std::fabs(wanted)) mStats->close++;
+    else Bad("it is " + std::to_string(value) + ", not " + std::to_string(wanted));
+}
+
 void Case::Begin(const char* name)
 {
     sRunning = name;

@@ -6,7 +6,6 @@
 TEST(Polynomials)
 {
     // The equation of the trampoline, x^4 - (u^2 + h^2) x^2 + 2 w h x - w^2, or a product of up to four roots.
-    // Not every polynomial: when the search ends in infinity, MathUtil__FactorPolynomial never returns.
     int degree = 4;
     F32 *a = t.New<F32>(8), *factors = t.New<F32>(16), *work = t.New<F32>(20);
     if (t.Chance(2)) {
@@ -26,6 +25,25 @@ TEST(Polynomials)
     CALL(MathUtil__FactorPolynomial, degree, a, factors, work, 100, 0.0f, 0.0f, 0.005f, 0.005f);
     CALL(MathUtil__SolvePolynomial, degree, b, factors, work, 0.0f, 0.0f, 100, 0.005f, 0.005f);
     CALL(MathUtil__SolveQuadratic, t.Range(-5, 5), t.Range(-5, 5), t.New<F32>(), t.New<F32>(), t.Int(0, 1));
+}
+// Any coefficients: the search may run away to infinity and NaN, or come by a determinant near 0 again and again. It has to give up after its steps
+// as on the console. kRunsAway does the first, kComesBack the second.
+TEST(PolynomialsWithoutEnd)
+{
+    F32 *a = t.New<F32>(8), *b = t.New<F32>(8), *factors = t.New<F32>(16), *work = t.New<F32>(20);
+    int degree = t.Int(3, 6);
+    float size = t.Chance(4) ? 1e19f : 100.0f, p = 0.1f, q = 0.2f, tolerance = 0.0001f;
+    for (int i = 0; i <= degree; i++) a[i] = t.Range(-size, size);
+    if (t.Chance(2)) a[degree] = 1;
+    static const float kRunsAway[7] = { 0, -79.2848511f, 81.0396423f, 6.31900978f, -18.7222977f, -0.0179224014f, 1 };
+    static const float kComesBack[7] = { 94.3933563f, 85.7341766f, 24.1417542f, 27.1149979f, 29.4849854f, -54.1194801f, 1 };
+    if (t.Chance(20)) {
+        memcpy(a, t.Chance(2) ? kRunsAway : kComesBack, sizeof kRunsAway);
+        degree = 6;
+    }
+    memcpy(b, a, 8 * sizeof(F32));
+    CALL(MathUtil__FactorPolynomial, degree, a, factors, work, 100, p, q, tolerance, tolerance);
+    CALL(MathUtil__SolvePolynomial, degree, b, factors, work, p, q, 100, tolerance, tolerance);
 }
 TEST(LinearSystems)
 {

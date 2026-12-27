@@ -138,6 +138,9 @@ public:
         return Method(name, (R (C::*)(P...))0, call, self, std::forward<A>(arguments)...);
     }
 
+    // For what the console cannot be asked: `what` counts as a function whose result has to be `wanted`, within kClose.
+    void Expect(const char* what, double value, double wanted);
+
     static std::map<std::string, FunctionStats> sStats;
     static int sSearches, sFound;
     static bool sSpoil;                                         // to test the comparison itself: changes one value that this side has, after each call
