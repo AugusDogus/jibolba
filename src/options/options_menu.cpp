@@ -411,17 +411,22 @@ void OptionsMenu::Close()
 }
 }
 
-int options::OpenPage()
+static OptionsMenu* OpenMenu()
 {
-    if (sMenus) for (OptionsMenu& menu : sMenus->menus) if (menu.IsOpen()) return menu.page;
-    return -1;
+    if (sMenus) for (OptionsMenu& menu : sMenus->menus) if (menu.IsOpen()) return &menu;
+    return 0;
 }
+int options::OpenPage() { return OpenMenu() ? OpenMenu()->page : -1; }
+const char* options::SelectedLabel() { return OpenMenu() && OpenMenu()->list.selected ? OpenMenu()->list.selected->text.text.GetString() : ""; }
 
 extern "C" {
 int OptionsMenu__Open()
 {
     if (!PagesShown()) return 0;
     if (!sMenus) {
+        printf("The Options menu has:");
+        for (int i = 0; i < Count(); i++) if (IsProvided(i)) printf(" %s", At(i).key);
+        printf("\n");
         sMenus = new Menus();
         for (OptionsMenu& menu : sMenus->menus) gWorld->hud->AddChild(&menu);
     }

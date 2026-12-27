@@ -6,6 +6,7 @@
 // The script has a command in each line, # begins a comment:
 //   wait N            so many retraces
 //   press BUTTON [N]  A B X Y START UP DOWN LEFT RIGHT, so many times
+//   to LABEL          moves down to the entry with this label, _ for a space
 //   level NAME        goes to this level
 //   shot NAME         writes the next picture
 //   key NAME          this key of the keyboard is pressed; - for Escape.
@@ -27,6 +28,7 @@
 #include "sdk/os_thread.h"
 #include "sdk/pad.h"
 #include "sdk/vi.h"
+#include <algorithm>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -99,7 +101,18 @@ void RunScript()
     }
     if (sWait) { sWait--; return; }
     while (!sPresses && !sWait && sShot.empty() && sNext < sScript.size()) {
+        static int moves;
         const Command& c = sScript[sNext++];
+        if (c.name == "to") {
+            std::string label = c.a;
+            std::replace(label.begin(), label.end(), '_', ' ');
+            if (label == options::SelectedLabel()) { moves = 0; continue; }
+            if (++moves > 20) { Check(c, options::SelectedLabel()); moves = 0; continue; }
+            sButton = kButtons.at("DOWN");
+            sPresses = 1;
+            sNext--;
+            return;
+        }
         const auto button = kButtons.find(c.a);
         if (c.name == "wait") sWait = atoi(c.a.c_str());
         else if (c.name == "press" && button != kButtons.end()) { sButton = button->second; sPresses = c.b.empty() ? 1 : atoi(c.b.c_str()); }

@@ -16,12 +16,11 @@
 #include "game/world.h"
 #include "data/chunk_converter.h"
 #include "input.h"
-#include "options/options.h"
 #include "pace.h"
+#include "player_options.h"
 #include "probe/unit_order.h"
 #include "sdk/ai.h"
 #include "sdk/dvd.h"
-#include "sdk/os_system.h"
 #include "sdk/os_thread.h"
 #include "sdk/pad.h"
 #include "sdk/vi.h"
@@ -183,18 +182,13 @@ int main(int argc, char** argv)
         window::OnRest(input::Rest);
         sInput = true;
     }
-    window::OnFullScreen([](bool on) { app::PlayerSettings().Set("fullscreen", on ? "on" : "off"); });
-    // On the console this is a setting of its own menu, which the game changes too.
-    gStereo = app::PlayerSettings().Get("sound") == "stereo";
-    gOnStereo = [](bool stereo) { app::PlayerSettings().Set("sound", stereo ? "stereo" : "mono"); };
+    PlayerOptions__Start(Quit);
     if (!mute && (!settings.headless || soundDriver)) {
         sound::Open(soundDriver);          // without a device now, there may be one later
         Ai__AddSink(sound::Play);
         window::OnEvent(sound::OnEvent);
         window::OnRest(sound::Rest);
     }
-    options::Load("framerate", app::PlayerSettings().Get("framerate").c_str());
-    options::Load("show_fps", app::PlayerSettings().Get("show_fps").c_str());
     pace::Log(sLog);
     pace::Start();
     Retrace__On(kRetraceTest, OnRetrace);

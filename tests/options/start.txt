@@ -1,0 +1,16 @@
+# Opens the Options menu and leaves it: program.sh reads in the log which settings the program has.
+wait 520
+press DOWN
+wait 28
+press A             # "Continue without save"
+wait 240
+press START
+wait 100
+press RIGHT
+press DOWN          # Options
+wait 30
+press A
+wait 60
+page menu
+press B
+wait 60

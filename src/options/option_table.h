@@ -52,4 +52,5 @@ void Forget();
 void Act(int i);
 bool PagesShown();
 int OpenPage();             // the page that is open now, -1: none
+const char* SelectedLabel();        // of the entry that is selected on it; "": no page is open
 }

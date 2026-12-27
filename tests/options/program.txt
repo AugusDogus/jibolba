@@ -1,0 +1,52 @@
+# What program.sh plays in the player's program: changes, some of them given up, and the way out.
+wait 520
+press DOWN
+wait 28
+press A             # "Continue without save"
+wait 240
+press START
+wait 100
+press RIGHT
+press DOWN          # Options
+wait 30
+press A
+wait 60
+to Sound_and_Rumble
+press A
+wait 60
+press RIGHT         # Mono
+press DOWN 6
+press A             # Done
+wait 60
+page menu
+to Picture
+press A
+wait 60
+to Full_Screen
+press LEFT
+is fullscreen on
+to Done
+press A
+wait 60
+page menu
+to Controls
+press A
+wait 60
+to Rumble_Power
+press RIGHT 2
+to Done
+press A
+wait 60
+to Controls
+press A
+wait 60
+to Rumble_Power
+press RIGHT 2       # given up
+press B
+wait 60
+to Quit_Game
+press A
+wait 60
+to Yes
+press A
+wait 30

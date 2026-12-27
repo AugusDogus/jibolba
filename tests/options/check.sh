@@ -1,5 +1,6 @@
 #!/bin/bash
-# check.sh IMAGE OUT [BUILD]: plays the scripts of this folder through the Options menu (options_run.cpp) and compares every setting. Needs a graphics card, no window.
+# check.sh IMAGE OUT [BUILD]: plays the scripts of this folder through the Options menu (options_run.cpp) and compares every setting, then does it in the player's
+# program (program.sh). Needs a graphics card, no window.
 set -u
 cd "$(dirname "$0")/../.." || exit 1
 iso=$1 out=$2 b=${3:-build/native/san} a=0
@@ -11,4 +12,5 @@ play() {    # SCRIPT [options]
 }
 play pages || a=1
 play few --only lighting,specular,occlusion,bloom,colour,sharpening || a=1
+tests/options/program.sh "$b" "$iso" "$out/player" > "$out/player.txt" 2>&1 && echo "player: $(grep -c ^good "$out/player.txt") of 5 good" || { grep -E '^wrong|^BAD|^the ' "$out/player.txt"; a=1; }
 exit $a
