@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Which way the console goes when it compares something that is no number (docs/port.md).
+
+  tools/compares FILE:LINE[-LINE] ...   the comparisons of these lines (the end of a path is enough: math_util.cpp:252)
+  tools/compares --all                  every comparison that goes another way on the console than the source says
+  tools/compares --nan [LEVEL...]       plays levels (default: all) in a build of its own and lists the places where a NaN is made or compared.
+                                        SEED (7), INPUTS ("random tour mash"), PICTURES (3000). Only on Linux with x86-64
+
+A line of the output: FILE:LINE, same / other / part (one of several comparisons), the source. "other": for a NaN the console does the opposite of
+the source. That is so in about 1,900 lines and does no harm where no NaN can come. The table is made from the machine code of the console's
+compiler with its line numbers, and from what clang makes of the source; it is made again when the source has changed (a minute or two)."""
+import bisect, collections, concurrent.futures, glob, json, os, re, shlex, struct, subprocess, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+os.chdir(ROOT)
+OUT = 'build/compares'
+JOBS = int(os.environ.get('JOBS', 6))
+LT, GT, EQ, UNORDERED = 1, 2, 4, 8
+u32 = lambda b, i: struct.unpack_from('>I', b, i)[0]
+
+
+def run(command, **more):
+    r = subprocess.run(command, capture_output=True, text=True, **more)
+    if r.returncode:
+        sys.exit('compares: this failed: %s\n%s' % (' '.join(command)[:300], (r.stdout + r.stderr)[-1500:]))
+    return r.stdout
+
+
+# ---- The console's side: the machine code of an object with debug information ----
+
+def leb(b, i, signed=False):
+    r = s = 0
+    while True:
+        c = b[i]; i += 1; r |= (c & 127) << s; s += 7
+        if c < 128: return (r - (1 << s) if signed and c & 64 else r), i
+
+
+def text_at(b, i): e = b.index(0, i); return b[i:e].decode(), e + 1
+
+
+def read_object(path):
+    """The code with its branches resolved, and [(address, file, line)]."""
+    b = open(path, 'rb').read()
+    first = u32(b, 32); count, names = struct.unpack_from('>HH', b, 48)
+    heads = [struct.unpack_from('>10I', b, first + 40 * i) for i in range(count)]
+    sections = {text_at(b, heads[names][4] + h[0])[0]: (i, b[h[4]:h[4] + h[5]]) for i, h in enumerate(heads)}
+    number, code = sections['.text']; code = bytearray(code)
+    symbols = sections['.symtab'][1]
+    rel = sections['.rela.text'][1]
+    for k in range(0, len(rel), 12):
+        at, info, add = struct.unpack_from('>IIi', rel, k)
+        if info & 255 not in (10, 11): continue
+        mask = 0xFFFC if info & 255 == 11 else 0x3FFFFFC
+        value, section = u32(symbols, 16 * (info >> 8) + 4), struct.unpack_from('>H', symbols, 16 * (info >> 8) + 14)[0]
+        to = value + add - at if section == number else mask >> 2 & ~3      # elsewhere: out of the way
+        struct.pack_into('>I', code, at, u32(code, at) & ~mask | to & mask)
+    d = bytearray(sections['.debug_line'][1]); rel = sections['.rela.debug_line'][1]
+    for k in range(0, len(rel), 12): at, _, add = struct.unpack_from('>IIi', rel, k); struct.pack_into('>i', d, at, add)
+    # One unit for each object. Its length in the head is wrong, a fault of the compiler.
+    start = 10 + u32(d, 6)
+    step, _, base, spread, opcodes = struct.unpack_from('>BBbBB', d, 10)
+    lengths = [0] + list(d[15:15 + opcodes - 1]); i = 15 + opcodes - 1
+    folders, files = [''], ['']
+    while d[i]: name, i = text_at(d, i); folders.append(name)
+    i += 1
+    while d[i]:
+        name, i = text_at(d, i); folder, i = leb(d, i); _, i = leb(d, i); _, i = leb(d, i)
+        files.append(folders[folder] + '/' + name if folder else name)
+    rows, address, file, line, i = [], 0, 1, 1, start
+    while i < len(d):
+        op = d[i]; i += 1
+        if op >= opcodes: address += (op - opcodes) // spread * step; line += base + (op - opcodes) % spread; rows.append((address, files[file], line))
+        elif op == 0:
+            size, i = leb(d, i)
+            if d[i] == 1: address, file, line = 0, 1, 1
+            elif d[i] == 2: address = u32(d, i + 1)
+            i += size
+        elif op == 1: rows.append((address, files[file], line))
+        elif op == 2: n, i = leb(d, i); address += n * step
+        elif op == 3: n, i = leb(d, i, True); line += n
+        elif op == 4: file, i = leb(d, i)
+        elif op == 8: address += (255 - opcodes) // spread * step
+        elif op == 9: address += struct.unpack_from('>H', d, i)[0]; i += 2
+        else:
+            for _ in range(lengths[op]): _, i = leb(d, i)
+    return bytes(code), sorted(dict.fromkeys(rows), key=lambda r: r[0])     # of two rows for one address the later one counts
+
+
+LOGIC = {33: lambda x, y: ~(x | y), 129: lambda x, y: x & ~y, 193: lambda x, y: x ^ y, 225: lambda x, y: ~(x & y), 257: lambda x, y: x & y,
+         289: lambda x, y: ~(x ^ y), 417: lambda x, y: x | ~y, 449: lambda x, y: x | y}
+
+
+def uses(code, at):
+    """What becomes of the comparison at this address: for each jump the relations for which it is taken."""
+    field = u32(code, at) >> 23 & 7
+    found, seen, ways = [], set(), [(at + 4, [LT, GT, EQ, UNORDERED])]
+    while ways:
+        i, bits = ways.pop()
+        for _ in range(24):
+            if i + 4 > len(code) or i in seen: break
+            seen.add(i); w = u32(code, i); op, xo = w >> 26, w >> 1 & 0x3FF
+            to, a, b = w >> 21 & 31, w >> 16 & 31, w >> 11 & 31
+            if op == 19 and xo in LOGIC:
+                if to >> 2 == field:
+                    if a >> 2 != field or b >> 2 != field: break
+                    bits[to & 3] = LOGIC[xo](bits[a & 3], bits[b & 3]) & 15
+            elif op == 16 or op == 19 and xo in (16, 528):          # bc, bclr, bcctr
+                if a >> 2 == field and not to & 16:
+                    found.append(bits[a & 3] if to & 8 else ~bits[a & 3] & 15)
+                    if op == 16: ways.append((i + ((w & 0xFFFC) ^ 0x8000) - 0x8000, list(bits)))
+                elif op == 19 and to & 16: break
+            elif op == 31 and xo == 19:                             # mfcr, then a rotation that picks a bit
+                for j in range(i + 4, i + 40, 4):
+                    q = u32(code, j)
+                    if q >> 26 == 21 and q >> 21 & 31 == to and q >> 1 & 31 == 31 and q >> 6 & 31 == 31:
+                        k = (q >> 11 & 31) - 1 & 31
+                        if k >> 2 == field: found.append(bits[k & 3])
+                        break
+            elif (op in (10, 11) or op in (31, 63) and xo in (0, 32)) and to >> 2 == field: break
+            elif op == 18:
+                if not w & 1: i += ((w & 0x3FFFFFC) ^ 0x2000000) - 0x2000000; continue
+                if field not in (2, 3, 4): break
+            elif field == 0 and (op in (13, 28, 29) or op in (20, 21, 23, 31) and w & 1): break
+            i += 4
+    return found
+
+
+def console_side():
+    """{file:line: set of 'strict' (a NaN goes with < or >) and 'loose' (with <= or >=)}"""
+    objects = OUT + '/console'; os.makedirs(objects, exist_ok=True)
+    compile_one = lambda unit: run([sys.executable, 'tools/prodg_cc.py', '--dir', 'build/compilers/ProDG/3.9.3', '--wrapper', 'build/tools/wibo', '-o',
+        '%s/%s.o' % (objects, os.path.basename(unit)[:-4]), '--', '-O2', '-gdwarf-2', '-ffast-math', '-fno-weak', '-I', 'include', '-I', 'src', '-I',
+        'build/G2FE78/include', '-DBUILD_VERSION=0', '-DVERSION_G2FE78', unit])
+    units = glob.glob('src/game/units/*.cpp')
+    with concurrent.futures.ThreadPoolExecutor(JOBS) as pool: list(pool.map(compile_one, units))
+    sides = collections.defaultdict(set)
+    for unit in units:
+        code, rows = read_object('%s/%s.o' % (objects, os.path.basename(unit)[:-4])); starts = [r[0] for r in rows]
+        for at in range(0, len(code) - 3, 4):
+            w = u32(code, at)
+            if w >> 26 != 63 or w >> 1 & 0x3FF not in (0, 32): continue
+            _, file, line = rows[bisect.bisect_right(starts, at) - 1]
+            for taken in uses(code, at):
+                ordered = taken & 7
+                if ordered in (LT, GT): sides['%s:%d' % (file, line)].add('strict' if taken & UNORDERED else 'loose')
+                elif ordered in (LT | EQ, GT | EQ): sides['%s:%d' % (file, line)].add('loose' if taken & UNORDERED else 'strict')
+    return sides
+
+
+# ---- The host's side: the comparisons as they stand in the source ----
+
+def source_side():
+    """{file:line: set of the sides that a NaN goes to by the rules of C++}"""
+    folder = OUT + '/source'; os.makedirs(folder, exist_ok=True)
+    run(['cmake', '-S', '.', '-B', OUT + '/cmake', '-G', 'Ninja', '-DJIBOLBA_SANITIZE=OFF', '-DJIBOLBA_AURORA=OFF'])
+    jobs = []
+    for entry in json.loads(run(['ninja', '-C', OUT + '/cmake', '-t', 'compdb'])):
+        if '/src/game/units/' not in entry['file'] or 'game_units.dir' not in entry['command']: continue
+        words = shlex.split(entry['command'])
+        while not os.path.basename(words[0]).startswith('clang'): words.pop(0)
+        kept, skip = [], False
+        for word in words:
+            if skip: skip = False
+            elif word in ('-o', '-MF', '-MT', '-MQ'): skip = True
+            elif word not in ('-O2', '-c', '-MD', '-g1'): kept.append(word)
+        jobs.append((kept + ['-O0', '-g', '-S', '-emit-llvm', '-o', os.path.abspath('%s/%s.ll' % (folder, os.path.basename(entry['file'])[:-4]))], entry['directory']))
+    with concurrent.futures.ThreadPoolExecutor(JOBS) as pool: list(pool.map(lambda j: run(j[0], cwd=j[1]), jobs))
+    sides = collections.defaultdict(set)
+    for job, _ in jobs:
+        lines = open(job[-1]).read().split('\n'); files, scopes, places = {}, {}, {}
+        for l in lines:
+            m = re.match(r'!(\d+) = (?:distinct )?!(DILocation|DILexicalBlock|DILexicalBlockFile|DISubprogram|DIFile)\(', l)
+            if not m: continue
+            number = lambda key: int((re.search(key + r': !?(\d+)', l) or [0, 0])[1])
+            if m[2] == 'DIFile': files[int(m[1])] = re.sub(r'^.*?((src|include)/)', r'\1', re.search(r'filename: "([^"]*)"', l)[1])
+            elif m[2] == 'DILocation': places[int(m[1])] = (number('line'), number('scope'))
+            else: scopes[int(m[1])] = number('file')
+        for l in lines:
+            m = re.search(r'= fcmp (?:\w+ )*?o([lg][te]) (?:float|double) .*!dbg !(\d+)', l)
+            if m: line, scope = places[int(m[2])]; sides['%s:%d' % (files.get(scopes.get(scope), '?'), line)].add('loose' if m[1] in ('lt', 'gt') else 'strict')
+    return sides
+
+
+def table():
+    """{file:line: 'same', 'other' or 'part'}"""
+    newest = max(os.path.getmtime(f) for d in ('src', 'include') for f in glob.glob(d + '/**/*.*', recursive=True))
+    path = OUT + '/table.json'
+    if not os.path.exists(path) or os.path.getmtime(path) < newest:
+        console, source = console_side(), source_side()
+        t = {k: 'same' if console[k] == s else 'part' if console[k] & s else 'other' for k, s in source.items() if console.get(k)}
+        json.dump(t, open(path, 'w'))
+    return json.load(open(path))
+
+
+def show(t, places):
+    for k in sorted(places, key=lambda k: (k.rsplit(':', 1)[0], int(k.rsplit(':', 1)[1]))):
+        file, line = k.rsplit(':', 1); print(k, t[k], '|', open(file).read().split('\n')[int(line) - 1].strip())
+
+
+# ---- NaN while the game plays ----
+
+RECORD = struct.Struct('<2Q10Q16s')
+KINDS = {0x2F: 'compared', 0x5E: 'made by a division', 0x59: 'made by a product', 0x58: 'made by a sum', 0x5C: 'made by a difference', 0x51: 'made by a square root',
+         0x2C: 'made an integer', 0x2D: 'made an integer', 0x5D: 'compared', 0x5F: 'compared', 0xC2: 'compared'}
+
+
+def kind(code):
+    code = code.lstrip(b'\x66\xf2\xf3' + bytes(range(0x40, 0x50)))
+    return KINDS.get(code[1] if code[0] == 0x0F else 0, 'something else')
+
+
+def play(levels):
+    build, runs = 'build/native/nan', OUT + '/runs'; os.makedirs(runs, exist_ok=True)
+    # Strict: comparisons then use the instruction that tells of a NaN, and all of them stay.
+    run(['cmake', '-S', '.', '-B', build, '-G', 'Ninja', '-DJIBOLBA_SANITIZE=OFF', '-DJIBOLBA_AURORA=OFF',
+         '-DCMAKE_CXX_FLAGS=-ffp-exception-behavior=strict -fno-omit-frame-pointer'])
+    run(['cmake', '--build', build, '-j', str(JOBS), '--target', 'level_run'])
+    traps = os.path.abspath(OUT + '/nan_traps.so')
+    run(['clang', '-O2', '-shared', '-fPIC', '-o', traps, 'tests/levels/nan_traps.c'])
+    image = os.path.realpath(os.environ.get('TAK2_ISO', 'orig/G2FE78/game.iso'))
+    seed, pictures = os.environ.get('SEED', '7'), os.environ.get('PICTURES', '3000')
+
+    def one(job):
+        out = os.path.abspath('%s/%s.%s' % (runs, *job))
+        env = dict(os.environ, NAN_OUT=out + '.nan', LD_PRELOAD=traps)
+        with open(out + '.txt', 'w') as log:
+            code = subprocess.run([build + '/level_run', image, job[1], pictures, '--input', job[0], seed], env=env, stdout=log, stderr=log).returncode
+        if code: print('compares: %s with input %s %s ended with %d, see %s.txt' % (job[1], job[0], seed, code, out))
+        return out + '.nan'
+    jobs = [(i, l) for i in os.environ.get('INPUTS', 'random tour mash').split() for l in levels]
+    with concurrent.futures.ThreadPoolExecutor(JOBS) as pool: outputs = list(pool.map(one, jobs))
+    events = collections.defaultdict(lambda: [0, set()])
+    for (inputs, level), path in zip(jobs, outputs):
+        b = open(path, 'rb').read()
+        for i in range(0, len(b), RECORD.size):
+            r = RECORD.unpack_from(b, i)
+            if r[1]: e = events[r[0], r[2:12], kind(r[12])]; e[0] += r[1]; e[1].add(inputs + ' ' + level)
+    addresses = sorted({a for pc, stack, _ in events for a in (pc, *stack) if a})
+    names, at = collections.defaultdict(list), None
+    if addresses:
+        lines = run(['llvm-symbolizer', '-e', build + '/level_run', '-i', '-f', '-C', '-a', '--output-style=GNU'], input='\n'.join(map(hex, addresses))).split('\n')
+        for l in lines:
+            if re.match(r'0x[0-9a-f]+$', l): at = int(l, 16); function = None
+            elif not l: pass
+            elif function is None: function = l.split('(')[0]
+            else: names[at].append((function, re.sub(r'^.*?((src|include|tests)/)', r'\1', l.split(' (')[0]))); function = None
+    t = table(); places = collections.defaultdict(lambda: [0, set(), collections.Counter()])
+    for (pc, stack, what), (count, where) in events.items():
+        p = places[what, tuple(names[pc][:3])]; p[0] += count; p[1] |= where
+        p[2][' < '.join('%s %s' % names[a][0] for a in stack[:3] if a)] += count
+    for (what, inlined), (count, where, callers) in sorted(places.items(), key=lambda p: (p[0][0], -p[1][0])):
+        if not inlined: continue
+        print('%s: %s%s, %d times in %d of %d runs (%s)' % (what, ' in '.join('%s %s' % n for n in inlined),
+            {'other': ', THE CONSOLE GOES THE OTHER WAY', 'part': ', the console may go the other way'}.get(t.get(inlined[0][1]), '') if what == 'compared' else '',
+            count, len(where), len(jobs), sorted(where)[0]))
+        print('      from', callers.most_common(1)[0][0])
+
+
+def main(arguments):
+    if not arguments or arguments[0] in ('-h', '--help'): print(__doc__); return
+    if arguments[0] == '--nan': play(arguments[1:] or open('tests/levels/levels.txt').read().split()); return
+    t = table()
+    if arguments == ['--all']: show(t, [k for k, v in t.items() if v != 'same']); return
+    for a in arguments:
+        m = re.fullmatch(r'(.+):(\d+)(?:-(\d+))?', a)
+        if not m: sys.exit('compares: not FILE:LINE or FILE:LINE-LINE: ' + a)
+        found = [k for k in t if (k.rsplit(':', 1)[0] == m[1] or k.rsplit(':', 1)[0].endswith('/' + m[1])) and int(m[2]) <= int(k.rsplit(':', 1)[1]) <= int(m[3] or m[2])]
+        show(t, found) if found else print(a, 'has no comparison with < or > of floats that the console\'s code has too')
+
+
+main(sys.argv[1:])
