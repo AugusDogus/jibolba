@@ -16,6 +16,19 @@ S32 gMirrorGroupsLoaded = 0;            // the mirror groups are loaded
 
 }
 
+#if __GNUC__ >= 3
+// Swap does nothing on the host, whose files are converted already. But the loader also swaps boxes that only look wrong, and those stay swapped.
+static inline void Reverse(Vec3f& v)
+{
+    U32 words[3];
+    memcpy(words, &v, sizeof(words));
+    for (int i = 0; i < 3; i++) words[i] = __builtin_bswap32(words[i]);
+    memcpy(&v, words, sizeof(words));
+}
+#else
+#define Reverse Swap
+#endif
+
 // Turns the offset from the object at `base` that the file has in place of the pointer p into the pointer.
 #define RELOCATE(p, base) ((p) = (__typeof__(p))((char*)(base) + (int)(FileBits)PORT_ADDR(p)))
 
@@ -242,9 +255,9 @@ extern "C" void BoneDef__FixupTree(BoneDef* bones, BoneDef* bone, BoneDef* paren
         bad = 0;
     if (bad) {
         Aabb box = bone->box;
-        Swap(box.lo);
+        Reverse(box.lo);
         Vec3f& hi = box.hi;
-        Swap(hi);
+        Reverse(hi);
         if (Abs(X(box.hi)) < 10000.0f && Abs(Y(box.hi)) < 10000.0f && Abs(Z(box.hi)) < 10000.0f &&
             Abs(X(box.lo)) < 10000.0f && Abs(Y(box.lo)) < 10000.0f && Abs(Z(box.lo)) < 10000.0f)
             bone->box = box;
