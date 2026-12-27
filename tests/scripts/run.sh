@@ -4,6 +4,7 @@
 #   -s   the build with the sanitizers instead of the fast one
 # One line for each tape; the full comparison with the first difference is in build/native/scripts/TAPE.whole.txt or TAPE.level.txt.
 # tests/scripts/reached.txt says how many calls were equal before. Ends with 1 if a tape gets less far than that, or stops with an error.
+# Milestone 1 also wants the first 2,000 calls of each of the six levels to be equal, counted from the loading of the level: fewer are BAD.
 #   ACCEPT=1   writes the numbers of this run into reached.txt
 # Environment: REF (the reference, see reference/README.md), TAK2_DIR, TAK2_ISO, JOBS (default 6).
 set -uo pipefail
@@ -29,6 +30,10 @@ one() {
     known=$(awk -v t="$t" -v m=$MODE '$1 == t && $2 == m { print $3 }' tests/scripts/reached.txt)
     [ $rc = 0 ] || bad=" BAD: exit $rc, $(grep -m1 -E 'ERROR: Add|stopped at|script_run:|Retrace' "$d/log" | cut -c1-160)"
     [ "$calls" -ge "${known:-0}" ] || bad="$bad BAD: $known were equal before"
+    # The calls from the loading of the level on, and all that the reference has: a level may have fewer than 2,000
+    local need=0 own=$calls; case $t in ST*|DRM*) need=2000;; esac
+    [ $MODE = level ] || { own=$(sed -nE 's/^([0-9]+) of them in the last level, .*/\1/p' "$d.txt"); grep -qxE "[0-9]+ of them in the last level, $t" "$d.txt" || own=0; }
+    [ "${own:-0}" -ge $need ] || bad="$bad BAD: only the first ${own:-0} calls of the level are equal, not $need"
     echo "$t $MODE $calls" > "$d.reached"
     printf '%-9s %6d calls equal; %s%s\n' "$t" "$calls" "$(sed -n 's/^first difference in //p' "$d.txt" | cut -c1-150 | grep . || echo 'no difference')" "$bad"
     [ -z "$bad" ]

@@ -156,7 +156,7 @@ def main():
         event, argument = first[1][2:4]
     i, k = start(ref, event, argument, "reference"), start(here, event, argument, "native")
     begin = int(ref[start(ref, o.states_from, argument, "reference") if o.states_from else i][1][0])
-    c, equal, found, apart = Comparison(o.exact, o.handles), 0, None, None
+    c, equal, found, apart, level, before = Comparison(o.exact, o.handles), 0, None, None, None, 0
     while i < len(ref) and k < len(here):
         found = c.call(ref[i], here[k])
         if found:
@@ -164,6 +164,8 @@ def main():
         if c.apart and not apart:
             apart = "  after %d calls a decimal is further apart: " % equal + text(ref[i]) + "\n" + " " * 46 + "native " + text(here[k])
         equal += not is_event(ref[i])
+        if is_event(ref[i]) and ref[i][1][2] == "archive":
+            level, before = ref[i][1][3], equal
         i, k = i + 1, k + 1
     left = (len(ref) - i, len(here) - k)
     if not found and left[0] != left[1]:
@@ -171,6 +173,8 @@ def main():
         found = "the %s run ends here" % ("native" if left[0] else "reference")
     name = os.path.basename(os.path.normpath(o.reference))
     print("%s: from %s %s: %d calls equal%s" % (name, event, argument, equal, ", %d decimals only nearly, %d further apart" % (c.close, c.apart) if c.close or c.apart else ""))
+    if level:
+        print("%d of them in the last level, %s" % (equal - before, level))
     if apart:
         print(apart)
     if found:
