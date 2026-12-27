@@ -205,6 +205,7 @@ int main(int argc, char** argv)
     }
     FILE* log = fopen(argv[4], "w");
     if (!log) { fprintf(stderr, "%s cannot be written.\n", argv[4]); return 1; }
+    fprintf(log, "%s\n", DISC_LOG_HEAD);
     DiscLog__Open(log);
     gSkipTitle = 1;
     EngineBase__InitializeSystem(gEngine, 1, argv);

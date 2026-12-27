@@ -5,7 +5,7 @@ LOG        files.tsv of the native port (DiscLog__Open)
 REFERENCE  folder of a tape of the reference (reference/README.md), with files.tsv and events.tsv
 --level    LOG comes from "disc_run --level": what the start of the engine and the loading of the level do, against the same two parts of the reference
 --from N   only from retrace N on
---timing   the retraces have to be equal, too, and the waiting calls from the first operation on
+--timing   the retraces and the numbers of waiting calls have to be equal, too
 Exit code 0: equal as far as the shorter one goes, and LOG reaches the end of the reference unless --level is given."""
 import argparse
 import os
@@ -27,11 +27,7 @@ def text(row):
 def compare(ours, theirs, what, timing=False):
     n = 0
     for n, (a, b) in enumerate(zip(ours, theirs)):
-        keys = KEYS
-        same = all(a[k] == b[k] for k in keys)
-        if same and timing:
-            same = a["retrace"] == b["retrace"] and int(a["waits"]) - int(ours[0]["waits"]) == int(b["waits"]) - int(theirs[0]["waits"])
-        if not same:
+        if any(a[k] != b[k] for k in KEYS + (("retrace", "waits") if timing else ())):
             print(f"{what}: operation {n + 1} differs\n  native    {text(a)}\n  reference {text(b)}")
             return False
     if len(ours) != len(theirs):

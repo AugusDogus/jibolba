@@ -1,6 +1,6 @@
 // Runs the game from its own main with an input tape in place of the controllers, without a window, and writes what the reference writes about itself
 // (reference/README.md), so that a run can be compared with it and with a second run.
-//   tape_run IMAGE TAPE LAST_RETRACE OUT [options]          OUT/state.tsv: a line for each retrace
+//   tape_run IMAGE TAPE LAST_RETRACE OUT [options]          OUT/state.tsv: a line for each retrace, OUT/files.tsv: for each operation of the disc
 // TAPE is a file, or random:SEED for sticks and buttons by chance.
 // Options:
 //   --level LEVEL           starts in this level instead of with the title
@@ -173,6 +173,7 @@ int main(int argc, char** argv)
     }
     Disc__Open(sOptions.image);
     sState = Create("state.tsv", "retrace\tframe\tnow\tms\tgRandom\trand\tlevel\tx\ty\tz");
+    DiscLog__Open(Create("files.tsv", DISC_LOG_HEAD));
     if (sOptions.hashEvery > 0) sHash = Create("hash.tsv", "retrace\tarena");
     if (sOptions.record) Pad__Record(&sRecorded);
     Retrace__On(kRetraceTest, OnRetrace);

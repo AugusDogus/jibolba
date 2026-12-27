@@ -28,6 +28,7 @@ void Callbacks__Cancel(const void* about, int result);      // calls those of th
 bool Callbacks__RunNextOf(CallbackSource source);           // calls the first one of this kind now; false if there is none
 long long Callbacks__Waits();                               // waiting calls since the start
 
-// A line for each operation of disc and auxiliary memory, in the form of files.tsv of the reference. 0: none.
+// Writes a line for each operation of disc and auxiliary memory behind this head, as files.tsv of the reference has them. 0: none.
+#define DISC_LOG_HEAD "retrace\twaits\twhat\tname\toffset\tlength\tresult"
 void DiscLog__Open(FILE* file);
 void DiscLog__Write(const char* what, const char* name, int offset, unsigned length, int result);

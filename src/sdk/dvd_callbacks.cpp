@@ -79,7 +79,7 @@ long long Callbacks__Waits() { return sWaits; }
 void DiscLog__Open(FILE* file)
 {
     sLog = file;
-    if (sLog) fprintf(sLog, "retrace\twaits\twhat\tname\toffset\tlength\tresult\n");
+    if (sLog) setvbuf(sLog, 0, _IOLBF, 0);      // the tests leave with _exit
 }
 
 void DiscLog__Write(const char* what, const char* name, int offset, unsigned length, int result)
