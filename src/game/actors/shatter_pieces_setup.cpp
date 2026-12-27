@@ -26,9 +26,12 @@ CShatterPieces::CShatterPieces(ModelRef* model, const Vec3f& position, const Mtx
 }
 
 extern "C" {
-// Lets an emitter follow the pieces. Declared int, but returns nothing.
+// Lets an emitter follow the pieces.
 int CShatterPieces__AttachEmitter(CShatterPieces* self, const char* emitterName)
 {
     self->emitter = (U32)ParticleEmitter__Create(emitterName, &self->pos, 0, 0, 0, 0, 0, 0, -1);
+#if __GNUC__ >= 3
+    return self->emitter;       // still in r3 on the console; nobody reads it
+#endif
 }
 }

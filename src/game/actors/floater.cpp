@@ -88,7 +88,7 @@ int CFloater::MoveToPos(Vec3f* to, F32 seconds) { return CFloater__MoveToPosOnAx
 
 extern "C" {
 // Starts a straight move to a point on the given axes. Without a time it moves with moveSpeed. When it is nearer than 0.01
-// it is placed there at once. The result is not set.
+// it is placed there at once.
 int CFloater__MoveToPosOnAxes(CFloater* self, Vec3f* to, float seconds, int axes) {
     if (!self->move) self->move = PORT_NEW(FloaterMove);
     self->move->smooth = 0;
@@ -125,6 +125,9 @@ int CFloater__MoveToPosOnAxes(CFloater* self, Vec3f* to, float seconds, int axes
         if (axes & MOVE_AXIS_Z) self->vel.z = vel.z;
         CFloater__SetMovingToPos(self, 1);
     }
+#if __GNUC__ >= 3
+    return 1;       // the console leaves the address of the floater in r3; MoveToPos hands it on, but nobody reads it
+#endif
 }
 
 // The linker dropped the function here, only its constants are left. The body is a guess: stops a move at once.

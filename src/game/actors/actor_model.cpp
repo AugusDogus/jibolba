@@ -469,6 +469,9 @@ int CActor__ResetChains(CActor* self)
 {
     if (self->chains) BoneChainSet__ResetAll(self->chains);
     if (self->secondaryModels) SecondaryModelSet__Reset(self->secondaryModels);
+#if __GNUC__ >= 3
+    return PORT_IS_SET(self->secondaryModels);      // the console leaves this pointer in r3, or what the reset leaves there; nobody reads it
+#endif
 }
 
 int CActor__GetRecordSize(CActor* self) { return kActorRecordSize; }
@@ -599,6 +602,9 @@ int CActor__ClearModelSlots(CActor* self, ts_Actor* ts)
         ts->modelSlotState[i] = 0;
     }
     CActor__SelectModelSlot(self, ts, 0);
+#if __GNUC__ >= 3
+    return 1;       // the console leaves the address of the actor in r3; nobody reads it
+#endif
 }
 
 }

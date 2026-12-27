@@ -56,6 +56,9 @@ int CSimple__SetBoxSizeX(CSimple* self, float size)
     b.lo = -half;
     SetBox(self->box, b);
     CSimple__UpdateObb(self);
+#if __GNUC__ >= 3
+    return 1;       // the console leaves what CSimple__UpdateObb has left in r3; nobody reads it
+#endif
 }
 
 void CSimple__SetBoxSizeY(CSimple* self, float size)
@@ -78,6 +81,9 @@ int CSimple__SetBoxSizeZ(CSimple* self, float size)
     b.lo = -half;
     SetBox(self->box, b);
     CSimple__UpdateObb(self);
+#if __GNUC__ >= 3
+    return 1;       // the console leaves what CSimple__UpdateObb has left in r3; nobody reads it
+#endif
 }
 
 // Makes the box square, as wide as its narrow side.
@@ -441,6 +447,9 @@ int CSimple__ScaleToTarget(CSimple* self, const Vec3f* target, float seconds, fl
     CSimple__ScaleToTargetX(self, target->x, seconds, delay, die);
     CSimple__ScaleToTargetY(self, target->y, seconds, delay, die);
     CSimple__ScaleToTargetZ(self, target->z, seconds, delay, die);
+#if __GNUC__ >= 3
+    return 1;       // the console leaves the address of the actor in r3; nobody reads it
+#endif
 }
 
 // Sets the alpha at once.

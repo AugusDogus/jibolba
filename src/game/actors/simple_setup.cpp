@@ -65,6 +65,9 @@ int CSimple__SetModelPath(void* unused, const char* path)
 {
     strncpy(gModelPath, path, sizeof(gModelPath));
     gModelPath[0x1F] = 0;
+#if __GNUC__ >= 3
+    return 1;       // the console leaves the address of gModelPath in r3; nobody reads it
+#endif
 }
 
 // Forgets the settings, when their file is closed.
@@ -627,5 +630,8 @@ int CSimple__ReadTarget(CSimple* self)
             if (self->targetYVel == kNoSetting && self->targetPeakHeight == kNoSetting) self->hasTarget = 0;
         }
     }
+#if __GNUC__ >= 3
+    return self->hasTarget;     // r3 holds the settings reader on the console, or 0 if there is no target_type; nobody reads it
+#endif
 }
 }

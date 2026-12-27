@@ -39,14 +39,18 @@ CRiverRunWoody::~CRiverRunWoody()
 
 static inline void ScaleY(Vec3f& v, float scale) { v.y *= scale; }
 
-// Setup. Returns no value.
+// Setup. The console returns what CFighter::Setup has left in r3: 0 if that failed, and Simple__CreateFromType then deletes the woody.
 int CRiverRunWoody::Setup()
 {
+#if __GNUC__ >= 3
+    int ok = CFighter::Setup();
+#else
     CFighter::Setup();
+#endif
     ScaleY(box.box.lo, tuning->collision_box_y_scale);
     ScaleY(box.box.hi, tuning->collision_box_y_scale);
 #if __GNUC__ >= 3
-    return 1;       // the console returns what is left in the register, which is not 0
+    return ok;
 #endif
 }
 
