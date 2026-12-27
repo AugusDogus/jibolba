@@ -2,7 +2,7 @@
 # the port needs otherwise is below, and docs/aurora.md says what Aurora could offer in its place.
 set(AURORA_REV f77492f74b0a81895511220bafa6bdc7e8bb9734)
 set(AURORA_SHA256 516201035e9ba621f4e363461e0f85f5d212100d8f17061aef2d0f1cc76e4c7d)
-option(JIBOLBA_FAST_AURORA "Change Aurora with 0004 and 0005 of docs/aurora: no long stops when something is drawn for the first time, and a third to a half less work for a picture (docs/aurora.md)" OFF)
+option(JIBOLBA_FAST_AURORA "Change Aurora with 0004 and 0005 of docs/aurora: new pipelines are compiled at the same time, and a third to a half less work for a picture (docs/aurora.md)" OFF)
 set(AURORA_DIR "" CACHE PATH "Your own checkout of Aurora, used in place of the pinned one")
 if(AURORA_DIR)
   set(aurora ${AURORA_DIR})
@@ -70,4 +70,17 @@ if(NOT EXISTS ${aurora}/lib/gx/static_geometry.hpp)       # the changed one has 
   endforeach()
   # The reader of the commands copies a vertex array again each time the game comes back to it. src/sdk/gx_arrays.cpp gives it the copy that is there.
   set_property(SOURCE ${aurora}/lib/gx/command_processor.cpp TARGET_DIRECTORY aurora_gx APPEND PROPERTY COMPILE_DEFINITIONS push_storage=push_storage_once)
+endif()
+
+# The pipelines that the game needs, for Aurora to compile from the first moment on: otherwise the first start on a computer stops at each new one (docs/aurora.md).
+# Aurora looks for this name beside the program, in an app for macOS in its Resources; whoever puts a package together takes it along.
+option(JIBOLBA_PIPELINES "Put the list of the game's pipelines beside the program, so that its first start does not stop to compile them" ON)
+if(JIBOLBA_PIPELINES)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  set(pipelines ${CMAKE_BINARY_DIR}/initial_pipeline_cache.db)
+  add_custom_command(OUTPUT ${pipelines} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/pipelines.py make ${pipelines} ${aurora}
+    DEPENDS pipelines.py pipelines.txt ${aurora}/lib/gfx/clear.hpp ${aurora}/lib/gx/pipeline.hpp ${aurora}/lib/gfx/pipeline_cache.cpp VERBATIM)
+  add_custom_target(pipelines DEPENDS ${pipelines})
+else()
+  file(REMOVE ${CMAKE_BINARY_DIR}/initial_pipeline_cache.db)
 endif()

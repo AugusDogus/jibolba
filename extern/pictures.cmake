@@ -14,6 +14,9 @@ if(JIBOLBA_AURORA)
     target_link_options(gx_main INTERFACE "LINKER:-force_load,$<TARGET_FILE:gx_main>")
   endif()
   target_link_libraries(aurora_gx INTERFACE $<LINK_ONLY:gx_main>)      # extern/CMakeLists.txt lets Aurora call two functions of gx_arrays.cpp and gx_lighting.cpp
+  if(JIBOLBA_PIPELINES)
+    add_dependencies(gx_main pipelines)     # whatever draws has the list beside it
+  endif()
 
   # jibolba_picture_program(NAME source...): the whole game with Aurora. Aurora's libraries are named here once more so that they stand before the stubs.
   function(jibolba_picture_program name)

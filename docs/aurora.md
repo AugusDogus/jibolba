@@ -15,6 +15,26 @@
 
 The last three depend on names or texts inside Aurora. When a new version changes them, the build stops (`picture_room.h`, or an undefined function), or `tests/aurora/look.py` fails: it counts the bytes of the arrays and the shaders that could not be changed. A shader that `gx_lighting.cpp` does not know stays as it is, so the worst case is the console's light.
 
+## The first start
+
+A pipeline is a program for the graphics card, made from the settings with which something is drawn. Compiling one takes 10 to 100 ms, and the picture waits for it. Aurora keeps the settings of all that a computer has ever needed and compiles them when the program starts, on a thread of its own. So only the first start stopped, at 50 to 80 places in the menus and the first level.
+
+Aurora also takes such settings from a file beside the program, `initial_pipeline_cache.db`, and needs no change for that. The build makes it from `extern/pipelines.txt`: the 305 pipelines of the menus, the movies, all 44 levels, wide pictures and the pictures in between, in the order in which a new player needs them. It is the same file for every system and every graphics card, because it says what is to be compiled and has nothing that was compiled. The packages for players take it along.
+
+Measured with all caches empty, that of the graphics driver too, by a program that writes down each time the game waited for a pipeline. The computer was busy: about 100 programs wanted its 32 threads.
+
+| | without the list | with it |
+|---|---:|---:|
+| title, menu, new game (tape `newgame`, 2,400 retraces) | 52 times, 24.8 s | 4 times, 0.6 s |
+| title, then ST1D1 (tape `ST1D1`, 2,700 retraces), three times | 82 to 84 times, 16.3 to 29.1 s | never |
+| ST1D1 at once, as only a test starts it (500 retraces) | 54 times, 18.0 s | 33 times, 16.2 s |
+
+- The last line is the limit of this way: Aurora has one thread for compiling, and the list is of use only if something comes before the level. What the game needs at once goes to the front of the queue.
+- With four samples for each pixel Aurora compiles each pipeline twice, also for pictures with one sample: 610 in all, 20 to 24 s of one processor core at that load, beside the game and once for a computer.
+- A pipeline that is not in the list costs one short stop, once. The list was made with two kinds of input; a third in all levels needed one that it did not have.
+- `extern/pipelines.sh` plays everything and makes the list anew. That is needed when Aurora changes the settings of its pipelines (the build stops and says so), and worth it when the game draws something in a new way; `extern/pipelines.sh --missing` tells.
+- The Look (below) has six pipelines of its own, which are not in the list. They are made at the first scene.
+
 ## The Look
 
 `gx_main::Look` in `src/sdk/gx_main.h` has everything that the console's picture does not have. All of it can change between two pictures; only the number of samples (`Settings::msaa`) is fixed at the start, and the largest degree of anisotropy. `src/shell/picture_options.cpp` connects it with the Options menu. `OriginalLook()` with one sample is the console's picture, and what `tests/aurora/places.py` compares with the reference.
@@ -32,7 +52,7 @@ Nothing of this has been posted. The patches in `docs/aurora/` are for commit f7
 1. **0001, larger buffers.** `AURORA_VERTEX_BUFFER_SIZE`, `AURORA_INDEX_BUFFER_SIZE` and `AURORA_STORAGE_BUFFER_SIZE` can be defined by the build; the defaults stay. When a buffer is full, the program ends with a message in the log instead of a bare `abort()`. Takes the place of `picture_room.h`.
 2. **0002, each array once.** The command processor remembers by address which arrays of the frame are in the storage buffer. Before, two models drawn in turn uploaded their arrays at each change. `GXInvalidateVtxCache` and the end of the frame forget them, as the console's vertex cache would. It asks one thing of a game: an array that changes within a frame needs `GXInvalidateVtxCache`, which the console needs too. Takes the place of `gx_arrays.cpp`.
 3. **0003, light by the pixel.** `AuroraSetPixelLighting(true)`, off by default. The lit colours are computed again in the fragment shader; the vertex shader keeps its result for texture coordinates made from colours. Shaders without lights, without normals or with an orthographic projection stay the same. Takes the place of `gx_lighting.cpp`, but for the highlights.
-4. **0004, new pipelines at the same time.** With `AuroraSetDrawsBlocking(true)` a picture is complete, but the reading of its commands stops at each pipeline that has to be compiled first. The first level needs 90 of them. Without any compiled before, its first 20 seconds had 172 and 179 gaps of more than 50 ms, together 17 and 22 s; with the patch 11 and 25, together 1.5 and 2.8 s (a busy Ryzen 9, RTX 3070 Ti, the driver's own cache off). The port has nothing in its place, so the first start on a computer hitches; later ones do not.
+4. **0004, new pipelines at the same time.** With `AuroraSetDrawsBlocking(true)` a picture is complete, but the reading of its commands stops at each pipeline that has to be compiled first. The first level needs 90 of them. Without any compiled before, its first 20 seconds had 172 and 179 gaps of more than 50 ms, together 17 and 22 s; with the patch 11 and 25, together 1.5 and 2.8 s (a busy Ryzen 9, RTX 3070 Ti, the driver's own cache off). The port has the list of pipelines in its place (above); the patch would still help where the list comes too late.
 5. **0005, models stay on the graphics card.** Takes the place of `picture_room.h` and `gx_arrays.cpp`.
    - `GXSetStaticArray` and `GXCallStaticDisplayList` take data that never change, with a number for the content. They are copied to the graphics card once, the lists as triangles with an index for each corner, in a part of the shared buffers that stays (20 MiB). What is not used for 600 frames makes room again. With `AURORA_CHECK_STATIC=1` a change of the content ends the program.
    - A frame that needs more than its staging buffer goes on in another one, so the buffers can be small: 18 MiB for a frame, made when they are needed, and nothing ends the program any more. This was tried with buffers of 256 KB: the same pictures.

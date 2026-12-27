@@ -81,13 +81,15 @@ def main():
     out, build = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else ROOT + "/build/native/windows-x86_64")
     if not os.path.exists(f"{build}/jibolba.exe"):
         sys.exit(f"package_windows: there is no jibolba.exe in {build}. Build it with tools/cross windows-x86_64.")
+    if not os.path.exists(f"{build}/initial_pipeline_cache.db"):
+        sys.exit(f"package_windows: there is no initial_pipeline_cache.db in {build}, without it the first start stops again and again. Build with -DJIBOLBA_PIPELINES=ON.")
     dlls = needed(build)
     folder = f"{out}/Jibolba"
     if os.path.exists(folder):
         sys.exit(f"package_windows: {folder} is there already; delete it or name another place. A player's disc image may lie in it.")
     os.makedirs(f"{folder}/licences")
     subprocess.run([f"{os.environ['LLVM_MINGW']}/bin/llvm-strip", "-o", f"{folder}/jibolba.exe", f"{build}/jibolba.exe"], check=True)
-    for name in dlls:
+    for name in [*dlls, "initial_pipeline_cache.db"]:
         shutil.copy(f"{build}/{name}", folder)
     with open(f"{folder}/README.txt", "w", newline="\r\n") as f:
         f.write(README)

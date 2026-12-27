@@ -8,6 +8,8 @@
 tests/aurora/check.sh             # an empty picture, then pictures recorded from the reference, drawn and compared
 ```
 
+`pipelines.txt` lists what Aurora has to compile for the game, so that the first start does not stop for it: [the first start](../docs/aurora.md#the-first-start). The build makes `initial_pipeline_cache.db` of it, which belongs beside the program. `-DJIBOLBA_PIPELINES=OFF` leaves it out.
+
 For Windows Aurora is built with llvm-mingw like the rest, and all libraries go into the program (`extern/windows.cmake`). Dawn is offered for MSVC only, so it is built here from its sources, once for each computer, which took half an hour on a busy one. `patches/dawn` has the few lines that mingw needs, `extern/windows` the headers that it lacks. Direct3D 12 and 11 compile their shaders with the `d3dcompiler_47.dll` of Windows; Microsoft's newer compiler (`dxcompiler.dll`, `dxil.dll`) would be used if a player put both beside the program, but its licence does not fit into this one.
 
 Under Wine `BUILD=build/native/windows-x86_64 tests/aurora/places.py ST1D1` compares pictures with the reference. Without a display Wine offers Vulkan only.
