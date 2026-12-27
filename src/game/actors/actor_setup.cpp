@@ -7,6 +7,7 @@
 #include "game/files.h"
 #include "game/model.h"
 #include "game/script.h"
+#include "game/sound.h"
 #include "game/inline/actor.h"
 
 enum { kMixerEntries = 7 };
@@ -18,8 +19,15 @@ S32 gEventActorRemoved = 0;
 
 CActor::CActor(const TypeId& id) : CStageEntity(id) { CActor__Construct(this); }
 
+#if __GNUC__ >= 3
+extern "C" void Audio__ClearSourcesIn(CSoundMgr* self, const void* from, const void* to);
+#endif
+
 CActor::~CActor()
 {
+#if __GNUC__ >= 3
+    Audio__ClearSourcesIn(gSound, this, this + 1);
+#endif
     if (chains) BoneChainSet__Destroy(chains, 3);
     AnimMixer__Destroy(ts->mixer);
     for (int i = 0; i < TS_THREAD_COUNT; i++) {

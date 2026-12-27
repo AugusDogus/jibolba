@@ -43,7 +43,6 @@ AvatarRoamStandard::AvatarRoamStandard(CAvatar* avatar, AvatarModeRoam* mode)
     canDoubleJump = 0;
     leftGroundTime = 0.0f;
     jumpStartTime = 0.0f;
-    hopFrames = -1;
 #endif
 }
 

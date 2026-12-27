@@ -302,6 +302,24 @@ void Audio__Update(CSoundMgr* self) {
     }
 }
 
+#if __GNUC__ >= 3
+// Voices that follow a place or a speed in this memory stay where they are: its owner is being deleted, and a sound without a handle, such as that of
+// a thrown weapon, plays on. The console goes on reading the freed memory.
+void Audio__ClearSourcesIn(CSoundMgr* self, const void* from, const void* to) {
+    int count = self->groups.Count();
+    for (int i = 0; i < count; i++) {
+        SoundGroup* group = self->groups.Get(i);
+        if (group->GetKind() != kSound3D) continue;
+        for (Voice* voice = group->voices.head; voice; voice = voice->next) {
+            Voice3D* v = (Voice3D*)voice;
+            const void* pos = v->posSource;
+            const void* vel = v->velSource;
+            if ((pos >= from && pos < to) || (vel >= from && vel < to)) Voice3D__ClearSources(v);
+        }
+    }
+}
+#endif
+
 void Audio__SuspendForMovie(CSoundMgr* self) {
     if (self->driver) self->driver->SuspendForMovie();
 }
