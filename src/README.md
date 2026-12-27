@@ -10,6 +10,7 @@ The game's C++ source from [tak2](https://github.com/AugusDogus/tak2), compiled 
 | `src/probe` | check of the order in which the game's units start |
 | `tests` | programs and data of the checks |
 | `tools/check` | builds and checks everything |
+| `tools/levels` | plays the levels with six kinds of input in several builds, compares every actor, and finds where two runs part |
 | `tools/stubs` | lists the stubs a program still uses, and compares their prototypes with the game's |
 | `tools/cross` | builds for Windows, Linux on ARM, macOS and Android on one computer, runs what Wine and QEMU can run |
 | `cmake/toolchains` | the compilers for these systems, for `-DCMAKE_TOOLCHAIN_FILE=` |
@@ -17,10 +18,12 @@ The game's C++ source from [tak2](https://github.com/AugusDogus/tak2), compiled 
 ```sh
 cmake -S . -B build/native/san -G Ninja -DJIBOLBA_SANITIZE=ON     # or build/native/opt without the option
 cmake --build build/native/san
-build/native/san/level_run IMAGE ST1D1 1500 --input 7
+build/native/san/level_run IMAGE ST1D1 1500 --input walk 7
 tools/check quick
 tools/cross --run
 ```
+
+`tools/levels` prints one table: each of the 44 levels with input at random, on foot, on every button, through the guises and modes of the avatar, and with its cutscenes. The sanitizers may find nothing, and the runs of the other builds, of Windows and with other values in new memory have to be the same in every actor, random number and tick of the clock. When two part, `tools/levels --where RUN INPUT LEVEL` names the first actor that differs. `JIBOLBA_SANITIZE` can also be `memory` (reads of memory that nobody has written) or `strict` (every check for undefined behaviour); `tests/levels/known_*.txt` have what is known of these two.
 
 `tape_run IMAGE TAPE LAST_RETRACE OUT` starts the game's own `main` with recorded input and writes one line of state for each retrace, in the terms of `reference/README.md`. `TAPE` is a file (`src/sdk/input_tape.h` has the format, the reference plays the same files) or `random:SEED`; `--record FILE` makes a new one, `--level LEVEL` leaves out the title. `tools/check tape` proves that a tape gives the same run again.
 
