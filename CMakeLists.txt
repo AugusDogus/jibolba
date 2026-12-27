@@ -125,3 +125,5 @@ function(jibolba_program name)
 endfunction()
 
 jibolba_program(level_run tests/levels/level_run.cpp tests/levels/probes.cpp tests/data/disc_chunks.cpp)
+jibolba_program(tape_run tests/tape/tape_run.cpp)
+jibolba_program(tape_test tests/tape/tape_test.cpp)

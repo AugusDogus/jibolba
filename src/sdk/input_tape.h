@@ -1,0 +1,30 @@
+#pragma once
+// A recording of the controllers, one record for each retrace in which the game read them. Two runs with the same tape are the same run.
+//
+// File: 7 bytes of text, the number of records in 4 bytes, the records. Numbers are little-endian. A controller is the 12 bytes of the console's
+// PADStatus: buttons (high byte first), stick x and y, C stick x and y, triggers L and R, analog A and B, error, 0.
+//   "T2REC2\n"   18 bytes: retrace (4), controller 1 (12), event (1) and slot (1), which belong to save states of the translated app and must be 0
+//   "T2REC3\n"   52 bytes: retrace (4), controllers 1 to 4 (48)
+//   "T2REC1\n"   12 bytes: controller 1; the first record is retrace 0. Only read
+// A tape is written as T2REC2, which the reference plays as well, unless more than the first controller was there.
+#include "game/engine.h"
+#include <string>
+#include <vector>
+
+struct InputTape {
+    enum { kPorts = CInputMgr::kNumDevices };
+    struct Record { U32 retrace; PadState pads[kPorts]; };
+    std::vector<Record> records;        // the retraces only go up
+
+    // Both give an empty text if all is well, otherwise what is wrong. After a failure Load leaves the tape as it was.
+    std::string Load(const char* path);
+    std::string Save(const char* path) const;
+
+    // The state of the controllers in this retrace. Without a record: one controller, nothing pressed.
+    void Read(U32 retrace, PadState* pads) const;
+    // Of two calls for one retrace the last one counts. The retrace must not be an earlier one than the last.
+    void Add(U32 retrace, const PadState* pads);
+};
+
+// One controller in the first port with nothing pressed, none in the others.
+void Pads__SetIdle(PadState* pads);
