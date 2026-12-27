@@ -75,7 +75,8 @@ one() {     # RUN INPUT LEVEL: "good" or "bad", then what is wrong
 }
 state() { grep -aE '^(frame|state|lost) ' "$1"; }
 export -f one play found clean program; export O N SEED ISO T R ACCEPT=$accept
-export UBSAN_OPTIONS=print_stacktrace=0:print_summary=0 ASAN_OPTIONS=detect_leaks=0:check_initialization_order=0 MSAN_OPTIONS=halt_on_error=0:exitcode=0 WINEDEBUG=-all
+# intercept_memcmp=0: the C++ library of the host compares its strings with memcmp, and MemorySanitizer does not see what it writes: 400 MB of reports for a level
+export UBSAN_OPTIONS=print_stacktrace=0:print_summary=0 ASAN_OPTIONS=detect_leaks=0:check_initialization_order=0 MSAN_OPTIONS=halt_on_error=0:exitcode=0:intercept_memcmp=0 WINEDEBUG=-all
 unset DISPLAY WAYLAND_DISPLAY       # no window
 export WINEPREFIX=$O/wine
 trap 'rm -f "$result" "$result.list"' EXIT        # the server of Wine ends by itself, a few seconds after the last program
