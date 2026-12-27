@@ -4,7 +4,7 @@
 #include "game/path.h"
 #include "game/query.h"
 
-static inline int Round(float f) { return (int)(f + 0.5f); }
+static inline int Round(float f) { return ToS32(f + 0.5f); }
 
 // A constructor that the game does not use, only its constants are left: this code is a guess.
 SplinePath::SplinePath(const char* name, Vec3f* from, int count) : Path(name)
@@ -337,7 +337,11 @@ float SplinePath__WrapDistance(SplinePath* self, float distance)
 int SplinePath__FindSegment(SplinePath* self, float distance)
 {
     distance = SplinePath__WrapDistance(self, distance);
-    int i = (int)((distance - self->segments[0].start) * (float)(self->segmentCount - 1) / self->length);
+    int i = ToS32((distance - self->segments[0].start) * (float)(self->segmentCount - 1) / self->length);
+#if __GNUC__ >= 3
+    // 0 / 0 for a path without length, which gives 0x80000000. As an index that is segment 0 on the console, where addresses have 32 bits.
+    if (i < 0) i = 0;
+#endif
     if (distance < self->segments[i].start) {
         while (i > 0 && distance < self->segments[i].start) i--;
     } else {
