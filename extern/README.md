@@ -16,5 +16,5 @@ Rules that this test found:
 
 - GX functions may only be called between `gx_main::BeginPicture` and `EndPicture`. That holds for the start of the engine, too: `gfxInitVideo` waits in `GXDrawDone`, and a viewport outside of a picture ends the program.
 - Aurora's own GX functions put other offsets into the registers of the viewport and the scissor than the console's library. So these registers may only be set through the functions, never by a list from the console.
-- A copy to the screen only clears if `AuroraConfig.emulateXfb` is on (`Settings::screen_copies`, the default). The game clears by such copies up to four times in a picture.
+- A copy to the screen only clears if `AuroraConfig.emulateXfb` is on (`Settings::screen_copies`). The console's program clears by such copies up to four times in a picture; on the host `Gx__Clear` does it without a copy, and the setting is off.
 - The reference draws with multisampling in a window; `--msaa 1 --aniso 0` makes its pictures equal to the last bit.

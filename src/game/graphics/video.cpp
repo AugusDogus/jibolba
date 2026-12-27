@@ -451,7 +451,7 @@ extern "C" void Gfx__EndFrameHook() {}
 extern "C" void Gfx__OnInitialize() {}
 
 // Clears the screen or a part of it (ClearFlag). rect: x, y, width and height as fractions of the screen, 0 for all of it.
-// The GPU clears while it copies, so this copies to a scratch buffer.
+// The GPU clears while it copies, so this copies to a scratch buffer. The host clears without a copy.
 extern "C" void Gfx__Clear(int flags, const Color* color, const float* rect)
 {
     if (gRenderSettings.alwaysClear) flags |= kClear_Color;
@@ -480,7 +480,13 @@ extern "C" void Gfx__Clear(int flags, const Color* color, const float* rect)
     if (!(flags & kClear_Color)) GXSetColorUpdate(0);
     if (flags & kClear_Depth) RenderState__Change(kRenderState_DepthWrite, 1);
     else RenderState__Change(kRenderState_DepthWrite, 0);
+#if __GNUC__ >= 3
+    if (rect) Gx__Clear((U16)ToS32(mode->fbWidth * rect[0]), (U16)ToS32(mode->efbHeight * rect[1]), (U16)ToS32(mode->fbWidth * rect[2]),
+                        (U16)ToS32(mode->efbHeight * rect[3]), flags & kClear_Color, flags & kClear_Depth, color->r, color->g, color->b, color->a);
+    else Gx__Clear(0, 0, mode->fbWidth, mode->efbHeight, flags & kClear_Color, flags & kClear_Depth, color->r, color->g, color->b, color->a);
+#else
     GXCopyDisp(gScratchFrameBuffer, 1);
+#endif
     GXSetColorUpdate(1);
 }
 

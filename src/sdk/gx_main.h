@@ -14,7 +14,8 @@ struct Settings {
     bool headless = false;              // no window, no picture on a screen, no controllers; pictures are read with EndPictureAndRead
     unsigned width = 640, height = 480; // of the window, or of the headless picture
     bool wait_for_pipelines = false;    // draw everything even if a pipeline must be compiled first. Otherwise its draws are left out until it is ready
-    bool screen_copies = true;          // GXCopyDisp copies to a picture that is kept, and clears, as on the console. false: Aurora leaves it out, the clearing too
+    bool screen_copies = false;         // GXCopyDisp copies to a picture that is kept, and clears, as on the console. false: Aurora leaves it out, the clearing too, and
+                                        // shows what is drawn. The game clears with Gx__Clear, so only commands recorded from the console's program need the copies
     bool verbose = false;               // Aurora's information about the graphics card and more
 };
 struct Picture {

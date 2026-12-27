@@ -27,7 +27,7 @@ static double CpuNow() { timespec t; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t)
 int main(int argc, char** argv)
 {
     gx_main::Settings settings;
-    settings.headless = settings.wait_for_pipelines = true;
+    settings.headless = settings.wait_for_pipelines = settings.screen_copies = true;    // the recorded commands clear by copies
     int rounds = 0;
     if (argc < 3) { printf("play_pictures RECORD OUT [--size WxH] [--rounds N] [--folder DIR] [--show]\n"); return 2; }
     for (int i = 3; i < argc; i++) {

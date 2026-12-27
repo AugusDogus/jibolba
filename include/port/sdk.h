@@ -49,6 +49,8 @@ void VIInit();
 void VISetNextFrameBuffer(void* buffer);
 // GXSetArray with the length of the data in bytes, for SET_ARRAY.
 void Gx__SetArray(int attr, const void* data, unsigned size, int stride);
+// Clears a rectangle of the picture, like GXCopyDisp with its last argument, but without a copy: the colour, the depth or both.
+void Gx__Clear(int left, int top, int width, int height, int color, int depth, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
 void GXEnd();
 // The vertices behind GXBegin: indices and values that the console's program writes to the FIFO itself.
 void GXPosition1x16(unsigned short index);
