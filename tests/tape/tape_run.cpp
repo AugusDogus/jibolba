@@ -18,6 +18,7 @@
 #include "game/random.h"
 #include "game/world.h"
 #include "port/arena.h"
+#include "data/heap.h"
 #include "libc/rand.h"
 #include "probe/unit_order.h"
 #include "sdk/dvd.h"
@@ -142,6 +143,7 @@ __attribute__((no_sanitize("address"))) void WriteHash()        // it reads free
         if (!error.empty()) Fail(error);
     }
     NullFunctions__Report();
+    Heap__Report();
     printf("finished\n");
     fflush(stdout);
     _exit(0);       // the game never destroys its global objects

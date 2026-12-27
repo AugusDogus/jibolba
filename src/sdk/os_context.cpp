@@ -1,7 +1,7 @@
 // The switch of stacks itself comes from minicoro. Only its lowest layer is used (_mco_makectx, _mco_switch): with its coroutines a task could not
 // leave the processor to another thread, because a coroutine there always goes back to the one that started it.
 #include "os_context.h"
-#include "game/functions.h"
+#include "data/heap.h"
 #include <stdio.h>
 #include <stdlib.h>
 #if __has_feature(address_sanitizer)
@@ -22,13 +22,12 @@
 #error "minicoro has neither assembly nor ucontext for this system. StackContext needs a switch of its own here."
 #endif
 
-enum { kStackSize = 256 * 1024 };
-
 struct StackContext {
     _mco_ctxbuf registers;
     mco_coro start;                 // only its `func` and `user_data` are used
     void (*entry)(void*);
-    char* low;                      // the lowest address of the stack; for that of the host known only to the sanitizer
+    char* low;                      // the lowest address of the stack
+    bool ofHost;                    // then `low` and `size` are known only to the sanitizer
     size_t size;
     void* fakeStack;                // the sanitizer's, while another stack runs
 };
@@ -56,13 +55,13 @@ StackContext* StackContext__Create(void (*entry)(void*), void* argument, const c
 {
     StackContext* context = (StackContext*)calloc(1, sizeof(StackContext));
     context->entry = entry;
-    context->low = (char*)MemAlloc(kStackSize, 16);
-    context->size = kStackSize;
+    context->low = GameStack__Take(kGameStackSize, name);
+    context->size = kGameStackSize;
     context->start.func = Begin;
     context->start.user_data = context;
     context->start.storage = (unsigned char*)argument;
-    if (!context->low || _mco_makectx(&context->start, &context->registers, context->low, context->size) != MCO_SUCCESS) {
-        fprintf(stderr, "There is no stack for %s: the arena is full, or the system refused the context.\n", name);
+    if (_mco_makectx(&context->start, &context->registers, context->low, context->size) != MCO_SUCCESS) {
+        fprintf(stderr, "The system refused to start %s on a stack of its own.\n", name);
         abort();
     }
 #if defined(__x86_64__) && defined(MCO_USE_ASM)
@@ -71,16 +70,22 @@ StackContext* StackContext__Create(void (*entry)(void*), void* argument, const c
     return context;
 }
 
-StackContext* StackContext__OfHost() { return (StackContext*)calloc(1, sizeof(StackContext)); }
+StackContext* StackContext__OfHost()
+{
+    StackContext* context = (StackContext*)calloc(1, sizeof(StackContext));
+    context->ofHost = true;
+    return context;
+}
 
 void StackContext__Release(StackContext* context)
 {
-    MemFree(context->low);
+    if (!context->ofHost) GameStack__Release(context->low);
     free(context);
 }
 
 void StackContext__Switch(StackContext* from, StackContext* to)
 {
+    if (!from->ofHost) GameStack__Check(from->low);
     sLeft = from;
     START_SWITCH(&from->fakeStack, to->low, to->size);
     _mco_switch(&from->registers, &to->registers);
