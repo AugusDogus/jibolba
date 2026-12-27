@@ -1,0 +1,482 @@
+diff --git a/runtime/src/main_aurora.cpp b/runtime/src/main_aurora.cpp
+index d12a17f..1e1e4b3 100644
+--- a/runtime/src/main_aurora.cpp
++++ b/runtime/src/main_aurora.cpp
+@@ -25,6 +25,7 @@
+ #include "platform.h"
+ #include <algorithm>
+ #include "replay.h"
++#include "reference.h"
+ #include <chrono>
+ #include <condition_variable>
+ #include <climits>
+@@ -85,10 +86,11 @@ int main(int argc, char** argv) {
+     std::vector<std::pair<int, std::string>> key_at, key_after;
+     bool light_pp = false, light_spec = false, wide_proj_only = false;   // --fps60 (shell::fps60): 60 fps by interpolation (interp.h), enhanced picture only
+     std::string look_spec;   // --look "ssao=0.6,bloom=0.4,grade=vivid:0.7,sharpen=0.3" (enhanced Look post-process; strengths 0..1, absent = off)
+-    bool fmv_off = false; struct StateAt { int frame; bool save; int slot; }; std::vector<StateAt> state_at; bool wide_effects = true; int msaa_n = 0, aniso_n = -1; int aspect_w = 640; float scale_n = 0; std::string dump_tex_dir, repl_tex_dir; bool show_fps = false; std::string save_state_path, load_state_path; int save_state_frame = -1; std::string rec_path, replay_path; int hash_every = 0, hash_from = 0; std::string wav_path, goto_name, card_dir = "tak2_saves"; bool no_aot = false, no_card = false, force_card = false, touch = false, fast_clock = false; int tele_frame = -1; float tele_x = 0, tele_y = 0, tele_z = 0; int goto_frame = -1; bool mute = false; std::string dolp, envd, isop, shot_pat; std::vector<int> shot_frames; struct Press { int frame, hold; unsigned mask; int port; }; std::vector<Press> presses; bool headless = false, overrides = false, screen_log = false, verify_ov = false, visible = false, fast = false, native_ax = true, tail = false, fmv = false, shot_exit = false, native_gx = true, gx_log = false; int max_frames = 0; double max_seconds = 0; u64 steps = ~0ull;
++    std::string ref_out, ref_dumps; bool fmv_off = false; struct StateAt { int frame; bool save; int slot; }; std::vector<StateAt> state_at; bool wide_effects = true; int msaa_n = 0, aniso_n = -1; int aspect_w = 640; float scale_n = 0; std::string dump_tex_dir, repl_tex_dir; bool show_fps = false; std::string save_state_path, load_state_path; int save_state_frame = -1; std::string rec_path, replay_path; int hash_every = 0, hash_from = 0; std::string wav_path, goto_name, card_dir = "tak2_saves"; bool no_aot = false, no_card = false, force_card = false, touch = false, fast_clock = false; int tele_frame = -1; float tele_x = 0, tele_y = 0, tele_z = 0; int goto_frame = -1; bool mute = false; std::string dolp, envd, isop, shot_pat; std::vector<int> shot_frames; struct Press { int frame, hold; unsigned mask; int port; }; std::vector<Press> presses; bool headless = false, overrides = false, screen_log = false, verify_ov = false, visible = false, fast = false, native_ax = true, tail = false, fmv = false, shot_exit = false, native_gx = true, gx_log = false; int max_frames = 0; double max_seconds = 0; u64 steps = ~0ull;
+     for (int i = 1; i < argc; i++) {
+         std::string a = argv[i];
+         if (a == "--dol" && i + 1 < argc) dolp = argv[++i]; else if (a == "--env" && i + 1 < argc) envd = argv[++i]; else if (a == "--iso" && i + 1 < argc) isop = argv[++i];
++        else if (a == "--ref-out" && i + 1 < argc) ref_out = argv[++i]; else if (a == "--ref-dumps" && i + 1 < argc) ref_dumps = argv[++i];
+         else if (a == "--config" && i + 1 < argc) i++;   // read above
+         else if (a == "--disc" && i + 1 < argc) isop = new_disc = argv[++i];   // --iso, and the settings file remembers it
+         else if (a == "--window-size" && i + 1 < argc) sscanf(argv[++i], "%dx%d", &win_w, &win_h);
+@@ -116,7 +118,7 @@ int main(int argc, char** argv) {
+         else if (a == "--frames" && i + 1 < argc) max_frames = atoi(argv[++i]); else if (a == "--seconds" && i + 1 < argc) max_seconds = atof(argv[++i]);
+         else if (a == "--steps" && i + 1 < argc) steps = strtoull(argv[++i], 0, 10);
+         else {
+-            static const std::set<std::string> with_value = {"--dol", "--env", "--iso", "--config", "--disc", "--window-size", "--sound", "--keyboard-player", "--record", "--replay", "--hash-every", "--hash-from", "--save-state", "--load-state", "--lighting", "--look", "--textures", "--aspect", "--scale", "--msaa", "--aniso",
++            static const std::set<std::string> with_value = {"--ref-out", "--ref-dumps", "--dol", "--env", "--iso", "--config", "--disc", "--window-size", "--sound", "--keyboard-player", "--record", "--replay", "--hash-every", "--hash-from", "--save-state", "--load-state", "--lighting", "--look", "--textures", "--aspect", "--scale", "--msaa", "--aniso",
+                 "--screenshot", "--shot-frames", "--key-at", "--key-movie", "--key-after", "--press", "--card-dir", "--wav", "--tele", "--goto-level", "--state-at", "--frames", "--seconds", "--steps"};
+             const std::string t = with_value.count(a) ? "the option " + a + " needs a value after it." : "unknown option " + a + ". The options are in runtime/README.md" + (app::started() ? "." : "; tak2 --help lists those of the player.");
+             fprintf(stderr, "tak2: %s\n", t.c_str()); shell::error_box(t); return 2;
+@@ -309,6 +311,7 @@ int main(int argc, char** argv) {
+ #endif
+     if (!no_card && !headless && (visible || force_card)) { extern void install_card_hle(Cpu&, GuestMem&, const std::string&); install_card_hle(g.cpu, g.mem, card_dir); }   // --no-card: the game sees an empty slot
+     std::unique_ptr<ScreenWatch> screen; if (screen_log || !settings.active()) screen.reset(new ScreenWatch(g.cpu, screen_log, [&] { return g.os.frames(); }));   // a hook on every call of the game: not for the player's runs
++    std::unique_ptr<Reference> reference; if (!ref_out.empty()) reference.reset(new Reference(g, ref_out, envd, ref_dumps));
+     // What the emulation hands to the window thread, one for every retrace; `got`: it ended a frame of the game, with the rest of the members
+     using Clock = std::chrono::steady_clock; using ms = std::chrono::duration<double, std::milli>;
+     struct Retrace { int frame = 0; Clock::time_point began, ended; double cpu = 0; bool got = false; std::vector<unsigned char> cmds; bool keep = false; long look = -1; float proj[6] = {};
+@@ -477,6 +480,7 @@ int main(int argc, char** argv) {
+         if (goto_frame >= 0 && frame == goto_frame) {   // debugging: switch level like the script native Game__SwitchToLevel (fn_8001B9FC): `--goto-level ST1D1 FRAME`
+             u32 sa = 0x80002F00u; for (size_t i = 0; i <= goto_name.size(); i++) g.mem.wr8(sa + (u32)i, i < goto_name.size() ? (u8)goto_name[i] : 0);
+             u32 gl2 = g.mem.rd32(0x80404EDCu); u32 lvl = g.cpu.call_func(0x8005383Cu, {gl2, sa});
++            if (reference) reference->event("goto", goto_name);
+             fprintf(stderr, "[goto] level %s -> index %d\n", goto_name.c_str(), (int)lvl);
+             g.cpu.call_func(0x80071A1Cu, {g.mem.rd32(gl2 + 0x54a4), lvl});
+             u32 sc = g.cpu.call_func(0x80066874u, {}); g.cpu.f[1] = 0.75; g.cpu.call_func(0x80067674u, {sc, 1});
+@@ -550,6 +554,7 @@ int main(int argc, char** argv) {
+                     for (u32 a2 = 0x80000000u; a2 + 48 < 0x81800000u; a2 += 4) { if (g.mem.rd32(a2) != best[0]) continue; bool eq = true; for (int q = 1; q < 12 && eq; q++) eq = g.mem.rd32(a2 + 4 * q) == best[q]; if (eq) fprintf(stderr, "[viewfind]   at %08X\n", a2); } } }   g.gx.set_look(shell::look_active()); g.gx.set_interp(shell::fps60() && !shell::picture_original()); }
+         { static int s0 = -1, s1 = -1, sms = 0; static bool si = false; if (!si) { si = true; if (const char* st = getenv("TAK2_STALL")) sscanf(st, "%d:%d:%d", &s0, &s1, &sms); }
+           if (sms > 0 && frame >= s0 && frame <= s1) std::this_thread::sleep_for(std::chrono::milliseconds(sms)); }   // test: TAK2_STALL=F0:F1:MS stalls the emulation MS ms per retrace (a cold pipeline cache's first frames of a level)
++        if (reference) reference->on_retrace(frame);
+         if (max_frames && frame >= max_frames) return false;
+         if (max_seconds > 0 && std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() > max_seconds) return false;
+         if (headless) return true;
+@@ -813,6 +818,7 @@ int main(int argc, char** argv) {
+         closed = true;
+     }
+     wd_stop = true; if (wd.joinable()) wd.join();
++    reference.reset();
+     for (auto& kv : axcalls) fprintf(stderr, "[axcall] %08X %llu\n", kv.first, (unsigned long long)kv.second);
+     if (wavf) {   // RIFF header for 32 kHz stereo s16 (little-endian host)
+         unsigned char h[44] = {'R','I','F','F',0,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,1,0,2,0,0x00,0x7D,0,0,0,0xF4,1,0,4,0,16,0,'d','a','t','a'};
+diff --git a/runtime/src/os_hle.cpp b/runtime/src/os_hle.cpp
+index ecd007d..7948ca0 100644
+--- a/runtime/src/os_hle.cpp
++++ b/runtime/src/os_hle.cpp
+@@ -2,7 +2,7 @@
+ #include <algorithm>
+ #include <cstdlib>
+ #include <cstdio>
+-#include <ctime>
++#include <set>
+ std::function<void(int, const std::string&)> g_on_open;   // file opened (frame, name): schedule anchors (main_aurora TAK2_ANCHOR)
+ 
+ // Names the symbol table leaves as fn_XXXXXXXX but whose behaviour is known (same list as tools/port/hle.py EXTRA_NAMES).
+@@ -14,6 +14,7 @@ static const std::map<u32, const char*> kExtraNames = {
+     {0x8030E528, "ARGetBaseAddress"}, {0x8030E530, "ARGetSize"}, {0x80315C0C, "DSPSendMailToDSP"},
+     // DVD audio stream (the music) and the AI stream controls; 0x801A9B48 is AIResetStreamSampleCount (it used to be mapped to AIStopDMA, which silenced all audio whenever a track started)
+     {0x801A44E8, "VISetBlack"}, {0x8019E800, "DVDPrepareStreamAsync"}, {0x801A07CC, "DVDCancelStreamAsync"}, {0x801A0888, "DVDStopStreamAtEndAsync"}, {0x801A0944, "DVDGetStreamErrorStatusAsync"},
++    {0x803190CC, "CARDProbe"}, {0x80319104, "CARDProbeEx"},
+     {0x801A9B48, "AIResetStreamSampleCount"}, {0x801A9B38, "AIGetStreamSampleCount"}, {0x801A9B60, "AISetStreamPlayState"}, {0x801A9E20, "AISetStreamVolLeft"}, {0x801A9E4C, "AISetStreamVolRight"},
+ };
+ 
+@@ -104,13 +105,18 @@ void OsHle::fire_alarms() {
+     }
+ }
+ 
++void OsHle::note(const char* what, const std::string& name, s32 offset, u32 length, s32 result) {
++    if (ref_files) fprintf(ref_files, "%d\t%llu\t%s\t%s\t%d\t%u\t%d\n", frames_, (unsigned long long)waits_, what, name.c_str(), offset, length, result);
++}
++std::string OsHle::file_name(u32 fi) const { auto it = fileinfo_.find(fi); return it != fileinfo_.end() ? disc_->ents()[it->second].name : "?"; }
++
+ void OsHle::vblank() {
+     frames_++; frame_steps_ = cpu_.steps;
+     if (opt.fast_clock) tick_ += 100000; else if (tick_ < (u64)frames_ * kTicksPerFrame + tick_off_) tick_ = (u64)frames_ * kTicksPerFrame + tick_off_;
+     if (on_retrace && !on_retrace(frames_)) cpu_.stop_flag = true;
+     if (opt.alarms) fire_alarms();
+     if (opt.ax) audio_pump(false);
+-    if (opt.dvd_delay) drain(true);
++    drain(true);
+     for (Thread* t : vi_waiters_) if (t->state == VI) t->state = READY;
+     vi_waiters_.clear();
+     if (post_cb_ && !in_cb_) {
+@@ -180,7 +186,7 @@ void OsHle::audio_one_tick() {
+ 
+ void OsHle::block_current() {
+     Thread* t = pick();
+-    if (!t && !vi_waiters_.empty()) { vblank(); t = pick(); }
++    while (!t && (!vi_waiters_.empty() || !pending_cbs_.empty())) { vblank(); t = pick(); }
+     if (t && t == cur_) { t->state = RUNNING; return; }
+     if (!t) {
+         char b[96]; snprintf(b, sizeof b, "deadlock: all threads blocked at %08X (current %08X)", cpu_.lr, cur_->ptr); throw Halt(b);
+@@ -189,8 +195,9 @@ void OsHle::block_current() {
+ }
+ 
+ void OsHle::drain(bool force) {
+-    while (!pending_cbs_.empty() && !in_cb_ && (force || pending_cbs_.front().due <= hle_n_)) {
++    while (!pending_cbs_.empty() && !in_cb_ && (force || pending_cbs_.front().due <= waits_)) {
+         PendingCb p = pending_cbs_.front(); pending_cbs_.pop_front();
++        if (!p.dsp) note("callback", p.fi ? file_name(p.fi) : "aram", 0, 0, (s32)p.got);
+         in_cb_ = true;
+         cpu_.call_func(p.cb, {p.got, p.fi});
+         in_cb_ = false;
+@@ -198,7 +205,7 @@ void OsHle::drain(bool force) {
+ }
+ 
+ void OsHle::wait_on(int kind, u32 key) {
+-    waitq_[{kind, key}].push_back(cur_);
++    waitq_[{kind, key}].push_back(cur_); cur_->again = true;
+     cur_->state = BLOCKED;
+     retry_set_ = true; retry_pc_ = entry_pc_;
+     block_current();
+@@ -253,6 +260,7 @@ s32 OsHle::do_read(u32 fi, u32 buf, u32 n, s32 off) {
+     // the game would wait forever for data that never comes
+     if (const u32 size = disc_->ents()[ent].b, want = (u32)off >= size ? 0 : std::min(n, size - (u32)off); data.size() != want)
+         throw Halt("the disc image cannot be read (file " + disc_->ents()[ent].name + ", " + std::to_string(want) + " bytes from " + std::to_string(off) + "); it was changed, or its drive is gone");
++    note("read", disc_->ents()[ent].name, off, n, (s32)data.size());
+     if (!data.empty()) mem_.write_bytes(buf, data.data(), data.size());
+     { DvdLog e{"read", disc_->ents()[ent].name, off, n}; if (getenv("TAK2_DVDLIVE")) fprintf(stderr, "[dvd] f%d %s %s %x %x\n", frames_, e.kind.c_str(), e.name.c_str(), (unsigned)e.a, (unsigned)e.b); dvdlog_.push_back(e); }
+     mem_.wr32(fi + 0x0c, 0);
+@@ -262,7 +270,6 @@ s32 OsHle::do_read(u32 fi, u32 buf, u32 n, s32 off) {
+ void OsHle::install(const std::map<u32, std::string>& stubs) {
+     Cpu& e0 = cpu_;
+     cpu_.poll = [this] { if (quit_request.load(std::memory_order_relaxed)) { cpu_.stop_flag = true; return; }
+-        if (opt.dvd_delay && !pending_cbs_.empty() && !in_cb_) drain(true);
+         if (opt.ax && opt.audio_wall && ints_ && !in_cb_ && !pumping_) { pumping_ = true; audio_pump(true); pumping_ = false; } };   // the AI DMA interrupt inside a long frame (level loads): the mix keeps flowing
+     threads_.clear();
+     auto mt = std::make_unique<Thread>();
+@@ -273,13 +280,11 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
+     auto R = [](u32 v) { return HleRet{true, v}; };
+     const HleRet NONE{false, 0};
+     auto& S = S_;
+-    S["OSGetTick"] = [this, R](Cpu&) { return R((u32)now()); };
+-    S["OSGetTime"] = [this, NONE](Cpu& e) { u64 t = now(); e.r[3] = (u32)(t >> 32); e.r[4] = (u32)t; return NONE; };
+-    // (ticks r3:r4, calendar r5): the game only asks for the date of a save, with the time of now. Its own clock starts at 0, which is the 1st of January 2000 there
++    S["OSGetTick"] = [this, R](Cpu& e) { return R((u32)(game_code(e.lr) ? now() : sdk_now())); };
++    S["OSGetTime"] = [this, NONE](Cpu& e) { u64 t = game_code(e.lr) ? now() : sdk_now(); e.r[3] = (u32)(t >> 32); e.r[4] = (u32)t; return NONE; };
++    // (ticks r3:r4, calendar r5): the reference always has the same date, Monday the 11th of October 2004, 12:34:56
+     S["OSTicksToCalendarTime"] = [this, NONE](Cpu& e) {
+-        const auto t = std::chrono::system_clock::now(); const time_t s = std::chrono::system_clock::to_time_t(t); struct tm c {}; if (const tm* l = localtime(&s)) c = *l;
+-        const int us = (int)(std::chrono::duration_cast<std::chrono::microseconds>(t.time_since_epoch()).count() % 1000000);
+-        const int f[10] = {c.tm_sec, c.tm_min, c.tm_hour, c.tm_mday, c.tm_mon, c.tm_year + 1900, c.tm_wday, c.tm_yday, us / 1000, us % 1000};
++        const int f[10] = {56, 34, 12, 11, 9, 2004, 1, 284, 0, 0};   // seconds, minutes, hours, day, month from 0, year, weekday from Sunday, day of the year from 0, ms, us
+         for (int k = 0; k < 10; k++) mem_.wr32(e.r[5] + 4 * k, (u32)f[k]);
+         return NONE; };
+     S["OSReport"] = [this, R](Cpu& e) { report(mem_.cstr(e.r[3]), 4); return R(0); };
+@@ -426,9 +431,10 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
+         if (aram_.empty()) aram_.assign(16u << 20, 0);
+         u32 type = e.r[3], mm = e.r[4], ar = e.r[5], len = e.r[6];
+         if ((u64)ar + len > aram_.size()) throw Halt("ARStartDMA out of range");
++        note(type == 0 ? "to_aram" : "from_aram", "", (s32)ar, len, 0);
+         if (type == 0) mem_.read_bytes(mm, aram_.data() + ar, len); else mem_.write_bytes(mm, aram_.data() + ar, len);
+         if (getenv("TAK2_DVDDBG")) fprintf(stderr, "[ar] StartDMA type %u mm %08X ar %08X len %X cb %08X step %llu ax %llu f%d\n", e.r[3], e.r[4], e.r[5], e.r[6], mem_.rd32(0x80406130u), (unsigned long long)e.steps, (unsigned long long)audio_ticks, frames_);
+-        if (opt.ax) { u32 cb = mem_.rd32(0x80406130u); if (cb) pending_cbs_.push_back({cb, 0, 0, hle_n_ + 4}); }   // the DMA-complete interrupt (ARRegisterDMACallback's handler, which the ARQ queue lives on)
++        if (opt.ax) { u32 cb = mem_.rd32(0x80406130u); if (cb) pending_cbs_.push_back({cb, 0, 0, waits_ + 1}); }   // the DMA-complete interrupt (ARRegisterDMACallback's handler, which the ARQ queue lives on)
+         return R(0);
+     };
+     // the game sizes its ARAM allocator from these (0x80261650); the reference stubs return 0, which empties its eviction lists
+@@ -450,16 +456,17 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
+         if (it != fileinfo_.end() && disc_) {
+             int ent = it->second; u32 size = disc_->ents()[ent].b;
+             dtk_.reader = [this, ent](uint32_t o, uint32_t n) { return disc_->read(ent, o, n); };
++            note("stream", disc_->ents()[ent].name, (s32)off, len, 0);
+             dtk_.prepare(off, len ? len : (size > off ? size - off : 0));
+             if (getenv("TAK2_DTKDBG")) fprintf(stderr, "[dtk] prepare %s off %u len %u (frame %d)\n", disc_->ents()[ent].name.c_str(), off, dtk_.len, frames_);
+         } else dtk_.cancel();
+-        if (cb) pending_cbs_.push_back({cb, 0u, fi, opt.dvd_delay ? hle_n_ + 6 : 0});
++        if (cb) pending_cbs_.push_back({cb, 0u, fi, waits_ + 2});
+         return R(1);
+     };
+-    S["DVDCancelStreamAsync"] = [this, R](Cpu& e) { u32 b = e.r[3], cb = e.r[4]; dtk_.cancel(); if (getenv("TAK2_DTKDBG")) fprintf(stderr, "[dtk] cancel (frame %d)\n", frames_); if (cb) pending_cbs_.push_back({cb, 0u, b, opt.dvd_delay ? hle_n_ + 6 : 0}); return R(1); };
+-    S["DVDStopStreamAtEndAsync"] = [this, R](Cpu& e) { u32 b = e.r[3], cb = e.r[4]; dtk_.stop_at_end = true; if (getenv("TAK2_DTKDBG")) fprintf(stderr, "[dtk] stop at end (frame %d)\n", frames_); if (cb) pending_cbs_.push_back({cb, 0u, b, opt.dvd_delay ? hle_n_ + 6 : 0}); return R(1); };
++    S["DVDCancelStreamAsync"] = [this, R](Cpu& e) { u32 b = e.r[3], cb = e.r[4]; note("stream_cancel", file_name(b), 0, 0, 0); dtk_.cancel(); if (getenv("TAK2_DTKDBG")) fprintf(stderr, "[dtk] cancel (frame %d)\n", frames_); if (cb) pending_cbs_.push_back({cb, 0u, b, waits_ + 2}); return R(1); };
++    S["DVDStopStreamAtEndAsync"] = [this, R](Cpu& e) { u32 b = e.r[3], cb = e.r[4]; note("stream_end", file_name(b), 0, 0, 0); dtk_.stop_at_end = true; if (getenv("TAK2_DTKDBG")) fprintf(stderr, "[dtk] stop at end (frame %d)\n", frames_); if (cb) pending_cbs_.push_back({cb, 0u, b, waits_ + 2}); return R(1); };
+     S["DVDGetStreamErrorStatusAsync"] = [this, R](Cpu& e) {   // the game polls this: 1 while the stream plays, 0 once it has ended
+-        u32 b = e.r[3], cb = e.r[4]; if (cb) pending_cbs_.push_back({cb, dtk_.ok() ? 1u : 0u, b, opt.dvd_delay ? hle_n_ + 6 : 0}); return R(1); };
++        u32 b = e.r[3], cb = e.r[4]; if (cb) pending_cbs_.push_back({cb, dtk_.ok() ? 1u : 0u, b, waits_ + 2}); return R(1); };
+     S["AISetStreamPlayState"] = [this, R](Cpu& e) { dtk_.playing = e.r[3] != 0; if (getenv("TAK2_DTKDBG")) fprintf(stderr, "[dtk] play state %u (frame %d)\n", e.r[3], frames_); return R(0); };
+     S["AISetStreamVolLeft"] = [this, R](Cpu& e) { { static const bool vl = getenv("TAK2_DTKVOL") != nullptr; if (vl && (int)(e.r[3] & 255) != dtk_.vol_l) fprintf(stderr, "[dtkvol] f%d ax %llu L %d -> %u\n", frames_, (unsigned long long)audio_ticks, dtk_.vol_l, e.r[3] & 255); } dtk_.vol_l = (int)(e.r[3] & 255); return R(0); };   // TAK2_DTKVOL: log volume changes
+     S["AISetStreamVolRight"] = [this, R](Cpu& e) { dtk_.vol_r = (int)(e.r[3] & 255); return R(0); };
+@@ -486,6 +493,9 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
+         } else if (mail == 0xBABE0180u) dsp_expect_cl_ = true;
+         return R(0);
+     };
++    // no memory card in the slot (install_card_hle replaces both). On top of an EXI bus that answers 0 the library reported a card and left the size of its sectors unset
++    S["CARDProbe"] = [R](Cpu&) { return R(0); };
++    S["CARDProbeEx"] = [R](Cpu&) { return R((u32)-3); };   // CARD_RESULT_NOCARD
+     S["ARGetDMAStatus"] = [R](Cpu&) { return R(0); };
+     S["OSCreateAlarm"] = [this, R](Cpu& e) { mem_.wr32(e.r[3], 0); mem_.wr32(e.r[3] + 4, 0); alarms_.erase(e.r[3]); return R(0); };
+     S["OSCancelAlarm"] = [this, R](Cpu& e) { alarms_.erase(e.r[3]); return R(0); };
+@@ -521,7 +531,7 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
+         if (ent < 0) return R(0);
+         const auto& d = disc_->ents()[ent];
+         mem_.wr32(fi + 0x0c, 0); mem_.wr32(fi + 0x30, d.a); mem_.wr32(fi + 0x34, d.b); mem_.wr32(fi + 0x38, 0);
+-        fileinfo_[fi] = ent;
++        fileinfo_[fi] = ent; note("open", disc_->ents()[ent].name, 0, d.b, ent);
+         return R(1);
+     };
+     S["DVDClose"] = [R](Cpu&) { return R(1); };
+@@ -535,14 +545,14 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
+         if (!ok || disc_->ents()[ent].dir) return R(0);
+         const auto& d = disc_->ents()[ent];
+         mem_.wr32(fi + 0x0c, 0); mem_.wr32(fi + 0x30, d.a); mem_.wr32(fi + 0x34, d.b); mem_.wr32(fi + 0x38, 0);
+-        fileinfo_[fi] = ent;
++        fileinfo_[fi] = ent; note("open", disc_->ents()[ent].name, 0, d.b, ent);
+         return R(1);
+     };
+     S["DVDReadAsyncPrio"] = [this, R](Cpu& e) {
+         u32 fi = e.r[3], buf = e.r[4], n = e.r[5]; s32 off = (s32)e.r[6]; u32 cb = e.r[7];
+         s32 got = do_read(fi, buf, n, off);
+         if (getenv("TAK2_DVDDBG")) fprintf(stderr, "[dvd] read fi %08X buf %08X n %X off %d cb %08X frame %d ax %llu\n", fi, buf, n, off, cb, frames_, (unsigned long long)audio_ticks);
+-        if (cb) pending_cbs_.push_back({cb, (u32)got, fi, opt.dvd_delay ? hle_n_ + 6 : 0});
++        if (cb) pending_cbs_.push_back({cb, (u32)got, fi, waits_ + 2});
+         return R(1);
+     };
+     S["DVDReadPrio"] = [this, R](Cpu& e) { return R((u32)do_read(e.r[3], e.r[4], e.r[5], (s32)e.r[6])); };
+@@ -553,6 +563,7 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
+     auto cancel = [this, R](Cpu& e, u32 ret) {
+         u32 fi = e.r[3];
+         if (getenv("TAK2_DVDDBG")) { fprintf(stderr, "[dvd] cancel fi %08X pending %zu:", fi, pending_cbs_.size()); for (auto& p : pending_cbs_) fprintf(stderr, " %08X(cb %08X)", p.fi, p.cb); fprintf(stderr, "\n"); }
++        note("cancel", file_name(fi), 0, 0, 0);
+         if (opt.dvd_delay) for (auto it = pending_cbs_.begin(); it != pending_cbs_.end();) {
+             if (it->fi == fi) { PendingCb p = *it; it = pending_cbs_.erase(it); bool sv = in_cb_; in_cb_ = true; cpu_.call_func(p.cb, {(u32)-3, p.fi}); in_cb_ = sv; } else ++it;
+         }
+@@ -561,15 +572,22 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
+     S["DVDCancel"] = [cancel](Cpu& e) { return cancel(e, 0); };
+     S["DVDCancelAsync"] = [cancel](Cpu& e) { return cancel(e, 1); };
+ 
++    // The callbacks of the disc and of the ARAM come at a retrace, or when the game has made this many of the calls that a program makes while it waits. Calls from inside the
++    // SDK do not count: a port without it could not count them
++    static const std::set<std::string> kWaits = {"OSGetTime", "OSGetTick", "DVDGetCommandBlockStatus", "DVDGetDriveStatus", "ARGetDMAStatus", "OSDisableInterrupts", "VIWaitForRetrace", "OSReceiveMessage", "OSSleepThread"};
+     auto make = [this](u32 ad, const std::string& nm) {
+-        return [this, ad, nm](Cpu& e) -> HleRet {
+-            auto& c = hle_counts[ad]; c.first = nm; c.second++; hle_n_++;
++        const bool can_wait = kWaits.count(nm) != 0;
++        return [this, ad, nm, can_wait](Cpu& e) -> HleRet {
++            auto& c = hle_counts[ad]; c.first = nm; c.second++;
++            const bool waits = can_wait && game_code(e.lr); if (waits && !cur_->again) waits_++;   // a call that was blocked and starts again counts once
++            cur_->again = false;
+             if (on_call) on_call(e.steps, ad, nm);
+             auto it = S_.find(nm);
+             entry_pc_ = ad;
+             HleRet ret{true, 0};
+             if (it != S_.end()) ret = it->second(e);
+-            drain();
++            if (!in_cb_) run_dsp_cbs();
++            if (waits && !cur_->again) { drain(); if (pending_switch_ && e.switch_pending) { static bool told = false; if (!told) { told = true; fprintf(stderr, "[reference] a callback woke a thread behind a switch\n"); } } }
+             if (pending_switch_ && !e.switch_pending) {
+                 if (ret.set) e.r[3] = ret.value;
+                 Thread* t = pending_switch_; pending_switch_ = nullptr;
+@@ -642,7 +660,7 @@ void OsHle::shutdown() {
+ // caller) or inside block_current() (the scheduler then picks the next thread). dump() stores what is needed to finish that step in a fresh process.
+ void OsHle::dump(BinW& w) {
+     auto idx = [&](const Thread* t) { for (size_t i = 0; i < threads_.size(); i++) if (threads_[i].get() == t) return (int)i; return -1; };
+-    w.u32(0x4F534831); w.u32(frames_); w.u64(tick_); w.u64(frame_steps_); w.u32(arenalo_); w.u32(arenahi_); w.u32(post_cb_); w.u32(in_cb_); w.u64(hle_n_);
++    w.u32(0x4F534831); w.u32(frames_); w.u64(tick_); w.u64(frame_steps_); w.u32(arenalo_); w.u32(arenahi_); w.u32(post_cb_); w.u32(in_cb_); w.u64(waits_);
+     w.u32(retry_set_); w.u32(retry_pc_); w.u32(entry_pc_); w.u32(ai_addr_); w.u32(ai_len_); w.u32(dsp_task_); w.u32(dsp_mail_); w.u32(ai_running_); w.u32(dsp_expect_cl_); w.f64(ai_acc_);
+     w.u32(drawsync_); w.u32(sync_reads_); w.u32(sync_pending_); w.u32(sync_pending_val_); w.u32(vb_direct_); w.u32((u32)idx(cur_));
+     w.u32((u32)threads_.size());
+@@ -679,7 +697,7 @@ bool OsHle::check(BinR& r) {
+ 
+ bool OsHle::load(BinR& r) {
+     if (r.u32() != 0x4F534831) return false;
+-    frames_ = (int)r.u32(); tick_ = r.u64(); frame_steps_ = r.u64(); arenalo_ = r.u32(); arenahi_ = r.u32(); post_cb_ = r.u32(); in_cb_ = false; r.u32(); hle_n_ = r.u64();
++    frames_ = (int)r.u32(); tick_ = r.u64(); frame_steps_ = r.u64(); arenalo_ = r.u32(); arenahi_ = r.u32(); post_cb_ = r.u32(); in_cb_ = false; r.u32(); waits_ = r.u64();
+     { const int64_t off = (int64_t)(tick_ - (u64)frames_ * kTicksPerFrame); constexpr int64_t kNear = 2 * (int64_t)kTicksPerFrame; tick_off_ = (!opt.fast_clock && !getenv("TAK2_OLD_CLOCK") && (off > kNear || off < -kNear)) ? off : 0;   // see tick_off_ (TAK2_OLD_CLOCK=1: the behaviour before the fix, for comparisons)
+       if (tick_off_) fprintf(stderr, "[state] clock %.1f s off the frame count: kept as an offset (normal game speed)\n", tick_off_ / 40.5e6); }
+     retry_set_ = r.u32(); retry_pc_ = r.u32(); entry_pc_ = r.u32(); ai_addr_ = r.u32(); ai_len_ = r.u32(); dsp_task_ = r.u32(); dsp_mail_ = r.u32(); ai_running_ = r.u32(); dsp_expect_cl_ = r.u32(); ai_acc_ = r.f64();
+diff --git a/runtime/src/os_hle.h b/runtime/src/os_hle.h
+index ee8df53..be3490d 100644
+--- a/runtime/src/os_hle.h
++++ b/runtime/src/os_hle.h
+@@ -26,6 +26,9 @@ struct VerifyBlocked : std::exception { const char* what() const noexcept overri
+ 
+ class OsHle {
+ public:
++    // the code of the game and not of the libraries (config/G2FE78/splits.txt of tak2: game/units)
++    static bool game_code(u32 a) { return (a >= 0x800034A0u && a < 0x80188030u) || (a >= 0x801AADF0u && a < 0x8030B950u); }
++    FILE* ref_files = nullptr;   // the log of the disc and the ARAM (reference.h)
+     enum State { SUSPENDED, READY, RUNNING, BLOCKED, DONE, VI };
+     // Each guest OS thread runs on its own host thread (strict hand-off: exactly one runs at a time). A switch never moves a guest
+     // context across host stacks, so host-built functions that call back into guest code can be preempted by priority like any
+@@ -38,12 +41,13 @@ public:
+     };
+     struct Thread : ThreadCore {
+         std::condition_variable cv; bool go = false; std::thread host;
++        bool again = false;   // blocked in a call that starts again when the thread is woken
+         int ov_depth = 0;   // host-native overrides currently executing on this guest thread (a save state cannot capture their C++ frames)
+     };
+     struct PendingCb { u32 cb, got, fi; u64 due = 0; bool dsp = false; };   // dsp: the AX task's "DSP finished" callbacks, run at the end of every AI tick (they used to wait for two more HLE calls, so 40% of the AX frames never ran)
+     struct DvdLog { std::string kind, name; s32 a; u32 b; };
+ 
+-    OsHle(Cpu& cpu, GuestMem& mem) : cpu_(cpu), mem_(mem) { cpu_.tb_hook = [this] { return now(); }; }
++    OsHle(Cpu& cpu, GuestMem& mem) : cpu_(cpu), mem_(mem) { cpu_.tb_hook = [this] { return sdk_now(); }; }
+     void install(const std::map<u32, std::string>& stubs);
+     void set_disc(Disc* d) { disc_ = d; }
+     // hook for tracing every stub call: (step, addr, name)
+@@ -119,14 +123,11 @@ private:
+     Thread* cur_ = nullptr;
+     u64 frame_steps_ = 0;   // guest steps at the last retrace (time within a frame)
+     static constexpr u64 kTicksPerFrame = 675675, kMinStep = 5000;   // 40.5 MHz time base / 59.94 Hz (675000 = 60.00 Hz: cutscenes ran 1 ms per second behind the console, docs/port/reference_diff.md)
+-    u64 now() {
+-        if (opt.fast_clock) return tick_ += 200000;   // legacy test clock (3x too fast game time): the scripted routes in tools/port were tuned against it   // monotonic guest time: whole frames at the retrace rate plus the part of the frame the guest has used (about 0.12 tick per instruction)
+-        if (clock_freeze_) return tick_ += kMinStep;   // override verification: both runs (native, then the original) must read the same clock sequence; time then depends only on the number of queries
+-        static const bool qclock = getenv("TAK2_QUERY_CLOCK") != nullptr;   // overrides ON vs OFF: time inside a frame advances per query only, not per interpreted instruction (native code runs none)
+-        static const u64 qjit = getenv("TAK2_QUERY_CLOCK_JITTER") ? (u64)(atof(getenv("TAK2_QUERY_CLOCK_JITTER")) * kTicksPerFrame) : 0;   // deterministic per-frame time jitter (fraction of a frame): frame lengths vary like under the real clock, identically in every run
+-        u64 frac = qclock ? (qjit ? ((u64)(u32)((u32)frames_ * 2654435761u) >> 8) % qjit : 0) : (cpu_.steps - frame_steps_) * 3 / 25; if (frac >= kTicksPerFrame) frac = kTicksPerFrame - 1;
+-        u64 t = (u64)frames_ * kTicksPerFrame + tick_off_ + frac; if (t < tick_ + kMinStep) t = tick_ + kMinStep; return tick_ = t;   // every query moves time on by >= 125 us, so a game that spins on the clock to pace its frame ends the spin quickly
+-    }
++    // The clock of the game: the retraces, and at least kMinStep more at every question, so a loop that waits for a time ends. Nothing depends on the number of instructions
++    u64 now() { u64 t = (u64)frames_ * kTicksPerFrame + tick_off_; if (t < tick_ + kMinStep) t = tick_ + kMinStep; return tick_ = t; }
++    // The same for the libraries of the SDK, whose questions must not move the game's clock
++    u64 sdk_now() { return sdk_tick_ = std::max(sdk_tick_ + kMinStep, std::max(tick_, (u64)frames_ * kTicksPerFrame + tick_off_)); }
++    u64 sdk_tick_ = 0;
+     // tick_off_: a loaded state whose clock is ahead of its frame count (every state made with --fast-clock: build/port/states/L_*, ~260 s ahead, and any
+     // slot saved after loading one) keeps that lead as an offset. Without it now() could only creep by kMinStep per query until the frame count caught up
+     // (~4 minutes): the game world ran at about 1/4 speed after such a load (2026-10-12). Set by load(); the saved tick_ carries it on.
+@@ -138,7 +139,8 @@ private:
+     std::map<u32, std::vector<Thread*>> sleepq_;
+     std::deque<PendingCb> pending_cbs_;
+     bool retry_set_ = false; u32 retry_pc_ = 0; Thread* pending_switch_ = nullptr; u32 entry_pc_ = 0;
+-    u64 hle_n_ = 0;
++    u64 waits_ = 0;   // the calls of the game that let time pass, see install()
++    void note(const char* what, const std::string& name, s32 offset, u32 length, s32 result); std::string file_name(u32 fi) const;
+     bool snapshot_req_ = false, vb_direct_ = false, restore_pending_ = false, restore_direct_ = false; int restore_cur_ = 0;
+     std::unique_ptr<AxDsp> axdsp_; u32 ai_addr_ = 0, ai_len_ = 0, dsp_task_ = 0, dsp_mail_ = 0; bool ai_running_ = false, dsp_expect_cl_ = false; double ai_acc_ = 0;
+     void audio_tick(); void audio_one_tick(); void audio_pump(bool from_poll);
+diff --git a/runtime/src/reference.h b/runtime/src/reference.h
+new file mode 100644
+index 0000000..88e4e41
+--- /dev/null
++++ b/runtime/src/reference.h
+@@ -0,0 +1,125 @@
++// reference.h: what the reference writes for comparisons with the native port (--ref-out DIR). It only reads the memory of the game.
++// The files and their columns are described in reference/README.md of the port.
++#pragma once
++#include "boot.h"
++#include <algorithm>
++#include <cstdarg>
++#include <cstdio>
++#include <cstring>
++#include <deque>
++#include <map>
++#include <string>
++#include <unistd.h>
++#include <vector>
++
++class Reference {
++public:
++    // dumps: a comma-separated list of retraces, and of events with the name of a level or without ("loaded:ST1D1", "archive")
++    Reference(Game& g, const std::string& out, const std::string& env, const std::string& dumps) : g_(g), dir_(out) {
++        platform::make_dirs(dir_); platform::make_dirs(dir_ + "/dumps");
++        script_ = open("script.tsv", "retrace\tactor\tthread\tnative\targuments\tresults"); state_ = open("state.tsv", "retrace\tframe\tnow\tms\tgRandom\tparticleRandom\tswooshRandom\trand\tlevel\tx\ty\tz\tticks");
++        files_ = open("files.tsv", "retrace\twaits\twhat\tname\toffset\tlength\tresult"); events_ = open("events.tsv", "retrace\tevent\targument"); dumps_ = open("dumps.tsv", "retrace\tfile\tmemory\taram");
++        for (size_t p = 0; p < dumps.size();) { size_t q = dumps.find(',', p); if (q == std::string::npos) q = dumps.size(); if (q > p) wanted_.push_back(dumps.substr(p, q - p)); p = q + 1; }
++        load_symbols(env + "/symbols.txt"); g_.os.ref_files = files_;
++        auto prev = g_.cpu.call_hook; g_.cpu.call_hook = [this, prev](u32 target, u32 caller, int kind) { on_call(target, caller); if (prev) prev(target, caller, kind); };
++    }
++    ~Reference() {
++        for (auto& t : open_calls_) for (Call* c : t.second) c->open = false;
++        flush_calls(); FILE* f = open("sdk.tsv", "function\tcalls\tfirst retrace");
++        for (auto& [a, u] : sdk_) fprintf(f, "%s\t%llu\t%d\n", name_of(a).c_str(), (unsigned long long)u.calls, u.first);
++        g_.os.ref_files = nullptr; for (FILE* o : {f, script_, state_, files_, events_, dumps_}) fclose(o);
++    }
++    void on_retrace(int frame) {
++        const u32 gt = 0x803D525Cu, world = rd(0x80404F64u), game = rd(0x80404EDCu), tak = world ? rd(world + 0x3dc) : 0, reent = rd(0x80405458u);
++        fprintf(state_, "%d\t%d\t%u\t%u\t%08X\t%08X\t%08X\t%08X\t%d", frame, (int)rd(gt), rd(gt + 4), rd(gt + 0x18), rd(0x80405F88u), rd(0x80406058u), rd(0x8040605Cu), reent ? rd(reent + 0x58) : 0, game ? (int)rd(game + 0x118) : -1);
++        if (tak && ram(tak + 0x40)) fprintf(state_, "\t%.9g\t%.9g\t%.9g", fl(rd(tak + 0x34)), fl(rd(tak + 0x38)), fl(rd(tak + 0x3c))); else fprintf(state_, "\t-\t-\t-");
++        fprintf(state_, "\t%llu\n", (unsigned long long)g_.os.audio_ticks);
++        for (auto& w : wanted_) if (w == std::to_string(frame)) dump("f" + w);
++        if (frame % 600 == 0) for (FILE* o : {script_, state_, files_, events_}) fflush(o);
++    }
++    void event(const char* what, const std::string& arg) {
++        fprintf(events_, "%d\t%s\t%s\n", g_.os.frames(), what, arg.c_str()); calls_.push_back(Call{}); Call& c = calls_.back(); c.open = false; c.head = "#\t" + std::string(what) + "\t" + arg; c.frame = g_.os.frames(); flush_calls();
++        for (auto& w : wanted_) if (w == what || w == std::string(what) + ":" + arg) dump(std::string(what) + "_" + arg);
++    }
++
++private:
++    struct Call { bool open = true; int frame = 0; u32 ts = 0, thread = 0, r1 = 0; std::string head, args, results; };
++    struct Sdk { u64 calls = 0; int first = 0; };
++    Game& g_; std::string dir_; FILE *script_, *state_, *files_, *events_, *dumps_;
++    std::vector<std::string> wanted_; std::map<u32, std::string> names_; std::map<u32, Sdk> sdk_;
++    std::deque<Call> calls_; std::map<void*, std::vector<Call*>> open_calls_;   // calls_ keeps the order in which they began; the open ones of each thread of the console, innermost last
++    std::map<u32, std::string> natives_; std::string new_native_; int new_index_ = -1; std::string level_;
++
++    FILE* open(const char* name, const char* head) { FILE* f = fopen((dir_ + "/" + name).c_str(), "w"); if (!f) { fprintf(stderr, "reference: cannot write %s/%s\n", dir_.c_str(), name); _Exit(1); } fprintf(f, "%s\n", head); return f; }
++    u32 rd(u32 a) { return g_.mem.rd32(a); }
++    bool ram(u32 a) { return ((a >= 0x80000000u && a < 0x81800000u) || (a >= 0x7E000000u && a < 0x7EC00000u)) && g_.mem.is_ram(a); }
++    static float fl(u32 w) { float f; memcpy(&f, &w, 4); return f; }
++    void load_symbols(const std::string& path) {
++        FILE* f = fopen(path.c_str(), "r"); if (!f) { fprintf(stderr, "reference: cannot read %s\n", path.c_str()); _Exit(1); }
++        char l[600], n[400], sec[40]; unsigned a; while (fgets(l, sizeof l, f)) if (sscanf(l, "%399s = %39[^:]:0x%x;", n, sec, &a) == 3) names_[a] = n;
++        fclose(f);
++    }
++    std::string name_of(u32 a) { auto it = names_.find(a); if (it != names_.end()) return it->second; char b[16]; snprintf(b, sizeof b, "%08X", a); return b; }
++    static std::string quoted(const std::string& s) { std::string o = "\""; for (unsigned char c : s) { if (c == '"' || c == '\\') { o += '\\'; o += (char)c; } else if (c < 0x20 || c >= 0x7f) { char b[8]; snprintf(b, sizeof b, "\\x%02x", c); o += b; } else o += (char)c; } return o + "\""; }
++    // a script instance by the name and the number of its actor
++    std::string instance(u32 ts) { const u32 actor = rd(ts + 0xC8); std::string s = quoted(g_.mem.cstr(ts + 0xD0, 32)); if (ram(actor) && rd(actor + 0x80) == ts) s += "#" + std::to_string((int)rd(actor + 0x110)); return s; }
++    std::string value(u32 v, u32 type) {
++        char b[48];
++        if (type == 2) { snprintf(b, sizeof b, "%.9gf", fl(v)); return b; }
++        if (type >= 3 && type <= 5) return ram(v) ? quoted(g_.mem.cstr(v, 400)) : "null-string";
++        if (v < 0x80003100u && !(v >= 0x7E000000u && v < 0x7EC00000u)) return std::to_string((int)v);
++        if (!ram(v)) return std::to_string((int)v);
++        if (v < 0x8040E000u && v >= 0x80003100u) return "static:" + (names_.count(v) ? names_[v] : std::string("?"));
++        if (!(v & 3)) { if (const u32 ts = rd(v + 0x80); ram(ts) && !(ts & 3) && rd(ts + 0xC8) == v) return "actor:" + instance(ts);
++            if (const u32 a = rd(v + 0xC8); ram(a) && !(a & 3) && rd(a + 0x80) == v) return "instance:" + instance(v); }
++        return "address";
++    }
++    void* thread() { return g_.os.current(); }
++    // the innermost native that this thread of the console is in, if it belongs to this script thread
++    Call* running(u32 ts, u32 thr) { auto it = open_calls_.find(thread()); if (it == open_calls_.end() || it->second.empty()) return nullptr; Call* c = it->second.back(); return c->ts == ts && c->thread == thr ? c : nullptr; }
++    void flush_calls() {
++        while (!calls_.empty() && !calls_.front().open) { const Call& c = calls_.front(); if (c.head[0] == '#') fprintf(script_, "%d\t%s\n", c.frame, c.head.c_str()); else fprintf(script_, "%d\t%s\t%s\t%s\n", c.frame, c.head.c_str(), c.args.c_str(), c.results.c_str()); calls_.pop_front(); } }
++    static void add(std::string& to, const std::string& s) { if (!to.empty()) to += ", "; to += s; }
++    static bool game_code(u32 a) { return OsHle::game_code(a); }
++
++    void on_call(u32 t, u32 from) {
++        const Cpu& e = g_.cpu; const u32 r3 = e.r[3], r4 = e.r[4];
++        if (!open_calls_.empty()) if (auto it = open_calls_.find(thread()); it != open_calls_.end()) {   // a call from the interpreter's own depth or above: the natives below have returned
++            auto& v = it->second; bool closed = false; while (!v.empty() && e.r[1] >= v.back()->r1) { v.back()->open = false; v.pop_back(); closed = true; }
++            if (v.empty()) open_calls_.erase(it); if (closed) flush_calls(); }
++        if (new_index_ >= 0 && (int)rd(0x803D7120u) > new_index_) { natives_[rd(0x803D7124u + 12 * new_index_)] = new_native_; new_index_ = -1; }   // the entry that the last ts_RegisterNative made
++        if (!game_code(t)) { if (game_code(from)) { Sdk& u = sdk_[t]; if (!u.calls++) u.first = g_.os.frames(); } return; }
++        switch (t) {
++        case 0x802ABC80u: new_native_ = g_.mem.cstr(r4, 200); new_index_ = (int)rd(0x803D7120u); break;   // ts_RegisterNative(function, name, argument)
++        case 0x802AA240u: {   // AnimScript__OpCallNative(instance, thread, S32** pc)
++            const u32 th = rd(r3 + 0xF0 + 4 * r4), scr = rd(th + 0x1C), idx = rd(rd(e.r[5]) + (rd(scr + 0x38) ? 4 : 0)), hash = rd(rd(scr + 0x24) + 8 * idx);
++            auto n = natives_.find(hash); char b[40]; if (n == natives_.end()) snprintf(b, sizeof b, "?%08X", hash);
++            calls_.push_back(Call{}); Call& c = calls_.back(); c.frame = g_.os.frames(); c.ts = r3; c.thread = r4; c.r1 = e.r[1];
++            c.head = instance(r3) + "\t" + std::to_string(r4) + "\t" + (n == natives_.end() ? b : n->second) + (rd(rd(th + 0x20) + 4 * idx) ? "" : " (missing)"); open_calls_[thread()].push_back(&c); break; }
++        case 0x802AB650u: case 0x802AB6B8u: case 0x802AB73Cu:   // ts_PopInt, ts_PopFloat, ts_PopString (instance, thread)
++            if (Call* c = running(r3, r4)) { const u32 th = rd(r3 + 0xF0 + 4 * r4); const s32 sp = (s8)g_.mem.rd8(th + 8); add(c->args, sp < 0 ? "empty" : value(rd(rd(th + 0x30) + 4 * sp), g_.mem.rd8(rd(th + 0x34) + sp))); } break;
++        case 0x802AB564u: if (Call* c = running(r3, r4)) add(c->results, value(e.r[5], 1)); break;   // ts_PushInt
++        case 0x802AB5A4u: if (Call* c = running(r3, r4)) { float f = (float)e.f[1]; u32 w; memcpy(&w, &f, 4); add(c->results, value(w, 2)); } break;   // ts_PushFloat
++        case 0x80053388u: event("mode", std::to_string((int)r4)); break;               // CGameMgr__SetMode
++        case 0x800680E4u: event("change_level", std::to_string((int)r4)); break;       // CWorld__ChangeLevel
++        case 0x801AE11Cu: event("card", std::to_string((int)r4)); break;               // MemoryCard__TranslateCardResult: what a function of the CARD library returned
++        case 0x8023857Cu: event("movie", g_.mem.cstr(r4, 60)); break;                  // FmvQueue__AddMovie
++        case 0x80055E38u: event("open", g_.mem.cstr(r4, 60)); level_ = g_.mem.cstr(r4, 60); break;   // LoadingScreen__LoadLevelArchive
++        case 0x801C66FCu: event("archive", level_); break;    // VariableContext__LoadWorldDbv: called when the archive of the level is in the memory
++        case 0x80056A40u: event("loaded", level_); first_update_ = true; break;        // LoadingScreen__End
++        case 0x80066D60u: if (first_update_) { first_update_ = false; event("update", level_); } break;   // CWorld__Update, the first one of the level
++        }
++    }
++    bool first_update_ = false;
++
++    void write_sparse(const std::string& path, const std::vector<unsigned char>& b) {
++        FILE* f = fopen(path.c_str(), "wb"); if (!f) { fprintf(stderr, "reference: cannot write %s\n", path.c_str()); _Exit(1); }
++        for (size_t o = 0; o < b.size(); o += 4096) { const size_t n = std::min<size_t>(4096, b.size() - o); if (std::any_of(b.begin() + (long)o, b.begin() + (long)(o + n), [](unsigned char c) { return c != 0; })) fwrite(&b[o], 1, n, f); else fseeko(f, (off_t)n, SEEK_CUR); }
++        fflush(f); if (ftruncate(fileno(f), (off_t)b.size()) != 0) { fprintf(stderr, "reference: cannot write %s\n", path.c_str()); _Exit(1); } fclose(f);
++    }
++    void dump(const std::string& name) {
++        std::vector<unsigned char> m(0x3800000); g_.mem.read_bytes(0x7E000000u, m.data(), m.size()); const auto& a = g_.os.aram(); const std::string p = dir_ + "/dumps/" + name;
++        write_sparse(p + ".mem", m); write_sparse(p + ".aram", a);
++        fprintf(dumps_, "%d\t%s\t%016llx\t%016llx\n", g_.os.frames(), name.c_str(), (unsigned long long)hash_bytes(m.data(), m.size()), (unsigned long long)hash_bytes(a.data(), a.size())); fflush(dumps_);
++    }
++};

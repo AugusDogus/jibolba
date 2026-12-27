@@ -1,0 +1,13 @@
+# The tapes of the reference: what record.sh presses and what run.sh writes. One tape a line, fields between bars:
+#   name | last retrace | memory images | level and retrace of the warp | random input SEED:FIRST RETRACE | presses RETRACE:BUTTON:HOW LONG
+# Retraces count from the start of the program. Images: a retrace, or an event (archive, loaded, update) of a level: README.md.
+# The way: 350 the legal text ends, 520/560 "continue without save", 592 the title loads, 624 its first picture, 800 START, 960 New Adventure, 1190 "continue without save", 1228 ST1N1 loads.
+boot | 1600 | archive:Intro,loaded:Intro,update:Intro,300,1000,1500 | | | 520:DOWN:4 560:A:4
+menu | 3400 | 1000,1600,2200,3400 | | | 520:DOWN:4 560:A:4 800:START:4 900:RIGHT:4 960:A:4 1220:B:4 1360:DOWN:4 1440:A:4 1560:DOWN:4 1620:DOWN:4 1700:B:4 1860:DOWN:4 1890:RIGHT:4 1920:RIGHT:4 1950:A:4 2060:LEFT:20 2100:DOWN:4 2160:RIGHT:20 2200:DOWN:4 2280:B:4 2420:DOWN:4 2460:RIGHT:4 2500:A:4 2960:DOWN:4 3000:A:4
+newgame | 6000 | archive:ST1N1,loaded:ST1N1,update:ST1N1,2000,3000,4500,6000 | | 1:1600 | 520:DOWN:4 560:A:4 800:START:4 960:A:4 1130:DOWN:4 1190:A:4
+ST1D1 | 6000 | archive:ST1D1,loaded:ST1D1,update:ST1D1,2000,3000,4500,6000 | ST1D1 1500 | 2:1600 | 520:DOWN:4 560:A:4 800:START:4 960:A:4 1130:DOWN:4 1190:A:4
+ST1N1 | 6000 | archive:ST1N1,loaded:ST1N1,update:ST1N1,2000,3000,4500,6000 | ST1N1 1500 | 3:1600 | 520:DOWN:4 560:A:4 800:START:4 960:A:4 1130:DOWN:4 1190:A:4
+ST1RR2 | 6000 | archive:ST1RR2,loaded:ST1RR2,update:ST1RR2,2000,3000,4500,6000 | ST1RR2 1500 | 2:1600 | 520:DOWN:4 560:A:4 800:START:4 960:A:4 1130:DOWN:4 1190:A:4
+ST2RAA | 6000 | archive:ST2RAA,loaded:ST2RAA,update:ST2RAA,2000,3000,4500,6000 | ST2RAA 1500 | 2:1600 | 520:DOWN:4 560:A:4 800:START:4 960:A:4 1130:DOWN:4 1190:A:4
+ST2MJINT | 8000 | archive:ST2MJINT,loaded:ST2MJINT,update:ST2MJINT,2000,3000,5000,8000 | ST2MJINT 1500 | 1:1600 | 520:DOWN:4 560:A:4 800:START:4 960:A:4 1130:DOWN:4 1190:A:4
+DRMFORT | 8000 | archive:DRMFORT,loaded:DRMFORT,update:DRMFORT,2000,3000,4500,8000 | DRMFORT 1500 | 2:1600 | 520:DOWN:4 560:A:4 800:START:4 960:A:4 1130:DOWN:4 1190:A:4
