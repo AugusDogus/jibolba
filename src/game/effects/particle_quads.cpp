@@ -73,6 +73,7 @@ extern "C" int Particle__AddQuad(Particle* p, int options, S32* next, int hidden
         }
     }
     *next += 4;
+    BETWEEN(Quad(p, &quad[0].x, 1));
     return 1;
 }
 
@@ -251,7 +252,9 @@ extern "C" void ParticleMgr__DrawIndexedQuads(int first, int count)
 {
 #if __GNUC__ >= 3
     // Only the vertices of this call: the graphics library copies all that it is told of.
+    BETWEEN(Stream(&gParticleSystem.quadPos[first].x, count));
     SET_ARRAY(9, gParticleSystem.quadPos + first, count * sizeof(Vec3f), sizeof(Vec3f));            // GX_VA_POS
+    BETWEEN(ArraySet(kBetween_Vertices));
     SET_ARRAY(11, gParticleSystem.quadColor + (first >> 2), (count >> 2) * sizeof(U32), sizeof(U32));   // GX_VA_CLR0
     SET_ARRAY(13, gParticleSystem.quadTexCoord, 4 * sizeof(Vec2f), sizeof(Vec2f));                  // GX_VA_TEX0
     first = 0;

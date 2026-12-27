@@ -3,6 +3,7 @@
 #include "game/array.h"
 #include "game/gfx.h"
 #include "game/gx.h"
+#include "port/between.h"
 
 // Bits of VertexBuffer::mask.
 enum { kVertex_Color = 1, kVertex_Normal = 2, kVertex_Color2 = 4 };
@@ -163,12 +164,18 @@ extern "C" void ProcModel__DrawWithTextureMatrices(ProcModel* self, const Mtx44*
     MatrixStack__Push();
     MatrixStack__Select(kMatrixStack_Model);
     MatrixStack__Push();
+#if __GNUC__ >= 3
+    if (view == &gViewMatrix) BETWEEN(Place(self, &world->m[0][0]));
+    else BETWEEN(PlaceOnScreen());
+#endif
     MatrixStack__Load(&modelView);
     int channel = 0;
     if (RenderState__Get(kRenderState_Lighting) == 1 && (v->mask & kVertex_Normal)) channel = kChannel_Lit;
     if (v->mask & kVertex_Color) channel |= kChannel_VertexColors;
     Gfx__SetMaterialChannel(gGfxContext, channel, &gProcModelColor);
+    BETWEEN(Vertices(v, v->data, v->count, v->arrayStride));
     SET_ARRAY(GX_VA_POS, v->data + firstVertex * v->arrayStride, SizeFrom(v, firstVertex, 0), GetStride(v));
+    BETWEEN(ArraySet(kBetween_Vertices));
     if (HasMember(v->normalOffset)) SET_ARRAY(GX_VA_NRM, v->data + firstVertex * v->arrayStride + v->normalOffset, SizeFrom(v, firstVertex, v->normalOffset), GetStride(v));
     if (HasMember(v->colorOffset)) SET_ARRAY(GX_VA_CLR0, v->data + firstVertex * v->arrayStride + v->colorOffset, SizeFrom(v, firstVertex, v->colorOffset), GetStride(v));
     U32 layers = self->layerCount == -1 ? v->texCoordCount : self->layerCount;
@@ -178,6 +185,7 @@ extern "C" void ProcModel__DrawWithTextureMatrices(ProcModel* self, const Mtx44*
             TextureStageState__SelectStage(0);
             MatrixStack__Select(kMatrixStack_Texture);
             MatrixStack__Load(&texture[i]);
+            BETWEEN(TextureLoaded(self, i, &texture[i].m[0][0]));
             RenderState__Change(kRenderState_BlendMode, self->geometry->blend[i]);
             TexBind__SetWrap(self->geometry->textures[i], self->geometry->wrapS[i], self->geometry->wrapT[i], 0);
             TexBind__SetFilter(self->geometry->textures[i], self->geometry->filter[i], 0);

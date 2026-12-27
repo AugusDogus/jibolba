@@ -301,6 +301,7 @@ extern "C" void SceneLights__RenderProjectedLight(SceneLight* light, Scene* scen
     MatrixStack__Push();
     MatrixStack__MultMatrix(&light->projection->mtx);
     MatrixStack__MultMatrix(&light->view->mtx);
+    BETWEEN(BeginProjector(0, &MatrixStack__GetTop(kMatrixStack_Texture)->m[0][0]));
     for (int i = 0; i < 8; i++) gFrustumCorners[i] = light->world->mtx.Transform(light->frustum->frustum.corners[i]);
     // near side
     DebugDraw__QueueLine(&gFrustumCorners[0], &gFrustumCorners[1], &frustumColor);

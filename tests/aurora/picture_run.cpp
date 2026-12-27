@@ -4,6 +4,7 @@
 //                           time, f and the retrace in which each ends. The console shows a picture 2 or more retraces after its end
 //   --level LEVEL           starts in this level instead of with the title
 //   --goto LEVEL RETRACE    changes to a level at this retrace, as the reference does
+//   --60                    with the pictures in between (sdk/gx_between.h): of a wanted picture also f01234b.ppm, the one before it
 //   --size WIDTH HEIGHT     of the pictures, default 640 480
 //   --cache FOLDER          for compiled pipelines; must exist
 // place_run is the same with the logged units of the game (tests/scripts), for comparisons with the reference (places.py): state.tsv has all random numbers, and
@@ -16,6 +17,7 @@
 #include "game/world.h"
 #include "probe/unit_order.h"
 #include "sdk/dvd.h"
+#include "sdk/gx_between.h"
 #include "sdk/gx_main.h"
 #include "sdk/null_functions.h"
 #include "sdk/os_thread.h"
@@ -45,7 +47,8 @@ std::string sOut;
 struct Shots { int first, last; bool all; };
 std::vector<Shots> sShots;
 InputTape sTape;
-int sPictures;
+int sPictures, sBetween;
+bool sSixty;
 
 [[noreturn]] void Fail(const std::string& why) { fprintf(stderr, "picture_run: %s\n", why.c_str()); _exit(2); }
 
@@ -77,10 +80,10 @@ int FindLevel(const char* name)
     return level;
 }
 
-void Write(const gx_main::Picture& picture, int retrace)
+void Write(const gx_main::Picture& picture, int retrace, const char* which = "")
 {
     char name[32];
-    snprintf(name, sizeof(name), "/f%05d.ppm", retrace);
+    snprintf(name, sizeof(name), "/f%05d%s.ppm", retrace, which);
     FILE* out = fopen((sOut + name).c_str(), "wb");
     if (!out) Fail(sOut + name + " cannot be written. The folder has to be there.");
     fprintf(out, "P6\n%u %u\n255\n", picture.width, picture.height);
@@ -117,6 +120,22 @@ int Wanted()
 void OnEndPicture()
 {
     int number = Wanted();
+    static bool keeps;                      // not yet in the first picture
+    if (keeps) {
+        bool between = gx_between::End();
+        if (between) {
+            sBetween++;
+            if (!gx_main::BeginPicture()) Fail("a picture was not begun");
+            gx_between::SendBetween();
+            if (number >= 0) {
+                gx_main::Picture picture;
+                if (!gx_main::EndPictureAndRead(&picture)) Fail("a picture could not be read");
+                Write(picture, number, "b");
+            } else gx_main::EndPicture();
+        }
+        if (!gx_main::BeginPicture()) Fail("a picture was not begun");
+        gx_between::SendReal();
+    }
     if (number >= 0) {
         gx_main::Picture picture;
         if (!gx_main::EndPictureAndRead(&picture)) Fail("a picture could not be read");
@@ -131,7 +150,9 @@ void OnEndPicture()
         wall = w;
         cpu = c;
     }
-    if (!gx_main::BeginPicture()) Fail("a picture was not begun");
+    keeps = sSixty;
+    if (keeps) gx_between::Begin();
+    else if (!gx_main::BeginPicture()) Fail("a picture was not begun");
 }
 
 void OnRetrace()
@@ -150,7 +171,7 @@ void OnRetrace()
     }
     if (gRetraces == sLast) {
         NullFunctions__Report();
-        printf("finished after %d pictures\n", sPictures);
+        printf("finished after %d pictures, %d in between\n", sPictures, sBetween);
         fflush(stdout);
         EndState();
         _exit(0);
@@ -180,6 +201,7 @@ int main(int argc, char** argv)
         if (a == "--level") sStart = next();
         else if (a == "--goto") { sLevel = next(); sWarp = atoi(next()); }
         else if (a == "--size") { settings.width = atoi(next()); settings.height = atoi(next()); }
+        else if (a == "--60") sSixty = true;
         else if (a == "--cache") settings.folder = next();
         else if (a == "--shots") AddShots(next());
 #ifdef WITH_SCRIPT_LOG

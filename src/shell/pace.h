@@ -6,6 +6,8 @@
 //
 // The game draws a picture right after a retrace and then waits for two more. The picture is handed to the drawing thread before that wait, and shown a certain time
 // after the retrace it began with: just so much later that nearly every picture is ready by then. That time follows what the last seconds have needed.
+//
+// With 60 pictures (the setting "framerate") each one of the game waits for one retrace more, and the picture in between (sdk/gx_between.h) is shown before it.
 #include <stdio.h>
 
 namespace pace {
@@ -14,6 +16,7 @@ void Start();
 
 struct Counts {
     long long pictures;         // shown so far
+    long long between;          // of these, in between two pictures of the game
     long long late;             // of these, more than a millisecond after their time
     long long lost;             // time that the game stood still because the computer was too slow, in nanoseconds
     long long rested;           // and because nobody could see it

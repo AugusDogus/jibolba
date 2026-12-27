@@ -2,6 +2,7 @@
 #include "game/functions.h"
 #include "game/gfx.h"
 #include "game/light.h"
+#include "port/between.h"
 
 const int kLightSlots = 4;
 // Directional lights are put this far away.
@@ -93,6 +94,7 @@ extern "C" void HwLight__LoadLevelLight(int slot, Light* light, float attenuatio
     }
     gHwLightMask |= 1 << slot;
     GXLoadLightObjImm(&obj, 1 << slot);
+    BETWEEN(LightLoaded(light->type != kLight_Point));
 }
 
 // Marks the slots from `slot` on as unused.
@@ -156,6 +158,7 @@ extern "C" void HwLight__LoadActive()
             }
             }
             GXLoadLightObjImm(&obj, 1 << i);
+            BETWEEN(LightLoaded(1));
         }
     }
     SceneLights__ClearChanged();

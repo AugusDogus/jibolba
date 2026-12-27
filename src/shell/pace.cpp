@@ -1,4 +1,7 @@
 #include "pace.h"
+#include "options/options.h"
+#include "overlay.h"
+#include "sdk/gx_between.h"
 #include "sdk/gx_main.h"
 #include "sdk/os_thread.h"
 #include "sdk/os_time.h"
@@ -8,6 +11,7 @@
 #include <algorithm>
 #include <chrono>
 #include <deque>
+#include <string.h>
 
 namespace {
 constexpr long long kSecond = 1000000000, kMillisecond = 1000000;
@@ -21,7 +25,10 @@ long long sStart;                       // when retrace 0 was
 long long sBegan;                       // the retrace after which the present picture began
 long long sLastUpdate;
 long long sDelay = 8 * kMillisecond;
-std::deque<long long> sWaiting;         // when the pictures began that are not shown yet
+std::deque<long long> sWaiting;         // for each picture that is not shown yet: the retrace from which sDelay counts
+bool sSixty;
+bool sKeeps;                            // the commands of the present picture are kept, and no picture is open
+long long sBetweenTakes = 4 * kMillisecond;     // to send a picture in between
 bool sHandedOver;                       // the present picture, before the game waited for its retraces
 FILE* sLog;
 pace::Counts sCounts;
@@ -82,17 +89,43 @@ void Learn()
         sWaiting.pop_front();
         sDelay = std::clamp(std::max(sDelay - sDelay / 160, needed), 0ll, kMostDelay);
         sCounts.pictures++;
+        overlay::Count(p.shown);
         if (p.shown - p.due > kMillisecond) sCounts.late++;
         if (sLog) fprintf(sLog, "%.3f %.3f %.3f %.3f\n", p.due / 1e6, p.ready / 1e6, p.shown / 1e6, sDelay / 1e6);
     }
 }
 
+void Show(long long retrace)
+{
+    sWaiting.push_back(retrace);
+    if (Vi__Shown().black) gx_main::Blacken();
+    overlay::Draw();
+    gx_main::EndPictureAt(retrace + sDelay);
+}
+
 void HandOver()
 {
     Learn();
-    sWaiting.push_back(TimeOf(sBegan));
-    gx_main::EndPictureAt(TimeOf(sBegan) + sDelay);
-    Begin();
+    if (!sKeeps) Show(TimeOf(sBegan));
+    else {
+        bool between = gx_between::End();
+        // Not at the cost of the game's own picture, if the computer is behind.
+        if (between && Now() + sBetweenTakes < TimeOf(sBegan) + kMostDelay + kRetrace / 2) {
+            long long from = Now();
+            Begin();
+            gx_between::SendBetween();
+            Show(TimeOf(sBegan));
+            sBetweenTakes += (Now() - from - sBetweenTakes) / 16;
+            sCounts.between++;
+        }
+        Begin();
+        gx_between::SendReal();
+        Show(TimeOf(sBegan) + kRetrace);
+    }
+    if (sSixty && !sKeeps) gx_between::Forget();
+    sKeeps = sSixty;
+    if (sKeeps) gx_between::Begin();
+    else Begin();
 }
 
 void OnPictureDrawn()
@@ -116,6 +149,8 @@ namespace pace {
 void Start()
 {
     sStart = sLastUpdate = Now();
+    options::Provide("framerate", [](const char* value) { sSixty = !strcmp(value, "60"); });
+    overlay::Start();
     gWaitForDueTime = [] { Threads__OnHostStack(WaitForRetrace); };
     Threads__OnPoll(Poll);
     gx_main::OnPictureDrawn(OnPictureDrawn);

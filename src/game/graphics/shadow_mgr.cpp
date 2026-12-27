@@ -281,6 +281,7 @@ extern "C" void ShadowMgr__RenderShadowTextures(Shadow* s)
         Matrix__LookAt(&eye, &s->instance->center, &kUpVector, &gViewMatrix);
         COPY_MTX(s->matrices[i]->mtx, gViewMatrix);
         gInstanceMatrix.Mul(s->instance->mtx, gViewMatrix);
+        BETWEEN(BeginView(s->matrices[i], &gViewMatrix.m[0][0], 0));
         MatrixStack__Select(kMatrixStack_Projection);
         MatrixStack__Load(&s->projections[i]->mtx);
         TextureMgr__BindRenderTarget(0, s->textures[i], 1);
@@ -297,6 +298,7 @@ extern "C" void ShadowMgr__RenderShadowTextures(Shadow* s)
 #if __GNUC__ >= 3
         Model__DrawBatches(model, &s->instance->mtx, s->instance->colors[lod], s->instance->skeleton);
         TexBind__CopyFramebuffer();
+        BETWEEN(EndView());
 #else
         CopyFramebuffer(DrawModelBatches(model, &s->instance->mtx, s->instance->colors[lod], s->instance->skeleton));
 #endif
@@ -366,6 +368,7 @@ extern "C" void ShadowMgr__ProjectShadows(Scene* scene)
             SetFromMtx34(projection, lightProjection);
             MatrixStack__MultMatrix(&projection);
             MatrixStack__MultMatrix(&s->matrices[i]->mtx);
+            BETWEEN(BeginProjector(s->matrices[i], &MatrixStack__GetTop(kMatrixStack_Texture)->m[0][0]));
             Mtx44 lightToWorld;
             Matrix__InvertAffine(&s->matrices[i]->mtx, &lightToWorld);
             Frustum__TransformToWorld(&s->frustums[i]->frustum, &lightToWorld);

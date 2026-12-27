@@ -152,6 +152,7 @@ extern "C" void EffectHandle__DrawAll()
                     if (q->texture == texture && (int)(q->flags & kQuadAdditive) == additive) {
                         q->flags |= kQuadSkip;
                         *(QuadPos*)&VERTEX_POS[n] = *q->pos;
+                        BETWEEN(Quad((const void*)(AddrBits)q->id, &VERTEX_POS[n].x, 0));
                         if (q->texture) *(QuadTexCoord*)&VERTEX_TEXCOORD[n] = *q->texCoord;
                         if (q->flags & kQuadOneColor) {
                             *(U32*)&VERTEX_COLOR[n] = q->colors->c[0];

@@ -9,6 +9,7 @@
 #include "game/scene.h"
 #include "game/texture.h"
 #include "game/inline/placement_new.h"
+#include "port/between.h"
 
 Color gModelMaterialColor = { 255, 255, 255, 255 };        // material colour of the models
 U32 gDebugLineCount = 0;                       // lines queued
@@ -116,9 +117,11 @@ void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skelet
     gModelToView = *mtx * gViewMatrix;
     if (shadow) {
         if (flags & kModelSkinned) return;
+        BETWEEN(Place(gDrawnInstance, &mtx->m[0][0]));
         if (flags & kModelReceivesShadow) Model__DrawShadowedBatches(model, &gModelToView);
         return;
     }
+    BETWEEN(Place(gDrawnInstance, &mtx->m[0][0]));
     Profiler__Start(PROFILE_RENDER_IMMEDIATE);
     if ((flags & kModelLit) && !(gDrawnInstance->flags & kInstanceUnlit)) {
         if (LightingEnabled()) channel |= kChannel_Lit;
@@ -150,13 +153,18 @@ void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skelet
             }
             bone++;
         }
+        BETWEEN(Bones(&skeleton->bones->world.m[0][0], sizeof(Bone), skeleton->boneCount, &skeleton->defs->start.x, sizeof(BoneDef),
+                      flags & kModelEnvironmentMap ? &gEnvironmentMatrix.m[0][0] : 0));
         DCFlushRangeNoSync(positions, skeleton->boneCount * sizeof(GXMtx));
         DCFlushRange(normals, skeleton->boneCount * sizeof(GXNormalMtx));
         SET_ARRAY(GX_POS_MTX_ARRAY, positions, skeleton->boneCount * sizeof(GXMtx), sizeof(GXMtx));
+        BETWEEN(ArraySet(kBetween_BonePositions));
         SET_ARRAY(GX_NRM_MTX_ARRAY, normals, skeleton->boneCount * sizeof(GXNormalMtx), sizeof(GXNormalMtx));
+        BETWEEN(ArraySet(kBetween_BoneNormals));
         if (flags & kModelEnvironmentMap) {
             DCFlushRange(environment, skeleton->boneCount * sizeof(GXMtx));
             SET_ARRAY(GX_TEX_MTX_ARRAY, environment, skeleton->boneCount * sizeof(GXMtx), sizeof(GXMtx));
+            BETWEEN(ArraySet(kBetween_BoneEnvironment));
         }
     } else {
         MatrixStack__Select(kMatrixStack_Model);

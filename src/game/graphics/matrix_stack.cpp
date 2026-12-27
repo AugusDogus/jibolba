@@ -1,6 +1,7 @@
 // The three matrix stacks (projection, model, texture): changes of the current matrix and its transfer to GX, viewports.
 #include "game/functions.h"
 #include "game/gfx.h"
+#include "port/between.h"
 
 extern "C" {
 void GXLoadPosMtxImm(F32 (*m)[4], int id);
@@ -189,6 +190,7 @@ extern "C" void MatrixStack__Upload()
         Transpose(m);
         Matrix__ToGXMtx(&m, gx);
         GXLoadNrmMtxImm(gx, GX_PNMTX0);
+        BETWEEN(ModelLoaded(&gMatrixStacks[kMatrixStack_Model].top->m[0][0]));
     } else if (stack == kMatrixStack_Texture) {
         Matrix__ToGXMtx(gMatrixStacks[kMatrixStack_Texture].top, gx);
         GXLoadTexMtxImm(gx, kGXTextureMatrixIds[TextureStageState__GetCurrentStage()], GX_MTX3x4);

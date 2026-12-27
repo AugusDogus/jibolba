@@ -117,6 +117,13 @@ void EndPictureAt(long long due)
     aurora_end_frame();
 }
 
+void Blacken()
+{
+    const GXColor black = { 0, 0, 0, 255 };
+    GXClear(GX_TRUE, GX_TRUE, GX_TRUE, black, 0xFFFFFF);
+    GXCopyDisp(nullptr, GX_FALSE);
+}
+
 std::vector<Shown> TakeShown()
 {
     std::lock_guard lock(sShownMutex);

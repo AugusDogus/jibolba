@@ -187,7 +187,9 @@ void VertexStream__Draw(int primitive, int first, int count)
     }
     gGfxContext->Load(tev);
 #if __GNUC__ >= 3
+    if (gPositionStream.stride8 == sizeof(Vec3f)) BETWEEN(Stream((const float*)gPositionStream.data + first * 3, count));
     SetStream(GX_VA_POS, &gPositionStream, first, count);
+    BETWEEN(ArraySet(kBetween_Vertices));
     if (arrays & kNormal) SetStream(GX_VA_NRM, &gNormalStream, first, count);
     if (arrays & kColor) SetStream(GX_VA_CLR0, &gColorStream, first, count);
     if (arrays & kTexCoord0) SetStream(GX_VA_TEX0, &gTexCoordStreams[0], first, count);

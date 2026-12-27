@@ -2,6 +2,7 @@
 // The window that shows the pictures, and what the system says about it. Everything here belongs to the first thread of the program, on the stack that the
 // system gave it (Threads__OnHostStack). No type of SDL or Aurora is needed to include this file.
 #include "sdk/gx_main.h"
+#include <string>
 union SDL_Event;
 
 namespace window {
@@ -22,4 +23,8 @@ void OnQuit(void (*function)());                    // the player closes the win
 bool IsResting();
 void Rest();                                        // waits, with Update, until the window can be seen again
 void OnRest(void (*function)(bool rests));          // for the sound device and the motors
+
+// For tests: does something to the window as the player or the system would, so many milliseconds from now, also while the game rests. false: not one of
+// full-screen (the key), minimize, restore, hide, show, background, foreground (as a phone tells it), close, 800x600 (any size).
+bool Act(const std::string& what, int milliseconds = 0);
 }

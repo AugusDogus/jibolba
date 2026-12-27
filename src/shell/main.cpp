@@ -7,6 +7,8 @@
 //   --tape FILE             plays recorded input (sdk/input_tape.h) in place of the controllers
 //   --level LEVEL           starts in this level instead of with the title
 //   --goto LEVEL RETRACE    changes to a level at this retrace
+//   --state FILE            a line of state for each retrace, as tape_run writes it
+//   --at RETRACE ACTION     something happens to the window (window::Act): 800x600, full-screen, hide+1500+show (with 1500 ms in between), ...
 //   --until RETRACE         ends there, and prints how the pictures and the sound came
 //   --pace-log FILE         a line for each picture (pace.h)
 #include "game/functions.h"
@@ -14,6 +16,7 @@
 #include "game/world.h"
 #include "data/chunk_converter.h"
 #include "input.h"
+#include "options/options.h"
 #include "pace.h"
 #include "probe/unit_order.h"
 #include "sdk/ai.h"
@@ -25,6 +28,7 @@
 #include "sound_device.h"
 #include "start/app.h"
 #include "tests/tape/sound_file.h"
+#include "tests/tape/state_line.h"
 #include "window.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,6 +45,9 @@ int sWarp = -1, sLast = -1;
 InputTape sTape;
 bool sInput;
 FILE* sLog;
+FILE* sState;
+struct Action { int retrace; std::string what; };
+std::vector<Action> sActions;
 
 [[noreturn]] void Fail(const std::string& why)
 {
@@ -63,6 +70,7 @@ void CloseAll()
     window::Close();
     if (!SoundFile__Close()) fprintf(stderr, "The file of --sound-file could not be written to its end.\n");
     if (sLog) fclose(sLog);
+    if (sState) fclose(sState);
 }
 [[noreturn]] void Quit()
 {
@@ -82,8 +90,31 @@ void OnDamage(const char* message)
     });
 }
 
+FILE* OpenForWriting(const char* name)
+{
+    FILE* file = fopen(name, "w");
+    if (!file) Fail(std::string(name) + " cannot be written.");
+    setvbuf(file, 0, _IOLBF, 0x10000);
+    return file;
+}
+
+// "hide+1500+show"
+void Act(const std::string& what)
+{
+    int milliseconds = 0;
+    for (size_t at = 0; at < what.size(); ) {
+        size_t end = std::min(what.find('+', at), what.size());
+        std::string word = what.substr(at, end - at);
+        if (word.find_first_not_of("0123456789") == std::string::npos) milliseconds += atoi(word.c_str());
+        else if (!window::Act(word, milliseconds)) Fail("Nothing called " + word + " can happen to the window.");
+        at = end + 1;
+    }
+}
+
 void OnRetrace()
 {
+    if (sState) StateLine__Write(sState);
+    for (const Action& a : sActions) if (gRetraces == a.retrace) Act(a.what);
     if (gGame && !gWorld && sStart) gGame->setup.state = SETUP_LEVEL;
     if (gRetraces == sWarp) {
         if (!gWorld) Fail("there is no world yet at the retrace of --goto");
@@ -94,7 +125,7 @@ void OnRetrace()
     }
     if (gRetraces == sLast) {
         pace::Counts c = pace::Read();
-        printf("%lld pictures, %lld late, delay %.1f ms, %.1f ms lost, %.1f ms at rest\n", c.pictures, c.late, c.delay, c.lost / 1e6, c.rested / 1e6);
+        printf("%lld pictures, %lld in between, %lld late, delay %.1f ms, %.1f ms lost, %.1f ms at rest\n", c.pictures, c.between, c.late, c.delay, c.lost / 1e6, c.rested / 1e6);
         SoundQueue::Counts s = sound::Read();
         printf("%.1f s of sound, %d gaps, %d ticks left out, %.1f ms wait, %.1f ms shall, speed %.4f\n", (double)s.played / SoundQueue::kPairsPerSecond, s.gaps, s.dropped, s.waiting * 1000, s.aim * 1000, s.speed);
         Threads__OnHostStack(Quit);
@@ -127,7 +158,9 @@ int main(int argc, char** argv)
         else if (a == "--level") sStart = next();
         else if (a == "--goto") { sLevel = next(); sWarp = atoi(next()); }
         else if (a == "--until") sLast = atoi(next());
-        else if (a == "--pace-log") { sLog = fopen(next(), "w"); if (!sLog) Fail(options[i] + " cannot be written."); }
+        else if (a == "--pace-log") sLog = OpenForWriting(next());
+        else if (a == "--state") { sState = OpenForWriting(next()); fputs(STATE_LINE_HEAD "\n", sState); }
+        else if (a == "--at") { int retrace = atoi(next()); sActions.push_back({ retrace, next() }); }
         else Fail("The option " + a + " is not known. --help lists them all.");
     }
     int width = 640, height = 480;
@@ -160,6 +193,8 @@ int main(int argc, char** argv)
         window::OnEvent(sound::OnEvent);
         window::OnRest(sound::Rest);
     }
+    options::Load("framerate", app::PlayerSettings().Get("framerate").c_str());
+    options::Load("show_fps", app::PlayerSettings().Get("show_fps").c_str());
     pace::Log(sLog);
     pace::Start();
     Retrace__On(kRetraceTest, OnRetrace);

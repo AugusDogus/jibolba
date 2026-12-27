@@ -8,6 +8,7 @@
 #include "game/light.h"
 #include "game/model.h"
 #include "game/scene.h"
+#include "port/between.h"
 
 // Scene::overlayFlags
 enum {
@@ -123,6 +124,7 @@ extern "C" void Scene__Render(Scene* scene, int keepCamera)
     gSceneMgr.current = scene;
     gViewMatrix = *scene->camera;
     gCameraToWorld = *cameraToWorld;
+    BETWEEN(BeginView(scene, &gViewMatrix.m[0][0], 1));
     if (gFrameHooks[kFrameHook_BeforeScene].enabled) gFrameHooks[kFrameHook_BeforeScene].func(gFrameHooks[kFrameHook_BeforeScene].arg);
     View* view = &scene->view;
     View__Apply(view);
@@ -184,6 +186,7 @@ extern "C" void Scene__Render(Scene* scene, int keepCamera)
         SceneTree__DebugDrawBounds((SceneNode*)(void*)scene->root);
     }
     SceneTree__SetFrustum(scene->root, 0);
+    BETWEEN(EndView());
 }
 
 // Dropped by the linker of the original, which kept its constants. The code is a guess.
@@ -351,6 +354,7 @@ extern "C" void Scene__RenderBucketCulled(Scene* scene, int bucket, const Frustu
                 MatrixStack__Select(kMatrixStack_Texture);
                 MatrixStack__Push();
                 MatrixStack__MultMatrix(&instance->mtx);
+                BETWEEN(ProjectorLoaded(instance, &instance->mtx.m[0][0]));
             }
             RenderInstance__Draw(instance, ViewDepth(instance));
             if (ProjectedTexture__IsActive()) {

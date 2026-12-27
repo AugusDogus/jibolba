@@ -34,6 +34,8 @@
 #             volumes and the reverb without the game (tests/sound/voice_test.cpp); and what waits between the game and
 #             the sound device, with clocks, delays and speeds that differ
 #   options   not in m1, needs a graphics card, no window: every page of the Options menu and every value on it, from the main menu and from the pause menu
+#   window    not in m1, needs a graphics card, the reference, bwrap and KWin: the player's program on a desktop that nobody sees, with everything that can happen
+#             to its window, has to take the course of tape_run; and the pictures in between (tests/shell/between.py)
 #   input     not in m1, needs SDL and bwrap: controllers, keyboard, touch screen and motors, with devices that only exist in SDL, by themselves and through the menus
 #             (tests/input/check.sh)
 #   m1        all of the above but those that say "not in m1": what milestone 1 of the port has to reach. The same without a part
@@ -241,6 +243,7 @@ options() {
     { cmake -S . -B build/native/san -G Ninja -DJIBOLBA_SANITIZE=ON && cmake --build build/native/san -j "$J" --target options_run; } > "$o" 2>&1 || { grep -E 'CMake Error|error:|undefined' -A3 "$o" | clean | cut -c1-240 | head -20; return 1; }
     tests/options/check.sh "$ISO" "$L/options"
 }
+window() { build_one opt && iso && reference && TAK2_ISO=$ISO JOBS=$J tests/shell/check.sh; }
 input() { build_one san && build_one opt && iso && TAK2_ISO=$ISO tests/input/check.sh; }
 program() { build_one opt && iso && tests/start/program.sh build/native/opt/jibolba "$ISO"; }
 stubs() { JOBS=$J tools/stubs --prototypes | sed "s/; not used by a unit:.*//"; return "${PIPESTATUS[0]}"; }
@@ -261,7 +264,7 @@ MORE="options pictures sound input program"
 [ $# -gt 0 ] && [ "$*" != m1 ] || set -- $PARTS
 fail=0 table=
 for part in "$@"; do
-    case " $PARTS quick $MORE " in *" $part "*) f=$part;; *) echo "check: no part $part ($PARTS m1 quick $MORE)"; exit 2;; esac
+    case " $PARTS quick $MORE window " in *" $part "*) f=$part;; *) echo "check: no part $part ($PARTS m1 quick $MORE window)"; exit 2;; esac
     [ $part != source ] || f=source_
     s=$(date +%s); echo "== $part"
     if $f; then w=good; else w=BAD; fail=1; fi

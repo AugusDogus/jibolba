@@ -10,6 +10,7 @@
 #include "game/texture.h"
 #include "math/geom.h"
 #include "math/mtx.h"
+#include "port/between.h"
 
 // Keywords of chunk 0x209
 enum InstanceKeyword {
@@ -393,9 +394,10 @@ void RenderInstance__Draw(Instance* self, float distance)
                 if (self->textureAnim) TextureAnim__Apply(self->textureAnim);
                 TextureStageState__SelectStage(0);
                 MatrixStack__Select(kMatrixStack_Texture);
-                if (self->textureAnim && (self->textureAnim->flags & kTextureAnim_HasUv))
+                if (self->textureAnim && (self->textureAnim->flags & kTextureAnim_HasUv)) {
                     MatrixStack__Load(TextureAnim__GetMatrix(self->textureAnim));
-                else
+                    BETWEEN(TextureLoaded(self, 0, &TextureAnim__GetMatrix(self->textureAnim)->m[0][0]));
+                } else
                     MatrixStack__LoadIdentity();
                 if (self->state & kInstanceAdditive) {
                     RenderState__Change(kRenderState_BlendMode, kBlend_Add);

@@ -3,10 +3,12 @@
 #include <aurora/event.h>
 #include <aurora/gfx.h>
 #include <aurora/gfx.hpp>
+#include <aurora/input.hpp>
 #include <aurora/webgpu.hpp>
 #include <SDL3/SDL.h>
 #include <atomic>
 #include <stdio.h>
+#include <string.h>
 #include <vector>
 
 namespace {
@@ -17,7 +19,10 @@ void (*sOnQuit)();
 void (*sOnFullScreen)(bool);
 std::atomic<bool> sBackground;          // of a phone or a console
 bool sAuroraPaused;
+bool sIsWayland;                        // it does not say "minimized", only "nothing of the window can be seen now"
 bool sResting;                          // as the others were told
+struct Action { Uint64 time; std::string what; };
+std::vector<Action> sActions;
 
 // A picture without tearing needs a place where the next one can wait. "Mailbox" replaces the one that waits, so the drawing thread never stands still, not even
 // when nobody takes pictures from a covered window. Without it the pictures queue up for the screen ("fifo").
@@ -61,6 +66,39 @@ void Handle(const SDL_Event& event)
     for (auto function : sOnEvent) function(event);
 }
 
+void Push(Uint32 type, SDL_Scancode key = SDL_SCANCODE_UNKNOWN)
+{
+    SDL_Event event = {};
+    event.type = type;
+    event.window.windowID = SDL_GetWindowID(sWindow);
+    if (key) { event.key.scancode = key; event.key.down = true; }
+    SDL_PushEvent(&event);
+}
+bool Do(const std::string& what, bool now)
+{
+    int width, height;
+    if (what == "full-screen") { if (now) Push(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F11); }
+    else if (what == "minimize") { if (now) SDL_MinimizeWindow(sWindow); }
+    else if (what == "restore") { if (now) SDL_RestoreWindow(sWindow); }
+    else if (what == "hide") { if (now) SDL_HideWindow(sWindow); }
+    else if (what == "show") { if (now) SDL_ShowWindow(sWindow); }
+    else if (what == "background") { if (now) Push(SDL_EVENT_WILL_ENTER_BACKGROUND); }
+    else if (what == "foreground") { if (now) Push(SDL_EVENT_DID_ENTER_FOREGROUND); }
+    else if (what == "close") { if (now) Push(SDL_EVENT_WINDOW_CLOSE_REQUESTED); }
+    else if (sscanf(what.c_str(), "%dx%d", &width, &height) == 2) { if (now) SDL_SetWindowSize(sWindow, width, height); }
+    else return false;
+    return true;
+}
+void DoActions()
+{
+    for (size_t i = 0; i < sActions.size(); )
+        if (SDL_GetTicks() >= sActions[i].time) {
+            std::string what = sActions[i].what;
+            sActions.erase(sActions.begin() + i);
+            Do(what, true);
+        } else i++;
+}
+
 void TellRest()
 {
     if (window::IsResting() == sResting) return;
@@ -77,7 +115,11 @@ bool Open(const gx_main::Settings& settings)
     sWindow = aurora_get_window();
     if (!sWindow) return true;
     ChooseQueue();
+    sIsWayland = !strcmp(SDL_GetCurrentVideoDriver(), "wayland");
     SDL_AddEventWatch(Watch, nullptr);
+    // The pointer of the mouse has no use in the game: out of sight two seconds after its last move.
+    (void)aurora::input::register_layer({ .label = "the game", .onEvent = [](const aurora::input::InputEvent&, void*) { return aurora::input::EventResult::Pass; },
+        .pointerMode = [](void*) { return aurora::input::PointerMode::AutoHide; } });
     return true;
 }
 
@@ -94,8 +136,17 @@ void SetFullScreen(bool on)
 }
 bool IsFullScreen() { return sWindow && (SDL_GetWindowFlags(sWindow) & SDL_WINDOW_FULLSCREEN); }
 
+bool Act(const std::string& what, int milliseconds)
+{
+    sActions.push_back({ SDL_GetTicks() + milliseconds, what });
+    // Aurora waits for an event while the window is hidden, so there has to be one.
+    SDL_AddTimer(milliseconds + 1, [](void*, SDL_TimerID, Uint32) -> Uint32 { Push(SDL_EVENT_USER); return 0; }, nullptr);
+    return Do(what, false);
+}
+
 void Update()
 {
+    DoActions();
     for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; e++) {
         switch (e->type) {
         case AURORA_EXIT: if (sOnQuit) sOnQuit(); break;
@@ -108,12 +159,18 @@ void Update()
     TellRest();
 }
 
-bool IsResting() { return sWindow && (sBackground || sAuroraPaused || (SDL_GetWindowFlags(sWindow) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN))); }
+bool IsResting()
+{
+    if (!sWindow) return false;
+    SDL_WindowFlags gone = SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN;
+    if (sIsWayland) gone |= SDL_WINDOW_OCCLUDED;
+    return sBackground || sAuroraPaused || (SDL_GetWindowFlags(sWindow) & gone);
+}
 
 void Rest()
 {
     do {
-        SDL_WaitEventTimeout(nullptr, 100);
+        SDL_WaitEventTimeout(nullptr, sActions.empty() ? 100 : 10);
         Update();
     } while (IsResting());
 }

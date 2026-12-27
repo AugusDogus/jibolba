@@ -1,0 +1,35 @@
+#!/bin/bash
+# tests/shell/check.sh: the player's program with its window (tests/shell/window.sh), then the pictures in between (between.py). Exit code 0: all good.
+# The window gets another size, goes to full screen and back, is minimized by the desktop, hidden, and put into the background as on a phone, with 30 and with 60
+# pictures. The game has to take the course of tape_run each time, and to stand still for as long as nobody can see it.
+# Environment: TAK2_ISO, REF as in tools/check. QUIET=1: nothing else runs on this computer, so the pictures also have to come evenly.
+set -u
+R=$(cd "$(dirname "$0")/../.." && pwd); cd "$R" || exit 1
+ISO=${TAK2_ISO:-$R/orig/G2FE78/game.iso}; REF=${REF:-$HOME/.cache/jibolba/reference}; B=$R/build/native/opt; O=$R/build/native/levels/window; LAST=700; fail=0
+command -v bwrap > /dev/null && command -v kwin_wayland > /dev/null || { echo "window: bwrap (bubblewrap) or kwin_wayland is missing"; exit 1; }
+tape=$REF/tapes/ST1D1.t2rec; mkdir -p "$O/tape"
+"$B/tape_run" "$ISO" "$tape" $LAST "$O/tape" --level ST1D1 > "$O/tape/log" 2>&1 || { echo "tape_run failed, see $O/tape/log"; exit 1; }
+cat > "$O/minimize.sh" <<'END'
+#!/bin/bash
+# On the desktop of the program: minimizes the window as a player does, and brings it back
+s=$1/minimize.js
+kwin() { echo "for (const w of workspace.windowList()) if (w.caption == \"Jibolba\") $1" > "$s"; qdbus6 org.kde.KWin "/Scripting/Script$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$s" "$RANDOM")" org.kde.kwin.Script.run; }
+until grep -q '^[4-9]..	' "$1/state.tsv" 2> /dev/null; do sleep 0.1; done
+kwin "w.minimized = true;"; sleep 2; kwin "w.minimized = false;"
+END
+chmod +x "$O/minimize.sh"
+play() {    # RATE VIDEO
+    local o=$O/$1.$2 rest; mkdir -p "$o"; rm -f "$o/state.tsv"
+    VIDEO=$2 DURING=$O/minimize.sh timeout 280 tests/shell/window.sh "$o" "$B/jibolba" "$ISO" --folder "$o/folder" --set window=960x720 --level ST1D1 --tape "$tape" --until $LAST --set framerate=$1 \
+        --state "$o/state.tsv" --pace-log "$o/pace.txt" --at 150 1500x700 --at 200 full-screen --at 250 full-screen --at 300 hide+1000+show --at 350 background+1000+foreground || { echo "BAD  $1 $2: see $o"; return 1; }
+    cmp -s "$O/tape/state.tsv" "$o/state.tsv" || { echo "BAD  $1 $2: another course than that of tape_run, $o/state.tsv"; return 1; }
+    rest=$(sed -n 's/.* ms lost, \([0-9]*\).* ms at rest$/\1/p' "$o/folder/jibolba.log")
+    # hidden and in the background for a second each, minimized for two, of which a busy desktop may take its part before it says so
+    [ "${rest:-0}" -ge 2200 ] || { echo "BAD  $1 $2: the game stood still for ${rest:-0} ms, not for the 4000 in which nobody could see it"; return 1; }
+    echo "good $1 pictures, $2: $(grep " pictures, " "$o/folder/jibolba.log")"
+    [ "${QUIET:-0}" = 0 ] || tests/shell/gaps.py "$o/pace.txt" --least 95
+}
+play 60 wayland || fail=1
+play 30 x11 || fail=1
+JOBS=${JOBS:-6} BUILD=$B TAK2_ISO=$ISO REF=$REF tests/shell/between.py || fail=1
+exit $fail

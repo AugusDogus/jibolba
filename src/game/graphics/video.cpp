@@ -5,6 +5,7 @@
 #include "game/gfx.h"
 #include "game/gx.h"
 #include "math/color.h"
+#include "port/between.h"
 
 enum { VI_NTSC = 0, VI_PAL = 1, VI_MPAL = 2 };
 
@@ -255,8 +256,10 @@ extern "C" int Gfx__EndFrame(int waitForThis)
 {
     Profiler__Start(PROFILE_RENDER_ASYNC);
     _GXRenderModeObj* mode = gDisplay.mode;
+    BETWEEN(BeginSkip());           // the blur is made of the game's last picture
     if (TextureMgr__GetFramebufferTextureId()) TextureMgr__CaptureFramebufferTexture();
     else TextureMgr__SetFramebufferCaptured(0);
+    BETWEEN(EndSkip());
     int buffer = 0;
     U16 token = (gFrameToken + 1) | 0x8000;
     GXFlush();
