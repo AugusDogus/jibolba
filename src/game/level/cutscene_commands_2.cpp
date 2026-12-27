@@ -932,7 +932,7 @@ CActor* CutsceneCommand__AcquireActor(CutsceneCommand* self)
                     CActor__LoadMotion(actor, motion, "", 0xFFFF, 0, 0xFFFF);
                 }
                 ts_Actor* ts = actor->ts;
-                if (ts->model->flags & 0x100) ts->lightMask |= 7;
+                if (INSTANCE_LIT(ts)) ts->lightMask |= 7;
             }
             if (READ_SWITCH(kToken_Shadow)) {
                 ReadToken(self, kToken_Radius);

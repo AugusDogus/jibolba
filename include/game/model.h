@@ -358,6 +358,12 @@ SIZE_CHECK(Instance, 0xB0);
 #else
 #define INSTANCE_WORD(instance) (*(U32*)(instance))
 #endif
+// Whether the model of an instance takes light. An effect has no model: the console reads two bytes of its vtable pointer there, which say no.
+#if __GNUC__ >= 3
+#define INSTANCE_LIT(instance) (!((instance)->state & kInstanceEffect) && ((instance)->model->flags & kModelLit))
+#else
+#define INSTANCE_LIT(instance) ((instance)->model->flags & kModelLit)
+#endif
 OFFSET_CHECK(Instance, box, 0x60);
 OFFSET_CHECK(Instance, model, 0x78);
 OFFSET_CHECK(Instance, alpha, 0x8C);

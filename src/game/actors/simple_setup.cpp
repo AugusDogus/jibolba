@@ -243,7 +243,7 @@ int CSimple::Setup()
         }
         ts->lightMask = sourceInstance->lightMask;
         ts->lightScale = sourceInstance->lightScale;
-        if ((ts->model->flags & kModelLit) && sourceInstance->lightMask == 0) {
+        if (INSTANCE_LIT(ts) && sourceInstance->lightMask == 0) {
             ts->lightMask |= 7;
             ts->lightScale = 1.0f;
         }
@@ -258,7 +258,7 @@ int CSimple::Setup()
             if (!Near(distance, kNoSetting) && !Near(distance, 0.0f)) ts->fadeDistance = -distance;
         }
     } else {
-        if (ts->model->flags & kModelLit) {
+        if (INSTANCE_LIT(ts)) {
             ts->lightMask |= 7;
             ts->lightScale = 1.0f;
         }
