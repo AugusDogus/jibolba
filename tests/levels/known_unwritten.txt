@@ -19,8 +19,6 @@ src/game/avatar/sheep_state.cpp: reads unwritten memory in CAvatar__FindSheepToP
 src/game/avatar/surface_record.cpp: reads unwritten memory in AvatarSurfaceRecord__Find
 src/game/camera/follow_camera.cpp: reads unwritten memory in FollowCamera::ComputeMatrix(Mtx44*)
 src/game/camera/follow_camera_motion.cpp: reads unwritten memory in FollowCamera__ComputeFocus
-src/game/devices/catapult_update.cpp: reads unwritten memory in CCatapult__UpdateSurfaces
-src/game/devices/plant.cpp: reads unwritten memory in CPlant__ApplyParams
 src/game/dinky/dinky_temple.cpp: reads unwritten memory in DinkyTemple::Update()
 src/game/dinky/temple_scripts.cpp: reads unwritten memory in DinkyTemple__GetCharacterNumber
 src/game/dinky/temple_scripts.cpp: reads unwritten memory in DinkyTemple__GetCurrentRound

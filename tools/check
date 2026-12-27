@@ -16,8 +16,9 @@
 #   threads   order, messages, mutexes and tasks, both clocks, the game's own tasks in a level, and a level whose retraces come in the middle of its loading
 #   functions about 1,200 single functions of the game against the console's program, and searches in levels if the reference's memory images are there
 #   menus     every menu and display opened and moved through in three levels, under the sanitizers
+#   creatures enemies, trigger boxes, plants and catapults in all levels: their records in a saved game and other ways that no level goes by itself
 #   quick     source, build of san, names of classes, libc with 200,000 calls, disc, heap and 300 pictures of each level with random input
-# Without a part: console, source, build, libc, disc, heap, levels, memory, strict, tape, threads, functions, menus.
+# Without a part: console, source, build, libc, disc, heap, levels, memory, strict, tape, threads, functions, menus, creatures.
 # Environment: TAK2_DIR (default extern/tak2 or ../tak2), TAK2_ISO (default orig/G2FE78/game.iso of tak2), JOBS (default 6), INPUT (seed, default 7),
 #   LEVELS (default all). Output of the runs: build/native/levels. REF_TAPES (default ../../../reference/tapes, if it is there): more tapes to read and write.
 set -u
@@ -168,16 +169,23 @@ one_menu() {    # LEVEL
 }
 export -f one_menu
 menus() { iso && xargs -P "$J" -I{} bash -c 'one_menu {}' < <(printf '%s\n' Intro ST1D1 d_phnx) && echo "menus: 3 of 3 levels good"; }
+creatures() {
+    iso || return 1
+    xargs -P "$J" -I{} bash -c 'timeout 300 build/native/san/creatures_test "$ISO" {} > "$L/creatures.{}.txt" 2>&1 && ! grep -q "runtime error:" "$L/creatures.{}.txt" ||
+        echo "BAD  {}: $(grep -m2 -hE "FAILED|ERROR: Add|runtime error:" "$L/creatures.{}.txt" | cut -c1-160 | tr "\n" ";")"' < tests/levels/levels.txt > "$L/creatures.result"
+    sort "$L/creatures.result" | head -20; echo "creatures: $(grep -ch . "$L/creatures.result") of $(wc -l < tests/levels/levels.txt) levels bad"
+    [ ! -s "$L/creatures.result" ]
+}
 quick() {
     source_ && build_one san && names && libc san && iso || return 1
     heap san || return 1
     disc & local d=$!; run_levels quick 300 --input "${INPUT:-7}"; local a=$?; wait $d && [ $a = 0 ]
 }
 
-[ $# -gt 0 ] || set -- console source build libc disc heap levels memory strict tape threads functions menus
+[ $# -gt 0 ] || set -- console source build libc disc heap levels memory strict tape threads functions menus creatures
 fail=0
 for part in "$@"; do
-    case $part in console|build|libc|disc|heap|levels|memory|strict|tape|threads|functions|menus|quick) f=$part;; source) f=source_;; *) echo "check: no part $part (console, source, build, libc, disc, heap, levels, memory, strict, tape, threads, functions, menus, quick)"; exit 2;; esac
+    case $part in console|build|libc|disc|heap|levels|memory|strict|tape|threads|functions|menus|creatures|quick) f=$part;; source) f=source_;; *) echo "check: no part $part (console, source, build, libc, disc, heap, levels, memory, strict, tape, threads, functions, menus, creatures, quick)"; exit 2;; esac
     s=$(date +%s); echo "== $part"
     if $f; then echo "== $part: good, $(( $(date +%s)-s )) s"; else echo "== $part: BAD, $(( $(date +%s)-s )) s"; fail=1; [ "$part" = build ] && break; fi
 done
