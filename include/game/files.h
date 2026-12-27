@@ -494,9 +494,9 @@ SIZE_CHECK(NamedPoint, 0x2C);
 // Row of kChunkLevelEmitters: a particle emitter that belongs to the level.
 struct LevelEmitter {
     Vec3f pos;
-    char unk_0C[0xC];
+    Vec3f angles;                       // 0x0C, radians; the game never reads them
     U16 disabled;                       // 0x18
-    char unk_1A[2];
+    U16 unk_1A;                         // 1 in 17 of 2,894 records, never read
     F32 nearDist;                       // 0x1C
     F32 farDist;                        // 0x20
     char effect[1];                     // 0x24, then the name of a path for its particles, which may be empty

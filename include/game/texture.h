@@ -300,7 +300,7 @@ struct MaterialStage {
     U8 wrapS, wrapT;             // 0x04
     U8 filter;                   // 0x06
     U8 flags;                    // 0x07, MaterialStageFlag
-    char unk_08[0x20];
+    char name[0x20];             // 0x08, of the texture; the game never reads it
 };
 SIZE_CHECK(MaterialStage, 0x28);
 

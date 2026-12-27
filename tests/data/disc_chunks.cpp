@@ -107,6 +107,7 @@ public:
     int links = 0;
     int left = 0;               // bytes that no run has and that are not filler (0 or 0xEE)
     int filler = 0;
+    std::string unknown;        // the first member without a name that holds something although it is copied as single bytes: it may be a number that has to be swapped
 
 private:
     // How the console counts a link
@@ -184,8 +185,18 @@ private:
         default: return kNumber;
         }
     }
+    // Bytes that were looked at: a sound's 0xFFFF, a cloth's 0x11 and a swoosh generator's 0xFF, the same in every record.
+    void Unknown(const ChunkRun& r)
+    {
+        if (r.members == FileLayout<SoundDef>::kMembers || r.members == FileLayout<ClothDef>::kMembers || r.members == FileLayout<SwooshGeneratorDef>::kMembers) return;
+        for (const FileMember* m = r.members; m->name; m++) {
+            if (!strstr(m->name, "unk_") || m->fromSize != 1 || m->count == 1) continue;
+            for (int k = 0; k < m->count; k++) if (disc.data[r.from + m->from + k] && unknown.empty()) unknown = std::string(m->name) + " at " + std::to_string(m->from) + " of " + std::to_string(r.size) + " bytes";
+        }
+    }
     void Structure(const ChunkRun& r)
     {
+        Unknown(r);
         if (r.members == FileLayout<Model>::kMembers || r.members == FileLayout<ClothDef>::kMembers || r.members == FileLayout<TerrainPartHeader>::kMembers) { outer = r.from; toOuter = r.to; }
         for (const FileMember* m = r.members; m->name; m++) for (int k = 0; k < m->count; k++) {
             U32 from = r.from + m->from + k * m->fromSize, to = r.to + m->to + k * m->toSize;
@@ -257,7 +268,7 @@ bool DiscChunks__Test()
     std::map<int, Sum> sums;
     std::map<int, U32> items;           // of each type, in the file so far
     std::string file;
-    long long uses = 0, wrongUses = 0;
+    long long uses = 0, wrongUses = 0, unknown = 0;
     bool good = DiscChunks__ReadAll([&](const DiscChunk& chunk) {
         if (chunk.type == kChunkDatabase || chunk.file != file) items.clear();
         file = chunk.file;
@@ -288,6 +299,7 @@ bool DiscChunks__Test()
         }
         WayBack back(chunk, here);
         if (back.wrong && s.wrong < 5) printf("%s, chunk %#x: %s\n", chunk.file.c_str(), chunk.type, back.first.c_str());
+        if (!back.unknown.empty() && unknown++ < 5) printf("%s, chunk %#x: %s is not 0. Find out what it is and give it its type in include/game.\n", chunk.file.c_str(), chunk.type, back.unknown.c_str());
         s.here += here.data.size();
         s.links += back.links;
         s.filler += back.filler;
@@ -302,7 +314,7 @@ bool DiscChunks__Test()
         all.chunks += s.chunks; all.links += s.links; all.wrong += s.wrong; all.left += s.left; all.faults += s.faults;
     }
     printf("%lld times a chunk names items of others in its file, %lld times one that is not there\n", uses, wrongUses);
-    good = good && !wrongUses && all.chunks == 11645 && !all.wrong && !all.left && !all.faults;
+    good = good && !wrongUses && !unknown && all.chunks == 11645 && !all.wrong && !all.left && !all.faults;
     printf("%lld chunks there and back, %lld links: %lld faults, %lld values do not come back, %lld bytes are unknown: %s\n",
         all.chunks, all.links, all.faults, all.wrong, all.left, good ? "good" : "BAD");
     return good;
