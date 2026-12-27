@@ -14,6 +14,9 @@ static inline float MaxPositive(float a, float b) {
 ButtonHint::ButtonHint() {
     AddChild(&icon);
     AddChild(&label);
+#if __GNUC__ >= 3
+    on = 0;                     // unset on the console; all callers give the same image for both
+#endif
     imageOn = 0;
     imageOff = 0;
     hintScale.x = 0.0f;

@@ -2,8 +2,13 @@
 #include "game/functions.h"
 #include "game/menu.h"
 
-// Leaves `visible` unset.
-FullScreenMenu::FullScreenMenu() { textures = 0; }
+// The console leaves `visible` unset, and the main menu then takes input before its Setup if there was something in memory.
+FullScreenMenu::FullScreenMenu() {
+    textures = 0;
+#if __GNUC__ >= 3
+    visible = 0;
+#endif
+}
 
 FullScreenMenu::~FullScreenMenu() { ReleaseTextures(); }
 

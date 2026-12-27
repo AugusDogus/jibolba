@@ -69,7 +69,12 @@ void DinkyTemple__UnlockCharacter(int character) {
 int DinkyTemple__GetCharacterModel(int character) { return gDinkyCharacters[character].model; }
 }
 
-DinkyTemple::DinkyTemple() {}
+DinkyTemple::DinkyTemple() {
+#if __GNUC__ >= 3
+    // The console leaves all members as they were in memory until Reset. A mini game that is started without the temple reads them.
+    memset(unlocked, 0, (char*)(&idleTime + 1) - (char*)unlocked);
+#endif
+}
 
 DinkyTemple::~DinkyTemple() {}
 

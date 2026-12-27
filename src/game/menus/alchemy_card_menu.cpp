@@ -194,6 +194,12 @@ AlchemyCardMenu::AlchemyCardMenu()
     AddChild(&message);
     isOpen = 0;
     hidHint = 0;
+#if __GNUC__ >= 3
+    // Set by Setup, but CountMessageDown runs from the first picture on: the console may close a message that never was, with its sound.
+    messageShown = 0;
+    helpShown = 0;
+    messageTime = 0.0f;
+#endif
     Hide();
 }
 
