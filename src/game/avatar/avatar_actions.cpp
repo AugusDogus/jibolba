@@ -431,7 +431,11 @@ int CAvatar::GetSaveSize()
     int own = CAvatar__GetOwnSaveSize(this);
     int items = inventory->GetSaveSize();
     int base = CProtagonist::GetSaveSize();
+#if __GNUC__ >= 3
+    int current = mode != AVATAR_MODE_NONE ? modes[mode]->GetSaveSize() : 0;    // after Kill there is no mode until the next frame
+#else
     int current = modes[mode]->GetSaveSize();
+#endif
     return own + items + base + current;
 }
 
