@@ -4,6 +4,7 @@
 #include "game/heap.h"
 #include "game/list.h"
 #include "game/tasks.h"
+#include "port/task_stack.h"
 
 Task* gTaskPool = 0;                // memory of all tasks
 TaskContext gMainContext;           // saved context of the main program
@@ -14,8 +15,6 @@ List<Task> gFreeTasks(0);           // the free tasks
 List<Task> gEndedTasks(0);          // the tasks that ended in this update; their stacks are still to be freed
 
 extern "C" {
-void Task__LoadContext(TaskContext* to);        // second half of Task__SwitchContext, in context_switch.cpp
-
 int Task__InitializePool(int count) {
     Task* task = (Task*)MemAlloc(count * sizeof(Task), 8);
     gTaskPool = task;
@@ -31,6 +30,7 @@ int Task__InitializePool(int count) {
 void Task__KillAll() {
     while (gActiveTasks.head) {
         Task* task = gActiveTasks.head;
+        FREE_TASK_STACK(&task->context);
         MemFree(task->buf);
         task->buf = 0;
         gActiveTasks.Remove(task);
@@ -38,6 +38,7 @@ void Task__KillAll() {
     }
     while (gEndedTasks.head) {
         Task* task = gEndedTasks.head;
+        FREE_TASK_STACK(&task->context);
         MemFree(task->buf);
         task->buf = 0;
         gEndedTasks.Remove(task);
@@ -87,7 +88,7 @@ Task* Task__Create(void (*entry)(), void (*onExit)(Task*), int id, int priority,
     task->flags = flags;
     task->buf = MemAlloc(size, 8);
     memset(task->buf, 0, size);
-    TaskContext__Init(&task->context, entry, (char*)task->buf, stackSize, extraSize);
+    INIT_TASK_STACK(&task->context, entry, (char*)task->buf, stackSize, extraSize);
     gFreeTasks.Remove(task);
     InsertByPriority(gActiveTasks, task);
     return task;
@@ -152,6 +153,7 @@ void Task__UpdateAll(int paused, float realTime, float gameTime) {
     }
     while (gEndedTasks.head) {
         gCurrentTask = gEndedTasks.head;
+        FREE_TASK_STACK(&gCurrentTask->context);
         MemFree(gCurrentTask->buf);
         gCurrentTask->buf = 0;
         gEndedTasks.Remove(gCurrentTask);

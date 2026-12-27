@@ -2,12 +2,14 @@
 #include "game/functions.h"
 #include "game/list.h"
 #include "game/tasks.h"
+#include "port/task_stack.h"
 
 extern "C" {
 // The running task cannot be killed: it ends with Task__Exit.
 void Task__Kill(Task* task) {
     if (!task || task == gCurrentTask || (task->flags & kTaskProtected)) return;
     if (task->onExit) task->onExit(task);
+    FREE_TASK_STACK(&task->context);
     MemFree(task->buf);
     task->buf = 0;
     gActiveTasks.Remove(task);
