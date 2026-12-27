@@ -143,7 +143,7 @@ extern "C" {
 int LensFlare__LoadTextures(LensFlare* self, const char* database)
 {
     if (database == 0) return 0;
-    self->textureSet = (S32)dblLoad(database, 0, 0);
+    self->textureSet = (S32)(ArgBits)dblLoad(database, 0, 0);
     if (self->textureSet == 0) return 0;
     return 1;
 }

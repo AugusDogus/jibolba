@@ -17,7 +17,7 @@ static inline void RemoveElements(ArrayS32& list, int i, int n = 1) {
 }
 
 extern "C" {
-void List__New(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)new ArrayS32(64, 8)); }
+void List__New(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)(ScriptBits)new ArrayS32(64, 8)); }
 
 // Arguments: value, list.
 void List__Add(ts_Actor* ts, int thread) {

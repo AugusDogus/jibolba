@@ -160,7 +160,7 @@ void DinkPhoenix__FindSunspriteTarget(ts_Actor* ts, int thread) {
     }
     CActor* target = 0;
     if (count) target = found[Random__IntBelow(count)];
-    ts_PushInt(ts, thread, (int)target);
+    ts_PushInt(ts, thread, (int)(ScriptBits)target);
 }
 
 // Pushes bit 2 of the script flags of an actor.

@@ -191,7 +191,7 @@ void MirrorImage__Update(ts_Actor* ts, int thread) {
             if (other != -1) CopyPose(bone, BoneAt(original->ts->skeleton, other));
         }
     }
-    ts_PushInt(ts, thread, (int)map);
+    ts_PushInt(ts, thread, (int)(ScriptBits)map);
 }
 
 // Argument: address of a float.

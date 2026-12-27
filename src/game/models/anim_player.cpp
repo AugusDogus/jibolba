@@ -133,8 +133,8 @@ const char* Instance__GetMirroredBoneName(const char* name, BoneMirrorTable* mir
 
 // The value of BoneGroup::boundAnimation for an animation.
 static inline unsigned BindingKey(Animation* animation, unsigned flags) {
-    if (flags & kAnimMirrored) return (unsigned)animation | 1;
-    return (unsigned)animation;
+    if (flags & kAnimMirrored) return (unsigned)(ArgBits)animation | 1;
+    return (unsigned)(ArgBits)animation;
 }
 
 // Finds the tracks of an animation for the bones of a group and takes over its rest pose, unless that is already done.

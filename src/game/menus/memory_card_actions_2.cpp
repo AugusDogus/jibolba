@@ -90,7 +90,7 @@ void MemoryCardMenu::Update() {
             confirmList.SetIdleAnimation(1);
             confirmList.SetLayer(0xF000);
             confirmList.SetCancelId(kRefuseDelete);
-            confirmList.SetCallback(MemoryCardMenu__OnResult, (int)this);
+            confirmList.SetCallback(MemoryCardMenu__OnResult, (int)(ArgBits)this);
             confirmList.SetMargins(8.0f, 8.0f, 0.0f, 48.0f);
             confirmList.hints.SetHint(0, "Move", games.GetTextures(), kGadgetStick);
             confirmList.hints.SetHint(1, "Select", games.GetTextures(), kGadgetSelect);

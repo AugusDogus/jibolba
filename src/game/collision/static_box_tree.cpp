@@ -13,7 +13,7 @@ struct QuadtreeFile {
 SIZE_CHECK(QuadtreeFile, 0xA0);
 
 // Turns an offset from base into a pointer.
-template <class T> static inline void Relocate(T** p, void* base) { *p = (T*)((int)base + (int)*p); }
+template <class T> static inline void Relocate(T** p, void* base) { *p = (T*)((AddrBits)base + (int)(FileBits)*p); }
 
 // Clips the ray start + dir * t, seen from above, to the rectangle; false if it misses it.
 static inline bool ClipRay(const RectXZ& r, const Vec3f& start, const Vec3f& dir, float& t0, float& t1)
@@ -154,7 +154,7 @@ void StaticBoxNode__Load(StaticBoxNode* node)
     node->rect.maxX = Swapped(node->rect.maxX);
     node->rect.maxZ = Swapped(node->rect.maxZ);
     for (int i = 0; i < 4; i++) Swap((U32&)node->children[i]);
-    node->boxes = (StaticBox*)Swapped((S32)node->boxes);
+    node->boxes = (StaticBox*)Swapped((S32)(FileBits)node->boxes);
     node->count = Swapped(node->count);
     if (node->boxes) {
         Relocate(&node->boxes, node);

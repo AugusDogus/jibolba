@@ -351,7 +351,7 @@ void SpawnGenerator__GetRandomVelocity(ts_Actor* ts, int thread) {
 // The events of the check point carry the instance of the actor at which the avatar starts again.
 void CheckPoint__SetDestination(ts_Actor* ts, int thread) {
     CTriggerBox* checkPoint = (CTriggerBox*)ts_PopActor(ts, thread, 0);
-    checkPoint->eventData = (S32)PORT_ADDR(ts_PopActor(ts, thread, 0)->ts);
+    checkPoint->eventData = (S32)(ScriptBits)PORT_ADDR(ts_PopActor(ts, thread, 0)->ts);
 }
 
 // Whether the level is one of the three board races.

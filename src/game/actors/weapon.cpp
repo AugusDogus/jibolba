@@ -322,8 +322,8 @@ extern "C" int Weapon__UpdatePose(Weapon* self, CActor* owner, int part, Mat33* 
 // Plays an animation on the weapon. allBones: also those that the animation does not name.
 extern "C" void Weapon__StartAnimation(Weapon* self, void* animation, int flags, int allBones)
 {
-    if (flags & kWeaponAnimSecondPlayer) Instance__StartAnimation((int)self, Ts(self), (Animation*)animation, flags, allBones, 0, 1);
-    else Instance__StartAnimation((int)self, Ts(self), (Animation*)animation, flags, allBones, 0, 0);
+    if (flags & kWeaponAnimSecondPlayer) Instance__StartAnimation((int)(ArgBits)self, Ts(self), (Animation*)animation, flags, allBones, 0, 1);
+    else Instance__StartAnimation((int)(ArgBits)self, Ts(self), (Animation*)animation, flags, allBones, 0, 0);
 }
 
 // Place of a WeaponPart of the owner in the world. boneOut may be 0.
@@ -506,7 +506,7 @@ extern "C" int WeaponRegistry__Load(WeaponRegistry* self, WeaponRecord* records,
                     else ref = Model__LoadFromDirectory("Weapons\\", r->model, 0, 0);
                     r->params.modelId = *(int*)ref;
                 } else {
-                    r->params.modelId = (int)r->model;
+                    r->params.modelId = (int)(ArgBits)r->model;
                 }
                 WeaponDef* def = 0;
                 switch (r->kind) {

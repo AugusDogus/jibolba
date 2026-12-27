@@ -263,7 +263,7 @@ void Sound__ClearHandle(S32* handle)
 // Gives the handle to the caller, or releases it if the caller does not want it.
 void Sound__StoreHandle(S32* to, VoiceHandle* handle)
 {
-    if (to) *to = (S32)handle;
+    if (to) *to = (S32)(ArgBits)handle;
     else delete handle;
 }
 }

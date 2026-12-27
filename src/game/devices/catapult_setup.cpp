@@ -426,7 +426,7 @@ void CCatapult::HandleEvent(int id, void* data, CActor* sender)
         DriverList& list = *(DriverList*)data;
         int i = 0;
         while (list[i] == 0) i++;
-        if ((int)PORT_ADDR(list[i]) == -1) break;
+        if ((int)(FileBits)PORT_ADDR(list[i]) == -1) break;
         rider = list[i];
         list[i] = 0;
         rider->deathEvents |= EVENT_TO_ACTORS;

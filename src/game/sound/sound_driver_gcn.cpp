@@ -75,7 +75,7 @@ int SoundDriverGcn::Initialize(int unused)
     AXFXSetHooks(SoundDriver__ReverbAlloc, SoundDriver__ReverbFree);
     CEngine* engine = gEngine;
     reverbEnvironment = 0;
-    int start = ((int)engine->vmemEnd + 7) & ~7;
+    int start = ((AddrBits)engine->vmemEnd + 7) & ~7;
     aramStart = start;
     aramSilence = start;
     void* silence = MemAlloc(0x400, 32);

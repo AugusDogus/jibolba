@@ -21,7 +21,7 @@ extern const U32 kPlayerColors[3];                   // colours of the two playe
 
 // Pushes the new object, which is the first argument of the functions that update and destroy it. The split screen
 // border, the timers, the lap counter and the wrong way message work in the same way.
-void DinkyGames__ShowProgressMeters(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)new DinkyProgressMeters); }
+void DinkyGames__ShowProgressMeters(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)(ScriptBits)new DinkyProgressMeters); }
 
 void DinkyGames__DestroyProgressMeters(ts_Actor* ts, int thread) {
     DinkyProgressMeters* meters = (DinkyProgressMeters*)ts_PopInt(ts, thread);
@@ -31,7 +31,7 @@ void DinkyGames__DestroyProgressMeters(ts_Actor* ts, int thread) {
 void DinkyGames__ShowSplitScreenBorder(ts_Actor* ts, int thread) {
     DinkySplitScreenBorder* border = new DinkySplitScreenBorder;
     border->Update();
-    ts_PushInt(ts, thread, (int)border);
+    ts_PushInt(ts, thread, (int)(ScriptBits)border);
 }
 
 void DinkyGames__UpdateSplitScreenBorder(ts_Actor* ts, int thread) {
@@ -148,12 +148,12 @@ void DinkyGames__ShowStartUpMenu(ts_Actor* ts, int thread) {
 void DinkyGames__ShowTimeLimit(ts_Actor* ts, int thread) {
     int seconds = ts_PopInt(ts, thread);
     int centered = ts_PopInt(ts, thread) != 0;
-    ts_PushInt(ts, thread, (int)new DinkyTimeLimit(seconds, centered));
+    ts_PushInt(ts, thread, (int)(ScriptBits)new DinkyTimeLimit(seconds, centered));
 }
 
 void DinkyGames__ShowTime(ts_Actor* ts, int thread) {
     int centered = ts_PopInt(ts, thread) != 0;
-    ts_PushInt(ts, thread, (int)new DinkyTime(centered));
+    ts_PushInt(ts, thread, (int)(ScriptBits)new DinkyTime(centered));
 }
 
 void DinkyGames__GetTime(ts_Actor* ts, int thread) {
@@ -197,12 +197,12 @@ void DinkyGames__SetLap(ts_Actor* ts, int thread) {
 void DinkyGames__ShowLap(ts_Actor* ts, int thread) {
     int player = ts_PopInt(ts, thread);
     int numLaps = ts_PopInt(ts, thread);
-    ts_PushInt(ts, thread, (int)new DinkyLap(32, player * 240 + 190, kPlayerColors[player], numLaps, 1.0f));
+    ts_PushInt(ts, thread, (int)(ScriptBits)new DinkyLap(32, player * 240 + 190, kPlayerColors[player], numLaps, 1.0f));
 }
 
 void DinkyGames__ShowGoingWrongWay(ts_Actor* ts, int thread) {
     int player = ts_PopInt(ts, thread);
-    ts_PushInt(ts, thread, (int)new DinkyGoingWrongWay(320, player * 240 + 120, 0xFF2020FF, 1.5f));
+    ts_PushInt(ts, thread, (int)(ScriptBits)new DinkyGoingWrongWay(320, player * 240 + 120, 0xFF2020FF, 1.5f));
 }
 
 // The argument is the result: 0 or 1 for the player who won, 2 for a win and 3 for a defeat of a single player, 4 for a

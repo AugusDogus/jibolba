@@ -205,8 +205,8 @@ extern "C" void Particle__ComputeQuad(Particle* p, Vec3f* center, Vec3f* quad, V
 extern "C" void ParticleMgr__FlushVertexBuffers()
 {
     if (gParticleSystem.quadPos) {
-        DCFlushRangeNoSync((void*)((U32)gParticleSystem.quadPos & ~31), kQuadPosSize + 32);
-        DCFlushRangeNoSync((void*)((U32)gParticleSystem.quadColor & ~31), kQuadColorSize + 32);
+        DCFlushRangeNoSync((void*)((AddrBits)gParticleSystem.quadPos & ~31), kQuadPosSize + 32);
+        DCFlushRangeNoSync((void*)((AddrBits)gParticleSystem.quadColor & ~31), kQuadColorSize + 32);
     }
 }
 

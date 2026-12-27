@@ -11,7 +11,7 @@
 enum { kScriptMagic = 0xFEEDBEEF };
 
 // Turns an offset from the start of the script into a pointer.
-#define RELOCATE(T, x) (x) = (T*)((char*)script + (U32)(x))
+#define RELOCATE(T, x) (x) = (T*)((char*)script + (U32)(FileBits)(x))
 
 extern "C" {
 Database gDatabase;
@@ -39,7 +39,7 @@ int Database__LoadScript(ts_Script* script, DatabaseChunk* chunk, GP(ts_Script)*
     U32 i;
     if (script->magic == kScriptMagic) {
         U32 codeWords = script->codeSize >> 2;
-        U32* code = (U32*)((char*)script + (U32)script->code);
+        U32* code = (U32*)((char*)script + (U32)(ScriptBits)script->code);
         for (i = 0; i < codeWords; i++) Swap(code[i]);
         RELOCATE(S32, script->code);
         if (script->imports) {
@@ -67,7 +67,7 @@ int Database__LoadScript(ts_Script* script, DatabaseChunk* chunk, GP(ts_Script)*
             RELOCATE(char, script->stringText);
             for (i = 0; i < script->stringCount; i++) {
                 Swap(script->strings[i]);
-                script->strings[i] = (U32)script->stringText + script->strings[i];
+                script->strings[i] = (U32)(FileBits)script->stringText + script->strings[i];
             }
         }
         // The initial value of a string variable is the index of the string, -1 for none.
@@ -83,7 +83,7 @@ int Database__LoadScript(ts_Script* script, DatabaseChunk* chunk, GP(ts_Script)*
             RELOCATE(char, script->labelText);
             for (i = 0; i < script->labelCount; i++) {
                 Swap(script->labels[i]);
-                script->labels[i] = (U32)script->labelText + script->labels[i];
+                script->labels[i] = (U32)(FileBits)script->labelText + script->labels[i];
             }
         }
     } else {

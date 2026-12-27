@@ -445,7 +445,7 @@ extern "C" void CMissile__ThinkBolas(CMissile* self, F32*)
         search.range = range;
         search.bestDistanceSq = range * range;
         search.keepDistanceSq = range * range;
-        search.keepTarget = (S32)PORT_ADDR(self->target);
+        search.keepTarget = (S32)(ArgBits)PORT_ADDR(self->target);
         search.heading = FlightYaw(self);
         search.pitch = FlightPitch(self);
         for (ActorListNode* node = gActorMgr->protagonists.head; node; node = gActorMgr->protagonists.Next(node)) {

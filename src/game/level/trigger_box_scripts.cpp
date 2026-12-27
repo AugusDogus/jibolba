@@ -75,7 +75,7 @@ void TriggerBox__CacheInstances(ts_Actor* ts, int thread) {
         instances->items[i] = actor;
         actor->deathEvents |= EVENT_TO_ACTORS;
     }
-    ts_PushInt(ts, thread, (int)instances);
+    ts_PushInt(ts, thread, (int)(ScriptBits)instances);
     if (owned && baseName) delete[] baseName;
 }
 

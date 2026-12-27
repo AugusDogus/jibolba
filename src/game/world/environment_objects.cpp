@@ -37,7 +37,7 @@ int Environment__LoadObject(const char* name, int, int)
     EnvironmentObjectType* type = gEnvironmentObjectTypes;
     EnvironmentObjectType* end = type + kNumEnvironmentObjectTypes;
     // The addresses are compared as signed numbers.
-    for (; (int)type < (int)end; type++)
+    for (; (PointerBits)type < (PointerBits)end; type++)
         if (strcasecmp(type->name, name) == 0) {
             found = type;
             break;

@@ -44,7 +44,7 @@ static inline bool HasSplitScreen(int level) {
 // &gCameraMgr[i], summed as integers with the offset first: the code needs this order.
 static inline CCameraMgr* PlayerCamera(int i) {
     char* camera = (char*)(i * sizeof(CCameraMgr));
-    camera += (int)gCameraMgr;
+    camera += (int)(MemberBits)gCameraMgr;
     return (CCameraMgr*)camera;
 }
 

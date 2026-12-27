@@ -276,19 +276,19 @@ void ItemDisplay__ShowIcon(CAvatar* avatar, int player, int icon, int count, int
             ingredient = 1;
             void* textures = gItemIconTextures;
             float x = ItemDisplay__ScreenX(player, kItemCounterX[kPlaceIngredient] - 0.02f);
-            gItemIcons[player] = Sprite__CreateQuads((int)textures, icon, x, ItemDisplay__ScreenY(player, kItemCounterY[kPlaceIngredient] - 0.06f),
+            gItemIcons[player] = Sprite__CreateQuads((int)(ArgBits)textures, icon, x, ItemDisplay__ScreenY(player, kItemCounterY[kPlaceIngredient] - 0.06f),
                                                0.75f, 0.75f, 0x4200, 0x2000, 0xFFFFFF, 0xAA);
         } else {
             other = 1;
             if (icon == kIconRiftPiece) {
                 void* textures = gItemIconTextures;
                 float x = ItemDisplay__ScreenX(player, kItemCounterX[kPlaceItem] - 0.21f);
-                gItemIcons[player] = Sprite__CreateQuads((int)textures, kIconRiftPiece, x, ItemDisplay__ScreenY(player, kItemCounterY[kPlaceItem] - 0.1f),
+                gItemIcons[player] = Sprite__CreateQuads((int)(ArgBits)textures, kIconRiftPiece, x, ItemDisplay__ScreenY(player, kItemCounterY[kPlaceItem] - 0.1f),
                                                    0.75f, 0.75f, 0x4200, 0x2000, 0xFFFFFF, 0xAA);
             } else {
                 void* textures = gItemIconTextures;
                 float x = ItemDisplay__ScreenX(player, kItemCounterX[kPlaceItem] - 0.15f);
-                gItemIcons[player] = Sprite__CreateQuads((int)textures, icon, x, ItemDisplay__ScreenY(player, kItemCounterY[kPlaceItem] - 0.1f),
+                gItemIcons[player] = Sprite__CreateQuads((int)(ArgBits)textures, icon, x, ItemDisplay__ScreenY(player, kItemCounterY[kPlaceItem] - 0.1f),
                                                    0.75f, 0.75f, 0x4200, 0x2000, 0xFFFFFF, 0xAA);
             }
         }

@@ -297,9 +297,9 @@ void CCatapult::EndStep(F32 dt)
             if (Wheel__ProbeGround(&axles[i].side[j].wheel)) {
                 CCatapult__AddGroundWheel(this, Ground(axles[i].side[j].wheel));
                 normals += axles[i].side[j].wheel.HitNormal();
-                if (GroundEmitter(axles[i].side[j].wheel)) Emitter__Activate((U32)GroundEmitter(axles[i].side[j].wheel));
+                if (GroundEmitter(axles[i].side[j].wheel)) Emitter__Activate((U32)(IdBits)GroundEmitter(axles[i].side[j].wheel));
             } else {
-                if (GroundEmitter(axles[i].side[j].wheel)) Emitter__Deactivate((U32)GroundEmitter(axles[i].side[j].wheel));
+                if (GroundEmitter(axles[i].side[j].wheel)) Emitter__Deactivate((U32)(IdBits)GroundEmitter(axles[i].side[j].wheel));
             }
         }
     }

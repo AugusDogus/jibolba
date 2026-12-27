@@ -35,7 +35,7 @@ extern "C" void Simple__Create(ts_Actor* ts, int thread)
     if (modelOwned && model) delete[] model;
     if (pathOwned && modelPath) delete[] modelPath;
     if (scriptOwned && script) delete[] script;
-    ts_PushInt(ts, thread, (int)actor);
+    ts_PushInt(ts, thread, (int)(ScriptBits)actor);
 }
 
 // Loads the script LEVELPATH.adb and starts it. Without one the object does nothing.
@@ -71,7 +71,7 @@ extern "C" void LevelScript__InitSystem() {}
 
 void LevelScript::HandleEvent(int id, void* data, CActor* sender)
 {
-    AnimScript__CallActorLabel(&script, TS_THREAD_ANIM2, id, (int)data, (int)sender);
+    AnimScript__CallActorLabel(&script, TS_THREAD_ANIM2, id, (int)(ScriptBits)data, (int)(ScriptBits)sender);
 }
 
 // Size of what SaveState writes in front of the state of the script: the size of that state, padded to 16 bytes.

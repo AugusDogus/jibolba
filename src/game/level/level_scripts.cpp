@@ -127,7 +127,7 @@ void Level__GetEnvActorByBaseNameAndID(ts_Actor* ts, int thread) {
     if (name && strcasecmp(name, "")) actor = CActorMgr__FindSimpleByName(full);
     if (owned && name) delete[] name;
     if (full) delete[] full;
-    ts_PushInt(ts, thread, (int)actor);
+    ts_PushInt(ts, thread, (int)(ScriptBits)actor);
 }
 
 void Level__MoverMoveToPosSeconds(ts_Actor* ts, int thread) {

@@ -192,7 +192,7 @@ int CAvatar::Damage(CActor* by, int kind, Vec3f* point, Vec3f* normal, F32 damag
     if (!removed) CEventDispatcher__SendTo(&gEvents, EVENT_TO_AVATARS | EVENT_TO_ACTORS | EVENT_HIT_LANDED, 0, this, by);
     CEventDispatcher__Send(&gEvents, EVENT_TO_LEVEL | EVENT_HIT_LANDED, 0, this, 0);
     if (invulnerableTime == 0.0f && mode != AVATAR_MODE_NONE)
-        modes[mode]->Hit(*point, *normal, force, damage, kind, -1, (int)result);
+        modes[mode]->Hit(*point, *normal, force, damage, kind, -1, (int)(ArgBits)result);
     return 1;
 }
 

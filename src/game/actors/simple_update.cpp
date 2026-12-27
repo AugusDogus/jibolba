@@ -737,7 +737,7 @@ void CSimple::HandleEvent(int id, void* data, CActor* sender)
     }
     if (ts->threads[TS_THREAD_AI]) {
         int label = eventLabel;
-        if (label >= 0) AnimScript__CallActorLabel((ts_Actor*)ts, label, id, (int)data, (int)sender);
+        if (label >= 0) AnimScript__CallActorLabel((ts_Actor*)ts, label, id, (int)(ScriptBits)data, (int)(ScriptBits)sender);
     }
 }
 

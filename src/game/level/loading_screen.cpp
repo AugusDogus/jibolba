@@ -355,7 +355,7 @@ extern "C" void LoadingScreen__Begin(LoadingScreen* self, float loadTime) {
     gLoadingSceneReady = 0;
     gLoadTime = loadTime * 0.8f;
     gLoadingScreenOn = 1;
-    gLoadingTextures = (S32)dblLoad("fluff\\Loading.dbl", 0, 0);
+    gLoadingTextures = (S32)(ArgBits)dblLoad("fluff\\Loading.dbl", 0, 0);
     EffectHandle__SelectTextureSet(gLoadingTextures);
     static Vec3f barCorners[4] = {
         Vec3f(0.3f, 0.73f, 0.0f), Vec3f(0.7f, 0.73f, 0.0f), Vec3f(0.7f, 0.93f, 0.0f), Vec3f(0.3f, 0.93f, 0.0f)
@@ -413,22 +413,22 @@ extern "C" void LoadingScreen__Begin(LoadingScreen* self, float loadTime) {
     gLastAnimationFrame = 0;
 
     gStarsEmitter = (void*)ParticleEmitter__Create("LoadBGStars", &kZeroVector, 0, 0, 0, 0, 1, 0, -1);
-    if (gStarsEmitter) Emitter__SetAlwaysActive((unsigned)gStarsEmitter);
+    if (gStarsEmitter) Emitter__SetAlwaysActive((unsigned)(IdBits)gStarsEmitter);
     gSparksEmitter1 = (void*)ParticleEmitter__Create("barrelexp_sparktrail", &gSparksPos1, 0, 0, 0, 0, 0, 0, -1);
     if (gSparksEmitter1) {
-        Emitter__Deactivate((U32)gSparksEmitter1);
-        Emitter__SetAlwaysActive((unsigned)gSparksEmitter1);
+        Emitter__Deactivate((U32)(IdBits)gSparksEmitter1);
+        Emitter__SetAlwaysActive((unsigned)(IdBits)gSparksEmitter1);
     }
     gSparksEmitter2 = (void*)ParticleEmitter__Create("barrelexp_sparktrail", &gSparksPos2, 0, 0, 0, 0, 0, 0, -1);
     if (gSparksEmitter2) {
-        Emitter__Deactivate((U32)gSparksEmitter2);
-        Emitter__SetAlwaysActive((unsigned)gSparksEmitter2);
+        Emitter__Deactivate((U32)(IdBits)gSparksEmitter2);
+        Emitter__SetAlwaysActive((unsigned)(IdBits)gSparksEmitter2);
     }
     gSparksT = 0.0f;
     gSparksOn = 0;
     gUnusedSparks = 0;
     gBallEmitter = (void*)ParticleEmitter__Create("LoadBall", &gBallPos, 0, 0, 0, 0, 0, 0, -1);
-    if (gBallEmitter) Emitter__SetAlwaysActive((unsigned)gBallEmitter);
+    if (gBallEmitter) Emitter__SetAlwaysActive((unsigned)(IdBits)gBallEmitter);
 
     // The ball starts ahead of him.
     gBallPitch = (Rand__FloatMax(&gRandom.seed, 10.0f) + 70.0f) * kDegToRad;
@@ -467,7 +467,7 @@ extern "C" void LoadingScreen__End(LoadingScreen* self) {
     OSSuspendThread(gLoadingThread);
     LoadingQuads* quads = &gLoadingQuads;
     if (quads->progress) {
-        EffectHandle__Release((int)quads->progress);
+        EffectHandle__Release((int)(IdBits)quads->progress);
         quads->progress = 0;
     }
     Fade__StartOutPreset(0, 0, 0);
@@ -488,15 +488,15 @@ extern "C" void LoadingScreen__End(LoadingScreen* self) {
     EffectHandle__ReleaseGroup(kLoadingSprites);
     EffectHandle__ForgetTextureSetOf(gLoadingTextures);
     ShadowMgr__Enable();
-    if (gBallEmitter) ParticleEmitter__Kill((U32)gBallEmitter);
+    if (gBallEmitter) ParticleEmitter__Kill((U32)(IdBits)gBallEmitter);
     gBallEmitter = 0;
-    if (gStarsEmitter) ParticleEmitter__Kill((U32)gStarsEmitter);
+    if (gStarsEmitter) ParticleEmitter__Kill((U32)(IdBits)gStarsEmitter);
     gStarsEmitter = 0;
-    if (gSparksEmitter1) ParticleEmitter__Kill((U32)gSparksEmitter1);
+    if (gSparksEmitter1) ParticleEmitter__Kill((U32)(IdBits)gSparksEmitter1);
     gSparksEmitter1 = 0;
-    if (gSparksEmitter2) ParticleEmitter__Kill((U32)gSparksEmitter2);
+    if (gSparksEmitter2) ParticleEmitter__Kill((U32)(IdBits)gSparksEmitter2);
     gSparksEmitter2 = 0;
-    if (gUnusedLoadingEmitter) ParticleEmitter__Kill((U32)gUnusedLoadingEmitter);
+    if (gUnusedLoadingEmitter) ParticleEmitter__Kill((U32)(IdBits)gUnusedLoadingEmitter);
     gUnusedLoadingEmitter = 0;
     ParticleMgr__SetSuspended(0);
     SceneMgr__DestroyScene(gLoadingScene);
@@ -656,13 +656,13 @@ void LoadingScreen__DrawFrame() {
             gSparksPos2.y -= 0.1f;
             gSparksPos2.z += 0.3f;
             if (!gSparksOn) {
-                if (gSparksEmitter1) Emitter__Activate((U32)gSparksEmitter1);
-                if (gSparksEmitter2) Emitter__Activate((U32)gSparksEmitter2);
+                if (gSparksEmitter1) Emitter__Activate((U32)(IdBits)gSparksEmitter1);
+                if (gSparksEmitter2) Emitter__Activate((U32)(IdBits)gSparksEmitter2);
                 gSparksOn = 1;
             }
         } else if (gSparksOn) {
-            if (gSparksEmitter1) Emitter__Deactivate((U32)gSparksEmitter1);
-            if (gSparksEmitter2) Emitter__Deactivate((U32)gSparksEmitter2);
+            if (gSparksEmitter1) Emitter__Deactivate((U32)(IdBits)gSparksEmitter1);
+            if (gSparksEmitter2) Emitter__Deactivate((U32)(IdBits)gSparksEmitter2);
             gSparksOn = 0;
         }
 
@@ -686,7 +686,7 @@ void LoadingScreen__DrawFrame() {
     gLastFrameTime = Timer__GetMilliseconds();
     if (gLoadingQuads.progress) {
         if (gLoadingTime >= gLoadTime) {
-            EffectHandle__Release((int)gLoadingQuads.progress);
+            EffectHandle__Release((int)(IdBits)gLoadingQuads.progress);
             gLoadingQuads.progress = 0;
         } else {
             gProgressCorners.corners[3].x = gProgressCorners.corners[0].x = gLoadingTime / gLoadTime * 0.39999998f + 0.3f;

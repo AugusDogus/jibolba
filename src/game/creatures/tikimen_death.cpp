@@ -25,7 +25,7 @@ extern "C" void CEnemy__WarriorDeath(CEnemy* self)
         if (self->gunkHits > 0) {
             for (int i = 0; i < 5; i++) {
                 if (self->trails[i] != 0) {
-                    Attacher__FreeById((U32)self->trails[i]);
+                    Attacher__FreeById((U32)(IdBits)self->trails[i]);
                     self->trails[i] = 0;
                 }
             }

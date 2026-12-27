@@ -81,9 +81,9 @@ CEnemy::~CEnemy()
     CEnemy__ReleaseBodyParts(this, 0.0f);
     int i;
     for (i = 0; i < 5; i++)
-        if (trails[i] != 0) Attacher__FreeById((U32)trails[i]);
+        if (trails[i] != 0) Attacher__FreeById((U32)(IdBits)trails[i]);
     for (i = 0; i < 2; i++)
-        if (eyeGlow[i] != 0) Particle__KillOwned((U32)eyeGlow[i], 0);
+        if (eyeGlow[i] != 0) Particle__KillOwned((U32)(IdBits)eyeGlow[i], 0);
     if (kind == ENEMY_PUFFER && holding) {
         CWorld* world = gWorld;
         GetPlayer(world, 0)->headScale = 1.0f;
@@ -197,11 +197,11 @@ int CEnemy::Setup()
             }
             if (hasEyeGlow == 0) {
                 for (i = 0; i < 2; i++)
-                    if (eyeGlow[i] != 0) Particle__KillOwned((U32)eyeGlow[i], 0);
+                    if (eyeGlow[i] != 0) Particle__KillOwned((U32)(IdBits)eyeGlow[i], 0);
             }
             if (hasEyeGlow != 0) {
-                Particle__SetOwnedColor((U32)eyeGlow[0], gEyeGlowOff);
-                Particle__SetOwnedColor((U32)eyeGlow[1], gEyeGlowOff);
+                Particle__SetOwnedColor((U32)(IdBits)eyeGlow[0], gEyeGlowOff);
+                Particle__SetOwnedColor((U32)(IdBits)eyeGlow[1], gEyeGlowOff);
                 eyeGlowShown = 0;
             }
         }

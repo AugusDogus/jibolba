@@ -43,7 +43,7 @@ void TaskContext__Init(TaskContext* context, void (*entry)(), char* stack, int s
     context->frame = frame;
     volatile int conditionRegister;
     asm volatile ("mfcr %0" : "=r" (conditionRegister));
-    frame[kFrameReturnAddress] = (S32)entry;
+    frame[kFrameReturnAddress] = (AddrBits)entry;
     frame[kFrameConditionRegister] = conditionRegister;
 }
 

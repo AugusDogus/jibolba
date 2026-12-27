@@ -559,10 +559,10 @@ void CSimple__ReadAIParameters(CSimple* self)
             continue;
         }
         if (strcasecmp(type, "env") == 0) {
-            int actor = (int)CActorMgr__FindSimpleByName(value);
+            int actor = (int)(ArgBits)CActorMgr__FindSimpleByName(value);
             ts_SetVarInt(self->ts, TS_THREAD_AI, name, actor);
         } else if (strcasecmp(type, "instance") == 0) {
-            int instance = (int)LoadContext__FindInstanceByName(&gDataPath, value, 0, 0);
+            int instance = (int)(ArgBits)LoadContext__FindInstanceByName(&gDataPath, value, 0, 0);
             ts_SetVarInt(self->ts, TS_THREAD_AI, name, instance);
         } else if (strcasecmp(type, "point") == 0) {
             Vec3f* point = (Vec3f*)NamedPoint__FindByName(&gDataPath, value, 0);
@@ -586,7 +586,7 @@ void CSimple__ReadAIParameters(CSimple* self)
                 dummy3.Set(34.4f, 7.0f, -85.4f);
                 point = &dummy3;
             }
-            ts_SetVarInt(self->ts, TS_THREAD_AI, name, (int)PORT_ADDR(point));
+            ts_SetVarInt(self->ts, TS_THREAD_AI, name, (int)(ScriptBits)PORT_ADDR(point));
         } else if (strcasecmp(type, "float") == 0) {
             ts_SetVarFloat(self->ts, TS_THREAD_AI, name, (float)atof(value));
         } else if (strcasecmp(type, "int") == 0) {

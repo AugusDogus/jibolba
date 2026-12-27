@@ -17,7 +17,7 @@ S32 gMirrorGroupsLoaded = 0;            // the mirror groups are loaded
 }
 
 // Turns the offset from the object at `base` that the file has in place of the pointer p into the pointer.
-#define RELOCATE(p, base) ((p) = (__typeof__(p))((char*)(base) + (int)PORT_ADDR(p)))
+#define RELOCATE(p, base) ((p) = (__typeof__(p))((char*)(base) + (int)(FileBits)PORT_ADDR(p)))
 
 static inline DatabaseTable* FindLevelTable(int type, DatabaseChunk* chunk, LoadContext* level)
 {
@@ -156,7 +156,7 @@ extern "C" void ClothDef__Fixup(ClothDef* cloth, DatabaseTable* materials, Datab
     RELOCATE(cloth->meshes, cloth);
     RELOCATE(cloth->corners, cloth);
     for (int i = 0; i < cloth->meshCount; i++) {
-        int material = (int)PORT_ADDR(cloth->meshes[i].material);
+        int material = (int)(FileBits)PORT_ADDR(cloth->meshes[i].material);
         if (material & kFromLevel) cloth->meshes[i].material = (Material*)dblGetItem(levelMaterials, material);
         else cloth->meshes[i].material = (Material*)dblGetItem(materials, material);
         RELOCATE(cloth->meshes[i].vertices, cloth);
@@ -178,19 +178,19 @@ extern "C" void Model__Fixup(Model* model, DatabaseTable* materials, DatabaseTab
         RELOCATE(model->batches, model);
         for (ModelBatch* batch = model->batches; batch; batch = batch->next) {
             if (batch->next) RELOCATE(batch->next, batch);
-            if ((int)PORT_ADDR(batch->material) & kFromLevel)
-                batch->material = (Material*)dblGetItem(levelMaterials, (int)PORT_ADDR(batch->material));
+            if ((int)(FileBits)PORT_ADDR(batch->material) & kFromLevel)
+                batch->material = (Material*)dblGetItem(levelMaterials, (int)(FileBits)PORT_ADDR(batch->material));
             else
-                batch->material = (Material*)dblGetItem(materials, (int)PORT_ADDR(batch->material));
-            if ((int)PORT_ADDR(batch->material2) != -1) {
-                if ((int)PORT_ADDR(batch->material2) & kFromLevel)
-                    batch->material2 = (Material*)dblGetItem(levelMaterials, (int)PORT_ADDR(batch->material2));
+                batch->material = (Material*)dblGetItem(materials, (int)(FileBits)PORT_ADDR(batch->material));
+            if ((int)(FileBits)PORT_ADDR(batch->material2) != -1) {
+                if ((int)(FileBits)PORT_ADDR(batch->material2) & kFromLevel)
+                    batch->material2 = (Material*)dblGetItem(levelMaterials, (int)(FileBits)PORT_ADDR(batch->material2));
                 else
-                    batch->material2 = (Material*)dblGetItem(materials, (int)PORT_ADDR(batch->material2));
+                    batch->material2 = (Material*)dblGetItem(materials, (int)(FileBits)PORT_ADDR(batch->material2));
                 batch->tev = TevMaterialCache__GetPair(gGfxContext, batch->material,
-                    batch->material2, 1, (int)model);
+                    batch->material2, 1, (int)(FileBits)model);
             } else {
-                batch->tev = TevMaterialCache__Get(gGfxContext, batch->material, 1, (int)model);
+                batch->tev = TevMaterialCache__Get(gGfxContext, batch->material, 1, (int)(FileBits)model);
                 batch->material2 = 0;
             }
             MaterialStage* stage = batch->material->stages;
@@ -216,7 +216,7 @@ extern "C" void Model__Fixup(Model* model, DatabaseTable* materials, DatabaseTab
 extern "C" BoneDef* Model__GetBoneDefs(Model* model)
 {
     char* end = (char*)model->texCoords + model->texCoordCount * sizeof(Vec2f);
-    unsigned bones = (unsigned)end;
+    unsigned bones = (unsigned)(FileBits)end;
     if (model->type == kObjectRenderModel) bones = (bones + 3) & ~3u;
     else bones = (bones + 0xf) & ~0xfu;
     return (BoneDef*)bones;
@@ -253,11 +253,11 @@ extern "C" void BoneDef__FixupTree(BoneDef* bones, BoneDef* bone, BoneDef* paren
             bone->box = box;
     }
     if (bone->child) {
-        bone->child = bones + (int)PORT_ADDR(bone->child);
+        bone->child = bones + (int)(FileBits)PORT_ADDR(bone->child);
         BoneDef__FixupTree(bones, bone->child, bone, count, groups);
     }
     if (bone->next) {
-        bone->next = bones + (int)PORT_ADDR(bone->next);
+        bone->next = bones + (int)(FileBits)PORT_ADDR(bone->next);
         BoneDef__FixupTree(bones, bone->next, parent, count, groups);
     }
 }

@@ -414,16 +414,16 @@ void RenderInstance__Draw(Instance* self, float distance)
 // Prepares an instance of a loaded chunk 0x60: turns its indices and offsets into pointers.
 void RenderInstance__Initialize(Instance* self, DatabaseTable* instances, DatabaseTable* models, DatabaseTable* lods)
 {
-    if (self->flags & kInstanceLods) self->lods = (LodSet*)dblGetItem(lods, (int)self->lods);
-    else self->model = (Model*)dblGetItem(models, (int)self->model);
-    self->info = (InstanceInfo*)((char*)self + (int)self->info);
-    if ((int)self->info->linked == -1) self->info->linked = 0;
-    else self->info->linked = (Instance*)dblGetItem(instances, (int)self->info->linked);
+    if (self->flags & kInstanceLods) self->lods = (LodSet*)dblGetItem(lods, (int)(FileBits)self->lods);
+    else self->model = (Model*)dblGetItem(models, (int)(FileBits)self->model);
+    self->info = (InstanceInfo*)((char*)self + (int)(FileBits)self->info);
+    if ((int)(FileBits)self->info->linked == -1) self->info->linked = 0;
+    else self->info->linked = (Instance*)dblGetItem(instances, (int)(FileBits)self->info->linked);
     int i;
     for (i = 0; i <= 1; i++) {
-        if ((int)self->colors[i] != -1) {
+        if ((int)(FileBits)self->colors[i] != -1) {
             Model* model = Instance__GetModelAtLevel(self, i);
-            if ((U32)self->colors[i] < model->colorSetCount) self->colors[i] = model->colorSets[(U32)self->colors[i]];
+            if ((U32)(FileBits)self->colors[i] < model->colorSetCount) self->colors[i] = model->colorSets[(U32)(FileBits)self->colors[i]];
             else self->colors[i] = 0;
         } else {
             self->colors[i] = 0;
@@ -435,7 +435,7 @@ void RenderInstance__Initialize(Instance* self, DatabaseTable* instances, Databa
     self->info->unk_10 = 0;
     self->info->actor = 0;
     for (i = 0; i < 2; i++) self->info->unk_04[i] = 0;
-    int reflection = (int)Database__FindRecord(Instance__GetModelAtLevel(self, 0), 0, 0, 0, 0, 0, 0, 0);
+    int reflection = (int)(ArgBits)Database__FindRecord(Instance__GetModelAtLevel(self, 0), 0, 0, 0, 0, 0, 0, 0);
     if (reflection) ReflectionMgr__AddInstance(self, reflection);
     if ((self->flags & kInstanceBillboard) || (self->flags & kInstanceBillboardY)) {
         // An upright billboard keeps only its scale and position.

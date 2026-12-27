@@ -21,14 +21,14 @@ static inline int IsDying(CActor* actor)
 
 extern "C" {
 // Pushes the actor of the script.
-void Actor__GetPointer(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)SelfActor(ts)); }
+void Actor__GetPointer(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)(ScriptBits)SelfActor(ts)); }
 
 // Pushes the address of a variable of the script.
 void Actor__GetVarPointer(ts_Actor* ts, int thread)
 {
     int owned;
     char* name = ts_PopString(ts, thread, &owned);
-    ts_PushInt(ts, thread, (int)Script__GetVariableAddress(ts, thread, name));
+    ts_PushInt(ts, thread, (int)(ScriptBits)Script__GetVariableAddress(ts, thread, name));
     FreeString(name, owned);
 }
 

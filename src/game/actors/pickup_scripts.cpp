@@ -64,7 +64,7 @@ void Pickup__Create(ts_Actor* ts, int thread) {
         if (life > 0.0f) CPickup__SetDeathTimer(pickup, life);
     }
     if (owned && name) delete[] name;
-    ts_PushInt(ts, thread, (int)pickup);
+    ts_PushInt(ts, thread, (int)(ScriptBits)pickup);
 }
 
 void Pickup__SetMagnetDelay(ts_Actor* ts, int thread) {

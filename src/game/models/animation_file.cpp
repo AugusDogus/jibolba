@@ -62,7 +62,7 @@ static inline void SwapBytes(F32& x)
 }
 #define SWAP_WORD(x) SwapBytes(*(S32*)&(x))
 // A stored pointer is the distance from its own address, less 1; 0 for none.
-#define RELOCATE(T, x) if (x) x = (T*)((int)PORT_ADDR(x) + (int)PORT_ADDR(&x) + 1)
+#define RELOCATE(T, x) if (x) x = (T*)((int)(FileBits)PORT_ADDR(x) + (AddrBits)PORT_ADDR(&x) + 1)
 
 extern "C" {
 

@@ -82,7 +82,7 @@ void TerrainMeshPart::Init(int layer, TerrainPartHeader* header)
     slot = TerrainMesh__RegisterPart(corners, colors);
     for (int i = 0; i < this->header->triangleCount; i++) Load(triangles[i], slot);
     root = (OctreeNode*)(triangles + this->header->triangleCount);
-    OctreeNode__Load(root, (unsigned)header);
+    OctreeNode__Load(root, (unsigned)(FileBits)header);
     stamp.Set(triangles, this->header->triangleCount);
     all.Set(triangles, this->header->triangleCount);
 }

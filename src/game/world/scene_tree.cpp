@@ -61,8 +61,8 @@ int SceneTree__Dropped1()
 // A link of a node as it is in the file, turned into a pointer.
 static inline void RelocateLink(GP(SceneNode)& link)
 {
-    if ((int)PORT_ADDR(link) == -1) link = 0;
-    else link = (SceneNode*)(gSceneTreeBase + (int)PORT_ADDR(link));
+    if ((int)(FileBits)PORT_ADDR(link) == -1) link = 0;
+    else link = (SceneNode*)(gSceneTreeBase + (int)(FileBits)PORT_ADDR(link));
 }
 
 // Turns the offsets and the instance numbers of a node and of all below it into pointers.

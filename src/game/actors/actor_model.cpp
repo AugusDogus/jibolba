@@ -516,7 +516,7 @@ int CActor::SaveRestore(void* data, int save)
             record->players[i].blend = instance->players[i].blend;
             record->players[i].blendLeft = instance->players[i].blendLeft;
             record->players[i].frame = instance->players[i].frame;
-            record->playing[i] = (S32)instance->players[i].current;
+            record->playing[i] = (AddrBits)instance->players[i].current;
         }
         record->scriptSize = AnimScript__SaveState(ts, (SavedThread*)((char*)record + CActor__GetRecordSize(this)));
     } else {

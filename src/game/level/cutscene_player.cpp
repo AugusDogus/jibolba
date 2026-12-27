@@ -576,8 +576,8 @@ extern "C" void CutscenePlayer__AddBars(CutscenePlayer* self)
 // Removes the black bars.
 extern "C" void CutscenePlayer__RemoveBars(CutscenePlayer* self)
 {
-    if (self->bottomBar) EffectHandle__Release((int)self->bottomBar);
-    if (self->topBar) EffectHandle__Release((int)self->topBar);
+    if (self->bottomBar) EffectHandle__Release((int)(IdBits)self->bottomBar);
+    if (self->topBar) EffectHandle__Release((int)(IdBits)self->topBar);
     self->bottomBar = 0;
     self->topBar = 0;
 }
@@ -592,7 +592,7 @@ extern "C" void CutscenePlayer__StartCameras(CutscenePlayer* self)
 static inline void SetCameraMode(CutscenePlayer* self, int type)
 {
     CCameraMgr* camera = (CCameraMgr*)(self->view * sizeof(CCameraMgr));      // &gCameraMgr[view] adds in another order
-    camera = (CCameraMgr*)((char*)camera + (int)gCameraMgr);
+    camera = (CCameraMgr*)((char*)camera + (int)(MemberBits)gCameraMgr);
     camera->SetMode(type);
 }
 

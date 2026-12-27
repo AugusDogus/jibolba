@@ -92,7 +92,7 @@ void RiftWorld__GetRiftKillCActor(ts_Actor* ts, int thread) {
     for (ActorListNode* node = gActorMgr->protagonists.head; node; node = gActorMgr->protagonists.Next(node)) {
         CSimple* actor = (CSimple*)(CActor*)node->actor;
         if (IsType(actor, kClass_Simple) && actor->actorType == ACTOR_RIFT_KILL_FLOATER) {
-            ts_PushInt(ts, thread, (int)actor);
+            ts_PushInt(ts, thread, (int)(ScriptBits)actor);
             return;
         }
     }

@@ -9,7 +9,7 @@ static inline void JumpTo(ts_Actor* ts, int thread, S32** pc, int offset) { *pc 
 static inline void PushReturn(ts_Thread* t, S32** pc)
 {
     t->callSp++;
-    t->callStack[t->callSp] = (S32)PORT_ADDR(*pc);
+    t->callStack[t->callSp] = (S32)(ScriptBits)PORT_ADDR(*pc);
 }
 
 extern "C" {
@@ -52,7 +52,7 @@ int AnimScript__OpPopVariable(ts_Actor* ts, int thread, S32** pc)
                 char* text = PORT_PTR(char, *(S32*)&t->vars[i]);
                 char* copy = (char*)MemAlloc(strlen(text) + 1, 8);
                 strcpy(copy, text);
-                int address = (int)PORT_ADDR(copy);
+                int address = (int)(ScriptBits)PORT_ADDR(copy);
                 t->vars[index] = *(float*)&address;
                 break;
             }
@@ -464,7 +464,7 @@ int AnimScript__OpCall(ts_Actor* ts, int thread, S32** pc)
     SkipDebugWord(t, pc);
     int target = t->PopInt();
     PushReturn(t, pc);
-    *pc = (S32*)((S32)PORT_ADDR(t->script->code) + target);
+    *pc = (S32*)((S32)(ScriptBits)PORT_ADDR(t->script->code) + target);
     return 0;
 }
 

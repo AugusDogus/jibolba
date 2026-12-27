@@ -29,7 +29,7 @@ void Light__CreatePointLight(ts_Actor* ts, int thread) {
     light->SetPos(pos);
     light->SetAttenuation(0.0f, 0.0f, attenuation);
     LightMgr__AddDynamicLight(&gLightMgr, light);
-    ts_PushInt(ts, thread, (int)light);
+    ts_PushInt(ts, thread, (int)(ScriptBits)light);
 }
 
 void Light__DestroyPointLight(ts_Actor* ts, int thread) {

@@ -755,7 +755,7 @@ void CAvatar::HandleEvent(int id, void* data, CActor* sender)
         CAvatar__SetHealth(this, maxHealth);
         AvatarInventory__AddJuju(inventory, 0, -10.0f);
         char* effect = (char*)ParticleEmitter__Create("GainHealth", &pos, &vel, 0, 0, 0, 0, 0, -1);
-        if (effect) Emitter__SetLife((U32)effect, 2.0f);
+        if (effect) Emitter__SetLife((U32)(IdBits)effect, 2.0f);
         break;
     }
     case 0x70:
@@ -853,7 +853,7 @@ void CAvatar::HandleEvent(int id, void* data, CActor* sender)
         state->HandleEvent(id, data, sender);
         break;
     case 0x12A:
-        powerLevel = (int)data;
+        powerLevel = (int)(ScriptBits)data;
         break;
     case 0x146:
         CAvatar__RaisePowerLevel(this);

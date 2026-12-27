@@ -17,7 +17,7 @@
     case TS_STRING:                                     \
     case TS_TEMP_STRING:                                \
     case TS_HEAP_STRING:                                \
-        data = (int)ts_PopString(ts, thread, &owned);   \
+        data = (int)(ScriptBits)ts_PopString(ts, thread, &owned);   \
         break;                                          \
     }
 

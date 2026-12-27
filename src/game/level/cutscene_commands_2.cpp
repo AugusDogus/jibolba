@@ -1000,7 +1000,7 @@ CActor* CutsceneCommand__AcquireActor(CutsceneCommand* self)
 static inline void SetCameraMode(int player, int type)
 {
     int mgr = player * sizeof(CCameraMgr);
-    mgr += (int)gCameraMgr;
+    mgr += (int)(MemberBits)gCameraMgr;
     ((CCameraMgr*)mgr)->SetMode(type);
 }
 

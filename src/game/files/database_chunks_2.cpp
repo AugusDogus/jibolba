@@ -115,7 +115,7 @@ extern "C" void LodSet__Fixup(LodSet* set, DatabaseTable* models)
     int last = 0;
     for (int i = 0; i < 2; i++) {
         if (last) set->models[i] = 0;
-        else set->models[i] = (Model*)dblGetItem(models, (int)PORT_ADDR(set->models[i]));
+        else set->models[i] = (Model*)dblGetItem(models, (int)(FileBits)PORT_ADDR(set->models[i]));
         if (set->distance[i] == unlimited) last = 1;
     }
 }
@@ -144,7 +144,7 @@ extern "C" void InstanceGroup__Fixup(InstanceGroup* group, DatabaseTable* instan
         group->instances = (GP(Instance)*)*lists;
         *lists = *lists + count * sizeof(GP(Instance));
         for (int i = 0; i < group->count; i++)
-            group->instances[i] = (Instance*)dblGetItem(instances, (int)PORT_ADDR(group->instances[i]));
+            group->instances[i] = (Instance*)dblGetItem(instances, (int)(FileBits)PORT_ADDR(group->instances[i]));
     } else {
         group->instances = 0;
     }
@@ -154,7 +154,7 @@ extern "C" void InstanceGroup__Fixup(InstanceGroup* group, DatabaseTable* instan
         group->instances2 = (GP(Instance)*)*lists;
         *lists = *lists + count2 * sizeof(GP(Instance));
         for (int i = 0; i < group->count2; i++)
-            group->instances2[i] = (Instance*)dblGetItem(instances, (int)PORT_ADDR(group->instances2[i]));
+            group->instances2[i] = (Instance*)dblGetItem(instances, (int)(FileBits)PORT_ADDR(group->instances2[i]));
     } else {
         group->instances2 = 0;
     }
@@ -231,7 +231,7 @@ extern "C" void ParticleLibrary__ResolveDefs(ParticleEffectDef* effect, Database
 {
     ParticleEffectDef::Item* item = effect->items;
     for (int i = 0; i < effect->count; i++) {
-        if (!(item->flags & 2)) item->particle = (ParticleDef*)dblGetItem(particles, (int)PORT_ADDR(item->particle));
+        if (!(item->flags & 2)) item->particle = (ParticleDef*)dblGetItem(particles, (int)(FileBits)PORT_ADDR(item->particle));
         item++;
     }
 }
@@ -376,16 +376,16 @@ extern "C" int Database__LoadInstanceItems(DatabaseTable* table, DatabaseChunk* 
     FindTable(kChunkItems208, chunk);
     for (; i < table->count; i++) {
         InstanceItem* record = (InstanceItem*)dblGetItem(table, i);
-        record->instance = dblGetItem(instances, (int)PORT_ADDR(record->instance));
+        record->instance = dblGetItem(instances, (int)(FileBits)PORT_ADDR(record->instance));
         switch (record->type) {
         case 0x100:
-            record->item = dblGetItem(items, (int)PORT_ADDR(record->item));
+            record->item = dblGetItem(items, (int)(FileBits)PORT_ADDR(record->item));
             break;
         case 0x400:
-            record->item = dblGetItem(items, (int)PORT_ADDR(record->item));
+            record->item = dblGetItem(items, (int)(FileBits)PORT_ADDR(record->item));
             break;
         case 0x800:
-            record->item = dblGetItem(items, (int)PORT_ADDR(record->item));
+            record->item = dblGetItem(items, (int)(FileBits)PORT_ADDR(record->item));
             break;
         default:
             break;

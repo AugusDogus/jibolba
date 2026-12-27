@@ -66,7 +66,7 @@ char* MemHeap__FormatHex(unsigned value) {
     return p;
 }
 
-char* MemHeap__FormatAddress(void* address) { return MemHeap__FormatHex((unsigned)address); }
+char* MemHeap__FormatAddress(void* address) { return MemHeap__FormatHex((AddrBits)address); }
 
 void MemHeap__InitializeSystem() {
     OSInitMutex(gHeapMutex);

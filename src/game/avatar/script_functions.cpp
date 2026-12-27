@@ -22,13 +22,13 @@ extern S32 gFinalFightRunning;                // the final fight runs, set by Tl
 // next one it is declared int and returns nothing.
 int AvatarRegisterScriptFunction(CAvatar* self, void* function, const char* name, void* owner, int unused)
 {
-    ts_RegisterNative(function, name, (int)owner);
+    ts_RegisterNative(function, name, (int)(ScriptBits)owner);
 }
 
 // The same for a method, called through a functor.
 int AvatarRegisterScriptMethod(CAvatar* self, ScriptMethod* method, const char* name, int unused)
 {
-    ts_RegisterNative((void*)MemberFunctorCallback, name, (int)method);
+    ts_RegisterNative((void*)MemberFunctorCallback, name, (int)(ScriptBits)method);
 }
 
 // Script stack and variables of the avatar.

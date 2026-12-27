@@ -152,7 +152,7 @@ void Sfx__Play(ts_Actor* ts, int thread) {
     int owned;
     CActor* actor = ts->actorInfo.actor;
     char* sound = ts_PopString(ts, thread, &owned);
-    if ((int)sound != -1) actor->sounds->PlaySoundNoOffset(sound);
+    if ((int)(ScriptBits)sound != -1) actor->sounds->PlaySoundNoOffset(sound);
     if (owned && sound) delete[] sound;
 }
 
@@ -168,7 +168,7 @@ void Sfx__PlayAtPos(ts_Actor* ts, int thread) {
     offset.x = x;
     p->y = y;
     p->z = z;
-    if ((int)sound != -1) actor->sounds->PlaySound(sound, &offset);
+    if ((int)(ScriptBits)sound != -1) actor->sounds->PlaySound(sound, &offset);
     if (owned && sound) delete[] sound;
 }
 
@@ -178,7 +178,7 @@ void Sfx__PlayAtBone(ts_Actor* ts, int thread) {
     CActor* actor = ts->actorInfo.actor;
     char* sound = ts_PopString(ts, thread, &soundOwned);
     char* bone = ts_PopString(ts, thread, &boneOwned);
-    if ((int)sound != -1) actor->sounds->PlayAtBone(sound, bone);
+    if ((int)(ScriptBits)sound != -1) actor->sounds->PlayAtBone(sound, bone);
     if (soundOwned && sound) delete[] sound;
     if (boneOwned && bone) delete[] bone;
 }
@@ -187,7 +187,7 @@ void Sfx__Stop(ts_Actor* ts, int thread) {
     int owned;
     CActor* actor = ts->actorInfo.actor;
     char* sound = ts_PopString(ts, thread, &owned);
-    if ((int)sound != -1) actor->sounds->Stop(sound);
+    if ((int)(ScriptBits)sound != -1) actor->sounds->Stop(sound);
     if (owned && sound) delete[] sound;
 }
 
@@ -196,7 +196,7 @@ void Sfx__ChangeVolume(ts_Actor* ts, int thread) {
     CActor* actor = ts->actorInfo.actor;
     char* sound = ts_PopString(ts, thread, &owned);
     float volume = ts_PopFloat(ts, thread);
-    if ((int)sound != -1) actor->sounds->ChangeVolume(sound, volume);
+    if ((int)(ScriptBits)sound != -1) actor->sounds->ChangeVolume(sound, volume);
     if (owned && sound) delete[] sound;
 }
 
@@ -205,7 +205,7 @@ void Sfx__ChangePitch(ts_Actor* ts, int thread) {
     CActor* actor = ts->actorInfo.actor;
     char* sound = ts_PopString(ts, thread, &owned);
     float pitch = ts_PopFloat(ts, thread);
-    if ((int)sound != -1) actor->sounds->ChangePitch(sound, pitch);
+    if ((int)(ScriptBits)sound != -1) actor->sounds->ChangePitch(sound, pitch);
     if (owned && sound) delete[] sound;
 }
 
@@ -214,7 +214,7 @@ void Sfx__IsPlaying(ts_Actor* ts, int thread) {
     CActor* actor = ts->actorInfo.actor;
     char* sound = ts_PopString(ts, thread, &owned);
     int playing = 0;
-    if ((int)sound != -1) playing = actor->sounds->IsPlaying(sound);
+    if ((int)(ScriptBits)sound != -1) playing = actor->sounds->IsPlaying(sound);
     ts_PushInt(ts, thread, playing);
     if (owned && sound) delete[] sound;
 }
@@ -223,7 +223,7 @@ void Voice__Play(ts_Actor* ts, int thread) {
     int owned;
     CActor* actor = ts->actorInfo.actor;
     char* name = ts_PopString(ts, thread, &owned);
-    if ((int)name != -1) actor->sounds->PlayVoice(name);
+    if ((int)(ScriptBits)name != -1) actor->sounds->PlayVoice(name);
     if (owned && name) delete[] name;
 }
 

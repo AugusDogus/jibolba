@@ -139,7 +139,7 @@ void MemoryCardMenu::AskFormat() {
     confirmList.Open(0.75f, 0);
     confirmList.SetIdleAnimation(1);
     confirmList.SetCancelId(kRefuseFormat);
-    confirmList.SetCallback(MemoryCardMenu__OnResult, (int)this);
+    confirmList.SetCallback(MemoryCardMenu__OnResult, (int)(ArgBits)this);
     confirmList.SetMargins(8.0f, 8.0f, 0.0f, 48.0f);
     confirmList.SetLayer(0x5000);
     confirmList.hints.SetHint(0, "Move", gadgets, kGadgetStick);
@@ -175,7 +175,7 @@ void MemoryCardMenu::ShowCardStatus(int status) {
     errorList.SetMessageColor(0.8f, 1.0f, 0.8f, 1.0f);
     errorList.SetMessageStyle(28.0f, -4.0f, 0.5f);
     errorList.SetMessageShadow(1, 0xFF, 2, 2);
-    errorList.SetCallback(MemoryCardMenu__OnResult, (int)this);
+    errorList.SetCallback(MemoryCardMenu__OnResult, (int)(ArgBits)this);
     errorList.SetMinVisible(3);
     errorList.SetLayer(0x5000);
     errorList.SetColor(0.0f, 0.0f, 0.0f, 0.0f);

@@ -266,7 +266,7 @@ extern "C" void ts_StartScript(ts_Actor* ts, int thread, unsigned label, int res
 // Sets the address from the table of entries at the start of the code.
 extern "C" void AnimScript__SetLabelAddress(ts_Actor* ts, int thread, int entry)
 {
-    int code = ts->threads[thread] ? (int)ts->threads[thread]->script->code : 0;
+    int code = ts->threads[thread] ? (int)(ScriptBits)ts->threads[thread]->script->code : 0;
     S32* entries = ts->threads[thread] ? ts->threads[thread]->script->code : 0;
     ts->threads[thread]->pc = (S32*)(code + entries[entry]);
     ts->threads[thread]->ticksLeft = 0;

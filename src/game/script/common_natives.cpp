@@ -84,7 +84,7 @@ void GetPosition(ts_Actor* ts, int thread) {
     ts_PushFloat(ts, thread, ts->mtx.m[3][2]);
 }
 
-void GetPositionPointer(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)&ts->actorInfo.actor->pos); }
+void GetPositionPointer(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)(ScriptBits)&ts->actorInfo.actor->pos); }
 
 void GetYRotation(ts_Actor* ts, int thread) { ts_PushFloat(ts, thread, ((CSimple*)ts->actorInfo.actor)->angles.y); }
 
@@ -111,7 +111,7 @@ void GetVelocity(ts_Actor* ts, int thread) {
     ts_PushFloat(ts, thread, vel->z);
 }
 
-void GetVelocityPointer(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)&ts->actorInfo.actor->vel); }
+void GetVelocityPointer(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)(ScriptBits)&ts->actorInfo.actor->vel); }
 
 // An action is the script that the animation thread runs, with the sub-action in the low byte.
 void GetAction(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, ts->threads[TS_THREAD_ANIM]->label); }
@@ -205,7 +205,7 @@ void GetOtherActorBone(ts_Actor* ts, int thread) {
     CActor* actor = ts_PopActor(ts, thread, 0);
     char* name = ts_PopString(ts, thread, &owned);
     Skeleton__FindBoneByName(actor->ts->skeleton, &bone, name);
-    ts_PushInt(ts, thread, (int)bone);
+    ts_PushInt(ts, thread, (int)(ScriptBits)bone);
     if (owned && name) delete[] name;
 }
 

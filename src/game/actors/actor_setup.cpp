@@ -58,7 +58,7 @@ void CActor__Construct(CActor* self)
     self->active = 1;
     self->saveKey = IdGenerator__Allocate(&gScriptSystem);
     self->firstLights = 0;
-    self->sounds = new CActorSoundEmitter(self, (int)Sfx__GetEnvGroupName());
+    self->sounds = new CActorSoundEmitter(self, (int)(ArgBits)Sfx__GetEnvGroupName());
 }
 }
 
@@ -281,7 +281,7 @@ void CActor__StartAnimationById(CActor* self, int id, int flags, int allGroups, 
 {
     ts_Actor* ts = self->ts;
     Animation* animation = AnimationTable__GetById(ts->animations, id);
-    Instance__StartAnimation((int)self, ts, animation, flags, allGroups, priority, player);
+    Instance__StartAnimation((int)(ArgBits)self, ts, animation, flags, allGroups, priority, player);
 }
 
 // Stops what a player plays: any animation if id is negative, otherwise only the one with that number.

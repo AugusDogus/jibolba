@@ -49,7 +49,7 @@ void GetEnvActorFromInstance(ts_Actor* ts, int thread) {
     Instance* instance = (Instance*)ts_PopInt(ts, thread);
     CActor* actor = 0;
     if (instance) actor = CActorMgr__FindSimpleByName(instance->info->name);
-    ts_PushInt(ts, thread, (int)actor);
+    ts_PushInt(ts, thread, (int)(ScriptBits)actor);
 }
 
 // Does the same as GetEnvActorFromInstance.
@@ -57,7 +57,7 @@ void GetEnvActorFromInstanceIfExists(ts_Actor* ts, int thread) {
     Instance* instance = (Instance*)ts_PopInt(ts, thread);
     CActor* actor = 0;
     if (instance) actor = CActorMgr__FindSimpleByName(instance->info->name);
-    ts_PushInt(ts, thread, (int)actor);
+    ts_PushInt(ts, thread, (int)(ScriptBits)actor);
 }
 
 // The CSimple with this name, 0 if there is none. An empty name is not freed.
@@ -71,7 +71,7 @@ void GetEnvActorFromInstanceName(ts_Actor* ts, int thread) {
         actor = CActorMgr__FindSimpleByName(name);
         if (owned) delete[] name;
     }
-    ts_PushInt(ts, thread, (int)actor);
+    ts_PushInt(ts, thread, (int)(ScriptBits)actor);
 }
 
 // 1 if there is a CSimple with this name.
@@ -92,7 +92,7 @@ void GetInstanceFromName(ts_Actor* ts, int thread) {
     char* name = ts_PopString(ts, thread, &owned);
     Instance* instance = LoadContext__FindInstanceByName(&gDataPath, name, 0, 0);
     if (owned && name) delete[] name;
-    ts_PushInt(ts, thread, (int)instance);
+    ts_PushInt(ts, thread, (int)(ScriptBits)instance);
 }
 
 // The id of an event name. A new name gets the next id.

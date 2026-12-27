@@ -16,7 +16,7 @@ void GetSplinePath(ts_Actor* ts, int thread) {
         if (name) delete[] name;
         if (group) delete[] group;
     }
-    ts_PushInt(ts, thread, (int)path);
+    ts_PushInt(ts, thread, (int)(ScriptBits)path);
 }
 
 void DisableSplinePath(ts_Actor* ts, int thread) {
@@ -31,7 +31,7 @@ void GetNearestPath(ts_Actor* ts, int thread) {
     float z = ts_PopFloat(ts, thread);
     int owned;
     char* group = ts_PopString(ts, thread, &owned);
-    ts_PushInt(ts, thread, (int)PathManager__FindNearestPath(GetPathMgr(), Vec3f(x, y, z), PathManager__GetGroupMask(GetPathMgr(), group)));
+    ts_PushInt(ts, thread, (int)(ScriptBits)PathManager__FindNearestPath(GetPathMgr(), Vec3f(x, y, z), PathManager__GetGroupMask(GetPathMgr(), group)));
     if (owned && group) delete[] group;
 }
 
@@ -75,6 +75,6 @@ void GetBPathForAPath(ts_Actor* ts, int thread) {
         other = PathManager__FindPath(GetPathMgr(), name, PathManager::kAllGroups);
     }
     if (!other) other = path;
-    ts_PushInt(ts, thread, (int)other);
+    ts_PushInt(ts, thread, (int)(ScriptBits)other);
 }
 }

@@ -403,7 +403,7 @@ void CEnemy::HandleEvent(int id, void* data, CActor* from)
             if (gunkHits > 0) {
                 for (i = 0; i < 5; i++) {
                     if (trails[i]) {
-                        Attacher__FreeById((U32)trails[i]);
+                        Attacher__FreeById((U32)(IdBits)trails[i]);
                         trails[i] = 0;
                     }
                 }
@@ -436,7 +436,7 @@ void CEnemy::HandleEvent(int id, void* data, CActor* from)
                 TargetAvatar(this)->headScaleRest = 1.0f;
                 TargetAvatar(this)->held = 0;
                 holding = 0;
-                if (trails[0]) Attacher__FreeById((U32)trails[0]);
+                if (trails[0]) Attacher__FreeById((U32)(IdBits)trails[0]);
             }
             break;
         case ENEMY_STALKER: case ENEMY_ANGLER: case ENEMY_IMP: case ENEMY_SPAWNER: case ENEMY_OCTOPUS: case ENEMY_SPIDER:

@@ -141,7 +141,7 @@ int DinkMeters__GetPortraitImage(int player) {
 
 // Makes the quads of the first meter only, for DinkMeters__ArenaStart.
 void DinkMeters__CreateArena(DinkMeters* self) {
-    EffectHandle__SelectTextureSet((int)self->textures);
+    EffectHandle__SelectTextureSet((int)(ArgBits)self->textures);
     self->meters[0].x = 200.0f;
     self->meters[0].y = 30.0f;
     int portrait = DinkMeters__GetPortraitImage(0);
@@ -154,16 +154,16 @@ void DinkMeters__CreateArena(DinkMeters* self) {
     self->meters[0].frame = (EffectHandle*)EffectHandle__Create(kImageFrame, kMeterGroup, 0x2001, kMeterQuadFlags_DinkMeters2, corners, uvs, 0, -1);
     DinkMeters__GetIconQuad(self, meter, corners, uvs);
     self->meters[0].icon = (EffectHandle*)EffectHandle__Create(portrait, kMeterGroup, 0x2002, kMeterQuadFlags_DinkMeters2, corners, uvs, 0, -1);
-    EffectHandle__SetAlpha((int)self->meters[0].fill, 0);
-    EffectHandle__SetAlpha((int)self->meters[0].frame, 0x7F);
-    EffectHandle__SetAlpha((int)self->meters[0].icon, 0x7F);
+    EffectHandle__SetAlpha((int)(IdBits)self->meters[0].fill, 0);
+    EffectHandle__SetAlpha((int)(IdBits)self->meters[0].frame, 0x7F);
+    EffectHandle__SetAlpha((int)(IdBits)self->meters[0].icon, 0x7F);
 }
 
 // Makes the quads of all meters, for DinkMeters__FightStart: two in a level for two players, otherwise three.
 void DinkMeters__CreateFight(DinkMeters* self) {
     int count = 3;
     if (gGame->IsTwoPlayerLevel(gWorld->setup->level)) count = 2;
-    EffectHandle__SelectTextureSet((int)self->textures);
+    EffectHandle__SelectTextureSet((int)(ArgBits)self->textures);
     for (int i = 0; i < count; i++) {
         int icon = 0;
         switch (i) {
@@ -186,9 +186,9 @@ void DinkMeters__CreateFight(DinkMeters* self) {
         self->meters[i].frame = (EffectHandle*)EffectHandle__Create(kImageFrame, kMeterGroup, 0x2001, kMeterQuadFlags_DinkMeters2, corners, uvs, 0, -1);
         DinkMeters__GetIconQuad(self, &self->meters[i], corners, uvs);
         self->meters[i].icon = (EffectHandle*)EffectHandle__Create(icon, kMeterGroup, 0x2002, kMeterQuadFlags_DinkMeters2, corners, uvs, 0, -1);
-        EffectHandle__SetAlpha((int)self->meters[i].fill, 0);
-        EffectHandle__SetAlpha((int)self->meters[i].frame, 0x7F);
-        EffectHandle__SetAlpha((int)self->meters[i].icon, 0x7F);
+        EffectHandle__SetAlpha((int)(IdBits)self->meters[i].fill, 0);
+        EffectHandle__SetAlpha((int)(IdBits)self->meters[i].frame, 0x7F);
+        EffectHandle__SetAlpha((int)(IdBits)self->meters[i].icon, 0x7F);
     }
 }
 
@@ -199,9 +199,9 @@ void DinkMeters__SetCells(DinkMeters* self, int count, int kind, int player) {
     self->cellKinds[player] = kind;
     int i;
     for (i = 0; i < 4; i++) {
-        if (self->cells[player][i]) EffectHandle__Release((int)self->cells[player][i]);
+        if (self->cells[player][i]) EffectHandle__Release((int)(IdBits)self->cells[player][i]);
     }
-    EffectHandle__SelectTextureSet((int)self->textures);
+    EffectHandle__SelectTextureSet((int)(ArgBits)self->textures);
     for (i = 0; i < count; i++) {
         Vec3f corners[4];
         Vec2f uvs[4];
@@ -212,7 +212,7 @@ void DinkMeters__SetCells(DinkMeters* self, int count, int kind, int player) {
 
 // Moves the first meter towards its value, by at most 0.1. An empty meter is half transparent, without a fill.
 void DinkMeters__UpdateArena(DinkMeters* self) {
-    EffectHandle__SelectTextureSet((int)self->textures);
+    EffectHandle__SelectTextureSet((int)(ArgBits)self->textures);
     float change = self->meters[0].value - self->meters[0].shown;
     if (Abs(change) < 1e-7f) return;
     float step = Min(0.1f, Abs(change));
@@ -221,15 +221,15 @@ void DinkMeters__UpdateArena(DinkMeters* self) {
     Vec3f corners[4];
     Vec2f uvs[4];
     DinkMeters__GetFillQuad(self, &self->meters[0], corners, uvs);
-    EffectHandle__Update((int)self->meters[0].fill, kMeterGroup, 0x2000, kMeterQuadFlags_DinkMeters2, corners, uvs, 0);
+    EffectHandle__Update((int)(IdBits)self->meters[0].fill, kMeterGroup, 0x2000, kMeterQuadFlags_DinkMeters2, corners, uvs, 0);
     if (self->meters[0].value > 0.0f) {
-        EffectHandle__SetAlpha((int)self->meters[0].fill, 0xFF);
-        EffectHandle__SetAlpha((int)self->meters[0].frame, 0xFF);
-        EffectHandle__SetAlpha((int)self->meters[0].icon, 0xFF);
+        EffectHandle__SetAlpha((int)(IdBits)self->meters[0].fill, 0xFF);
+        EffectHandle__SetAlpha((int)(IdBits)self->meters[0].frame, 0xFF);
+        EffectHandle__SetAlpha((int)(IdBits)self->meters[0].icon, 0xFF);
     } else {
-        EffectHandle__SetAlpha((int)self->meters[0].fill, 0);
-        EffectHandle__SetAlpha((int)self->meters[0].frame, 0x7F);
-        EffectHandle__SetAlpha((int)self->meters[0].icon, 0x7F);
+        EffectHandle__SetAlpha((int)(IdBits)self->meters[0].fill, 0);
+        EffectHandle__SetAlpha((int)(IdBits)self->meters[0].frame, 0x7F);
+        EffectHandle__SetAlpha((int)(IdBits)self->meters[0].icon, 0x7F);
     }
 }
 
@@ -237,7 +237,7 @@ void DinkMeters__UpdateArena(DinkMeters* self) {
 void DinkMeters__UpdateFight(DinkMeters* self) {
     int count = 3;
     if (gGame->IsTwoPlayerLevel(gWorld->setup->level)) count = 2;
-    EffectHandle__SelectTextureSet((int)self->textures);
+    EffectHandle__SelectTextureSet((int)(ArgBits)self->textures);
     for (int i = 0; i < count; i++) {
         float change = self->meters[i].value - self->meters[i].shown;
         if (Abs(change) < 1e-7f) continue;
@@ -247,15 +247,15 @@ void DinkMeters__UpdateFight(DinkMeters* self) {
         Vec3f corners[4];
         Vec2f uvs[4];
         DinkMeters__GetFillQuad(self, &self->meters[i], corners, uvs);
-        EffectHandle__Update((int)self->meters[i].fill, kMeterGroup, 0x2000, kMeterQuadFlags_DinkMeters2, corners, uvs, 0);
+        EffectHandle__Update((int)(IdBits)self->meters[i].fill, kMeterGroup, 0x2000, kMeterQuadFlags_DinkMeters2, corners, uvs, 0);
         if (self->meters[i].value > 0.0f) {
-            EffectHandle__SetAlpha((int)self->meters[i].fill, 0xFF);
-            EffectHandle__SetAlpha((int)self->meters[i].frame, 0xFF);
-            EffectHandle__SetAlpha((int)self->meters[i].icon, 0xFF);
+            EffectHandle__SetAlpha((int)(IdBits)self->meters[i].fill, 0xFF);
+            EffectHandle__SetAlpha((int)(IdBits)self->meters[i].frame, 0xFF);
+            EffectHandle__SetAlpha((int)(IdBits)self->meters[i].icon, 0xFF);
         } else {
-            EffectHandle__SetAlpha((int)self->meters[i].fill, 0);
-            EffectHandle__SetAlpha((int)self->meters[i].frame, 0x7F);
-            EffectHandle__SetAlpha((int)self->meters[i].icon, 0x7F);
+            EffectHandle__SetAlpha((int)(IdBits)self->meters[i].fill, 0);
+            EffectHandle__SetAlpha((int)(IdBits)self->meters[i].frame, 0x7F);
+            EffectHandle__SetAlpha((int)(IdBits)self->meters[i].icon, 0x7F);
         }
     }
 }

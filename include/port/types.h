@@ -25,6 +25,19 @@ typedef FILE StdFile;
 typedef struct __va_list_tag* VaList;
 typedef void StdFile;
 #endif
+// Casts of a pointer to 32 bits, sorted by what has to happen to them on a computer with 64-bit pointers. All are plain int on the console.
+#if __GNUC__ >= 3
+typedef __INTPTR_TYPE__ PointerBits;
+typedef __UINTPTR_TYPE__ AddrBits;     // arithmetic with an address: keeps its width
+#else
+typedef int PointerBits;
+typedef unsigned AddrBits;
+#endif
+typedef PointerBits ScriptBits;        // a value of the script machine, whose cells have 32 bits
+typedef PointerBits FileBits;          // a pointer member that holds an offset or an index as it was read from the disc
+typedef PointerBits IdBits;            // a pointer member that holds an id: its type is wrong
+typedef PointerBits ArgBits;           // a pointer handed over as int: the parameter or the member needs a pointer type
+typedef PointerBits MemberBits;        // the offset of a member, computed with a null pointer or a pointer to member
 typedef __SIZE_TYPE__ USize;              // what sizeof gives: unsigned int on the console
 // "named return value" of g++ 2.95: T f() NAMED_RESULT(T, r) ... } with r.member set in the body and no return at its end
 #if __GNUC__ >= 3

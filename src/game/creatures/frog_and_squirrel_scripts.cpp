@@ -453,7 +453,7 @@ void VineAttach__CheckForAttachedRope(ts_Actor* ts, int thread)
             }
         }
     }
-    ts_PushInt(ts, thread, (int)found);
+    ts_PushInt(ts, thread, (int)(ScriptBits)found);
 }
 
 // Finds the nearest object that breaks when an acorn hits it, up to 30 units away and at most 10 degrees beside the direction

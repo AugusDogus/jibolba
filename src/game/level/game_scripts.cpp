@@ -22,11 +22,11 @@ void Game__IsCurrentLevel(ts_Actor* ts, int thread) {
     if (owned && name) delete[] name;
 }
 
-void Game__GetAvatar(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)gWorld->GetPlayer(0)); }
+void Game__GetAvatar(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)(ScriptBits)gWorld->GetPlayer(0)); }
 
-void Game__GetThisAvatar(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)PORT_ADDR(ts->actorInfo.actor)); }
+void Game__GetThisAvatar(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)(ScriptBits)PORT_ADDR(ts->actorInfo.actor)); }
 
-void Game__GetAvatarFromPlayerNum(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)gWorld->GetPlayer(ts_PopInt(ts, thread))); }
+void Game__GetAvatarFromPlayerNum(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)(ScriptBits)gWorld->GetPlayer(ts_PopInt(ts, thread))); }
 
 // Goes to the level with this name. The screen is fading out then, and the level that ends does not fade in any more.
 void Game__SwitchToLevel(ts_Actor* ts, int thread) {

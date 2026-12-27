@@ -61,7 +61,7 @@ void Mummy__HeadFallOff(ts_Actor* ts, int thread) {
     head->category |= kLayer01000000;
     head->allowDisplace = 1;
     head->vel.Set(0.0f, 5.0f, 0.0f);
-    ts_PushInt(ts, thread, (int)head);
+    ts_PushInt(ts, thread, (int)(ScriptBits)head);
 }
 
 // Pushes whether the head, the argument, is gone or was picked up.

@@ -244,5 +244,5 @@ void PauseMenu::ShowAutosaveDisabled() {
     messageBox.SetLayer(0x6000);
     MarkMessage(&messageBox, kAutosaveMessage);
     CWorld__SetPaused(gWorld, 1, 0, 1);
-    messageBox.SetCallback(PauseMenu__ResultCallback, (int)this);
+    messageBox.SetCallback(PauseMenu__ResultCallback, (int)(ArgBits)this);
 }

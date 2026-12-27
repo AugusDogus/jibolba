@@ -6,7 +6,7 @@
 #include "game/scene.h"
 
 // Adds the offset to the address as numbers: `instances + i` gives another order of the operands.
-static inline Instance* At(const SecondaryModelSet* set, int i) { return (Instance*)(i * sizeof(Instance) + (int)set->instances); }
+static inline Instance* At(const SecondaryModelSet* set, int i) { return (Instance*)(i * sizeof(Instance) + (AddrBits)set->instances); }
 static inline SecondaryModel* ModelOf(const SecondaryModelSet* set, int i) { return (SecondaryModel*)set->instances[i].effect; }
 
 extern "C" {

@@ -219,7 +219,7 @@ void CEnemy__AttackPuffer(CEnemy* self)
                 CFighter__EnableWeapon(self, 1);
                 CActor__StartAnimation(self, 0x500, 0, 0, 0);
                 self->trails[0] = (void*)Attacher__AttachActorToBone(self, self->target, (Bone*)CActor__GetBoneById(self, head), 1, 0.0f, 0.0f);
-                Attacher__UseEulerRotation((unsigned)PORT_ADDR(self->trails[0]));
+                Attacher__UseEulerRotation((unsigned)(IdBits)PORT_ADDR(self->trails[0]));
                 TargetAvatar(self)->headScale = 0.1f;
                 TargetAvatar(self)->headScaleRest = 0.1f;
                 TargetAvatar(self)->heldWeapon = 0;

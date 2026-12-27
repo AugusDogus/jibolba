@@ -781,7 +781,7 @@ const char* String__SkipWhitespace(const char* text) {
 // Removes spaces and tabs at the end.
 void String__TrimTrailingWhitespace(char* text) {
     int length = strlen(text);
-    char* end = (char*)(length + (unsigned)text);     // the sum in this order; &text[length] swaps the operands
+    char* end = (char*)(length + (AddrBits)text);     // the sum in this order; &text[length] swaps the operands
     while (length > 0 && String__IsCharInSet((S8)end[-1], " \t")) {
         *--end = 0;
         length--;

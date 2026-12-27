@@ -148,12 +148,12 @@ void FlexibleCamera__CreateFCB_MassMovement(ts_Actor* ts, int thread) {
     float mass = ts_PopFloat(ts, thread);
     float damping = ts_PopFloat(ts, thread);
     float power = ts_PopFloat(ts, thread);
-    ts_PushInt(ts, thread, (int)new FCB_MassMovement(mass, damping, power));
+    ts_PushInt(ts, thread, (int)(ScriptBits)new FCB_MassMovement(mass, damping, power));
 }
 
 void FlexibleCamera__CreateFCB_CollisionSphere(ts_Actor* ts, int thread) {
     float radius = ts_PopFloat(ts, thread);
-    ts_PushInt(ts, thread, (int)new FCB_CollisionSphere(radius));
+    ts_PushInt(ts, thread, (int)(ScriptBits)new FCB_CollisionSphere(radius));
 }
 
 // The behaviour keeps the pointer to the name, also if the name is freed here.
@@ -163,19 +163,19 @@ void FlexibleCamera__CreateFCB_SplineBased(ts_Actor* ts, int thread) {
     float lead = ts_PopFloat(ts, thread);
     FCB_SplineBased* behavior = new FCB_SplineBased(name, lead);
     if (owned && name) delete[] name;
-    ts_PushInt(ts, thread, (int)behavior);
+    ts_PushInt(ts, thread, (int)(ScriptBits)behavior);
 }
 
 void FlexibleCamera__CreateFCB_LineOfSite(ts_Actor* ts, int thread) {
     float distance = ts_PopFloat(ts, thread);
     float height = ts_PopFloat(ts, thread);
-    ts_PushInt(ts, thread, (int)new FCB_LineOfSite(distance, height));
+    ts_PushInt(ts, thread, (int)(ScriptBits)new FCB_LineOfSite(distance, height));
 }
 
 void FlexibleCamera__CreateFCB_DoubleCollisionSphere(ts_Actor* ts, int thread) {
     float radius = ts_PopFloat(ts, thread);
     float outerRadius = ts_PopFloat(ts, thread);
     float outerPush = ts_PopFloat(ts, thread);
-    ts_PushInt(ts, thread, (int)new FCB_DoubleCollisionSphere(radius, outerRadius, outerPush));
+    ts_PushInt(ts, thread, (int)(ScriptBits)new FCB_DoubleCollisionSphere(radius, outerRadius, outerPush));
 }
 }

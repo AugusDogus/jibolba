@@ -187,7 +187,7 @@ void CPowerCannon::PreUpdate()
             CSimple__SetScale(chicken, &size);
             CSimple__RunAIScript(chicken);
             U8 flags = MarkStarted(chicken->ts->threads[TS_THREAD_AI]);
-            ts_SetVarInt(chicken->ts, TS_THREAD_AI, "avatarID", (int)(CAvatar*)gunner);
+            ts_SetVarInt(chicken->ts, TS_THREAD_AI, "avatarID", (int)(ScriptBits)(CAvatar*)gunner);
             chicken->ts->threads[TS_THREAD_AI]->flags = flags;
             Vec3f up(0.0f, 2.0f, 0.0f);
             Vec3f dir = tip - base;

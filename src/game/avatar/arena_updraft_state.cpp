@@ -170,7 +170,7 @@ static inline CCameraMgr* PlayerCamera_ArenaUpdraftState(int player)
 {
     // A sum of integers: with an index the compiler makes other code.
     int address = player * sizeof(CCameraMgr);
-    address += (int)(CCameraMgr*)gCameraMgr;
+    address += (int)(MemberBits)(CCameraMgr*)gCameraMgr;
     return (CCameraMgr*)address;
 }
 static inline int CanPay_ArenaUpdraftState(AvatarInventory* inventory, float cost) { return AvatarInventory__GetAmount(inventory, AVATAR_ITEM_JUJU) >= cost; }

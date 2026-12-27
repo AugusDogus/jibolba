@@ -350,7 +350,7 @@ void MenuItem::SetTexture(void* textures, U32 image, int, int, int)
         return;
     }
     // A sum of integers, because the order of its operands matters.
-    ImagePart* parts = (ImagePart*)(image * sizeof(ImagePart) + (int)set->parts);
+    ImagePart* parts = (ImagePart*)(image * sizeof(ImagePart) + (AddrBits)set->parts);
     for (int i = 0; i <= parts->moreParts; i++) {
         S16 right = parts[i].offsetX + parts[i].width;
         S16 bottom = parts[i].offsetY + parts[i].height;

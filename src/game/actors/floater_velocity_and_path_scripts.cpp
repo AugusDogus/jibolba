@@ -212,7 +212,7 @@ void Floater__GetPathAndDistance(ts_Actor* ts, int thread) {
     PathFollower& follower = *PopFloater(ts, thread);
     float distance = 0.0f;
     if (follower.path) distance = SplinePath__WrapDistance((SplinePath*)(Path*)follower.path, follower.distance);
-    ts_PushInt(ts, thread, (int)(Path*)follower.path);
+    ts_PushInt(ts, thread, (int)(ScriptBits)(Path*)follower.path);
     ts_PushFloat(ts, thread, distance);
 }
 

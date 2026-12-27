@@ -129,7 +129,7 @@ void AvatarBoardState::HandleEvent(int id, void* data, CActor* sender)
 {
     if ((U16)id == kEventRideOver) {
         AvatarBoardState__Finish(this);
-        AnimScript__CallActorLabel(&gWorld->script->script, 1, id, (int)data, (int)sender);
+        AnimScript__CallActorLabel(&gWorld->script->script, 1, id, (int)(ScriptBits)data, (int)(ScriptBits)sender);
     }
 }
 

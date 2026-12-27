@@ -27,7 +27,7 @@ void OSSetArenaLo(void* start);
 static inline unsigned Padding(MemBlock* block) {
     unsigned padding = 0;
     unsigned unit = MemBlock__GetAlignment(block);
-    unsigned payload = (unsigned)PORT_ADDR(block) + 4;
+    unsigned payload = (AddrBits)PORT_ADDR(block) + 4;
     unsigned rest = payload % unit;
     if (rest) padding = unit - rest;
     return padding;
@@ -37,7 +37,7 @@ static inline unsigned Padding(MemBlock* block) {
 static inline char* Payload(MemBlock* block) {
     unsigned mask = MemBlock__GetAlignMask(block);
     char* p = (char*)block + 4;
-    while ((unsigned)PORT_ADDR(p) & mask) p += 4;
+    while ((AddrBits)PORT_ADDR(p) & mask) p += 4;
     return p;
 }
 
@@ -151,7 +151,7 @@ void* MemAlloc(int size, int align) {
     do {
         memory = &block->hdr + 1;
         unsigned mask = MemBlock__GetAlignMask(block);
-        while ((unsigned)PORT_ADDR(memory) & mask) *memory++ = kFiller;
+        while ((AddrBits)PORT_ADDR(memory) & mask) *memory++ = kFiller;
     } while (0);
     ASSERT(block);
     ASSERT(block);
@@ -166,7 +166,7 @@ void* MemAlloc(int size, int align) {
 // The heap of the list from `heap` on that contains the address, or 0.
 MemHeap* MemHeap__FindRegion(MemHeap* heap, void* address) {
     for (; heap; heap = heap->next) {
-        if ((unsigned)PORT_ADDR(address) >= heap->base && (unsigned)PORT_ADDR(address) < heap->base + heap->size) return heap;
+        if ((AddrBits)PORT_ADDR(address) >= heap->base && (AddrBits)PORT_ADDR(address) < heap->base + heap->size) return heap;
     }
     return 0;
 }
@@ -236,7 +236,7 @@ void MemHeap__AddRange(MemHeap* heap, char* start, char* end) { MemHeap__AddRegi
 // Writes the header of a block without alignment that reaches from `start` to `end`.
 MemBlock* MemBlock__Init(void* start, void* end) {
     MemBlock* block = (MemBlock*)start;
-    block->hdr = ((unsigned)PORT_ADDR(end) - (unsigned)PORT_ADDR(start) - 4) & 0x7ffffff;
+    block->hdr = ((AddrBits)PORT_ADDR(end) - (AddrBits)PORT_ADDR(start) - 4) & 0x7ffffff;
     return block;
 }
 
@@ -551,7 +551,7 @@ MemBlock* MemHeap__TakeFromBack(MemHeap* heap, MemBlock* block, int wanted, unsi
     char* end = End(block);
     char* start = end;
     unsigned gap = 0;
-    unsigned excess = (unsigned)(end - wanted) % align;
+    unsigned excess = (AddrBits)(end - wanted) % align;
     if (excess) gap = excess;
     rest -= gap;
     rest &= ~3;
@@ -601,7 +601,7 @@ void* Heap_New(unsigned size) {
         memory = (char*)MemAlloc(size, gNewAlign);
         gNewAlign = 8;
     } else {
-        memory = (char*)(((unsigned)OSGetArenaLo() + 31) & ~31);
+        memory = (char*)(((AddrBits)OSGetArenaLo() + 31) & ~31);
         size = (size + 31) & ~31;
         OSSetArenaLo(memory + size);
     }
@@ -615,7 +615,7 @@ void* Heap_NewArray(unsigned size) {
         memory = (char*)MemAlloc(size, gNewAlign);
         gNewAlign = 8;
     } else {
-        memory = (char*)(((unsigned)OSGetArenaLo() + 31) & ~31);
+        memory = (char*)(((AddrBits)OSGetArenaLo() + 31) & ~31);
         size = (size + 31) & ~31;
         OSSetArenaLo(memory + size);
     }
@@ -645,7 +645,7 @@ void Heap__SetNextAlign(unsigned align) {
 inline unsigned MemBlock__AlignmentPadding(const MemBlock* block) {
     unsigned padding = 0;
     unsigned align = MemBlock__GetAlignment(block);
-    unsigned rest = ((unsigned)block + sizeof(block->hdr)) % align;
+    unsigned rest = ((AddrBits)block + sizeof(block->hdr)) % align;
     if (rest) padding = align - rest;
     return padding;
 }
@@ -659,7 +659,7 @@ inline int MemBlock__GetSizePlusPadding(const MemBlock* block) {
     int size = block->Size();
     unsigned padding = 0;
     unsigned align = MemBlock__GetAlignment(block);
-    unsigned rest = ((unsigned)block + sizeof(block->hdr)) % align;
+    unsigned rest = ((AddrBits)block + sizeof(block->hdr)) % align;
     if (rest) padding = align - rest;
     return size + padding;
 }

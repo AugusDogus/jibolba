@@ -194,10 +194,10 @@ void TextureMgr__OnBeginFrame() {}
 // Turns the file offsets of a texture and its mip levels into pointers.
 void TextureSet__RelocatePointers(TextureDesc* desc, char* base)
 {
-    if (desc->data) desc->data = base + (int)desc->data;
-    if (desc->tlut) desc->tlut = base + (int)desc->tlut;
+    if (desc->data) desc->data = base + (int)(FileBits)desc->data;
+    if (desc->tlut) desc->tlut = base + (int)(FileBits)desc->tlut;
     if (desc->mips) {
-        desc->mips = (TextureDesc*)(base + (int)desc->mips);
+        desc->mips = (TextureDesc*)(base + (int)(FileBits)desc->mips);
         TextureSet__RelocatePointers(desc->mips, base);
     }
 }
@@ -311,7 +311,7 @@ short TextureMgr__CaptureScreenTexture(int, int, float)
     U16 id = mgr->screenTexture;
     U16 width = TexBind__GetWidth(id);
     U16 height = TexBind__GetHeight(id);
-    int image = (int)TexBind__GetImageData(id);
+    int image = (int)(ArgBits)TexBind__GetImageData(id);
     if (!image) return 0;
     if ((mgr->screenFormat & (kFormat_KindMask | kFormat_SizeMask)) == (kFormat_IntensityAlpha | 2)) gxFormat = GX_TF_IA8;
     GXSetTexCopySrc(0, 0, width, height);
@@ -334,14 +334,14 @@ short TextureMgr__CaptureFramebufferTexture()
     if (id == 0) return 0;
     U16 width = TexBind__GetWidth(id);
     U16 height = TexBind__GetHeight(id);
-    int image = (int)TexBind__GetImageData(id);
+    int image = (int)(ArgBits)TexBind__GetImageData(id);
     if (image == 0) {
         mgr->framebufferCaptured = image;
         return 0;
     }
     GXSetTexCopySrc(0, 0, width, height);
     GXSetTexCopyDst(width, height, GX_TF_RGB565, 0);
-    GXCopyTex((int)TexBind__GetImageData(id), 0);
+    GXCopyTex((int)(ArgBits)TexBind__GetImageData(id), 0);
     GXPixModeSync();
     mgr->framebufferCaptured = 1;
     return id;

@@ -43,7 +43,7 @@ void Actor__HideBone(ts_Actor* ts, int thread) {
 
 void Actor__GetInstance(ts_Actor* ts, int thread) {
     CActor* actor = ts_PopActor(ts, thread, 0);
-    ts_PushInt(ts, thread, (int)(ts_Actor*)actor->ts);
+    ts_PushInt(ts, thread, (int)(ScriptBits)(ts_Actor*)actor->ts);
 }
 
 // Pushes the reaction of an actor to a weapon hit: for an avatar 1, 3, 4 or 5 by the type of the weapon, for a squirrel 4,
@@ -165,7 +165,7 @@ void Simple__GetWeaponHitMessageInfo(ts_Actor* ts, int thread) {
     CSimple* target;
     Model* model;
     Simple__GetWeaponHitInfo(hit, &weapon, &result, &target, &pos, &normal, &hitVel, &model);
-    ts_PushInt(ts, thread, (int)weapon);
+    ts_PushInt(ts, thread, (int)(ScriptBits)weapon);
     ts_PushInt(ts, thread, weapon->def->type);
     Vec3f* p = &pos;
     ts_PushFloat(ts, thread, p->x);
@@ -206,7 +206,7 @@ void Simple__GetPickupHitMessageInfo(ts_Actor* ts, int thread) {
     S32* result;
     Vec3f* p = &pos;
     Pickup__GetHitResponseData(touch, &pickup, p, &up, &result);
-    ts_PushInt(ts, thread, (int)pickup);
+    ts_PushInt(ts, thread, (int)(ScriptBits)pickup);
     ts_PushFloat(ts, thread, p->x);
     ts_PushFloat(ts, thread, p->y);
     ts_PushFloat(ts, thread, p->z);
@@ -368,7 +368,7 @@ void Catapult__Create(ts_Actor* ts, int thread) {
                                         heading, -1);
     Cast__AddProtagonist(gActorMgr, catapult);
     catapult->deleteWhenUnlisted = 1;
-    ts_PushInt(ts, thread, (int)catapult);
+    ts_PushInt(ts, thread, (int)(ScriptBits)catapult);
 }
 
 void Catapult__ShowWeapon(ts_Actor* ts) { CCatapult__ShowWeapon((CCatapult*)(CActor*)ts->actorInfo.actor); }
@@ -399,7 +399,7 @@ void GetNearestAvatar(ts_Actor* ts, int thread) {
     Vec3f pos;
     if (event.found) pos = event.found->pos;
     else pos.Zero();
-    ts_PushInt(ts, thread, (int)(CActor*)event.found);
+    ts_PushInt(ts, thread, (int)(ScriptBits)(CActor*)event.found);
     ts_PushFloat(ts, thread, pos.x);
     ts_PushFloat(ts, thread, pos.y);
     ts_PushFloat(ts, thread, pos.z);
@@ -472,7 +472,7 @@ void GetNearestEnvActorByName(ts_Actor* ts, int thread) {
     S32 type = ActorTypeIdFromName(name);
     CActor* nearest = CActorMgr__FindNearestOfTypes(&type, 1, self, exclude, 1);
     if (owned && name) delete[] name;
-    ts_PushInt(ts, thread, (int)nearest);
+    ts_PushInt(ts, thread, (int)(ScriptBits)nearest);
 }
 
 void GetNearestEnvActorByNameNoConditions(ts_Actor* ts, int thread) {
@@ -483,6 +483,6 @@ void GetNearestEnvActorByNameNoConditions(ts_Actor* ts, int thread) {
     S32 type = ActorTypeIdFromName(name);
     CActor* nearest = CActorMgr__FindNearestOfTypes(&type, 1, self, exclude, 0);
     if (owned && name) delete[] name;
-    ts_PushInt(ts, thread, (int)nearest);
+    ts_PushInt(ts, thread, (int)(ScriptBits)nearest);
 }
 }

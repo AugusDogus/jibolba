@@ -193,7 +193,7 @@ void DreamCollapse__Create(ts_Actor* ts, int thread) {
     Vec4f color1(0.95f, 0.95f, 0.95f, 1.0f);
     Vec4f color2(1.0f, 1.0f, 1.0f, 0.0f);
     WaterSignal* wave = new WaterSignal(kWaterSignal_Sin, -10.0f, 0.1f);
-    int distortion = (int)Distort__Create(&pos, &dir, 20, 30, scaleY, radius * 0.99f, radius, 0.0f, 0.0f, 0.0f, 5.0f, 0, 0.1f,
+    int distortion = (int)(ArgBits)Distort__Create(&pos, &dir, 20, 30, scaleY, radius * 0.99f, radius, 0.0f, 0.0f, 0.0f, 5.0f, 0, 0.1f,
                                           wave, &color0, &color1, &color2, 1.0f, 0.0f, 1, 0.75f, depth);
     ParticleEmitter__Create("VortexSwirl", &self->pos, 0, 0, 0, 0, 0, 0, -1);
     ts_PushInt(ts, thread, distortion);

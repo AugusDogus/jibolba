@@ -56,7 +56,7 @@ S32 gTimeModeBeforeDiscError;                   // mode of gTime when the device
 }
 
 // The word behind MenuList::SetUserData tells what the message box is open for; the callback does not get it.
-static inline int GetBoxId(MenuList& box) { return (int)box.userData; }
+static inline int GetBoxId(MenuList& box) { return (int)(ArgBits)box.userData; }
 static inline void SetBoxId(MenuList& box, int id) { box.userData = (void*)id; }
 
 static inline int IsMixing(AlchemyCardMenu* menu) { return menu->mixing; }
@@ -291,7 +291,7 @@ void PauseMenu::OpenMessage(const char* title, const char* text, const char* ite
     optionsList.message.SetWrapWidth(optionsList.GetWidth() - 40.0f);
     messageOpen = 1;
     if (!arg) arg = this;
-    optionsList.SetCallback(f, (int)arg);
+    optionsList.SetCallback(f, (int)(ArgBits)arg);
 }
 
 // Opens a box with a title and two entries, and stops the game.
@@ -311,7 +311,7 @@ void PauseMenu::OpenChoice(const char* title, const char* item1, const char* ite
     for (unsigned i = 0; i < gWorld->setup->numPlayers; i++) gInput->GetPlayerDevice(i)->StopRumble(1);
     CWorld__SetPlayerControl(gWorld, 0);
     if (!arg) arg = this;
-    optionsList.SetCallback(f, (int)arg);
+    optionsList.SetCallback(f, (int)(ArgBits)arg);
 }
 
 void PauseMenu::OpenPauseList() {
@@ -638,7 +638,7 @@ void PauseMenu::BuildPauseMenu() {
     pauseList.ShowHighlight(1);
     pauseList.SetEntriesOffset(12.0f);
     pauseList.SetTreeColor(1.0f, 1.0f, 1.0f, 0.0f);
-    pauseList.SetCallback(PauseMenu__ResultCallback, (int)this);
+    pauseList.SetCallback(PauseMenu__ResultCallback, (int)(ArgBits)this);
     pauseList.SetMargins(8.0f, 8.0f, 0.0f, 48.0f);
     pauseList.hints.SetLabelStyles(32.0f, -4.0f, 0.5f);
     pauseList.hints.SetHint(0, "Move", textures, kGadgetStick);
@@ -660,7 +660,7 @@ void PauseMenu::BuildPauseMenu() {
     optionsList.SetEntryStyle(60.0f, -4.0f, 0.0f);
     optionsList.SetEntryColor(0.87f, 0.66f, 0.24f, 1.0f);
     optionsList.SetSelectedColor(0.91f, 0.79f, 0.55f, 1.0f);
-    optionsList.SetCallback(PauseMenu__ResultCallback, (int)this);
+    optionsList.SetCallback(PauseMenu__ResultCallback, (int)(ArgBits)this);
     optionsList.SetTreeColor(1.0f, 1.0f, 1.0f, 0.0f);
     optionsList.SetMargins(8.0f, 8.0f, 0.0f, 48.0f);
     optionsList.hints.SetLabelStyles(32.0f, -4.0f, 0.5f);

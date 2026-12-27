@@ -87,7 +87,7 @@ DinkyCountDown::DinkyCountDown(int seconds, int isModal)
 {
     time = (float)seconds;
     time += 0.99f;
-    EffectHandle__SelectTextureSet((int)gDinkyHudTextures);
+    EffectHandle__SelectTextureSet((int)(ArgBits)gDinkyHudTextures);
     digit = new MenuItem;
     digit->Init(gDinkyHudTextures, 0x19, 0, 1, 1);
     digit->SetPivot(0.5f, 0.5f);
@@ -327,7 +327,7 @@ DinkyScoreWithIcon::~DinkyScoreWithIcon()
 // The picture is that of the player's character. In Chicken Tennis both players have the same one.
 void DinkyScoreWithIcon::MakeIcon(int playerIndex)
 {
-    EffectHandle__SelectTextureSet((int)textures);
+    EffectHandle__SelectTextureSet((int)(ArgBits)textures);
     icon = new MenuItem;
     if (gWorld->setup->level == LEVEL_D_TENNIS) icon->Init(textures, 0x10, 0, 1, 1);
     else icon->Init(textures, DinkMeters__GetPortraitImage(playerIndex), 0, 1, 1);

@@ -178,7 +178,7 @@ void Simple__AlphaToTarget(ts_Actor* ts, int thread) {
     CSimple__AlphaToTarget(SelfSimple(ts), alpha, seconds, die);
 }
 
-void Simple__GetProtagonistOn(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)SelfSimple(ts)->protagonistOn); }
+void Simple__GetProtagonistOn(ts_Actor* ts, int thread) { ts_PushInt(ts, thread, (int)(ScriptBits)SelfSimple(ts)->protagonistOn); }
 
 void Simple__ForceFirstFrame(ts_Actor* ts) { SelfSimple(ts)->forceFirstFrame = 1; }
 

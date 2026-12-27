@@ -91,7 +91,7 @@ extern "C" float SoundDef__GetInnerRadius(SoundDef* def)
 extern "C" float SoundDef__GetRange(SoundDef* def) { return (float)def->range; }
 
 // The file has offsets, less 1, from the pointer itself; 0 is null.
-#define RELOCATE(T, p) if (p) p = (T*)((int)p + (int)&p + 1)
+#define RELOCATE(T, p) if (p) p = (T*)((int)(FileBits)p + (AddrBits)&p + 1)
 
 // Copies the tables of a bank file and turns their offsets into pointers.
 int SoundBank::LoadTables(void* tables, int size)

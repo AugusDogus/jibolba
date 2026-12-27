@@ -540,7 +540,7 @@ void TexBind__CopyFramebuffer()
     TexBind* bind = FindTexBind(table, id);
     GXSetTexCopySrc(0, 0, bind->width, bind->height);
     GXSetTexCopyDst(bind->width, bind->height, GX_TF_RGB565, 0);
-    GXCopyTex((int)bind->image, 0);
+    GXCopyTex((int)(ArgBits)bind->image, 0);
     GXPixModeSync();
 }
 
@@ -550,7 +550,7 @@ void TexBind__CreateWhite(TextureMgr* textures)
     DebugPrintf("Loading %d x %d 32-bit all-white texture\n", 4, 4);
     textures->defaultTexture = TexBind__Alloc();
     static char buffer[4 * 4 * 4 + 31];
-    char* pixels = (char*)(((unsigned)buffer + 31) & ~31);
+    char* pixels = (char*)(((AddrBits)buffer + 31) & ~31);
     memset(pixels, 0xFF, 4 * 4 * 4);
     TexBind__CreateFromPixels(textures->defaultTexture, 4, 4, 4, pixels);
 }

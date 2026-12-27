@@ -225,7 +225,7 @@ void CEnemy__DyingPuffer(CEnemy* self)
         self->envActiveLocked = 1;
         CSimple__UpdateCollisionMask(self);
         self->stateValue = self->Pos().y;
-        if (self->trails[0]) Attacher__FreeById((U32)self->trails[0]);
+        if (self->trails[0]) Attacher__FreeById((U32)(IdBits)self->trails[0]);
         if (self->stateFlags & ENEMY_BURST_NOW) {
             CEnemy__DropPickup(self);
             Sfx__Play3DAtPos("puffer_explode", &self->CActor::pos, 0);
@@ -432,7 +432,7 @@ void CEnemy__DyingImp(CEnemy* self)
         self->ts->scriptFlags &= ~TS_ON_GROUND;
         if (self->respawnTime < gTime.prevTime) {
             self->gravity = -9.81f;
-            if (self->trails[0]) Attacher__FreeById((U32)self->trails[0]);
+            if (self->trails[0]) Attacher__FreeById((U32)(IdBits)self->trails[0]);
             CActor__MarkForDeath(self, 0.0f);
             Sfx__Play3DAtPos("imp_explode", &self->CActor::pos, 0);
             SpawnDeathCloud(self);

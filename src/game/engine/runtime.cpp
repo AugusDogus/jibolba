@@ -53,7 +53,7 @@ int MemInit() {
     gRuntimeInfo.heapSize = (char*)arenaEnd - (char*)gRuntimeInfo.heapBase;
     OSSetArenaLo(arenaEnd);
     MemHeap__InitializeSystem();
-    MemHeap* heap = MemPool__Create((unsigned)gRuntimeInfo.heapBase, gRuntimeInfo.heapSize, 0, "MAIN",
+    MemHeap* heap = MemPool__Create((AddrBits)gRuntimeInfo.heapBase, gRuntimeInfo.heapSize, 0, "MAIN",
                                    gRuntimeInfo.heapHandles, 0, gRuntimeInfo.mainHeapPools);
     gRuntimeInfo.heapReady = 1;
     gRuntimeInfo.mainHeap = heap;
@@ -61,7 +61,7 @@ int MemInit() {
     void* virtualBase = kVirtualHeapBase;
     int virtualSize = kVirtualHeapSize;
     VMAlloc(virtualBase, virtualSize);
-    gRuntimeInfo.virtualHeap = MemPool__Create((unsigned)virtualBase, virtualSize, 0, "VIRTUAL", 0xC00, 1,
+    gRuntimeInfo.virtualHeap = MemPool__Create((AddrBits)virtualBase, virtualSize, 0, "VIRTUAL", 0xC00, 1,
                                            gRuntimeInfo.virtualHeapPools);
     char* base = (char*)gRuntimeInfo.heapBase;
     unsigned size = gRuntimeInfo.heapSize;

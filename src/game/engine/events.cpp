@@ -141,7 +141,7 @@ void CEventDispatcher__Send(CEventDispatcher* self, int id, void* data, CActor* 
             U32 group = self->lowestGroup;
             // The address of self->single[i]; the code depends on the order of the sum.
             char* address = (char*)(i * sizeof(self->single[0]) + 0x20);
-            address += (int)self;
+            address += (int)(MemberBits)self;
             GP(EventHandler)* single = (GP(EventHandler)*)address;
             for (; i <= self->highestBit; single++, i++, group <<= 1) {
                 if (groups & group) {

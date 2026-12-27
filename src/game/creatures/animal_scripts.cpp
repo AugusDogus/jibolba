@@ -175,7 +175,7 @@ void Animal__CheckForActor(ts_Actor* ts, int thread)
         }
     }
     if (owned && name) delete[] name;
-    ts_PushInt(ts, thread, (int)target);
+    ts_PushInt(ts, thread, (int)(ScriptBits)target);
     ts_PushFloat(ts, thread, nextTime);
     ts_PushInt(ts, thread, found);
 }
@@ -214,7 +214,7 @@ void Animal__InitHeadControl(ts_Actor* ts, int thread)
 {
     CSimple* self = Self(ts);
     int handle = 0;
-    AnimMixer__AddAnimation(self->ts->mixer, (AnimGroupFunc)Animal__UpdateHeadControl, (int)self, 3, 8, 0, (GP(AnimMixerEntry)*)&handle);
+    AnimMixer__AddAnimation(self->ts->mixer, (AnimGroupFunc)Animal__UpdateHeadControl, (int)(ArgBits)self, 3, 8, 0, (GP(AnimMixerEntry)*)&handle);
     self->ts->scriptFlags &= ~kHeadControl;
     switch (self->actorType) {
     case ACTOR_FROG:
@@ -566,7 +566,7 @@ void Bear__GrabTak(ts_Actor* ts, int thread)
     Vec3f handPos = CActor__GetBoneStartPos(self, hand);
     Vec3f d = neckPos - handPos;
     if (d.Length() > reach) avatar = 0;
-    ts_PushInt(ts, thread, (int)avatar);
+    ts_PushInt(ts, thread, (int)(ScriptBits)avatar);
 }
 
 // Pushes the last link of the beehive's chain away from the bear.

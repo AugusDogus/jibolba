@@ -90,7 +90,7 @@ void Database__FixupPointerArray(DatabaseTable* table)
 {
     if (table->flags & kTablePointers) {
         table->flags |= kTableRelocated;
-        for (U16 i = 0; i < table->count; i++) table->offsets[i] = (int)table + table->offsets[i];
+        for (U16 i = 0; i < table->count; i++) table->offsets[i] = (int)(FileBits)table + table->offsets[i];
     }
 }
 

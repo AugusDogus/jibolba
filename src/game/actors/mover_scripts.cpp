@@ -107,7 +107,7 @@ void Mover__Dismount(ts_Actor* ts, int thread) {
 }
 
 void Mover__GetMount(ts_Actor* ts, int thread) {
-    ts_PushInt(ts, thread, (int)(CMover*)SelfMover(ts)->mount);
+    ts_PushInt(ts, thread, (int)(ScriptBits)(CMover*)SelfMover(ts)->mount);
 }
 
 void Mover__SetSeatOffset(ts_Actor* ts, int thread) {
@@ -120,7 +120,7 @@ void Mover__SetSeatOffset(ts_Actor* ts, int thread) {
 }
 
 void Mover__GetRider(ts_Actor* ts, int thread) {
-    ts_PushInt(ts, thread, (int)(CActor*)SelfMover(ts)->rider);
+    ts_PushInt(ts, thread, (int)(ScriptBits)(CActor*)SelfMover(ts)->rider);
 }
 
 // Pushes the heading nearest to the given one, up to 180 degrees to both sides, that is free for a length and ends above dry

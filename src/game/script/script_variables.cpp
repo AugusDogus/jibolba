@@ -182,8 +182,8 @@ int ts_RegisterNative(void* fn, const char* name, int arg) {
     if (gNativeTable.count > 0) {
         do {
             if (gNativeTable.entries[i].nameHash == hash) {
-                if (gNativeTable.entries[i].fn == (S32)fn) {
-                    gNativeTable.entries[i].fn = (S32)fn;
+                if (gNativeTable.entries[i].fn == (S32)(ScriptBits)fn) {
+                    gNativeTable.entries[i].fn = (S32)(ScriptBits)fn;
                     gNativeTable.entries[i].arg = arg;
                     return gNativeTable.entries[i].fn;
                 }
@@ -195,7 +195,7 @@ int ts_RegisterNative(void* fn, const char* name, int arg) {
     gNativeTable.entries[gNativeTable.count].nameHash = hash;
     gNativeTable.entries[gNativeTable.count].arg = arg;
     int previous = gNativeTable.entries[gNativeTable.count].fn;
-    gNativeTable.entries[gNativeTable.count].fn = (S32)fn;
+    gNativeTable.entries[gNativeTable.count].fn = (S32)(ScriptBits)fn;
     gNativeTable.count++;
     return previous;
 }

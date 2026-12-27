@@ -112,14 +112,14 @@ unsigned AnimScript__SaveState(ts_Actor* ts, SavedThread* out) {
         memcpy(vars, t->vars, t->script->varCount * 4);
         AnimScript__ConvertVariableReferences(ts, i, 1);
         if (t->saved) {
-            int code = ts->threads[i] ? (int)ts->threads[i]->script->code : 0;
+            int code = ts->threads[i] ? (int)(ScriptBits)ts->threads[i]->script->code : 0;
             mask |= 1 << i;
             out->callSp = t->callSp;
             out->sp = t->sp;
             out->stateSize = t->stateSize;
             out->stringSize = t->stringSize;
             if (t->pc) {
-                out->pcOffset = (int)t->pc - code;
+                out->pcOffset = (int)(ScriptBits)t->pc - code;
                 out->nextOpcode = *t->pc;
             }
             out->scriptFlags = ts->scriptFlags;
@@ -192,7 +192,7 @@ int AnimScript__RestoreState(ts_Actor* ts, SavedThread* saved, unsigned mask) {
     for (int i = 0; i < TS_THREAD_COUNT; i++) {
         ts_Thread* t = ts->threads[i];
         if (t && t->saved && (mask & (1 << i))) {
-            int code = (int)t->script->code;
+            int code = (int)(ScriptBits)t->script->code;
             t->callSp = saved->callSp;
             t->sp = saved->sp;
             t->stateSize = saved->stateSize;

@@ -54,7 +54,7 @@ static inline void SetPathSpeed(CFloater* floater, float speed) {
 extern "C" {
 // Pushes a new list.
 void Final__TGAIListCreate(ts_Actor* ts, int thread) {
-    ts_PushInt(ts, thread, (int)new TgaiList(32, 8));
+    ts_PushInt(ts, thread, (int)(ScriptBits)new TgaiList(32, 8));
 }
 
 // Arguments: list, then the three integers and the three floats of the new entry.
@@ -254,7 +254,7 @@ void Eagle__Create() {
     path[6] = end;
     FollowPoints(eagle, path, 7);
     SetPathSpeed(eagle, 20.0f);
-    ts_SetVarInt(eagle->ts, TS_THREAD_AI, "pTarget", (int)target);
+    ts_SetVarInt(eagle->ts, TS_THREAD_AI, "pTarget", (int)(ScriptBits)target);
 }
 
 // Pushes 0 if the check is asked for (second argument) and the actor is saved with its state, else 1.
@@ -315,7 +315,7 @@ void Tlaloc__FireGroundLightning(ts_Actor* ts, int thread) {
     Weapon* weapon = CFighter__SelectWeapon((CFighter*)fighter, kWeaponGroundLightning);
     WeaponDef* def = weapon->def;
     pos.Set(x, y, z);
-    CMissile* missile = ProjectileWeaponDef__FireMissile((ProjectileWeaponDef*)def, &rot, &pos, v, spin, fighter, weapon, 0, (int)target);
+    CMissile* missile = ProjectileWeaponDef__FireMissile((ProjectileWeaponDef*)def, &rot, &pos, v, spin, fighter, weapon, 0, (int)(ArgBits)target);
     if (missile) {
         missile->target = target;
         SetMass(missile, 0.1f);

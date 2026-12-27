@@ -87,7 +87,7 @@ void HudMeter__GetMarkerQuad(HudMeter* self, HudMeterLayout* m, Vec3f* corners, 
 
 // Creates the quads. The bar starts empty, with a half transparent frame.
 void HudMeter::Setup(int markerImage, float x, float y, float scaleX, float scaleY) {
-    EffectHandle__SelectTextureSet((int)textures);
+    EffectHandle__SelectTextureSet((int)(ArgBits)textures);
     Vec3f corners[4];
     Vec2f uv[4];
     layout.x = x;
@@ -100,14 +100,14 @@ void HudMeter::Setup(int markerImage, float x, float y, float scaleX, float scal
     frame = (EffectHandle*)EffectHandle__Create(kMeterFrameImage, 0x8000, 0x2001, kMeterQuadFlags, corners, (Vec2f*)uv, 0, -1);
     HudMeter__GetMarkerQuad(this, &layout, corners, uv);
     marker = (EffectHandle*)EffectHandle__Create(markerImage, 0x8000, 0x2002, kMeterQuadFlags, corners, (Vec2f*)uv, 0, -1);
-    EffectHandle__SetAlpha((int)fill, 0);
-    EffectHandle__SetAlpha((int)frame, 0x7F);
-    EffectHandle__SetAlpha((int)marker, 0x7F);
+    EffectHandle__SetAlpha((int)(IdBits)fill, 0);
+    EffectHandle__SetAlpha((int)(IdBits)frame, 0x7F);
+    EffectHandle__SetAlpha((int)(IdBits)marker, 0x7F);
 }
 
 // Moves the fill towards the value, by at most 0.1 per call. The bar is opaque while the value is above 0.
 void HudMeter::Update() {
-    EffectHandle__SelectTextureSet((int)textures);
+    EffectHandle__SelectTextureSet((int)(ArgBits)textures);
     float rest = value - layout.shown;
     float distance = __builtin_fabsf(rest);
     if (distance < 1e-07f) return;
@@ -120,15 +120,15 @@ void HudMeter::Update() {
     Vec3f corners[4];
     Vec2f uv[4];
     HudMeter__GetFillQuad(this, &layout, corners, uv);
-    EffectHandle__Update((int)fill, 0x8000, 0x2000, kMeterQuadFlags, corners, (Vec2f*)uv, 0);
+    EffectHandle__Update((int)(IdBits)fill, 0x8000, 0x2000, kMeterQuadFlags, corners, (Vec2f*)uv, 0);
     if (value > 0.0f) {
-        EffectHandle__SetAlpha((int)fill, 0xFF);
-        EffectHandle__SetAlpha((int)frame, 0xFF);
-        EffectHandle__SetAlpha((int)marker, 0xFF);
+        EffectHandle__SetAlpha((int)(IdBits)fill, 0xFF);
+        EffectHandle__SetAlpha((int)(IdBits)frame, 0xFF);
+        EffectHandle__SetAlpha((int)(IdBits)marker, 0xFF);
     } else {
-        EffectHandle__SetAlpha((int)fill, 0);
-        EffectHandle__SetAlpha((int)frame, 0x7F);
-        EffectHandle__SetAlpha((int)marker, 0x7F);
+        EffectHandle__SetAlpha((int)(IdBits)fill, 0);
+        EffectHandle__SetAlpha((int)(IdBits)frame, 0x7F);
+        EffectHandle__SetAlpha((int)(IdBits)marker, 0x7F);
     }
 }
 

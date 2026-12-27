@@ -158,7 +158,7 @@ int ParticleMgr__LoadLibrary(const char* file)
     for (index = 0; index < kParticleLibraries; index++)
         if (gParticleSystem.libraries[index] == 0) break;
     if (index == kParticleLibraries) return 0;
-    int library = (int)dblLoad(file, 0, 0);
+    int library = (int)(ArgBits)dblLoad(file, 0, 0);
     if (!library) return 0;
     for (int i = 0; i < kParticleLibraries; i++)
         if (gParticleSystem.libraries[i] == library) return library;

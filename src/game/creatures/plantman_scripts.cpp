@@ -79,7 +79,7 @@ void GetControlSurface(ts_Actor* ts, int thread) {
     CActor* self = ts->actorInfo.actor;
     ControlSurface* surface = new ControlSurface(name, self->ts->skeleton);
     if (owned && name) delete[] name;
-    ts_PushInt(ts, thread, (int)surface);
+    ts_PushInt(ts, thread, (int)(ScriptBits)surface);
 }
 
 // Pushes 0, the new value for the variable that held the ControlSurface.
@@ -89,6 +89,6 @@ void DeleteControlSurface(ts_Actor* ts, int thread) {
         delete surface;
         surface = 0;
     }
-    ts_PushInt(ts, thread, (int)surface);
+    ts_PushInt(ts, thread, (int)(ScriptBits)surface);
 }
 }

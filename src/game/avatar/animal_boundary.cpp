@@ -122,7 +122,7 @@ void AvatarAnimalForm__AfterSteps(AvatarAnimalForm* self, float costScale)
         S32 onGround;
         self->avatar->isOnGround->Get(&onGround);
         if (guise != AVATAR_ITEM_BEAR && onGround && self->avatar->mode == AVATAR_MODE_ROAM
-            && ((AvatarModeRoam*)(AvatarMode*)self->avatar->modes[AVATAR_MODE_ROAM])->surface == (int)(char*)gWorld->surfaceIceSlide)
+            && ((AvatarModeRoam*)(AvatarMode*)self->avatar->modes[AVATAR_MODE_ROAM])->surface == (int)(ArgBits)(char*)gWorld->surfaceIceSlide)
             EndGuise(self->avatar, guise);
         if (self->avatar->inventory->levelGuise != guise) {
             if (HasJuju_AnimalBoundary(self->avatar, self->avatar->tuning.jujuAnimalGuiseCost * costScale))

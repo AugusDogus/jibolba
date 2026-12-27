@@ -209,7 +209,7 @@ struct ts_Actor : public Instance {
     // Address of a script offset; the offset itself when the thread does not exist.
     U32 CodeAddress(int thread, U32 offset) {
         ts_Thread* t = threads[thread];
-        if (t) return (U32)PORT_ADDR(t->script->code) + offset;
+        if (t) return (U32)(ScriptBits)PORT_ADDR(t->script->code) + offset;
         return offset;
     }
 };

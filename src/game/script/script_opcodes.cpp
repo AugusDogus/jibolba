@@ -164,7 +164,7 @@ int AnimScript__OpGotoEntry(ts_Actor* ts, int thread, S32** pc) {
     unsigned entry = *(U32*)ts->CodeAddress(thread, ((script >> 8) & 0xFF) * 4);
     ts_Thread* self = ts->threads[thread];
     unsigned address;
-    if (self) address = (U32)self->script->code + entry;
+    if (self) address = (U32)(ScriptBits)self->script->code + entry;
     else address = entry;
     self->pc = (S32*)address;
     ts->threads[thread]->ticksLeft = 0;

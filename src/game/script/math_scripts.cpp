@@ -149,7 +149,7 @@ void GetNamedPointValues(ts_Actor* ts, int thread) {
 void GetNamedPointFromName(ts_Actor* ts, int thread) {
     int owned;
     char* name = ts_PopString(ts, thread, &owned);
-    ts_PushInt(ts, thread, (int)NamedPoint__FindByName(&gDataPath, name, 0));
+    ts_PushInt(ts, thread, (int)(ScriptBits)NamedPoint__FindByName(&gDataPath, name, 0));
 }
 
 void GetCos(ts_Actor* ts, int thread) {

@@ -43,7 +43,7 @@ ProtagonistNode::~ProtagonistNode()
     else if (links.parent) links.parent->groupNode->links.child = links.next;
     if (links.next) links.next->groupNode->links.prev = links.prev;
     while (links.child) {
-        links.child->OnParentRemoved((int)PORT_ADDR(links.parent));
+        links.child->OnParentRemoved((int)(ArgBits)PORT_ADDR(links.parent));
         ProtagonistNode* n = links.child->groupNode;
         links.child = n->links.next;
         n->links.prev = 0;
