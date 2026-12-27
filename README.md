@@ -46,10 +46,9 @@ build/native/opt/jibolba /path/to/Tak2.iso
 
 The game remembers the image; without one it looks beside itself, then asks. Plug in a controller, or use the keyboard: `W` `A` `S` `D` to walk, `Return` to jump, `Backspace` to fight, `Space` for the pause menu. `F9` shows the original look, `F11` fills the screen. [Playing](docs/playing.md) has all keys, the options and where your saved games are.
 
-Known limits:
+Known limit:
 
-- Short stops the first time that something new is drawn. They are gone at the next start.
-- The hints in the game show the buttons of the GameCube, whatever you hold in your hands.
+- Now and then a short stop the first time that something new is drawn. It is gone at the next start.
 
 Next come a game played through to its end, real Windows computers and phones.
 

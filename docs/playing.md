@@ -66,5 +66,5 @@ The saved games lie on a memory card, the file `MemoryCardA.USA.raw`. It has the
 ## If something goes wrong
 
 - **Short stops the first time you see something**: the graphics card's programs are compiled then and kept. They are gone the next time.
-- **No picture, or a wrong one**: update the graphics driver, or try another interface: `jibolba --set graphics=opengles` on Linux, `d3d11` or `vulkan` on Windows.
+- **No picture, or a wrong one**: update the graphics driver, or try another interface: `jibolba --set graphics=opengles` on Linux (it needs `libEGL.so`, which is in `libegl-dev` on Debian and Ubuntu and in `libglvnd-devel` on Fedora), `d3d11` or `vulkan` on Windows.
 - **The game has stopped**: `jibolba.log` says where, `jibolba.before.log` is the log of the run before. Send it along when you report the error.
