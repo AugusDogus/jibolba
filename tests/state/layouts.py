@@ -388,7 +388,8 @@ def main():
         if text.startswith('vtable for '): tables[plain_name(text[11:])] = value
         m = re.match(r'FileLayout<(.*)>::kMembers$', text)
         if m and ('class', m[1]) in j.ids: lines.append('K\t%d\t%d' % (value, j.ids['class', m[1]]))
-        if kind == 2: code[re.sub(r'\(.*', '', text).replace('::', '__')].add(value)
+        entry = re.match(r'NativeEntry<.*&(\w+)>::Call\(', text)       # port/script_native.h: stands in the table of the natives for the function
+        if kind == 2: code[entry[1] if entry else re.sub(r'\(.*', '', text).replace('::', '__')].add(value)
     for n, (at, kind) in address.items():
         if n.endswith('__vtable'):
             q = plain_name(n[:-8]); i = low.get(q)
