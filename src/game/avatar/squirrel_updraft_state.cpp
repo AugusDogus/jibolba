@@ -39,6 +39,9 @@ void AvatarUpdraftSquirrel::Init()
     map.handlers[AVATAR_INPUT_A][AVATAR_INPUT_PRESSED] = &onFlapPressed;
     map.handlers[AVATAR_INPUT_A][AVATAR_INPUT_RELEASED] = &onFlapReleased;
     map.stick = &onStick;
+#if __GNUC__ >= 3
+    excessAngle = 0.0f;         // the console never sets it before the stick is read for the first time
+#endif
     SETTING(SquirrelUpdraftMaxPitch, 45.0f, 0.0f, 90.0f, 0);
     SETTING(SquirrelUpdraftUpdraftScale, 0.1f, 0.0f, 1.0f, 0);
     SETTING(SquirrelUpdraftPitchTimeConstant, 0.05f, 0.0f, 1.0f, 0);

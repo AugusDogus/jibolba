@@ -58,6 +58,9 @@ void AvatarModeFloat::Init()
         break;
     }
     body.tuning = tuning;
+#if __GNUC__ >= 3
+    body.hovering = 0;          // the console never sets it before the first search for the surface
+#endif
     hit.Init(this, &AvatarModeFloat::ComputeHit);
     avatar->floatHit = &hit;
     riverDistance.Init(this, &AvatarModeFloat::ComputeRiverDistance);

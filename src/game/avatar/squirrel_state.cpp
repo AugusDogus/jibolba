@@ -78,6 +78,9 @@ void AvatarRoamSquirrel::Init()
     map.stick = &onStick;
     glide.Init(this, &AvatarRoamSquirrel::ComputeGlide);
     avatar->squirrelMeter = &glide;
+#if __GNUC__ >= 3
+    glide.value = 0.0f;         // the console never sets it: the first flight starts with what the memory held
+#endif
     effect = 0;
     for (int i = 0; i < 15; i++) avatar->squirrelCounts[i] = 0;
     unk_200 = 0;
