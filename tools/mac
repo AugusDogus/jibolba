@@ -1,13 +1,14 @@
 #!/bin/bash
 # tools/mac HOST [PART...]: builds and checks Jibolba on a Mac that ssh reaches without a question, started on Linux. Exit code 0: all good.
 #   build     the files of this folder go there, and Apple's clang builds them
-#   small     the tests of maths, threads, tasks, heap, sound queue and the start of the program
+#   small     the tests of maths, threads, tasks, heap, sound queue, controllers, the start of the program and the Options menu
 #   runs      tools/same_run there and here: 44 levels with six kinds of input and the tapes of the reference must be the same runs (4 minutes)
 #   pictures  tests/aurora/places.py with pictures that the Mac draws through Metal (9 minutes)
 #   speed     ST1D1 on its tape without waiting for the time: milliseconds for each picture. Says something only while the Mac has nothing else to do
+#   app       Jibolba.app: whole, signed, without a library that only this Mac has; and the program in it plays ST1D1 for a minute with pictures at their time
 #   arm64     built for Apple's processors; on an Intel Mac it cannot run
-# Without a part: build small runs pictures speed.
-# Nobody at the Mac sees or hears anything (tools/mac_quiet.sb), and its other programs go first. It needs Xcode, CMake and Ninja.
+# Without a part: build small runs pictures speed app.
+# Nobody at the Mac sees or hears anything (tools/mac_quiet.sb), and its other programs go first. It needs Xcode, CMake, Ninja and timeout (coreutils).
 # Environment: MAC_DIR (folder there, default dev/jibolba-native), MAC_ISO (image there, default dev/tak2-disc/tak2.iso), both from the home folder;
 #   MAC_JOBS (default 8), TAK2_ISO, REF and JOBS as in tools/check.
 set -u
@@ -16,7 +17,7 @@ far() {     # HOST: runs the script on stdin there, in the folder MAC_DIR
     { printf 'cd ~/%q || exit 1; ISO=$HOME/%q J=%q\n' "$D" "${MAC_ISO:-dev/tak2-disc/tak2.iso}" "${MAC_JOBS:-8}"
       cat <<'H'
 export PATH=/usr/local/bin:/opt/homebrew/bin:$PATH JIBOLBA_DEPS=$PWD/deps; renice -n 10 $$ > /dev/null
-quiet() { sandbox-exec -f src/tools/mac_quiet.sb "$@"; }
+far=$PWD; quiet() { sandbox-exec -f "$far/src/tools/mac_quiet.sb" "$@"; }
 H
       cat; } | ssh -o BatchMode=yes "$1" 'bash -s'
 }
@@ -47,9 +48,10 @@ build() {
 small() {
     far "$HOST" <<'H'
 bad=0; mkdir -p out; rm -rf out/start; mkdir out/start
-for t in "libc_test src/tests/libc/sums.txt 200000" thread_test "task_run $ISO" heap_test sound_test "start_test $ISO $PWD/out/start" "empty_picture out"; do
+for t in "libc_test src/tests/libc/sums.txt 200000" thread_test "task_run $ISO" heap_test sound_test input_test "start_test $ISO $PWD/out/start" "empty_picture out"; do
     set -- $t; p=$1; shift; quiet build/opt/$p "$@" > out/$p.txt 2>&1 || bad=1; echo "$p: $(tail -1 out/$p.txt | cut -c1-200)"
-done; rm -rf out/start; exit $bad
+done; rm -rf out/start
+(cd src && quiet tests/options/check.sh "$ISO" ../out/options ../build/opt) || bad=1; exit $bad
 H
 }
 runs() {
@@ -72,12 +74,23 @@ for i in 1 2 3; do quiet build/opt/picture_run "$ISO" tapes/ST1D1.t2rec 4100 out
 done; uptime
 H
 }
+app() {
+    make_there opt app && far "$HOST" <<'H'
+b=build/opt/Jibolba.app; p=$b/Contents/MacOS/Jibolba; mkdir -p out/app cache
+codesign --verify --strict $b && plutil -lint -s $b/Contents/Info.plist || exit 1
+if otool -L $p | tail -n +2 | grep -vE '^[[:space:]]*(/System/|/usr/lib/)'; then echo "these libraries are not part of macOS"; exit 1; fi
+for i in 1 2; do        # the first run makes the pipelines
+    quiet $p "$ISO" --headless --cache cache --tape tapes/ST1D1.t2rec --goto ST1D1 1500 --until 3600 --pace-log out/app/pace > out/app/log 2>&1 || { tail -3 out/app/log; exit 1; }
+done
+python3 src/tests/shell/gaps.py out/app/pace --from 26 --least 95
+H
+}
 arm64() { make_there arm64 all -DCMAKE_OSX_ARCHITECTURES=arm64; }
 
-[ $# -gt 0 ] || set -- build small runs pictures speed
+[ $# -gt 0 ] || set -- build small runs pictures speed app
 fail=0
 for part in "$@"; do
-    case $part in build|small|runs|pictures|speed|arm64) ;; *) echo "mac: no part $part, see the head of tools/mac"; exit 2;; esac
+    case $part in build|small|runs|pictures|speed|app|arm64) ;; *) echo "mac: no part $part, see the head of tools/mac"; exit 2;; esac
     s=$(date +%s); echo "== $part"; if $part; then w=good; else w=BAD; fail=1; fi; echo "== $part: $w, $(( $(date +%s) - s )) s"
     [ $w = good ] || [ $part != build ] || break
 done

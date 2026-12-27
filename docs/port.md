@@ -30,7 +30,7 @@ tools/check quick
 tools/cross --run
 ```
 
-On macOS (13 or newer, with Xcode, CMake and Ninja) the first two lines are the same. To see that a run is the same there as on Linux:
+On macOS (13 or newer, with Xcode, CMake and Ninja) the first two lines are the same, and the target `app` makes `Jibolba.app`. `tools/mac HOST`, started on Linux, builds and checks everything on a Mac that ssh reaches: the runs have to be those of Linux, the pictures those of the reference. Two systems can also be compared by hand:
 
 ```sh
 tools/same_run build/native/opt IMAGE OUT                         # on both systems, REF or TAPES for the tapes of the reference

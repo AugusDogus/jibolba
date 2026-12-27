@@ -5,6 +5,7 @@
     (global-name-regex #"^com\.apple\.windowserver")
     (global-name-regex #"^com\.apple\.window_proxies")
     (global-name-regex #"^com\.apple\.audio\.")
+    (global-name-regex #"^com\.apple\.GameController")
     (global-name-regex #"^com\.apple\.coreservices\.appleevents")
     (global-name "com.apple.dock.server")
     (global-name "com.apple.pasteboard.1"))
