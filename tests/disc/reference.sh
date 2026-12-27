@@ -2,7 +2,7 @@
 # reference.sh [levels | tapes]: what the port reads from the disc, in the order of the reference (reference/README.md).
 #   levels  the start of the engine and the loading of six levels: every operation of disc and auxiliary memory is equal, and so is every byte of the sounds (5 s)
 #   tapes   the nine tapes from the start of the game, with voices that make no sound: the files, the music and the streams of speech each in their order.
-#           One side may have more speech at the end of a tape. (10 s) With the sanitizers most tapes stop where a voice follows a freed object.
+#           One side may have more speech at the end of a tape. (10 s)
 # Environment: BUILD (default build/native/san, for the tapes build/native/opt), REF, TAK2_ISO, JOBS as for tools/check. Exit code 0: equal.
 set -u
 cd "$(dirname "$0")/../.." || exit 1
@@ -16,7 +16,7 @@ level() {
 }
 tape() {        # NAME LAST_RETRACE [LEVEL]
     local o=$O/tape.$1 out rc=0; mkdir -p "$o"
-    "$B/stream_run" "$ISO" "$REF/tapes/$1.t2rec" "$2" "$o" ${3:+--goto "$3" 1500} > "$o/log" 2>&1 || { rc=1; tail -3 "$o/log" | cut -c1-240; }
+    "$B/tape_run" "$ISO" "$REF/tapes/$1.t2rec" "$2" "$o" ${3:+--goto "$3" 1500} > "$o/log" 2>&1 || { rc=1; tail -3 "$o/log" | cut -c1-240; }
     out=$(tests/disc/compare_files.py "$o/files.tsv" "$REF/runs/$1" --apart) || rc=1
     [ $rc = 0 ] && echo "good tape $1" || { echo "BAD  tape $1"; echo "$out"; }
 }
