@@ -436,6 +436,11 @@ int CutsceneCommand__ReadParticleEmitter(CutsceneCommand* self)
     ParticleMgr__SetNextEmitterMatrix(&self->world);
     int emitter = ParticleEmitter__Create(self->stringValue, &self->pos, 0, 0, 0, 0, 0, 0, -1);
     self->handle = emitter;
+#if __GNUC__ >= 3
+    // Without an emitter of that name nothing has taken the matrix. On the console the next emitter that anything creates gets it,
+    // although this command is freed at once.
+    if (!emitter) ParticleMgr__SetNextEmitterMatrix(0);
+#endif
     if (!emitter) return 0;
     Emitter__Deactivate(emitter);
     if (!CutsceneCommand__ReadRotationType(self)) return 0;
