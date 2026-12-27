@@ -254,6 +254,19 @@ static void TestKeyboard()
     Key(SDL_SCANCODE_LCTRL, true, SDL_KMOD_LCTRL); Key(SDL_SCANCODE_W, true, SDL_KMOD_LCTRL); Next(); EXPECT(Pressed(0, kA) && p[0].stickY == 100);
     Key(SDL_SCANCODE_LCTRL, false); Key(SDL_SCANCODE_W, false); Wait();
     EXPECT(SetKey(kB, "Left Ctrl") && input::Key(kA) == "" && Name(0, kA) == "" && SetKey(kA, "Return") && SetKey(kB, "Backspace"));
+
+    static std::string caught;
+    caught = "none";
+    const auto keep = [](const char* key) { caught = key; };
+    CatchKey(keep); Next(); EXPECT(caught == "none");
+    Key(SDL_SCANCODE_RETURN, true, SDL_KMOD_LALT); Next(); EXPECT(caught == "none");            // a shortcut stays one
+    Key(SDL_SCANCODE_W, true); Next(); EXPECT(caught == "W" && p[0].stickY == 0);
+    Key(SDL_SCANCODE_W, false); Key(SDL_SCANCODE_W, true); Next(); EXPECT(p[0].stickY == 100);  // only one key
+    Key(SDL_SCANCODE_W, false); Wait();
+    CatchKey(keep); Key(SDL_SCANCODE_LCTRL, true, SDL_KMOD_LCTRL); Next(); EXPECT(caught == "Left Ctrl");
+    CatchKey(keep); Key(SDL_SCANCODE_ESCAPE, true); Next(); EXPECT(caught == "");
+    CatchKey(keep); CatchKey(0); Key(SDL_SCANCODE_W, true); Next(); EXPECT(caught == "" && p[0].stickY == 100);
+    Key(SDL_SCANCODE_W, false); Wait();
 }
 
 static const touch::Shape* ShapeOf(const std::vector<touch::Shape>& all, const char* label)

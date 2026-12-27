@@ -79,6 +79,7 @@ Presses sKeyboard, sFingers;
 touch::Controller sTouch;
 touch::Screen sScreen;
 int sKeyboardPort = 0, sTouchPort = 0;
+void (*sOnKey)(const char* key);
 
 // ---- Motors ----
 
@@ -203,8 +204,20 @@ void Played(int port, Device device)
     sGone[port].lost = false;
 }
 
+// Ctrl and its like can be keys of the game too.
+bool Catch(const SDL_KeyboardEvent& key)
+{
+    const bool alone = key.scancode >= SDL_SCANCODE_LCTRL && key.scancode <= SDL_SCANCODE_RGUI;
+    if (!sOnKey || !key.down || key.repeat || key.scancode == SDL_SCANCODE_UNKNOWN || (!alone && IsShortcut(key.mod))) return false;
+    auto function = sOnKey;
+    sOnKey = 0;
+    function(key.scancode == SDL_SCANCODE_ESCAPE ? "" : SDL_GetScancodeName(key.scancode));
+    return true;
+}
+
 void OnKey(const SDL_KeyboardEvent& key)
 {
+    if (Catch(key)) return;
     if (key.repeat || (key.down && IsShortcut(key.mod))) return;
     const int control = (int)(std::find(sKeys, sKeys + kControls, key.scancode) - sKeys);
     if (control == kControls || key.scancode == SDL_SCANCODE_UNKNOWN) return;
@@ -402,6 +415,7 @@ bool SetKey(Control control, const char* key)
     sKeys[control] = code;
     return true;
 }
+void CatchKey(void (*function)(const char* key)) { sOnKey = function; }
 std::string Key(Control control) { return SDL_GetScancodeName(sKeys[control]); }
 
 unsigned Lost()
