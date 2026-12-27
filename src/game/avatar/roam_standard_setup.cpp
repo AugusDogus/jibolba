@@ -37,6 +37,14 @@ AvatarRoamStandard::AvatarRoamStandard(CAvatar* avatar, AvatarModeRoam* mode)
 {
     itemEmitter = 0;
     nextThrowTime = 0.0f;
+#if __GNUC__ >= 3
+    // Begin sets these, but the state is also asked before, for instance in a level on the river. The console has old memory there.
+    jumping = 0;
+    canDoubleJump = 0;
+    leftGroundTime = 0.0f;
+    jumpStartTime = 0.0f;
+    hopFrames = -1;
+#endif
 }
 
 AvatarRoamStandard::~AvatarRoamStandard() {}

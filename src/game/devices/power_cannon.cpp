@@ -46,6 +46,7 @@ CPowerCannon::CPowerCannon() : CFighter(kClass_PowerCannon[0])
 {
 #if __GNUC__ >= 3
     turnSound = 0;      // the destructor looks at it also when Setup has failed
+    gunnerVelocity.Set(0.0f, 0.0f, 0.0f);       // the speed that the gunner gets in each frame; the console leaves old memory there
 #endif
 }
 

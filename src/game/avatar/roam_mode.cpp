@@ -138,6 +138,13 @@ AvatarModeRoam::AvatarModeRoam(CAvatar* avatar)
       guardian(avatar, this),
       probe(&avatar->box)
 {
+#if __GNUC__ >= 3
+    // Read before the avatar has stood on anything: for the friction of its turns, and for a jump, which needs ground that is not vertical. The
+    // console has old memory there. These are the values that decide as the reference does in ST1RR2, where Tak never stands.
+    surface = 0;
+    oldSurface = 0;
+    groundNormal.Set(0.0f, 0.0f, 0.0f);
+#endif
     ground = 0;
     sampleDirections = 0;
     numSampleDirections = 0;
