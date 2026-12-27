@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Jibolba
+Comment=Play your own copy of Tak 2: The Staff of Dreams
+Exec=jibolba %f
+Icon=jibolba
+Terminal=false
+Categories=Game;AdventureGame;
+StartupWMClass=jibolba
+PrefersNonDefaultGPU=true

@@ -1,0 +1,21 @@
+#!/bin/sh
+# The start of the AppImage, and of the folder that has the same files (tools/package_linux.sh).
+#   --add-to-menu        makes an entry with our icon in the menu of the desktop, for this user. Again after the file was moved or renamed
+#   --remove-from-menu   takes it away again
+here=$(dirname "$(readlink -f "$0")")
+data=${XDG_DATA_HOME:-$HOME/.local/share}
+entry=$data/applications/jibolba.desktop icon=$data/icons/hicolor/scalable/apps/jibolba.svg
+case ${1:-} in
+--add-to-menu)
+    # %, ", ` and the like have a meaning in such a file
+    self=$(printf %s "${APPIMAGE:-$here/AppRun}" | sed 's/[\\"`$]/\\&/g; s/\\/\\\\/g; s/%/%%/g')
+    mkdir -p "${entry%/*}" "${icon%/*}" && cp "$here/jibolba.svg" "$icon" &&
+        while read -r line; do case $line in Exec=*) printf 'Exec="%s" %%f\n' "$self";; *) printf '%s\n' "$line";; esac; done < "$here/jibolba.desktop" > "$entry" ||
+        { echo "Jibolba: the entry $entry could not be written. The game itself is not affected."; exit 1; }
+    echo "Jibolba is in the menu now: $entry";;
+--remove-from-menu) rm -f "$entry" "$icon" && echo "Jibolba is no longer in the menu. Settings and saved games are kept.";;
+--help|-h)
+    "$here/jibolba" --help
+    sed -n 's/^#   --/  --/p' "$0";;
+*) exec "$here/jibolba" "$@";;
+esac
