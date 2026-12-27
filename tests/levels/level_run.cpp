@@ -9,6 +9,7 @@
 //   --seeds DUMP RETRACE    random numbers and clock from a memory dump of the reference
 //   --compare DUMP          the loaded chunks against a memory dump of the reference
 //   --dump PICTURE FILE     writes the arena at a picture and stops
+//   --saves PICTURE         saves and restores all actors at a picture
 #include "game/functions.h"
 #include "game/avatar.h"
 #include "game/engine.h"
@@ -22,6 +23,7 @@
 #include "probe/unit_order.h"
 #include "sdk/dvd.h"
 #include "sdk/null_functions.h"
+#include "tests/actors/save_records.h"
 #include "tests/data/disc_chunks.h"
 #include "tests/levels/probes.h"
 #include <chrono>
@@ -47,12 +49,13 @@ struct Options {
     const char* compare = 0;
     int dumpPicture = -1;
     const char* dumpFile = 0;
+    int savePicture = -1;
 };
 
 [[noreturn]] void Usage(const char* why)
 {
     fprintf(stderr, "level_run: %s\nusage: level_run IMAGE LEVEL PICTURES [--input SEED] [--heap-fill BYTE] [--functions FILE] [--scripts NAMES FILE]\n"
-        "       [--seeds DUMP RETRACE] [--compare DUMP] [--dump PICTURE FILE]\n       level_run IMAGE --disc\n", why);
+        "       [--seeds DUMP RETRACE] [--compare DUMP] [--dump PICTURE FILE] [--saves PICTURE]\n       level_run IMAGE --disc\n", why);
     exit(2);
 }
 
@@ -71,6 +74,7 @@ Options Parse(int argc, char** argv)
         else if (a == "--seeds") { o.seeds = next(); o.seedRetrace = atoi(next()); }
         else if (a == "--compare") o.compare = next();
         else if (a == "--dump") { o.dumpPicture = atoi(next()); o.dumpFile = next(); }
+        else if (a == "--saves") o.savePicture = atoi(next());
         else if (a[0] == '-') Usage(("unknown option " + a).c_str());
         else if (place == 0) { o.image = argv[i]; place++; }
         else if (place == 1) { o.level = argv[i]; place++; }
@@ -125,6 +129,7 @@ int main(int argc, char** argv)
     }
     for (int i = 0; i < o.pictures; i++) {
         if (i == o.dumpPicture) Dump(o.dumpFile);
+        if (i == o.savePicture && SaveRecords__Test()) _exit(1);
         if (seed) {
             PadState& pad = gEngine->pads[0];
             if (i % 15 == 0) {
