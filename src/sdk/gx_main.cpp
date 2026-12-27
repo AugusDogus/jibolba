@@ -116,7 +116,12 @@ bool Start(const Settings& s)
     AuroraConfig config = {};
     config.appName = s.title;
     config.userPath = config.cachePath = s.folder;
+    // Aurora tries this one and then all in its order, so its first choice gets a second try. Dawn asks the driver twice for the formats of the window, and a busy system
+    // may change them in between (VK_INCOMPLETE). Without a second try the next interface would be taken, on Linux OpenGL ES.
     config.desiredBackend = Interface(s.graphics);
+    size_t interfaces;
+    const AuroraBackend* all = aurora_get_available_backends(&interfaces);
+    if (config.desiredBackend == BACKEND_AUTO && interfaces) config.desiredBackend = all[0];
     config.vsync = !s.headless;
     config.allowCpuAdapter = s.headless;        // for tests a picture may be drawn without a graphics card, slowly; a player is told that he has none
     config.emulateXfb = s.screen_copies;

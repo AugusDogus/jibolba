@@ -13,6 +13,7 @@
 | A vertex array is copied again whenever the game comes back to it: 15 to 37 MB in one picture. | One name of a function in one file of Aurora leads to ours, which remembers the copies of a picture: less than 2 MB. | `src/sdk/gx_arrays.cpp` |
 | The drawing thread looks for work every millisecond. | A header in front of one file lets it wait a second at a time; work wakes it. | `extern/idle_worker.h` |
 | `aurora_begin_frame` asks every 0.1 ms whether one of the two pictures on their way is finished. | `BeginPicture` waits for that before it calls Aurora. The drawing thread tells it, by work that Aurora takes with a function of its own. | `CountPicture` in `src/sdk/gx_main.cpp` |
+| An interface of the graphics driver gets one try. | The first one of Aurora's order is also named as the wanted one, so it is tried twice. | `Start` in `src/sdk/gx_main.cpp` |
 | Light at the corners of a triangle only. | The function of WebGPU that makes shaders leads to ours, which adds light by the pixel to the text of the shader. | `src/sdk/gx_lighting.cpp` |
 
 All but the first two depend on names or texts inside Aurora. When a new version changes them, the build stops (`picture_room.h`, or an undefined function), or `tests/aurora/look.py` fails: it counts the bytes of the arrays and the shaders that could not be changed. A shader that `gx_lighting.cpp` does not know stays as it is, so the worst case is the console's light.

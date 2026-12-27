@@ -34,11 +34,15 @@ Uint64 sActed;
 void ChooseQueue()
 {
     wgpu::Adapter adapter = aurora::gfx::device().GetAdapter();
-    wgpu::Surface surface = aurora::webgpu::create_window_surface(adapter.GetInstance(), sWindow, "question");
-    wgpu::SurfaceCapabilities can;
     aurora_enable_vsync(false);
-    if (!surface || surface.GetCapabilities(adapter, &can) != wgpu::Status::Success || aurora::webgpu::select_present_mode(can) != wgpu::PresentMode::Mailbox)
-        aurora_enable_vsync(true);
+    for (int i = 0; i < 2; i++) {       // the driver's answer may change while Dawn asks for it: a second try, as in gx_main::Start
+        wgpu::Surface surface = aurora::webgpu::create_window_surface(adapter.GetInstance(), sWindow, "question");
+        wgpu::SurfaceCapabilities can;
+        if (!surface || surface.GetCapabilities(adapter, &can) != wgpu::Status::Success) continue;
+        if (aurora::webgpu::select_present_mode(can) == wgpu::PresentMode::Mailbox) return;
+        break;
+    }
+    aurora_enable_vsync(true);
 }
 
 // Called at once, on any thread: a phone takes the graphics card away as soon as this returns.
