@@ -26,7 +26,7 @@ prodg() {       # UNIT: the compiler may need longer than the time that prodg_cc
 one() {         # TAPE
     local t=$1 m a=() o=$S/$1 rc level; mkdir -p "$o"; rm -f "$o"/*.tsv
     level=$(awk -F'\t' '$2 == "loaded" { l = $3 } END { print l }' "$REF/runs/$t/events.tsv")
-    for m in $MOMENTS; do case $t/$m in ST1RR2/f3000) ;; */f*) a+=("$m");; *) a+=("${m}_$level");; esac; done      # ST1RR2: another course by then, until AvatarModeRoam begins without a surface (surface = 0xFF, not 0)
+    for m in $MOMENTS; do case $t/$m in */f*) a+=("$m");; *) a+=("${m}_$level");; esac; done
     # twice: the first run finds the memory that nobody has written
     timeout 900 "$B/state_run" "$ISO" "$REF" "$t" "$S/table.txt" "$o" --unset "${a[@]}" > "$o/log" 2>&1 &&
         timeout 900 "$B/state_run" "$ISO" "$REF" "$t" "$S/table.txt" "$o" "${a[@]}" > "$o/log" 2>&1; rc=$?

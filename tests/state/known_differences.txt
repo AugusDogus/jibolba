@@ -97,8 +97,8 @@ CRope.autoSwingStrength	*	*	set to 0 on the host; the console does not set it be
 CRope.targetHeading	*	*	set to 0 on the host; the console does not set it before it is needed
 AvatarRoamTuning.air	*	*	set to 0 on the host; the console does not set it before it is needed
 ButtonHint.on	*	*	set to 0 on the host; the console does not set it before it is needed
-AvatarModeRoam.surface	*	*	set to 0 on the host; the console does not set it before it is needed
-AvatarModeRoam.oldSurface	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarModeRoam.surface	*	*	set to no surface on the host; the console does not set it before it is needed
+AvatarModeRoam.oldSurface	*	*	set to no surface on the host; the console does not set it before it is needed
 AvatarModeRoam.groundNormal.*	*	*	set to 0 on the host; the console does not set it before it is needed
 AvatarModeRoam.smoothVerticalSpeed	*	*	set to 0 on the host; the console does not set it before it is needed
 AvatarModeRoam.doubleJumping	*	*	set to 0 on the host; the console does not set it before it is needed

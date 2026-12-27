@@ -2,7 +2,7 @@
 DRMFORT level 10167
 ST1D1 level 12539
 ST1N1 level 8802
-ST1RR2 level 1273
+ST1RR2 level 2230
 ST2MJINT level 3123
 ST2RAA level 13750
 boot whole 2468
@@ -11,6 +11,6 @@ menu whole 5954
 newgame whole 17615
 ST1D1 whole 15945
 ST1N1 whole 12208
-ST1RR2 whole 4679
+ST1RR2 whole 5636
 ST2MJINT whole 6529
 ST2RAA whole 17156
