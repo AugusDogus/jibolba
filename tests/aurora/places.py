@@ -10,7 +10,8 @@ of 255, and at most 0.3 % of the pixels off by more than 8.
 place_run draws them: picture_run with the logged units, because only those know all random numbers and which enemies do not begin (picture_run.cpp).
 The pictures of the reference are made once, in a headless compositor, for all clones: 5 minutes. They belong to the game: keep them out of repositories.
 Environment: TAK2_ISO, REF (the folder of the reference), REFERENCE_PICTURES (default ~/.cache/jibolba/pictures), BUILD (default build/native/opt; with build/native/windows-x86_64 it runs under Wine), JOBS (default 6),
-CELLS (the limit for the mean colours; 1.5 for a graphics card of another maker, whose roundings add up where many particles lie over each other).
+CELLS (the limit for the mean colours; 1.5 for a graphics card of another maker, whose roundings add up where many particles lie over each other),
+RUNNER (what starts the program, for instance an emulator), LIMIT (seconds for one run, default 300).
 Output: build/pictures/places/result.tsv, NAME/log, and for what is not good NAME/bad_RETRACE.png: the reference, this run, the difference times 8."""
 import concurrent.futures
 import fcntl
@@ -32,6 +33,8 @@ BUILD = os.path.join(ROOT, os.environ.get("BUILD", "build/native/opt"))
 ISO = os.environ.get("TAK2_ISO", ROOT + "/orig/G2FE78/game.iso")
 OUT = ROOT + "/build/pictures/places"
 JOBS = int(os.environ.get("JOBS", "6"))
+RUNNER = os.environ.get("RUNNER", "").split()
+LIMIT = int(os.environ.get("LIMIT", "300"))
 FORMAT = 3          # of the folders in STORE: another number makes them anew
 STATE = ("level", "gRandom", "rand", "x", "y", "z", "particleRandom", "swooshRandom")
 AFTER = 8           # the console shows a picture this many retraces after its end at most
@@ -117,7 +120,7 @@ def play(place, shots):
     os.makedirs(place.out)
     cache = f"{ROOT}/build/pictures/cache/{place.name}"      # one for each program that runs at the same time
     os.makedirs(cache, exist_ok=True)
-    program = [BUILD + "/place_run"]
+    program = [*RUNNER, BUILD + "/place_run"]
     if os.path.exists(program[0] + ".exe"):         # a Windows build, under Wine; cmd, because Wine kills a program whose graphics driver takes long to end
         program = ["wine", "cmd", "/c", program[0] + ".exe"]
     command = [*program, ISO, f"{REF}/tapes/{place.tape}.t2rec", str(max(shots) + AFTER + 2), place.out, "--size", "960", "720", "--cache", cache,
@@ -131,10 +134,10 @@ def play(place, shots):
     if program[0] == "wine":
         command = program[:3] + ["Z:" + a.replace("/", "\\") if a.startswith("/") else a for a in command[3:]]
         env.setdefault("WINEDEBUG", "-all")
-    code = "none after 300 s"
+    code = f"none after {LIMIT} s"
     with open(place.out + "/log", "w") as log:
         try:
-            code = subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=300).returncode
+            code = subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=LIMIT).returncode
         except subprocess.TimeoutExpired:
             pass
     text = open(place.out + "/log", errors="replace").read()

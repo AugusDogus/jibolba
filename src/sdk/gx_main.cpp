@@ -57,6 +57,7 @@ bool Start(const Settings& s)
     config.appName = s.title;
     config.userPath = config.cachePath = s.folder;
     config.vsync = !s.headless;
+    config.allowCpuAdapter = s.headless;        // for tests a picture may be drawn without a graphics card, slowly; a player is told that he has none
     config.emulateXfb = s.screen_copies;
     config.msaa = 1;
     config.maxTextureAnisotropy = 16;

@@ -1,7 +1,8 @@
 #!/bin/bash
 # tools/cross [--run] [TARGET...]: builds Jibolba for other systems on this one, in build/native/TARGET. Exit code 0: every target is built.
-#   windows-x86_64, linux-arm64, macos-arm64, android-arm64      (default: all four; cmake/toolchains says what each one needs)
-#   --run    then runs what is built for Windows under Wine and for linux-arm64 under QEMU: the tests of threads, tasks, heap, maths and sound, the memory card, an empty picture (Windows), and the levels,
+#   windows-x86_64, linux-arm64, macos-arm64, android-arm64      (default: these four; cmake/toolchains says what each one needs)
+#   linux-arm64-debian      with picture; needs ARM64_SYSROOT, a folder made by tools/arm64_sysroot.py
+#   --run    then runs what is built for Windows under Wine and for linux-arm64 under QEMU: the tests of threads, tasks, heap, maths and sound, the memory card, an empty picture (Windows and linux-arm64-debian), and the levels,
 #            whose positions are compared with those of build/native/opt of the host
 # Environment: TAK2_ISO (default orig/G2FE78/game.iso), JOBS (default 6), LEVELS (default all),
 #   PICTURES (default 300; 1500 took 2 minutes under Wine and 4 under QEMU), INPUT (seed, default 7), LLVM_MINGW, ZIG, ANDROID_NDK_HOME, QEMU (default qemu-aarch64),
@@ -24,6 +25,7 @@ start() {   # TARGET PROGRAM [ARGUMENT...]: runs a program of the other system
     local t=$1 p=$2; shift 2
     case $t in
         windows-*) WINEDEBUG=-all timeout 600 wine "build/native/$t/$p.exe" "${@/#\//Z:/}" 2>&1 | tr -d '\r'; return "${PIPESTATUS[0]}";;
+        *debian) QEMU_LD_PREFIX=$ARM64_SYSROOT VK_DRIVER_FILES=$ARM64_SYSROOT/usr/share/vulkan/icd.d/lvp_icd.json timeout 600 "$QEMU" "build/native/$t/$p" "$@" 2>&1;;
         *) timeout 600 "$QEMU" "build/native/$t/$p" "$@" 2>&1;;
     esac
 }
@@ -35,12 +37,13 @@ small() {   # TARGET: the tests that need no comparison
     done
     [ $bad = 0 ] && echo "$t: threads, tasks, heap, maths and the queue of the sound are good"
 }
-drawn() {   # TARGET: an empty picture and a square, without a window. More: BUILD=build/native/windows-x86_64 tests/aurora/places.py
-    local o=$O/$1.pictures.txt folder=Z:$O/pictures; mkdir -p "$O/pictures"
+drawn() {   # TARGET: an empty picture and a square, without a window; for ARM by Mesa's software renderer. tests/aurora/places.py can compare more
+    local o=$O/$1.pictures.txt folder=Z:$O/pictures rc; mkdir -p "$O/pictures"
     # cmd: Wine kills a program whose graphics driver takes more than a second to end, and its exit code is lost
-    WINEDEBUG=-all timeout 300 wine cmd /c "build\\native\\$1\\empty_picture.exe" "${folder//\//\\}" 2>&1 | tr -d '\r' > "$o"
-    [ "${PIPESTATUS[0]}" = 0 ] && { echo "$1: $(tail -1 "$o")"; return; }
-    if grep -q "No graphics card was found" "$o"; then echo "$1: no picture drawn, Wine finds no graphics card"; return; fi
+    if [[ $1 = windows-* ]]; then WINEDEBUG=-all timeout 300 wine cmd /c "build\\native\\$1\\empty_picture.exe" "${folder//\//\\}" 2>&1 | tr -d '\r' > "$o"; rc=${PIPESTATUS[0]}
+    else start "$1" empty_picture "$O/pictures" > "$o"; rc=$?; fi
+    [ "$rc" = 0 ] && { echo "$1: $(tail -1 "$o")"; return; }
+    if grep -q "No graphics card was found" "$o"; then echo "$1: no picture drawn, there is no graphics card"; return; fi
     echo "BAD  empty_picture, all of it is in $o: $(tail -2 "$o" | cut -c1-200 | tr '\n' ' ')"; return 1
 }
 cards() {   # TARGET: the memory card, and the same run of a level gives the same card to the last byte
@@ -78,11 +81,11 @@ for t in "${targets[@]}"; do
     build "$t" -DCMAKE_TOOLCHAIN_FILE="$R/cmake/toolchains/$t.cmake" || { fail=1; continue; }
     [ -n "$run" ] || continue
     case $t in
-        windows-x86_64|linux-arm64)
+        windows-x86_64|linux-arm64*)
             if [ ! -r "$ISO" ]; then echo "$t: not run, no disc image at $ISO (TAK2_ISO)"; fail=1; continue; fi
             [ -n "${host:-}" ] || { rm -f "$O"/host.*.txt "$O"/card.host.*; build opt || { fail=1; break; }; host=1; }
             small "$t" || fail=1
-            [[ $t != windows-* ]] || drawn "$t" || fail=1
+            [ $t = linux-arm64 ] || drawn "$t" || fail=1
             cards "$t" || fail=1
             play "$t" || fail=1;;
         *) echo "$t: built only, nothing here can run it";;
