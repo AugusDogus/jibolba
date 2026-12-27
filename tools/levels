@@ -1,0 +1,112 @@
+#!/bin/bash
+# tools/levels [options] [LEVEL...]: plays the levels of the game (default: all of tests/levels/levels.txt) and prints one table. Exit code 0: all is good.
+#   --runs "san late opt windows"    programs that play, each from build/native/NAME, which is brought up to date first:
+#             opt       the program as it is played; the others have to be the same run: Tak's place, all actors, random numbers and clock every 30 retraces
+#             san       AddressSanitizer and UndefinedBehaviorSanitizer; anything that is not in tests/levels/known_faults.txt is a fault
+#             late      opt, but freed memory waits before it is used again. AddressSanitizer needs that, so san has to be the same run as late.
+#                       late and opt may part: scripts compare the addresses of deleted actors with those of new ones, on the console too
+#             windows   built by tools/cross windows-x86_64, plays under Wine
+#             memory    MemorySanitizer: reads of memory that nobody has written; known places are in tests/levels/known_unwritten.txt
+#             strict    every check of UndefinedBehaviorSanitizer; known ones are in tests/levels/known_strict.txt
+#   --inputs "idle random walk mash"    what presses the buttons (tests/levels/input.h)
+#   --pictures N    retraces (3000)     --seed N    of the input (7)     --no-build    takes the programs as they are
+#   --accept        writes the list of known places of memory or strict anew from this run. The lists may only become shorter.
+#   --where RUN INPUT LEVEL    plays one level in RUN and in the run it has to equal, and prints the first actors that differ
+# Environment: TAK2_DIR, TAK2_ISO and JOBS as in tools/check. Output: build/native/levels/INPUT.LEVEL.RUN
+set -u
+{   # read to the end before it runs, so that the file may change meanwhile
+R=$(cd "$(dirname "$0")/.." && pwd); cd "$R" || exit 1
+T=${TAK2_DIR:-}; [ -n "$T" ] || { [ -d extern/tak2/src/game ] && T=$R/extern/tak2 || T=$(cd .. && pwd)/tak2; }
+ISO=${TAK2_ISO:-$T/orig/G2FE78/game.iso}; J=${JOBS:-6}; O=$R/build/native/levels
+runs="san late opt windows" inputs="idle random walk mash" N=3000 SEED=7 build=1 accept= where=()
+die() { echo "levels: $*" >&2; exit 2; }
+while [ $# -gt 0 ]; do
+    case $1 in
+        --runs) runs=${2:?}; shift 2;; --inputs) inputs=${2:?}; shift 2;; --pictures) N=${2:?}; shift 2;; --seed) SEED=${2:?}; shift 2;;
+        --no-build) build=; shift;; --accept) accept=1; shift;; --where) [ $# -ge 4 ] || die "--where needs RUN INPUT LEVEL"; where=("$2" "$3" "$4"); shift 4;;
+        -*) die "unknown option $1, see the head of tools/levels";; *) break;;
+    esac
+done
+[ $# -gt 0 ] && levels="$*" || levels=$(cat tests/levels/levels.txt)
+for r in $runs; do case $r in san|late|opt|windows|memory|strict) ;; *) die "no run $r (san, late, opt, windows, memory, strict)";; esac; done
+for i in $inputs; do case $i in idle|random|walk|mash) ;; *) die "no input $i (idle, random, walk, mash)";; esac; done
+[ -r "$ISO" ] || die "no disc image at $ISO: set TAK2_ISO to your own image"
+ISO=$(realpath "$ISO"); mkdir -p "$O"
+
+program() { case $1 in windows) echo build/native/windows-x86_64/level_run.exe;; late) echo build/native/opt/level_run;; *) echo "build/native/$1/level_run";; esac; }
+base() { [ "$1" = san ] && echo late || echo opt; }     # the run that RUN has to equal
+make_one() {
+    [ "$1" != late ] || set -- opt
+    local s=$1 log=$O/build_$1.txt
+    case $1 in windows) tools/cross windows-x86_64 > "$log" 2>&1 && return; tail -5 "$log"; return 1;; opt) s=OFF;; san) s=ON;; *) s=$1;; esac
+    { cmake -S . -B "build/native/$1" -G Ninja -DJIBOLBA_SANITIZE=$s -DTAK2_DIR="$T" && cmake --build "build/native/$1" -j "$J" --target level_run; } > "$log" 2>&1 && return
+    grep -E 'CMake Error|error:|undefined' "$log" | cut -c1-240 | head; echo "levels: $1 cannot be built, all of it is in $log"; return 1
+}
+
+play() {    # RUN INPUT LEVEL [options of level_run]: the output of the program, then "exit CODE"
+    local p; p=$(program "$1"); [ "$1" != late ] || set -- "$@" --heap-wait
+    if [ "$1" = windows ]; then timeout 600 wine "$p" "Z:${ISO//\//\\}" "$3" "$N" --input "$2" "$SEED" "${@:4}" 2>&1 | tr -d '\r'; echo "exit ${PIPESTATUS[0]}"
+    else timeout 600 "$p" "$ISO" "$3" "$N" --input "$2" "$SEED" "${@:4}" 2>&1; echo "exit $?"; fi
+}
+clean() { sed -E 's#(\.\./)+tak2/##; s#(\.\./)+(tests|src)/#\2/#'; }
+found() {   # OUTPUT: what a sanitizer says, without numbers and lines, so that it can be compared with the lists of known faults
+    grep -a 'runtime error:' "$1" | clean | sed -E 's/^([^:]+):[0-9:]+ runtime error: /\1: /; s/0x[0-9a-f]+|-?[0-9]+(\.[0-9]+)?(e[+-]?[0-9]+)?|-?nan/N/g'
+    grep -a -A1 'WARNING: MemorySanitizer' "$1" | grep -a '#0 ' | clean | sed -E 's/^ *#0 0x[0-9a-f]+ in (.*) ([^ ]+)$/\2 \1/; s/^([^: ]+)(:[0-9]+)* /\1: reads unwritten memory in /'
+}
+one() {     # RUN INPUT LEVEL: "good" or "bad", then what is wrong
+    local o=$O/$2.$3.$1 known=/dev/null why= new; play "$@" > "$o"
+    case $1 in san) known=tests/levels/known_faults.txt;; memory) known=tests/levels/known_unwritten.txt;; strict) known=tests/levels/known_strict.txt;; esac
+    if ! tail -1 "$o" | grep -qx 'exit 0' || ! grep -aqx finished "$o"; then
+        why="$(tail -1 "$o"), last retrace $(grep -a '^state' "$o" | tail -1 | cut -d: -f1 | cut -d' ' -f2): $(grep -aE -m1 'ERROR: |script cell|The game stopped|level_run:|Threads:|Retrace ' "$o" | sed -E 's/^==[0-9]+==//; s/0x[0-9a-f]+/N/g; s/ at pc .*//' | cut -c1-150) $(grep -a -m1 -A9 'ERROR: ' "$o" | grep -oE '#[0-9] .* in .*' | grep -vE 'asan_|interceptor' | head -3 | sed 's/^.* in //' | clean | tr '\n' '<')"
+    fi
+    found "$o" | sort -u > "$o.found"
+    [ -n "$ACCEPT" ] || new=$(grep -vxFf <(grep -v '^#' "$known"; echo -) "$o.found")
+    [ -z "$why" ] && [ -z "${new:-}" ] && { echo "good $1 $2 $3"; return; }
+    [ -z "$why" ] || echo "bad $1 $2 $3 $why"
+    [ -z "${new:-}" ] || sed "s#^#bad $1 $2 $3 #" <<< "$new"
+}
+state() { grep -aE '^(frame|state|lost) ' "$1"; }
+export -f one play found clean program; export O N SEED ISO ACCEPT=$accept
+export UBSAN_OPTIONS=print_stacktrace=0:print_summary=0 ASAN_OPTIONS=detect_leaks=0:check_initialization_order=0 MSAN_OPTIONS=halt_on_error=0:exitcode=0 WINEDEBUG=-all
+unset DISPLAY WAYLAND_DISPLAY       # no window
+export WINEPREFIX=$R/build/native/cross/wine
+trap 'case " $runs ${where[*]} " in *" windows "*) wineserver -k 2>/dev/null;; esac' EXIT
+
+if [ ${#where[@]} -gt 0 ]; then
+    r=${where[0]} i=${where[1]} l=${where[2]}; b=$(base "$r"); play "$b" "$i" "$l" > "$O/where.$b"; play "$r" "$i" "$l" > "$O/where.$r"
+    first=$(diff <(state "$O/where.$b") <(state "$O/where.$r") | grep -m1 '^[<>]' | grep -oE '[0-9]+' | head -1)
+    [ -n "$first" ] || { echo "$l with $i is the same run in $b and $r"; exit 0; }
+    N=$((first + 1)); for p in "$b" "$r"; do play $p "$i" "$l" --actors $((first > 30 ? first - 30 : 0)) "$first" | grep -aE '^(picture|  [0-9])' > "$O/where.$p"; done
+    echo "The state differs at retrace $first. In between ($O/where.$b, where.$r):"
+    at=$(cmp "$O/where.$b" "$O/where.$r" | grep -oE '[0-9]+$'); [ -n "$at" ] || { echo "no difference in what --actors prints"; exit 1; }
+    head -"$at" "$O/where.$b" | grep '^picture' | tail -1; diff "$O/where.$b" "$O/where.$r" | head -8; exit 1
+fi
+
+if [ -n "$build" ]; then for r in $runs; do make_one "$r" || exit 1; done; fi
+s=$(date +%s)
+for i in $inputs; do for l in $levels; do for r in $runs; do echo "$r $i $l"; done; done; done | xargs -P "$J" -L1 bash -c 'one "$@"' _ > "$O/result"
+for r in $runs; do
+    b=$(base "$r"); case " opt late " in *" $r "*) continue;; esac; case " $runs " in *" $b "*) ;; *) continue;; esac
+    for i in $inputs; do for l in $levels; do
+        first=$(diff <(state "$O/$i.$l.$b") <(state "$O/$i.$l.$r") | grep -m1 '^[<>]' | grep -oE '[0-9]+' | head -1)
+        [ -z "$first" ] && echo "good $r=$b $i $l" || echo "bad $r=$b $i $l not the same run from retrace $first on (tools/levels --where $r $i $l)"
+    done; done
+done >> "$O/result"
+if [ -n "$accept" ]; then
+    for r in memory:known_unwritten strict:known_strict; do case " $runs " in *" ${r%:*} "*)
+        f=tests/levels/${r#*:}.txt; { grep '^#' "$f"; cat "$O"/*."${r%:*}".found | sort -u; } > "$O/list"; cp "$O/list" "$f"; echo "$f: $(grep -vc '^#' "$f") lines";; esac; done
+fi
+
+# The same fault in many runs is one line
+grep '^bad' "$O/result" | awk '{ r = $2; w = $3 " " $4; k = r; for (i = 5; i <= NF; i++) k = k " " $i; if (!(k in n)) order[++m] = k; if (n[k]++ < 4) runs[k] = runs[k] (n[k] > 1 ? ", " : "") w }
+    END { for (i = 1; i <= m && i <= 60; i++) print "BAD  " order[i] "  [" n[order[i]] ": " runs[order[i]] (n[order[i]] > 4 ? ", ..." : "") "]"; if (m > 60) print "and " m - 60 " more" }' | cut -c1-600
+total=$(wc -w <<< "$levels"); columns=$(awk '{ if (!s[$2]++) print $2 }' "$O/result" | sort | tr '\n' ' ')
+printf '%-8s' input; for c in $columns; do printf '%12s' "$c"; done; printf '%12s\n' "way of Tak"
+for i in $inputs; do
+    printf '%-8s' "$i"
+    for c in $columns; do printf '%12s' "$(awk -v c="$c" -v i="$i" '$1 == "good" && $2 == c && $3 == i' "$O/result" | wc -l)/$total"; done
+    for l in $levels; do cat "$O/$i.$l.${runs%% *}"; done | awk '/^Tak went/ { w += $3 } END { printf "%12d\n", w }'
+done
+echo "$total levels, $N retraces each, seed $SEED, $(( $(date +%s) - s )) s"
+! grep -q '^bad' "$O/result"; exit
+}

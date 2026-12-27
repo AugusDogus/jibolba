@@ -1,0 +1,45 @@
+# Functions of the game that read memory which nobody has written, found by MemorySanitizer. The list is made by tools/levels --runs memory --accept; it may only become shorter.
+include/game/inline/helpers.h: reads unwritten memory in Same(Vec3f const&, Vec3f const&)
+include/game/inline/surface_map.h: reads unwritten memory in SurfaceMap::GetSurfaceType(Vec3f const&, Vec3f const&, int)
+include/math/vec.h: reads unwritten memory in Vec3f::Length() const
+src/game/actors/fighter.cpp: reads unwritten memory in CFighter::UpdateModel()
+src/game/actors/mover_motion.cpp: reads unwritten memory in CMover::PostUpdate()
+src/game/actors/shatter_pieces.cpp: reads unwritten memory in CShatterPieces::AdjustInstanceMatrix()
+src/game/actors/simple_update.cpp: reads unwritten memory in CSimple::AdjustInstanceMatrix()
+src/game/avatar/avatar_weapons.cpp: reads unwritten memory in AvatarWeapons__UpdateWeapon
+src/game/avatar/board_update.cpp: reads unwritten memory in AvatarBoardState__ApplyTrickResult
+src/game/avatar/board_update.cpp: reads unwritten memory in AvatarBoardState::EndStep(float)
+src/game/avatar/board_update.cpp: reads unwritten memory in AvatarBoardState__RotateModel
+src/game/avatar/roam_boom_dust.cpp: reads unwritten memory in AvatarRoamBoomDust__FindBarrel
+src/game/avatar/roam_standard_input.cpp: reads unwritten memory in AvatarRoamStandard__BindInputs
+src/game/avatar/roam_tuning.cpp: reads unwritten memory in AvatarRoamTuning__SetAir
+src/game/avatar/rope_mode.cpp: reads unwritten memory in AvatarModeRope::Update(float)
+src/game/avatar/script_functions.cpp: reads unwritten memory in AvatarSetScriptVarFloat
+src/game/avatar/sheep_state.cpp: reads unwritten memory in CAvatar__FindSheepToPickUp
+src/game/avatar/surface_record.cpp: reads unwritten memory in AvatarSurfaceRecord__Find
+src/game/camera/follow_camera.cpp: reads unwritten memory in FollowCamera::ComputeMatrix(Mtx44*)
+src/game/camera/follow_camera_motion.cpp: reads unwritten memory in FollowCamera__ComputeFocus
+src/game/devices/catapult_update.cpp: reads unwritten memory in CCatapult__UpdateSurfaces
+src/game/devices/plant.cpp: reads unwritten memory in CPlant__ApplyParams
+src/game/dinky/dinky_temple.cpp: reads unwritten memory in DinkyTemple::Update()
+src/game/dinky/temple_scripts.cpp: reads unwritten memory in DinkyTemple__GetCharacterNumber
+src/game/dinky/temple_scripts.cpp: reads unwritten memory in DinkyTemple__GetCurrentRound
+src/game/dinky/temple_scripts.cpp: reads unwritten memory in DinkyTemple__GetFreePlay
+src/game/dinky/temple_scripts.cpp: reads unwritten memory in DinkyTemple__GetLastPlayerToWin
+src/game/dinky/temple_scripts.cpp: reads unwritten memory in DinkyTemple__PromptForReset
+src/game/dinky/temple_scripts.cpp: reads unwritten memory in DinkyTemple__ShowSelectionDescription
+src/game/dinky/temple_scripts.cpp: reads unwritten memory in DinkyTemple__StartDinkyGame
+src/game/effects/particle_emitter.cpp: reads unwritten memory in Emitter__Update
+src/game/effects/swoosh.cpp: reads unwritten memory in SwooshStreak__Advance
+src/game/files/save_game.cpp: reads unwritten memory in SaveGame__FreeUnpacked
+src/game/graphics/matrix_stack.cpp: reads unwritten memory in MatrixStack__Upload
+src/game/level/cutscene_player.cpp: reads unwritten memory in ReadCommand(CutsceneCommand*, char const*, char const*, CutsceneCommand*, CutscenePlayer*)
+src/game/math/matrix.cpp: reads unwritten memory in Matrix__Invert
+src/game/menus/alchemy_card_menu.cpp: reads unwritten memory in AlchemyCardMenu::CountMessageDown(float)
+src/game/menus/button_hints.cpp: reads unwritten memory in ButtonHint::DrawSelf()
+src/game/menus/debug_text_pager.cpp: reads unwritten memory in FullScreenMenu::IsVisible()
+src/game/models/anim_player.cpp: reads unwritten memory in AnimPlayer__FinishBlend
+src/game/physics/protagonist_group.cpp: reads unwritten memory in Insert(ProtagonistSweep&, ProtagonistNode*)
+src/game/physics/protagonist_group.cpp: reads unwritten memory in ProtagonistGroup__CollectTouching
+src/game/physics/protagonist_group.cpp: reads unwritten memory in ProtagonistGroup__MakeSubgroups
+tests/levels/state.cpp: reads unwritten memory in State__Print(int)

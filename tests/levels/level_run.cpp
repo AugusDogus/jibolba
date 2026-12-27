@@ -1,15 +1,18 @@
-// Runs one level of the game without a window: the game's own start-up, its loader, then pictures without or with random input.
-//   level_run IMAGE LEVEL PICTURES [options]        prints Tak's place every 30 pictures
+// Runs one level of the game without a window: the game's own start-up, its loader, then pictures without or with input.
+//   level_run IMAGE LEVEL PICTURES [options]        prints Tak's place and the state of the actors (state.h) every 30 pictures
 //   level_run IMAGE --disc                          converts every chunk of the disc and compares it with the console's bytes
 // Options:
-//   --input SEED            random buttons and sticks for the whole engine; without it only the world is updated
+//   --input KIND SEED       the game's own main, with its threads, from the start of the program: PICTURES counts retraces then. KIND is idle, random,
+//                           walk or mash (input.h); a number alone is the seed of random. Without --input only the world is updated, picture by picture
+//   --actors FROM TO        every actor with all digits in these pictures, to find where two runs part
 //   --heap-fill BYTE        value of new memory
+//   --heap-wait             freed memory waits as long as under AddressSanitizer before it is used again
 //   --functions FILE        collision and animation of fixed inputs, for a comparison with the translated functions
 //   --scripts NAMES FILE    log of the native functions that scripts call; NAMES is docs/port/natives.tsv
 //   --seeds DUMP RETRACE    random numbers and clock from a memory dump of the reference
 //   --compare DUMP          the loaded chunks against a memory dump of the reference
 //   --dump PICTURE FILE     writes the arena at a picture and stops
-//   --saves PICTURE         saves and restores all actors at a picture
+//   --saves PICTURE         saves and restores all actors at a picture; without --input
 #include "game/functions.h"
 #include "game/avatar.h"
 #include "game/engine.h"
@@ -23,9 +26,13 @@
 #include "probe/unit_order.h"
 #include "sdk/dvd.h"
 #include "sdk/null_functions.h"
+#include "sdk/pad.h"
+#include "sdk/vi.h"
 #include "tests/actors/save_records.h"
 #include "tests/data/disc_chunks.h"
+#include "tests/levels/input.h"
 #include "tests/levels/probes.h"
+#include "tests/levels/state.h"
 #include <chrono>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,6 +40,7 @@
 #include <unistd.h>
 
 extern "C" S32 gSkipTitle;
+extern "C" int Game__Main(int argc, char** argv);
 
 namespace {
 struct Options {
@@ -40,7 +48,9 @@ struct Options {
     const char* level = "ST1D1";
     int pictures = 0;
     bool disc = false;
-    U32 input = 0;
+    InputKind input = INPUT_NONE;
+    U32 seed = 0;
+    int actorsFrom = 0, actorsTo = -1;
     const char* functions = 0;
     const char* scriptNames = 0;
     const char* scriptLog = 0;
@@ -54,7 +64,7 @@ struct Options {
 
 [[noreturn]] void Usage(const char* why)
 {
-    fprintf(stderr, "level_run: %s\nusage: level_run IMAGE LEVEL PICTURES [--input SEED] [--heap-fill BYTE] [--functions FILE] [--scripts NAMES FILE]\n"
+    fprintf(stderr, "level_run: %s\nusage: level_run IMAGE LEVEL PICTURES [--input KIND SEED] [--actors FROM TO] [--heap-fill BYTE] [--heap-wait] [--functions FILE] [--scripts NAMES FILE]\n"
         "       [--seeds DUMP RETRACE] [--compare DUMP] [--dump PICTURE FILE] [--saves PICTURE]\n       level_run IMAGE --disc\n", why);
     exit(2);
 }
@@ -67,8 +77,15 @@ Options Parse(int argc, char** argv)
         std::string a = argv[i];
         auto next = [&] { if (++i == argc) Usage(("a value is missing behind " + a).c_str()); return argv[i]; };
         if (a == "--disc") o.disc = true;
-        else if (a == "--input") o.input = strtoul(next(), 0, 0);
+        else if (a == "--input") {
+            const char* kind = next();
+            o.input = isdigit(*kind) ? INPUT_RANDOM : Input__Kind(kind);
+            if (o.input == INPUT_NONE) Usage(("there is no input " + std::string(kind) + ", only idle, random, walk and mash").c_str());
+            o.seed = strtoul(isdigit(*kind) ? kind : next(), 0, 0);
+        }
+        else if (a == "--actors") { o.actorsFrom = atoi(next()); o.actorsTo = atoi(next()); }
         else if (a == "--heap-fill") gHeapFill = atoi(next());
+        else if (a == "--heap-wait") gHeapWaiting = kArenaSize / 4;
         else if (a == "--functions") o.functions = next();
         else if (a == "--scripts") { o.scriptNames = next(); o.scriptLog = next(); }
         else if (a == "--seeds") { o.seeds = next(); o.seedRetrace = atoi(next()); }
@@ -93,16 +110,59 @@ void Dump(const char* path)
     if (!f || fwrite(gArena, 1, 40 << 20, f) != 40 << 20 || fclose(f)) { fprintf(stderr, "The dump %s cannot be written.\n", path); _exit(1); }
     _exit(0);
 }
+
+Options sOptions;
+double sStart;
+
+[[noreturn]] void Finish(double since)
+{
+    State__Summary();
+    printf("%d pictures in %.0f ms\n%.1f MB in use, %d addresses outside of the heap in cells\n", sOptions.pictures, Now() - since, gLiveBytes / 1e6, gOutsideCount);
+    if (sOptions.compare) DiscChunks__Compare(sOptions.compare);
+    NullFunctions__Report();
+    printf("finished\n");
+    fflush(stdout);
+    _exit(0);       // the game never destroys its global objects
+}
+
+// Before anything else happens in a retrace, as in the lines of the reference.
+void OnRetrace()
+{
+    int now = (int)gRetraces;
+    static bool started;                    // later the game may go back to its menu
+    if (gWorld) started = true;
+    if (gGame && !started) gGame->setup.state = SETUP_LEVEL;        // no title: straight into the level
+    if (now == sOptions.dumpPicture) Dump(sOptions.dumpFile);
+    if (now % 30 == 0) State__Print(now);
+    if (now >= sOptions.actorsFrom && now <= sOptions.actorsTo) State__PrintActors(now);
+    if (now >= sOptions.pictures) Finish(sStart);
+}
+
+[[noreturn]] void Play(char* program)
+{
+    gLevelRequest.level = CGameMgr__FindLevel(0, sOptions.level);
+    if (gLevelRequest.level < 0) Usage(("the game has no level " + std::string(sOptions.level)).c_str());
+    Input__Begin(sOptions.input, sOptions.seed);
+    gPadSource = Input__Read;
+    Retrace__On(kRetraceTest, OnRetrace);
+    sStart = Now();
+    char* game[] = { program, 0 };
+    Game__Main(1, game);
+    fprintf(stderr, "level_run: the game has left its main or asked for a reset at retrace %lld, before the last one.\n", gRetraces);
+    _exit(1);
+}
 }
 
 int main(int argc, char** argv)
 {
     UnitOrder__Check();
-    Options o = Parse(argc, argv);
+    const Options& o = sOptions = Parse(argc, argv);
     setvbuf(stdout, 0, _IONBF, 0);
     Disc__Open(o.image);
     gSkipTitle = 1;
     if (o.disc) _exit(DiscChunks__Test() ? 0 : 1);
+    if (o.scriptLog) Probes__LogScripts(o.scriptNames, o.scriptLog);
+    if (o.input) Play(argv[0]);
     DiscChunks__Watch();
     EngineBase__InitializeSystem(gEngine, 1, argv);
     double t0 = Now();
@@ -112,7 +172,6 @@ int main(int argc, char** argv)
     gLevelRequest.level = CGameMgr__FindLevel(gGame, o.level);
     gGame->setup.state = SETUP_LEVEL;
     printf("level %s: %d\n", o.level, gLevelRequest.level);
-    if (o.scriptLog) Probes__LogScripts(o.scriptNames, o.scriptLog);
     if (o.seeds) DiscChunks__Seeds(o.seeds, o.seedRetrace);
     gGame->SetMode(CGameMgr::kLevel);
     CWorld* world = (CWorld*)gGame->nextState;
@@ -121,34 +180,14 @@ int main(int argc, char** argv)
     double t3 = Now();
     printf("world started: %d; %d reads, %.1f MB\n", ok, gDiscReads, gDiscBytes / 1e6);
     if (o.functions) Probes__Functions(o.functions);
-    U32 seed = o.input;
-    if (seed) {
-        gGame->nextState = 0;
-        gGame->state = world;
-        for (int k = 0; k < 4; k++) gEngine->pads[k].error = k ? -1 : 0;
-    }
     for (int i = 0; i < o.pictures; i++) {
         if (i == o.dumpPicture) Dump(o.dumpFile);
         if (i == o.savePicture && SaveRecords__Test()) _exit(1);
-        if (seed) {
-            PadState& pad = gEngine->pads[0];
-            if (i % 15 == 0) {
-                auto next = [&] { seed = seed * 1103515245u + 12345u; return seed >> 16 & 0x7FFF; };
-                pad.stickX = (int)(next() % 255) - 127;
-                pad.stickY = (int)(next() % 255) - 127;
-                pad.button = next() % 3 ? 0 : 1 << (8 + next() % 4);
-            }
-            gEngine->RunFrame();
-        } else {
-            gTime.Tick();
-            world->Update();
-        }
-        if (i % 30 == 0 && gWorld && gWorld->players[0]) { Vec3f p = gWorld->players[0]->CActor::pos; printf("frame %d: Tak at %.3f %.3f %.3f\n", i, p.x, p.y, p.z); }
+        gTime.Tick();
+        world->Update();
+        if (i % 30 == 0) State__Print(i);
+        if (i >= o.actorsFrom && i <= o.actorsTo) State__PrintActors(i);
     }
-    printf("start %.0f ms, level %.0f ms, %d frames %.0f ms\n", t1 - t0, t3 - t2, o.pictures, Now() - t3);
-    printf("%.1f MB in use, %d addresses outside of the heap in cells\n", gLiveBytes / 1e6, gOutsideCount);
-    if (o.compare) DiscChunks__Compare(o.compare);
-    NullFunctions__Report();
-    printf("finished\n");
-    _exit(0);       // the game never destroys its global objects
+    printf("start %.0f ms, level %.0f ms\n", t1 - t0, t3 - t2);
+    Finish(t3);
 }

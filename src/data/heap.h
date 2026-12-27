@@ -6,6 +6,9 @@ extern S32 gLiveBytes;          // bytes of both heaps in use, as they were aske
 // The value of new memory. Memory that the game reads before it has written it is then the same on every system and in every run.
 // 0 to 255, or -1 for whatever was there.
 extern int gHeapFill;
+// Bytes of freed memory that wait before the oldest of it is used again: 0, and a quarter of the arena under AddressSanitizer, which then reports a late
+// access. Scripts of the game keep addresses of deleted actors and compare them, so this can change its course.
+extern U32 gHeapWaiting;
 
 // Prints the use of both heaps, of the stacks and of the arena, with the high-water marks, and the size of the table of script cells.
 void Heap__Report();

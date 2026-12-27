@@ -8,6 +8,7 @@
 #include "game/script.h"
 #include "game/world.h"
 #include "probes.h"
+#include "sdk/vi.h"
 #include <stdio.h>
 extern ts_Actor gLoadingTak;
 extern "C" float Leaf__FindGround(float x, float z, float y, float above, Vec3f* normal, U16* color);
@@ -55,7 +56,7 @@ static std::map<U32, std::string> sNames;
 static void Trace(ts_Actor* ts, int thread, int import)
 {
     ts_Thread* t = ts->threads[thread];
-    fprintf(sTrace, "%s %s %d", sNames[t->script->imports[import].nameHash].c_str(), ts->actorInfo.name, thread);
+    fprintf(sTrace, "%lld %s %s %d", gRetraces, sNames[t->script->imports[import].nameHash].c_str(), ts->actorInfo.name, thread);
     for (int k = 0; k < 4 && t->sp - k >= 0; k++) {
         U32 cell = *(U32*)&t->stack[t->sp - k];
         int type = t->stackTypes[t->sp - k];

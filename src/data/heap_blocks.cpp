@@ -6,12 +6,14 @@
 #include <sanitizer/asan_interface.h>
 #define POISON(p, n) __asan_poison_memory_region(p, n)
 #define UNPOISON(p, n) __asan_unpoison_memory_region(p, n)
-// Bytes behind each block that nobody may touch, and how much freed memory waits before it is used again: a late access is reported.
-enum { kGuard = 32, kWaiting = kArenaSize / 4 };
+// Bytes behind each block that nobody may touch
+enum { kGuard = 32 };
+U32 gHeapWaiting = kArenaSize / 4;
 #else
 #define POISON(p, n)
 #define UNPOISON(p, n)
-enum { kGuard = 0, kWaiting = 0 };
+enum { kGuard = 0 };
+U32 gHeapWaiting = 0;
 #endif
 
 enum { kArenaAlign = 0x1000 };         // more than that is not possible in every format of object files
@@ -252,7 +254,7 @@ void Release(void* memory)
     Count((Owner)(h->ownerAndAlign >> 5), -(int)h->size, -1);
     CountExtent(-(int)(h->room + kUnit));
     POISON(memory, h->room);
-    if (!kWaiting) { Free(block); return; }
+    if (!gHeapWaiting) { Free(block); return; }
     h->state = kWaits;
     Seal(block);
     LinksAt(block)->next = 0;
@@ -260,7 +262,7 @@ void Release(void* memory)
     else gWaitingFirst = block;
     gWaitingLast = block;
     gWaitingBytes += h->room;
-    while (gWaitingBytes > kWaiting) FreeOldest();
+    while (gWaitingBytes > gHeapWaiting) FreeOldest();
 }
 
 bool Resize(void* memory, U32 size)

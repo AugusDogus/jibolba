@@ -6,14 +6,17 @@
 #   libc      the console's maths, printing and reading give the recorded results, 5 million calls each; no unit of the game uses the host's
 #   disc      the drive, its callbacks and the auxiliary memory, against the reference if it is there; every chunk of the disc converted, put back into the console's layout and compared
 #   heap      the game's heap, its stacks and the table of script cells: random calls, and faults that have to be found
-#   levels    44 levels under the sanitizers, 1,500 pictures without input and 3,000 with random input
+#   levels    44 levels from the game's own main with 4 kinds of input, 3,000 retraces each: under the sanitizers, and the same run in every build
+#   memory    44 levels in which nothing new may read memory that nobody has written
+#   strict    three levels with every check for undefined behaviour, nothing new allowed
+#             (these three are tools/levels, which can also play single levels and find where two runs part)
 #   tape      a recorded run and its replays are the same run: state in opt and san, memory in san; six levels, 3,000 retraces each,
 #             and with the reference's tapes also the way from the start through the menus,
 #             which has to be the reference's own run up to a retrace that is written down there
 #   threads   order, messages, mutexes and tasks, both clocks, the game's own tasks in a level, and a level whose retraces come in the middle of its loading
 #   functions about 1,200 single functions of the game against the console's program, and searches in levels if the reference's memory images are there
 #   quick     source, build of san, names of classes, libc with 200,000 calls, disc, heap and 300 pictures of each level with random input
-# Without a part: console, source, build, libc, disc, heap, levels, tape, threads, functions.
+# Without a part: console, source, build, libc, disc, heap, levels, memory, strict, tape, threads, functions.
 # Environment: TAK2_DIR (default extern/tak2 or ../tak2), TAK2_ISO (default orig/G2FE78/game.iso of tak2), JOBS (default 6), INPUT (seed, default 7),
 #   LEVELS (default all). Output of the runs: build/native/levels. REF_TAPES (default ../../../reference/tapes, if it is there): more tapes to read and write.
 set -u
@@ -149,17 +152,20 @@ functions() {
     return $a
 }
 export -f one_level one_tape clean; export L T ISO
-levels() { iso || return 1; run_levels idle 1500; local a=$?; run_levels "input${INPUT:-7}" 3000 --input "${INPUT:-7}" && [ $a = 0 ]; }
+matrix() { TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J tools/levels --seed "${INPUT:-7}" "$@" ${LEVELS:-}; }
+levels() { matrix --runs "san late opt"; }
+memory() { matrix --runs memory --inputs mash --pictures 1500; }
+strict() { LEVELS="ST1D1 ST1RR2 d_Skee" matrix --runs strict --pictures 1500; }
 quick() {
     source_ && build_one san && names && libc san && iso || return 1
     heap san || return 1
     disc & local d=$!; run_levels quick 300 --input "${INPUT:-7}"; local a=$?; wait $d && [ $a = 0 ]
 }
 
-[ $# -gt 0 ] || set -- console source build libc disc heap levels tape threads functions
+[ $# -gt 0 ] || set -- console source build libc disc heap levels memory strict tape threads functions
 fail=0
 for part in "$@"; do
-    case $part in console|build|libc|disc|heap|levels|tape|threads|functions|quick) f=$part;; source) f=source_;; *) echo "check: no part $part (console, source, build, libc, disc, heap, levels, tape, threads, functions, quick)"; exit 2;; esac
+    case $part in console|build|libc|disc|heap|levels|memory|strict|tape|threads|functions|quick) f=$part;; source) f=source_;; *) echo "check: no part $part (console, source, build, libc, disc, heap, levels, memory, strict, tape, threads, functions, quick)"; exit 2;; esac
     s=$(date +%s); echo "== $part"
     if $f; then echo "== $part: good, $(( $(date +%s)-s )) s"; else echo "== $part: BAD, $(( $(date +%s)-s )) s"; fail=1; [ "$part" = build ] && break; fi
 done

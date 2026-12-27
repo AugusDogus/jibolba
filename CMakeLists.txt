@@ -14,7 +14,7 @@ if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR MSVC)
   message(FATAL_ERROR "The game needs clang with the Itanium C++ ABI (on Windows the mingw target), not ${CMAKE_CXX_COMPILER_ID}.")
 endif()
 
-option(JIBOLBA_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+set(JIBOLBA_SANITIZE OFF CACHE STRING "ON: AddressSanitizer and UndefinedBehaviorSanitizer; memory: MemorySanitizer; strict: every check of UndefinedBehaviorSanitizer")
 if(CMAKE_CROSSCOMPILING)
   option(JIBOLBA_AURORA "Build Aurora, which draws the pictures" OFF)      # not tried yet for other systems
 else()
@@ -46,11 +46,19 @@ if(WIN32)
   list(APPEND COMMON_FLAGS -mno-ms-bitfields)
 endif()
 if(JIBOLBA_SANITIZE)
-  # return, vptr, function, alignment, shift-base: known findings of the original source
-  # Local objects have to stay on the stack, whose addresses are script cells: no copies elsewhere to find their use after a return.
   set(BUILD_FLAGS -O1 -g -fno-omit-frame-pointer)
-  set(SANITIZE_FLAGS -fsanitize=address,undefined -fno-sanitize=return,vptr,function,alignment,shift-base
-    -fsanitize-address-use-after-return=never)
+  if(JIBOLBA_SANITIZE STREQUAL "memory")
+    # Reads of memory that nobody has written. Destroyed objects do not count: the game's pools look into them on purpose.
+    set(SANITIZE_FLAGS -fsanitize=memory -fsanitize-recover=memory -fsanitize-memory-track-origins -fno-sanitize-memory-use-after-dtor
+      -fsanitize-ignorelist=${CMAKE_SOURCE_DIR}/cmake/msan_ignore.txt)
+  elseif(JIBOLBA_SANITIZE STREQUAL "strict")
+    set(SANITIZE_FLAGS -fsanitize=undefined -fno-sanitize=vptr,return)      # vptr needs run-time type information, return cannot go on
+  else()
+    # return, vptr, function, alignment, shift-base: known findings of the original source; "strict" lists them
+    # Local objects have to stay on the stack, whose addresses are script cells: no copies elsewhere to find their use after a return.
+    set(SANITIZE_FLAGS -fsanitize=address,undefined -fno-sanitize=return,vptr,function,alignment,shift-base
+      -fsanitize-address-use-after-return=never)
+  endif()
 else()
   set(BUILD_FLAGS -O2 -g1)
   set(SANITIZE_FLAGS)
@@ -143,7 +151,10 @@ include(extern/pictures.cmake)
 include(tests/functions/functions.cmake)
 
 jibolba_program(stream_run tests/tape/tape_run.cpp tests/disc/silent_voices.cpp)
-jibolba_program(level_run tests/levels/level_run.cpp tests/levels/probes.cpp tests/data/disc_chunks.cpp)
+jibolba_program(level_run tests/levels/level_run.cpp tests/levels/input.cpp tests/levels/state.cpp tests/levels/report_once.cpp tests/levels/probes.cpp tests/data/disc_chunks.cpp)
+if(JIBOLBA_SANITIZE STREQUAL "memory")
+  target_link_options(level_run PRIVATE -Wl,--wrap=__msan_warning_with_origin)
+endif()
 include(tests/scripts/scripts.cmake)
 target_sources(level_run PRIVATE tests/actors/save_records.cpp)
 jibolba_program(tape_run tests/tape/tape_run.cpp)

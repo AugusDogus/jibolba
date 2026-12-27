@@ -1,0 +1,10 @@
+# What the checks find that the other runs leave out (alignment, shift-base, function), with N for each number. Made by tools/levels --runs strict --accept; it may only become shorter.
+include/game/avatar.h: index N out of bounds for type 'AvatarMode *[N]'
+src/game/engine/console.cpp: call to function Cmd_end through pointer to incorrect function type 'int (*)(CConsole *, const char *, const char *)'
+src/game/graphics/frame_render.cpp: call to function LoadingScreen__EndFrameHook through pointer to incorrect function type 'void (*)(void *)'
+src/game/graphics/scene.cpp: call to function CWorld__SelectViewLighting through pointer to incorrect function type 'void (*)(void *)'
+src/game/graphics/scene.cpp: call to function LoadingScreen__DrawSpritesHook through pointer to incorrect function type 'void (*)(void *)'
+src/game/models/anim_pose.cpp: call to function BoneChainSet__AnimGroupCallback through pointer to incorrect function type 'void (*)(long, Skeleton *, int, AnimPlayer *, int)'
+src/game/script/stack_opcodes.cpp: call to function IsTakInABarrel through pointer to incorrect function type 'void (*)(ts_Actor *, int, long)'
+src/game/script/stack_opcodes.cpp: call to function RegisterEventEntryPoint through pointer to incorrect function type 'void (*)(ts_Actor *, int, long)'
+src/sdk/os_thread.cpp: call to function EngineBase__SystemThread through pointer to incorrect function type 'void *(*)(void *)'
