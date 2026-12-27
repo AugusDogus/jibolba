@@ -226,20 +226,26 @@ static inline U32 PackColor(const Vec4f& color, float alpha)
     float g = ClampOnce(color.y * 2.0f, 0.0f, 255.0f);
     float b = ClampOnce(color.z * 2.0f, 0.0f, 255.0f);
     float a = ClampOnce(alpha * 2.0f, 0.0f, 255.0f);
+#if __GNUC__ >= 3
+    Color packed;           // by its members: they lie in this order in memory, whatever the order of the bytes in a word
+    packed.Set(ToS32(r), ToS32(g), ToS32(b), ToS32(a));
+    return packed.Word();
+#else
     return ((int)r << 24) | ((int)g << 16) | ((int)b << 8) | (int)a;
+#endif
 }
 static inline float NearestNoise(NoiseTable& noise, float t)
 {
     t = fmodf(t, 1.0f);
-    return noise.values[(int)(t * noise.last + 0.5f)];
+    return noise.values[ToS32(t * noise.last + 0.5f)];
 }
 static inline float SmoothNoise(NoiseTable& noise, float t)
 {
     float x = fmodf(t, 1.0f) * noise.last;
     float lo = floorf(x);
     float hi = floorf(x + 1.0f);
-    float a = noise.values[(int)lo];
-    float b = noise.values[(int)hi];
+    float a = noise.values[ToS32(lo)];
+    float b = noise.values[ToS32(hi)];
     return (b - a) * (x - lo) + a;
 }
 static inline float Evaluate(WaterSignal& wave, float time, float phase)
@@ -368,8 +374,8 @@ void WorldSpaceDistortion__BuildStrips(WorldSpaceDistortion* self)
 }
 }
 
-// Draws the disc with a copy of the screen as its texture, without depth writes. With the debug flag on, `depthWrite` is
-// restored to a value that was never set.
+// Draws the disc with a copy of the screen as its texture, without depth writes. With the debug flag on, the console restores
+// `depthWrite` to a value that was never set.
 inline void WorldSpaceDistortion::Draw(Instance* inst, Mtx44* mtx, float distance)
 {
     short texture;
@@ -383,6 +389,9 @@ inline void WorldSpaceDistortion::Draw(Instance* inst, Mtx44* mtx, float distanc
         RenderState__Change(kRenderState_AlphaTest, 0);
     } else {
         texture = TextureMgr__GetDefaultTexture();
+#if __GNUC__ >= 3
+        depthWrite = RenderState__Get(kRenderState_DepthWrite);
+#endif
     }
     RenderState__Change(kRenderState_KonstAlpha0, RenderState__FloatToBits(1.0f));
     WorldSpaceDistortion__DrawMesh(this, texture, mtx);

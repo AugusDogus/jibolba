@@ -111,7 +111,12 @@ void ScreenRipples__Stop()
 void ScreenRipples__SetOpacity(float opacity) { gScreenRippleOpacity = opacity; }
 }
 
-// The colours come as 0xAABBGGRR with 0x80 for full.
+// The colours come as the number 0xAABBGGRR with 0x80 for full: r and a are exchanged at first, g and b too (see ReverseColor).
+#if __GNUC__ >= 3
+static inline Color SplitColor(U32 color) { Color c; c.Set(color >> 24, color >> 16, color >> 8, color); return c; }
+#else
+#define SplitColor(color) (*(Color*)&(color))
+#endif
 static inline void ReverseColor(Color& c)
 {
     U8 t = c.r; c.r = c.a; c.a = t;
@@ -129,7 +134,7 @@ static inline float WindowWeight(float dist, float radius, float falloff, float 
     return weight;
 }
 static inline float ClampInPlace(float v, float lo, float hi) { if (v < lo) v = lo; else if (v > hi) v = hi; return v; }
-static inline int LerpInt(int a, int b, float t) { return (int)((float)a + (float)(b - a) * t); }
+static inline int LerpInt(int a, int b, float t) { return ToS32((float)a + (float)(b - a) * t); }
 union Pixel {
     U32 word;
     Color color;
@@ -139,7 +144,7 @@ extern "C" {
 // Blends a colour into the grid, in the square around (centerX, centerY); it fades out over edge.
 void ScreenRipples__BlendColor(float centerX, float centerY, float radius, float edge, U32 color)
 {
-    Color c = *(Color*)&color;
+    Color c = SplitColor(color);
     c.r = Min(c.r << 1, 0xff);
     c.g = Min(c.g << 1, 0xff);
     c.b = Min(c.b << 1, 0xff);
@@ -173,7 +178,7 @@ void ScreenRipples__BlendColor(float centerX, float centerY, float radius, float
 // Sets the colour of the whole grid.
 void ScreenRipples__SetColor(U32 color)
 {
-    Color c = *(Color*)&color;
+    Color c = SplitColor(color);
     c.r = Min(c.r << 1, 0xff);
     c.g = Min(c.g << 1, 0xff);
     c.b = Min(c.b << 1, 0xff);
