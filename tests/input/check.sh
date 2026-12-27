@@ -11,7 +11,7 @@ set -u
 R=$(cd "$(dirname "$0")/../.." && pwd); cd "$R" || exit 1
 ISO=${TAK2_ISO:-$R/orig/G2FE78/game.iso}; REF=${REF:-$HOME/.cache/jibolba/reference}; O=$R/build/native/levels/input; LAST=3400 TWO=5000
 command -v bwrap > /dev/null || { echo "input: bwrap (bubblewrap) is missing; without it the test would open the controllers of this computer"; exit 1; }
-box() { env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy timeout 300 bwrap --dev-bind / / --tmpfs /dev/input -- "$@"; }
+box() { env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy timeout 300 bwrap --die-with-parent --dev-bind / / --tmpfs /dev/input -- "$@"; }
 fail=0
 for v in san opt; do
     mkdir -p "$O/$v"; box build/native/$v/input_test > "$O/$v/log" 2>&1 && ! grep -q 'runtime error:' "$O/$v/log" && echo "$v: $(tail -1 "$O/$v/log")" || { fail=1; echo "BAD  $v:"; head -20 "$O/$v/log" | cut -c1-240; }
