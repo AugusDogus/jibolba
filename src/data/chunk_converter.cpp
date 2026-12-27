@@ -329,7 +329,8 @@ U32 ConvertModel(Writer& w, Item item)
         w.Links(from + sets, table, m.colorSetCount);
         for (U32 i = 0; i < m.colorSetCount && w.Good(); i++) {
             U32 colors = w.Word(from + sets + 4 * i);
-            if (!places.count(colors)) places[colors] = w.Array(from + colors, size, colorCount, 32) - to;
+            // A colour of 4 bytes is red, green, blue and alpha in this order, not a number.
+            if (!places.count(colors)) places[colors] = (size == 4 ? w.Array(from + colors, 1, colorCount * (U64)4, 32) : w.Array(from + colors, 2, colorCount, 32)) - to;
             w.At<PointerBits>(table + i * sizeof(void*)) = places[colors];
         }
     }
