@@ -17,7 +17,7 @@ def classes(path):
         head = re.match(r'0x[0-9a-f]+:   DW_TAG_(\w+)', entry)      # two blanks more for each level
         if not head or head[1] not in CLASS or 'DW_AT_byte_size' not in entry:
             continue
-        name, file, line = (re.search(r'DW_AT_%s\t\("?([^")]*)' % a, entry) for a in ('name', 'decl_file', 'decl_line'))
+        name, file, line = (re.search(r'DW_AT_%s\t\("?([^"\n]*)"?\)' % a, entry) for a in ('name', 'decl_file', 'decl_line'))
         if name and file and '/tak2/' in file[1]:
             found.add((name[1], file[1].split('/tak2/')[-1] + ':' + (line[1] if line else '?')))
     return found
