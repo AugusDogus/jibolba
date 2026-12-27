@@ -110,17 +110,25 @@ set_source_files_properties(${TAK2_DIR}/src/libc/ctype_.c PROPERTIES COMPILE_OPT
 
 # ---- The port ----
 file(GLOB port_sources CONFIGURE_DEPENDS src/data/*.cpp src/sdk/*.cpp src/libc/console_libc.cpp src/probe/*.cpp)
+list(FILTER port_sources EXCLUDE REGEX "/null_[^/]*$")
 add_library(port OBJECT ${port_sources})
 target_include_directories(port PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR} ${TAK2_INCLUDES} ${CMAKE_BINARY_DIR}/gen)
 target_compile_definitions(port PUBLIC ${TAK2_DEFINES})
 target_compile_options(port PUBLIC -std=gnu++20 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fno-exceptions -fno-rtti -fwritable-strings -w)
+
+# Stubs for the functions of the console's libraries that nothing else has. They are weak and in an archive: link it behind everything that has real ones.
+file(GLOB null_sources CONFIGURE_DEPENDS src/sdk/null_*.cpp)
+add_library(null_sdk STATIC ${null_sources})
+target_include_directories(null_sdk PRIVATE $<TARGET_PROPERTY:port,INTERFACE_INCLUDE_DIRECTORIES>)
+target_compile_definitions(null_sdk PRIVATE $<TARGET_PROPERTY:port,INTERFACE_COMPILE_DEFINITIONS>)
+target_compile_options(null_sdk PRIVATE $<FILTER:$<TARGET_PROPERTY:port,INTERFACE_COMPILE_OPTIONS>,EXCLUDE,^-w$> -Wno-everything)  # -w would also hide the errors of null_call.h
 
 # jibolba_program(NAME source...): a program with the whole game in it. With the default linker: what lld 23 makes of the build without sanitizers
 # dies in the dynamic loader (seen with glibc on Arch).
 find_package(ZLIB REQUIRED)
 function(jibolba_program name)
   add_executable(${name} ${ARGN})
-  target_link_libraries(${name} PRIVATE port game_units game_glue console_libm console_libc ZLIB::ZLIB)
+  target_link_libraries(${name} PRIVATE port game_units game_glue console_libm console_libc ZLIB::ZLIB null_sdk)
   target_link_options(${name} PRIVATE ${SANITIZE_FLAGS})
 endfunction()
 

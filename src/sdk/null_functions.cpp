@@ -1,33 +1,38 @@
-// Functions of the console's libraries that nothing here implements yet: they count their calls and return 0. They are weak, so a real function of
-// the same name in another file takes the place of the one here; its line in null_functions.inc can then go.
-#include "null_functions.h"
+// Counts and prints the calls of the stubs in null_*.cpp.
+#include "null_call.h"
+#include <algorithm>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string>
+#include <vector>
 
-#if defined(__x86_64__) && !defined(_WIN32)
-struct NullResult { long long integer; double decimal; };       // comes back in rax and xmm0, so a caller that expects a float gets 0, too
-#else
-typedef long long NullResult;
-#endif
-struct NullCount { const char* name; int calls; };
+bool gPrintNullCalls;
+static NullCall* sCalled;
 
-#define NULL_FUNCTION(name) static NullCount sCount_##name = { #name, 0 }; \
-    extern "C" __attribute__((weak)) NullResult name() { sCount_##name.calls++; return NullResult(); }
-#include "null_functions.inc"
-#undef NULL_FUNCTION
+NullArgument::NullArgument(int value) { snprintf(text, sizeof(text), "%d", value); }
+NullArgument::NullArgument(unsigned value) { snprintf(text, sizeof(text), value < 0x10000 ? "%u" : "0x%X", value); }
+NullArgument::NullArgument(double value) { snprintf(text, sizeof(text), "%g", value); }
+NullArgument::NullArgument(const void* value) { snprintf(text, sizeof(text), value ? "pointer" : "null"); }
+NullArgument::NullArgument(const char* value) { if (value) snprintf(text, sizeof(text), "\"%s\"", value); else snprintf(text, sizeof(text), "null"); }
+NullArgument::NullArgument(Color value) { snprintf(text, sizeof(text), "#%02X%02X%02X%02X", value.r, value.g, value.b, value.a); }
 
-static NullCount* const kCounts[] = {
-#define NULL_FUNCTION(name) &sCount_##name,
-#include "null_functions.inc"
-#undef NULL_FUNCTION
-};
-
-extern "C" {
-__attribute__((weak, aligned(16))) char GXNtsc480IntDf[1024], GXMpal480IntDf[1024], GXPal528IntDf[1024], GXWGFifo[1024], __GDCurrentDL[1024];
+void NullCall__First(NullCall* call, int count, const NullArgument* arguments)
+{
+    call->next = sCalled;
+    sCalled = call;
+    static const char* const environment = getenv("JIBOLBA_PRINT_STUBS");
+    if (!gPrintNullCalls && !(environment && environment[0] == '1')) return;
+    std::string line = std::string("stub: ") + call->name + "(";
+    for (int i = 0; i < count; i++) line += (i ? ", " : "") + std::string(arguments[i].text);
+    fprintf(stderr, "%s)\n", line.c_str());
 }
 
 void NullFunctions__Report()
 {
+    std::vector<const NullCall*> called;
+    for (const NullCall* c = sCalled; c; c = c->next) called.push_back(c);
+    std::sort(called.begin(), called.end(), [](const NullCall* a, const NullCall* b) { return strcmp(a->name, b->name) < 0; });
     printf("functions without a body that were called:");
-    for (NullCount* c : kCounts) if (c->calls) printf(" %s %d", c->name, c->calls);
+    for (const NullCall* c : called) printf(" %s %lld", c->name, c->calls);
     printf("\n");
 }
