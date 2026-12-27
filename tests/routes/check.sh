@@ -1,18 +1,32 @@
 #!/bin/bash
 # check.sh OUT: plays the story from the start of the program to the end of the last file of tests/routes/story, with a new memory card in the slot, and looks at the
 # goal of each line (route_run, build/native/opt). Then tape_run plays the same input under the sanitizers: they may find nothing, and it has to be the same run in
-# every retrace. ROUTES: other files in place of these, in their order. TAPES=0 leaves out the sanitizers, BUILD=DIR is another build for the first part.
+# every retrace. The same for each file of tests/routes/levels, a later level that the story does not reach yet: LEVEL.txt starts at the entry of LEVEL.
+# ROUTES: only these files of the story, in their order; "none" for none. LEVELS: only these levels. TAPES=0 leaves out the sanitizers, BUILD=DIR is another build
+# for the first part.
 set -u
 R=$(cd "$(dirname "$0")/../.." && pwd); cd "$R" || exit 1
-o=${1:?usage: check.sh OUT}; mkdir -p "$o/san"; iso=${TAK2_ISO:-orig/G2FE78/game.iso}; rm -f "$o"/*.raw "$o"/state.tsv "$o"/san/*
-read -ra routes <<< "${ROUTES:-$(echo tests/routes/story/*.txt)}"
-"${BUILD:-build/native/opt}/route_run" "$iso" "${routes[@]}" --play --movies blank --card "$o/card.raw" --tape "$o/story.t2rec" --state "$o/state.tsv" > "$o/log" 2>&1
-code=$?; end=$(tail -1 "$o/log")
-grep -E '^[0-9]+: level ' "$o/log" | awk '{print $3 " from retrace " $1}' | tr -d : | paste -sd, | sed 's/,/, /g'
-[ $code = 0 ] || { echo "BAD  the story: $(grep -E 'NOT REACHED|route_run:' "$o/log" | tail -1 | cut -c1-200)"; echo "     $end"; exit 1; }
-[ "${TAPES:-1}" = 1 ] || { echo "story: good, $end"; exit 0; }
-last=$(tail -1 "$o/state.tsv" | cut -f1)
-build/native/san/tape_run "$iso" "$o/story.t2rec" "$last" "$o/san" --movies blank --card "$o/san/card.raw" > "$o/san/log" 2>&1 && grep -q '^finished$' "$o/san/log" && ! grep -q 'runtime error:' "$o/san/log" ||
-    { echo "BAD  the story under the sanitizers: $(grep -m3 -hE 'ERROR: Add|runtime error:|^tape_run:' "$o/san/log" | cut -c1-200 | tr '\n' ';')"; exit 1; }
-cmp "$o/state.tsv" <(head -$((last + 1)) "$o/san/state.tsv") || { echo "BAD  the run under the sanitizers is another one"; exit 1; }
-echo "story: good, the same run under the sanitizers, $end"
+out=${1:?usage: check.sh OUT}; iso=${TAK2_ISO:-orig/G2FE78/game.iso}
+
+# way NAME ROUTES [OPTIONS]: plays the files, which are one word, and prints one line for good, or what is wrong
+way()
+{
+    local n=$1 o=$out/$1 end last; read -ra routes <<< "$2"; shift 2
+    mkdir -p "$o/san"; rm -f "$o"/*.raw "$o"/state.tsv "$o"/san/*
+    "${BUILD:-build/native/opt}/route_run" "$iso" "${routes[@]}" --play --movies blank --card "$o/card.raw" --tape "$o/way.t2rec" --state "$o/state.tsv" "$@" > "$o/log" 2>&1 ||
+        { echo "BAD  $n: $(grep -E 'NOT REACHED|route_run:' "$o/log" | tail -1 | cut -c1-200)"; echo "     $(tail -1 "$o/log")"; return 1; }
+    end=$(tail -1 "$o/log")
+    [ "${TAPES:-1}" = 1 ] || { echo "$n: good, $end"; return 0; }
+    last=$(tail -1 "$o/state.tsv" | cut -f1)
+    build/native/san/tape_run "$iso" "$o/way.t2rec" "$last" "$o/san" --movies blank --card "$o/san/card.raw" "$@" > "$o/san/log" 2>&1 && grep -q '^finished$' "$o/san/log" && ! grep -q 'runtime error:' "$o/san/log" ||
+        { echo "BAD  $n under the sanitizers: $(grep -m3 -hE 'ERROR: Add|runtime error:|^tape_run:' "$o/san/log" | cut -c1-200 | tr '\n' ';')"; return 1; }
+    cmp "$o/state.tsv" <(head -$((last + 1)) "$o/san/state.tsv") || { echo "BAD  $n: the run under the sanitizers is another one"; return 1; }
+    echo "$n: good, the same run under the sanitizers, $end"
+}
+
+jobs=()
+[ "${ROUTES:-}" = none ] || { way story "${ROUTES:-$(echo tests/routes/story/*.txt)}" & jobs+=($!); }
+for l in ${LEVELS-$(cd tests/routes/levels && ls -- *.txt | sed 's/\.txt$//')}; do way "$l" "tests/routes/levels/$l.txt" --level "$l" & jobs+=($!); done
+bad=0; for j in "${jobs[@]}"; do wait "$j" || bad=1; done
+grep -hE '^[0-9]+: level ' "$out"/story/log 2>/dev/null | awk '{print $3 " from retrace " $1}' | tr -d : | paste -sd, | sed 's/,/, /g'
+exit $bad

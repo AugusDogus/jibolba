@@ -194,17 +194,20 @@ void Wait()
 
 // ---- The plan ----
 std::vector<Node> sNodes;
-float sFoesAtFirst;
+float sFoesAtFirst, sHealthAtFirst;
+long long sFirstRetrace;
 std::string CellOf(const PlayerView& v, const FoeView& f, long long retrace)
 {
     char b[160];
     auto cell = [](float f) { return (int)floorf(f / sOptions.grid); };
     snprintf(b, sizeof b, "%d %d %d %d.%d %d %d", cell(v.pos.x), cell(v.pos.y), cell(v.pos.z), v.mode, v.state, v.guise, v.hand);
     if (!sOptions.beat.empty()) snprintf(b, sizeof b, "%d %d  %d %d  %lld %d", (int)floorf(v.pos.x / 3), (int)floorf(v.pos.z / 3), (int)lrintf(f.health * 50), (int)lrintf(v.health * 20), retrace / 40, f.state);
+    if (sOptions.survive) snprintf(b, sizeof b, "%d %d %d  %d  %lld", (int)floorf(v.pos.x / sOptions.grid), (int)floorf(v.pos.y / sOptions.grid), (int)floorf(v.pos.z / sOptions.grid), (int)lrintf(v.health * 20), retrace / 30);
     return b;
 }
-float Away(const PlayerView& v, const FoeView& f)
+float Away(const PlayerView& v, const FoeView& f, long long retrace)
 {
+    if (sOptions.survive) return fmaxf(3000.0f - 0.1f * (retrace - sFirstRetrace) + (sHealthAtFirst - v.health) * 150.0f, 1.0f);
     if (!sOptions.beat.empty()) return f.health / (sFoesAtFirst > 0 ? sFoesAtFirst : 1.0f) * 100.0f + f.away * 0.5f + (1.5f - v.health) * 60.0f;
     if (!sOptions.hasTarget) return 0.0f;
     if (Nav__There()) return Nav__Away(v.pos);
@@ -256,7 +259,9 @@ bool Search__Find(const Goal& goal, const SearchOptions& options, std::vector<Ke
     sNodes.push_back({ -1, 0, 0, 0, 0.0f, Player__Look(), {}, {}, {}, gRetraces });
     if (!options.beat.empty()) sNodes[0].foes = Player__Foes(options.beat.c_str());
     sFoesAtFirst = sNodes[0].foes.health;
-    sNodes[0].away = Away(sNodes[0].view, sNodes[0].foes);
+    sHealthAtFirst = sNodes[0].view.health;
+    sFirstRetrace = gRetraces;
+    sNodes[0].away = Away(sNodes[0].view, sNodes[0].foes, gRetraces);
     std::map<std::string, int> cells;
     cells[CellOf(sNodes[0].view, sNodes[0].foes, sNodes[0].retrace)] = 0;
     std::vector<int> parentOf(kSlots, -1);
@@ -296,13 +301,13 @@ bool Search__Find(const Goal& goal, const SearchOptions& options, std::vector<Ke
     while (reached < 0 && Now() - start < options.seconds && !living.empty()) {
         while (running < options.jobs) {
             // Of a few by chance the one that is nearest and least tried, or only the least tried.
-            bool greedy = !sOptions.beat.empty() ? Next(seed) % 100 < 80 : sOptions.hasTarget && Next(seed) % 100 < 60;
+            bool greedy = sOptions.survive ? Next(seed) % 100 < 85 : !sOptions.beat.empty() ? Next(seed) % 100 < 80 : sOptions.hasTarget && Next(seed) % 100 < 60;
             int chosen = -1;
             float best = 0;
             for (int i = 0; i < (greedy ? 12 : 6); i++) {
                 int n = living[Next(seed) % living.size()];
                 const Node& node = sNodes[n];
-                float cost = greedy ? (node.away + 1.0f) * (1.0f + (sOptions.beat.empty() ? 0.12f : 0.05f) * node.tries) : node.tries + node.length * 0.0005f;
+                float cost = greedy && sOptions.survive ? node.away + 12.0f * node.tries : greedy ? (node.away + 1.0f) * (1.0f + (sOptions.beat.empty() ? 0.12f : 0.05f) * node.tries) : node.tries + node.length * 0.0005f;
                 if (chosen < 0 || cost < best) { chosen = n; best = cost; }
             }
             int free = -1;
@@ -375,7 +380,7 @@ bool Search__Find(const Goal& goal, const SearchOptions& options, std::vector<Ke
             else if (s.status == kDropped) end(slot);
             else {
                 const Node& from = sNodes[parentOf[slot]];
-                Node node = { parentOf[slot], slot, 0, from.length + s.length, Away(s.view, s.foes), s.view, std::vector<Keys>(s.keys, s.keys + s.keyCount), s.move, s.foes, s.retrace };
+                Node node = { parentOf[slot], slot, 0, from.length + s.length, Away(s.view, s.foes, s.retrace), s.view, std::vector<Keys>(s.keys, s.keys + s.keyCount), s.move, s.foes, s.retrace };
                 auto cell = cells.find(CellOf(node.view, node.foes, node.retrace));
                 bool keep = node.length <= options.most;
                 if (keep && cell != cells.end()) {

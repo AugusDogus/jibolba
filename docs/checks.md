@@ -28,7 +28,7 @@ plays 1,500 retraces of a level with input at random and prints where Tak goes. 
 
 ## The story
 
-`tests/routes/story` has the way through the story as goals, line by line (go there, beat this one, reach the next level), each with the input that reached it the last time. `tools/check routes` plays it from the title on, with a memory card, looks at every goal, and plays the same input once more under the sanitizers.
+`tests/routes/story` has the way through the story as goals, line by line (go there, beat this one, reach the next level), each with the input that reached it the last time. `tools/check routes` plays it from the title on, with a memory card, looks at every goal, and plays the same input once more under the sanitizers. `tests/routes/levels` has levels further on that the story does not reach yet, each from its entry; they are played at the same time.
 
 `route_run` finds that input. It walks by a map of the ground that it makes with rays, fights, and where that is not enough divides itself into processes and tries. It only gives the game a controller. If a change of the game makes a known way fail, `route_run IMAGE ROUTE... --save` looks for another one from there on. `--live PIPE` takes lines one by one, `--tape FILE` writes the input for `tape_run`, `picture_run` and `jibolba`; the head of `tests/routes/route_run.cpp` explains the rest. `tests/routes/read_scripts.py` shows the scripts of a level as text, to find out what it waits for.
 

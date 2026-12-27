@@ -22,6 +22,7 @@ struct SearchOptions {
     bool falls = false;         // ways on which he falls to his death and is put back are kept
     std::vector<Goal> never;    // ways on which one of these is reached are dropped
     std::string beat;           // these enemies (player.h): places count as nearer the less health they have left and the more he has
+    bool survive = false;       // nothing to reach but time: later places with more health count as nearer
     std::string crashes;        // folder for the input of ways that ended the program
 };
 // From inside the driver's `play`. Gives the input that reaches the goal, for the driver to play now. False if there was none in the time.

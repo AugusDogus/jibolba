@@ -25,7 +25,7 @@
 //   flea ACTOR [up U] [sleep]     sends the flea to bite an actor, or to put it to sleep
 //   take ACTOR [within R]         goes to the nearest one and presses X: lifts it, gets onto it
 //   vary N LINE [/ LINE...]       plays these lines N times from here, with another number for each ?A:B in them, and keeps the first time that all went well
-//   find GOAL [OPTION VALUE...]   searches: toward "X Y Z" or @ACTOR, seconds, grid, moves, short, long, up, most, seed, health, stay 1, falls 1, margin, partial, beat NAME or all, never GOAL
+//   find GOAL [OPTION VALUE...]   searches: toward "X Y Z" or @ACTOR, seconds, grid, moves, short, long, up, most, seed, health, stay 1, falls 1, margin, partial, beat NAME or all, survive 1, never GOAL
 //   fight [only NAME] [within R] [until GOAL] [most N]     goes to the nearest enemy and hits it, until none is left within R (12) or the goal is reached.
 //        keep D opening ANIMATION flee ANIMATION     stays at this distance until it plays an animation in which it can be hurt, and runs from others;
 //        attack KEYS reach R: presses these beside the enemy, with commas in place of blanks: 4:B,6,4:X,50 is the lightning. With a stick in them he goes on
@@ -378,6 +378,7 @@ bool Find(Words& w)
         else if (s == "health") o.leastHealth = w.Number();
         else if (s == "stay") o.stay = w.Number() != 0;
         else if (s == "beat") { o.beat = w.Next(); if (o.moves == SearchOptions().moves) o.moves = "eeeqcxkaajr"; }
+        else if (s == "survive") o.survive = w.Number() != 0;
         else if (s == "partial") o.partial = w.Number();
         else if (s == "margin") o.margin = w.Number();
         else if (s == "falls") o.falls = w.Number() != 0;
