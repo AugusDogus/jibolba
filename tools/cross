@@ -1,7 +1,8 @@
 #!/bin/bash
 # tools/cross [--run] [TARGET...]: builds the native port for other systems on this computer, in build/native/TARGET. Exit code 0: every target is built.
 #   windows-x86_64, linux-arm64, macos-arm64, android-arm64      (default: all four; cmake/toolchains says what each one needs)
-#   --run    then plays the levels of Windows under Wine and of linux-arm64 under QEMU, and compares each position with build/native/opt of this computer
+#   --run    then runs what is built for Windows under Wine and for linux-arm64 under QEMU: the tests of threads, tasks, heap and maths, and the levels,
+#            whose positions are compared with those of build/native/opt of this computer
 # Environment: TAK2_DIR (default extern/tak2 or ../tak2), TAK2_ISO (default orig/G2FE78/game.iso of tak2), JOBS (default 6), LEVELS (default all),
 #   PICTURES (default 300; 1500 took 2 minutes under Wine and 4 under QEMU), INPUT (seed, default 7), LLVM_MINGW, ZIG, ANDROID_NDK_HOME, QEMU (default qemu-aarch64),
 #   QEMU_LD_PREFIX (a folder with the C library of an arm64 Linux). Output: build/native/cross.
@@ -20,13 +21,27 @@ build() {   # TARGET [cmake options]
     echo "$t: the build failed, $(find "build/native/$t" -path '*game/units/*' -name '*.o*' | wc -l) of 35 units compiled; all of it is in $log"; return 1
 }
 
+start() {   # TARGET PROGRAM [ARGUMENT...]: runs a program of the other system
+    local t=$1 p=$2; shift 2
+    case $t in
+        windows-*) WINEDEBUG=-all timeout 600 wine "build/native/$t/$p.exe" "${@/#\//Z:/}" 2>&1 | tr -d '\r'; return "${PIPESTATUS[0]}";;
+        *) timeout 600 "$QEMU" "build/native/$t/$p" "$@" 2>&1;;
+    esac
+}
+small() {   # TARGET: the tests that need no comparison
+    local t=$1 p bad=0 o
+    for p in "thread_test" "task_run $ISO" "heap_test" "libc_test tests/libc/sums.txt 200000"; do
+        o=$O/$t.${p%% *}.txt; start "$t" $p > "$o" && continue
+        # 0 * infinity is a NaN with a minus sign on x86 and without one on ARM, as on the console; sums.txt has the bits of x86
+        if [[ $t = *arm64 && $p = libc_test* ]] && grep -q ' 0 other faults' "$o" && [ "$(grep -o '^[^ ]*: sum' "$o")" = "sscanf: sum" ]; then echo "$t: libc_test differs only in the sign of NaN from sscanf, which is known"; continue; fi
+        bad=1; echo "BAD  ${p%% *}, all of it is in $o: $(tail -3 "$o" | cut -c1-200 | tr '\n' ' ')"
+    done
+    [ $bad = 0 ] && echo "$t: threads, tasks, heap and maths are good"
+}
 level() {   # TARGET LEVEL: positions of one level, compared with those of this computer
     local t=$1 l=$2 o=$O/$1.$2.txt rc
     [ -s "$O/host.$l.txt" ] || build/native/opt/level_run "$ISO" "$l" "$P" --input "$SEED" > "$O/host.$l.txt" 2>&1
-    case $t in
-        windows-*) WINEDEBUG=-all timeout 300 wine "build/native/$t/level_run.exe" "Z:${ISO//\//\\}" "$l" "$P" --input "$SEED" 2>&1 | tr -d '\r' > "$o"; rc=${PIPESTATUS[0]};;
-        *) timeout 600 "$QEMU" "build/native/$t/level_run" "$ISO" "$l" "$P" --input "$SEED" > "$o" 2>&1; rc=$?;;
-    esac
+    start "$t" level_run "$ISO" "$l" "$P" --input "$SEED" > "$o"; rc=$?
     local n; n=$(grep -c '^frame' "$o")
     if [ "$rc" = 0 ] && grep -q '^finished$' "$o" && [ "$n" -gt 0 ] && cmp -s <(grep '^frame' "$o") <(grep '^frame' "$O/host.$l.txt"); then echo "good $l: $n positions equal"; return; fi
     echo "BAD  $l: exit $rc, $n positions, $(grep -c '^frame' "$O/host.$l.txt") on this computer; first difference: $(diff <(grep '^frame' "$o") <(grep '^frame' "$O/host.$l.txt") | sed -n '2p;/^>/{p;q}' | tr '\n' ' ') $(grep -vE '^(frame|start|level|engine|world)' "$o" | tail -2 | cut -c1-160 | tr '\n' ' ')"
@@ -37,8 +52,9 @@ play() {    # TARGET
     local good all; good=$(grep -c ^good "$O/$1.result"); all=$(wc -l < "$O/$1.result")
     echo "$1: $good of $all levels run as on this computer, $P pictures each, $(( $(date +%s)-s )) s"; [ "$good" = "$all" ] && [ "$all" -gt 0 ]
 }
-export -f level; export O P SEED ISO QEMU
+export -f level start; export O P SEED ISO QEMU
 unset DISPLAY WAYLAND_DISPLAY       # no window
+ulimit -c 0                         # heap_test crashes on purpose, and QEMU would leave a core file of each crash here
 export WINEPREFIX=$O/wine           # a Windows of its own, which ends with this script
 [ -z "$run" ] || trap 'wineserver -k 2>/dev/null' EXIT
 
@@ -50,6 +66,7 @@ for t in "${targets[@]}"; do
         windows-x86_64|linux-arm64)
             if [ ! -r "$ISO" ]; then echo "$t: not run, no disc image at $ISO (TAK2_ISO)"; fail=1; continue; fi
             [ -n "${host:-}" ] || { rm -f "$O"/host.*.txt; build opt || { fail=1; break; }; host=1; }
+            small "$t" || fail=1
             play "$t" || fail=1;;
         *) echo "$t: built only, nothing here can run it";;
     esac
