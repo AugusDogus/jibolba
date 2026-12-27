@@ -10,7 +10,7 @@ R=$(cd "$(dirname "$0")/.." && pwd); [ $# -ge 1 ] && [ "${1#-}" = "$1" ] || { se
 O=$(realpath -m "$1") B=${2:-$R/build/native/linux-x86_64}
 fail() { echo "package_linux: $*" >&2; exit 1; }
 [ ! -d "$O" ] || [ -x "$O/jibolba" ] || fail "$O is there and is not such a folder; nothing was changed"
-STORE=${JIBOLBA_DEPS:-${XDG_CACHE_HOME:-$HOME/.cache}/jibolba/deps}; mkdir -p "$STORE" "$(dirname "$O")"
+STORE=${JIBOLBA_DEPS:-${XDG_CACHE_HOME:-$HOME/.cache}/jibolba/deps}; mkdir -p "$STORE" "$(dirname "$O")" "$(dirname "$B")"
 
 # fetch NAME URL SHA256: the file $STORE/NAME
 fetch() {
