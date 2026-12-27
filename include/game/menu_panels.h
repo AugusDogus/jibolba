@@ -23,6 +23,8 @@ const int kCancelMenuId = 0x80000002;       // the menu was left with the cancel
 enum GadgetImage {
     kGadgetPanel = 9,                       // frame of a window; its back frame has the images from 0
     kGadgetStick = 0x12,                    // moves the selection
+    kGadgetArrowLeft = 0x14,                // white; the Options menu of the port uses the two
+    kGadgetArrowRight = 0x15,
     kGadgetY = 0x16,
     kGadgetA = 0x17,
     kGadgetB = 0x18,

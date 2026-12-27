@@ -9,6 +9,7 @@
 #include "game/save.h"
 #include "game/sound.h"
 #include "game/world.h"
+#include "port/options.h"
 
 // Ids of the entries of the pause menu and of the answers to its questions.
 enum PauseMenuCommand {
@@ -518,6 +519,9 @@ void PauseMenu::OnResult(int id) {
         messageOpen = 1;
         pauseList.Transition(0.2f, 0);
         gGame->optionsFromMainMenu = 0;
+#if __GNUC__ >= 3
+        if (!OptionsMenu__Open())
+#endif
         audioOptions.Setup();
         Sfx__Play2D("menu_entry", 1.0f, 0, 0.0f);
         break;

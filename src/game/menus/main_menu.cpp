@@ -6,6 +6,7 @@
 #include "game/main_menu.h"
 #include "game/sound.h"
 #include "game/world.h"
+#include "port/options.h"
 
 // Images of the entries of the first screen.
 enum MainMenuImage {
@@ -240,6 +241,9 @@ void MainMenu::Choose(int id) {
     case kOptions:
         Hide();
         gGame->optionsFromMainMenu = 1;
+#if __GNUC__ >= 3
+        if (!OptionsMenu__Open())
+#endif
         gWorld->hud->audioOptions.Setup();
         Sfx__Play2D("menu_entry", 1.0f, 0, 0.0f);
         break;

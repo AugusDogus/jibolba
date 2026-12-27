@@ -5,6 +5,7 @@
 #include "game/main_menu.h"
 #include "game/sound.h"
 #include "game/world.h"
+#include "port/options.h"
 
 // Ids of the entries.
 enum AudioOption {
@@ -381,8 +382,14 @@ void AudioOptionsMenu::OnCancel() {
     if (gGame->optionsFromMainMenu) {              // opened from the main menu
         Audio__Resume(gSound, 1);
         gGame->menuScreen = kScreenMain;
+#if __GNUC__ >= 3
+        if (!OptionsMenu__Return())
+#endif
         gWorld->mainMenu->Setup();
     } else {
+#if __GNUC__ >= 3
+        if (!OptionsMenu__Return())
+#endif
         gWorld->hud->OpenPauseList();
     }
 }
@@ -426,10 +433,16 @@ void AudioOptionsMenu::OnSelect() {
         if (gGame->optionsFromMainMenu) {          // opened from the main menu
             gGame->menuScreen = kScreenMain;
             Audio__Resume(gSound, 1);
+#if __GNUC__ >= 3
+            if (!OptionsMenu__Return())
+#endif
             gWorld->mainMenu->Setup();
         } else {
             Audio__Pause(gSound, 0);
             StreamQueue__SetVolume(&gSound->music, gGame->setup.musicVolume * 0.25f);      // the music is quiet in the pause menu
+#if __GNUC__ >= 3
+            if (!OptionsMenu__Return())
+#endif
             gWorld->hud->OpenPauseList();
         }
         break;

@@ -4,6 +4,7 @@
 #include "game/level.h"
 #include "game/menu.h"
 #include "game/world.h"
+#include "port/options.h"
 
 PauseMenu::PauseMenu() {
     notSetUp = 1;
@@ -23,6 +24,9 @@ PauseMenu::PauseMenu() {
 PauseMenu::~PauseMenu() {
     PauseMenu::Shutdown();
     if (warps) MemFree(warps);
+#if __GNUC__ >= 3
+    OptionsMenu__Delete();
+#endif
 }
 
 void PauseMenu::Shutdown() {
