@@ -98,7 +98,7 @@ void GetPow(ts_Actor* ts, int thread) {
 void GetNamedPoint(ts_Actor* ts, int thread) {
     int owned;
     char* name = ts_PopString(ts, thread, &owned);
-    Vec3f* point = &NamedPoint__FindByName(&gDataPath, name, 0)->pos;
+    Vec3f* point = (Vec3f*)NamedPoint__FindByName(&gDataPath, name, 0);   // the place comes first
     if (point) {
         ts_PushFloat(ts, thread, point->x);
         ts_PushFloat(ts, thread, point->y);
@@ -118,7 +118,7 @@ void GetNamedAndNumberedPoint(ts_Actor* ts, int thread) {
     char* name = ts_PopString(ts, thread, &owned);
     int number = ts_PopInt(ts, thread);
     sprintf(fullName, "%s%d", name, number);
-    Vec3f* point = &NamedPoint__FindByName(&gDataPath, fullName, 0)->pos;
+    Vec3f* point = (Vec3f*)NamedPoint__FindByName(&gDataPath, fullName, 0);
     if (point) {
         ts_PushFloat(ts, thread, point->x);
         ts_PushFloat(ts, thread, point->y);
@@ -162,7 +162,7 @@ void GetSin(ts_Actor* ts, int thread) {
 
 // Moves a pointer on by one word.
 void IncDataPtr(ts_Actor* ts, int thread) {
-    ts_PushInt(ts, thread, ts_PopInt(ts, thread) + 4);
+    ts_PushInt(ts, thread, (int)(ScriptBits)((char*)ts_PopInt(ts, thread) + 4));
 }
 
 // Pushes the vector at an address.

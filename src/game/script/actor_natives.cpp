@@ -7,6 +7,9 @@
 #include "game/query.h"
 #include "game/script.h"
 #include "game/inline/script_args.h"
+#if __GNUC__ >= 3
+#include "math/color.h"
+#endif
 
 // Starts a particle effect once. dir may be 0.
 #define SPAWN_EFFECT(name, pos, dir) ParticleEffect__Spawn(name, pos, dir, 0, 0, 0.0f, 1.0f, 0, 1.0f, 1.0f, 0, -1, 0, 0)
@@ -503,7 +506,12 @@ void Actor__CreateSwoosh(ts_Actor* ts, int thread)
     if (ts_PopInt(ts, thread) == 0) additive = 0;
     float life = ts_PopFloat(ts, thread);
     float alpha = ts_PopFloat(ts, thread);
+#if __GNUC__ >= 3
+    U32 word = (int)ts_PopInt(ts, thread);      // red in the high byte
+    Color color = { (U8)(word >> 24), (U8)(word >> 16), (U8)(word >> 8), (U8)word };
+#else
     S32 color = ts_PopInt(ts, thread);
+#endif
     char* name = ts_PopString(ts, thread, &owned);
     CActor* actor = SelfActor(ts);
     CActor__FindBoneId(actor, name, &bone);

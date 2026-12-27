@@ -59,6 +59,10 @@ void AnimScript__ConvertVariableReferences(ts_Actor* ts, int thread, int toIds) 
         if (toIds) {
             int type = t->varTypes[i];
             if (type == TS_INT) {
+#if __GNUC__ >= 3
+                // Actors and instances lie in the heap. The variable can hold any number: one that looks like a cell for another place is none.
+                if (*(U32*)&t->vars[i] - kCellHeap >= kArenaSize) continue;
+#endif
                 CActor* actor = PORT_CELL(CActor, t->vars[i]);
                 if (CActorMgr__ContainsActor(actor)) {
                     t->varTypes[i] = TS_SAVED_ACTOR;

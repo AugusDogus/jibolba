@@ -9,6 +9,15 @@ void (*gScriptTrace)(ts_Actor* ts, int thread, int import);     // for the tests
 // Converts a slot that holds an integer.
 static inline void ToFloat(F32* slot) { *slot = (float)*(S32*)slot; }
 
+// Quotient and remainder as the console's divw leaves them: it does not stop at a divisor of 0, where other processors do.
+#if __GNUC__ >= 3
+static inline S32 Quotient(S32 a, S32 b) { return b == 0 || (b == -1 && a == (S32)0x80000000) ? (a < 0 ? -1 : 0) : a / b; }
+static inline S32 Remainder(S32 a, S32 b) { return a - Quotient(a, b) * b; }
+#else
+#define Quotient(a, b) ((a) / (b))
+#define Remainder(a, b) ((a) % (b))
+#endif
+
 static inline void JumpTo(ts_Actor* ts, int thread, S32** pc, int offset) { *pc = PORT_PTR(S32, ts->CodeAddress(thread, offset)); }
 static inline void PushReturn(ts_Thread* t, S32** pc)
 {
@@ -141,7 +150,7 @@ int AnimScript__OpDivide(ts_Actor* ts, int thread, S32** pc)
     F32* b = t->Pop();
     F32* a = t->Top();
     if (typeB == typeA && typeB == TS_INT) {
-        *(S32*)a = *(S32*)a / *(S32*)b;
+        *(S32*)a = Quotient(*(S32*)a, *(S32*)b);
         t->SetType(TS_INT);
     } else {
         if (typeB != typeA) {
@@ -159,7 +168,7 @@ int AnimScript__OpModulo(ts_Actor* ts, int thread, S32** pc)
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
     int b = *(S32*)t->Pop();
-    *(S32*)t->Top() = *(S32*)t->Top() % b;
+    *(S32*)t->Top() = Remainder(*(S32*)t->Top(), b);
     t->SetType(TS_INT);
     return 0;
 }
@@ -257,7 +266,7 @@ int AnimScript__OpToInt(ts_Actor* ts, int thread, S32** pc)
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
     if (t->stackTypes[t->sp] != TS_INT) {
-        int value = (int)t->stack[t->sp];
+        int value = ToS32(t->stack[t->sp]);
         t->stack[t->sp] = *(float*)&value;
         t->SetType(TS_INT);
     }

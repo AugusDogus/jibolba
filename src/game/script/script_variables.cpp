@@ -61,7 +61,7 @@ ScriptValue ts_PopInt(ts_Actor* ts, int thread) {
     ts_Thread* t = ts->threads[thread];
     float value = t->stack[t->sp];
     int result;
-    if (t->stackTypes[t->sp] == TS_FLOAT) result = (int)value;
+    if (t->stackTypes[t->sp] == TS_FLOAT) result = ToS32(value);
     else result = *(S32*)&value;
     t->sp--;
     return result;
@@ -138,8 +138,13 @@ void ts_SetVarFloatByIndex(ts_Actor* ts, int thread, int index, float value) {
     Script__PopToVariableByIndex(ts, thread, index);
 }
 
-// The getters by name do not test the name: if it is unknown they pop whatever is on top of the stack.
+// The getters by name do not test the name: if it is unknown they pop whatever is on top of the stack. Below an empty stack lie the
+// types of the last four variables, which the console reads as one number with the first of them in its high byte.
 ScriptValue ts_GetVarInt(ts_Actor* ts, int thread, const char* name) {
+#if __GNUC__ >= 3 && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    ts_Thread* t = ts->threads[thread];
+    if (t->sp == -1 && t->varTypes && ts_FindVar(t, name) == -1) return __builtin_bswap32(*(U32*)&t->stack[t->sp--]);
+#endif
     Script__PushVariable(ts, thread, name);
     return ts_PopInt(ts, thread);
 }
@@ -192,6 +197,10 @@ int ts_RegisterNative(void* fn, const char* name, int arg) {
             i++;
         } while (i < gNativeTable.count);
     }
+#if __GNUC__ >= 3
+    // The game fills all but one of the entries. A function of the port or of a mod that finds no room must not get lost.
+    if (gNativeTable.count == sizeof(gNativeTable.entries) / sizeof(gNativeTable.entries[0])) ILLEGAL_INSTRUCTION();
+#endif
     gNativeTable.entries[gNativeTable.count].nameHash = hash;
     gNativeTable.entries[gNativeTable.count].arg = arg;
     int previous = gNativeTable.entries[gNativeTable.count].fn;
@@ -218,7 +227,7 @@ void Script__PrepareVariableForPop(ts_Thread* t, int index) {
         switch (varType) {
         case TS_INT:
             if (top.type == TS_FLOAT) {
-                int value = (int)t->stack[t->sp];
+                int value = ToS32(t->stack[t->sp]);
                 t->stack[t->sp] = *(float*)&value;
                 t->stackTypes[t->sp] = varType;
             }
