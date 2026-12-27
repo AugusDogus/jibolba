@@ -1,5 +1,6 @@
 // The avatar as a whole: destructor and setup, what pickups do to it, its event handler, and access to its pad and goal.
 #include "game/functions.h"
+#include "game/actor_mgr.h"
 #include "game/actor_types.h"
 #include "game/avatar.h"
 #include "game/camera.h"
@@ -78,6 +79,18 @@ static inline int IsUnlocked(const char* name)
     return unlocked;
 }
 
+#if __GNUC__ >= 3
+// A world that ends deletes its actors in the order of their list and tells nobody, so a mount may be gone before its rider. The console then writes
+// into the freed memory of the mount.
+static void ForgetDeletedMount(AvatarModeMount* mode)
+{
+    if (!mode->mount) return;
+    for (ActorListNode* node = gActorMgr->all.head; node; node = node->next)
+        if (node->actor == mode->mount) return;
+    AvatarModeMount__SetMount(mode, 0);
+}
+#endif
+
 // Ends the transformations and the state, releases sounds and effects.
 // Only every other camera override is freed: the loop removes the first one while its index grows.
 CAvatar::~CAvatar()
@@ -85,6 +98,9 @@ CAvatar::~CAvatar()
     CAvatar__EndTransformations(this, 0);
     ItemDisplay__Destroy();
     held = 0;
+#if __GNUC__ >= 3
+    ForgetDeletedMount(&mountMode);
+#endif
     state->End();
     if (input && input->owned) delete input;
     Task__KillMatching(0x1B000000, 0xFF000000);

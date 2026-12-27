@@ -89,6 +89,9 @@ void AvatarCannonState::Begin()
 
 void AvatarCannonState::End()
 {
+#if __GNUC__ >= 3
+    if (GetCannon(mode))        // deleted before the avatar when the world ends, see CAvatar::~CAvatar
+#endif
     if (avatar->healthState > 2) GetOut();
     avatar->ignoreActor = 0;
     if (GetCannon(mode)) {
