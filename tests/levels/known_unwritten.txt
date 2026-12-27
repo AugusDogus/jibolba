@@ -6,10 +6,8 @@ src/game/actors/mover_motion.cpp: reads unwritten memory in CMover::PostUpdate()
 src/game/actors/shatter_pieces.cpp: reads unwritten memory in CShatterPieces::AdjustInstanceMatrix()
 src/game/actors/simple_update.cpp: reads unwritten memory in CSimple::AdjustInstanceMatrix()
 src/game/avatar/avatar_weapons.cpp: reads unwritten memory in AvatarWeapons__UpdateWeapon
-src/game/avatar/board_update.cpp: reads unwritten memory in AvatarBoardState__ApplyTrickResult
-src/game/avatar/board_update.cpp: reads unwritten memory in AvatarBoardState::EndStep(float)
-src/game/avatar/board_update.cpp: reads unwritten memory in AvatarBoardState__RotateModel
 src/game/avatar/roam_boom_dust.cpp: reads unwritten memory in AvatarRoamBoomDust__FindBarrel
+src/game/avatar/roam_contact.cpp: reads unwritten memory in JumpLaunch
 src/game/avatar/roam_movement.cpp: reads unwritten memory in BoneHeight(CAvatar*, int)
 src/game/avatar/roam_state_base.cpp: reads unwritten memory in AvatarRoamState__SteerFromStick
 src/game/avatar/rope_mode.cpp: reads unwritten memory in AvatarModeRope__AfterSteps
@@ -17,8 +15,6 @@ src/game/avatar/rope_mode.cpp: reads unwritten memory in AvatarModeRope::Update(
 src/game/avatar/rope_mode.cpp: reads unwritten memory in AvatarModeRope__UpdateRopeNodes
 src/game/avatar/script_functions.cpp: reads unwritten memory in AvatarSetScriptVarFloat
 src/game/avatar/sheep_state.cpp: reads unwritten memory in CAvatar__FindSheepToPickUp
-src/game/avatar/trick_tracker.cpp: reads unwritten memory in AvatarTrickTracker__UpdateOnGround
-src/game/avatar/updraft_mode.cpp: reads unwritten memory in AvatarModeUpdraft__Step
 src/game/camera/follow_camera.cpp: reads unwritten memory in FollowCamera::ComputeMatrix(Mtx44*)
 src/game/dinky/dinky_temple.cpp: reads unwritten memory in DinkyTemple::Update()
 src/game/effects/particle_emitter.cpp: reads unwritten memory in Emitter__Update
@@ -28,3 +24,5 @@ src/game/graphics/matrix_stack.cpp: reads unwritten memory in MatrixStack__Uploa
 src/game/level/cutscene_player.cpp: reads unwritten memory in ReadCommand(CutsceneCommand*, char const*, char const*, CutsceneCommand*, CutscenePlayer*)
 src/game/math/matrix.cpp: reads unwritten memory in Matrix__Invert
 src/game/models/anim_player.cpp: reads unwritten memory in AnimPlayer__FinishBlend
+src/libc/console_text.cpp: reads unwritten memory in (anonymous namespace)::Print(char*, unsigned long, char const*, __va_list_tag*)
+src/libc/console_text.cpp: reads unwritten memory in Game__Strcasecmp

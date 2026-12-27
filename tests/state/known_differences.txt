@@ -124,6 +124,21 @@ ButtonHint.on	*	*	set to 0 on the host; the console does not set it before it is
 AvatarModeRoam.surface	*	*	set to 0 on the host; the console does not set it before it is needed
 AvatarModeRoam.oldSurface	*	*	set to 0 on the host; the console does not set it before it is needed
 AvatarModeRoam.groundNormal.*	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarModeRoam.smoothVerticalSpeed	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarModeRoam.doubleJumping	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarRoamStandard.jumping	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarRoamStandard.canDoubleJump	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarRoamStandard.leftGroundTime	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarRoamStandard.jumpStartTime	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarRoamFrog.tip.*	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarRoamFrog.target.*	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarBoardState.canFlip	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarBoardState.flipped	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarBoardState.soundTimer	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarBoardState.boostStrength	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarBoardState.boostTime	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarTrickTracker.labelTime	*	*	set to 0 on the host; the console does not set it before it is needed
+CRigidBody.energyLoss	*	*	set to 0 on the host; the console does not set it before it is needed
 CPowerCannon.gunnerVelocity.*	*	*	set to 0 on the host; the console does not set it at all
 DinkyTemple.*	*	*	set to 0 on the host; the console does not set it before it is needed
 MoverNavigator.unk_58	*	*	never set in this object: leftover of the memory or the stack from which it was copied
