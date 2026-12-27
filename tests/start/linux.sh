@@ -27,9 +27,10 @@ if grep -q '^Graphics: ' "$log"; then
     for _ in $(seq 240); do [ "$(grep -c '^Jibolba, 20' /tmp/reset)" -lt 2 ] && kill -0 $game 2> /dev/null || break; sleep 1; done
     is "$(grep -c '^Jibolba, 20' /tmp/reset | sed 's/^[2-9]$/again/')" again "a reset starts it anew"
     for p in /proc/[0-9]*; do case $(readlink "$p/exe") in */jibolba) kill -KILL "${p#/proc/}";; esac; done; wait $game 2> /dev/null
-    if [ -e /test/state ]; then run --tape /test/tape --state /tmp/state $OPTIONS; is $? 0 "a tape"; cmp /tmp/state /test/state; is $? 0 "gives the same run as elsewhere"; fi
+    if [ -e /test/state ]; then run --tape /test/tape --state /tmp/state $OPTIONS; is $? 0 "a tape"; is "$(sha1sum < /tmp/state)" "$(sha1sum < /test/state)" "gives the same run as elsewhere"; fi
 else is $code 1 "without a graphics card it ends"; has "no graphics card was found" "$log" "and says so"; fi
-for _ in $(seq 60); do [ -n "$(find /tmp -mindepth 1 -maxdepth 1 -type d)" ] || break; sleep 1; done       # the mounted files stay for a moment, for a second start
+# The mounted files stay for a moment, for a second start; whoever looks into them prolongs that.
+for _ in $(seq 60); do grep -q ' /tmp/\.mount_' /proc/mounts || break; sleep 1; done; sleep 2
 is "$(find /tmp -mindepth 1 -maxdepth 1 -type d)" "" "no files are left in /tmp"
 exit $bad
 END
