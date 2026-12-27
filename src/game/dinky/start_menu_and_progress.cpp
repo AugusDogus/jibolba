@@ -8,7 +8,7 @@
 
 enum {
     kDinkyQuadGroup = 0x8000,
-    kDinkyQuadFlags = kQuadWhite | kQuadTintAlpha
+    kDinkyQuadFlags = kQuadWhite | kQuadTintAlpha | kQuadAcross     // the bar between two views reaches from edge to edge, with the marks on it
 };
 
 // Place of the label of a button on the picture of the controller, from the middle of the screen.

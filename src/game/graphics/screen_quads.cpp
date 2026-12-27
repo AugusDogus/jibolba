@@ -86,8 +86,15 @@ static inline unsigned ScaleColor(unsigned c, unsigned alpha)
 #if __GNUC__ >= 3
 // In a wider picture the 4:3 screen of the quads lies in the middle. A plain one that reaches an edge of that screen is a fade, a band or a background: it goes
 // on to the edge of the picture.
-static void PlaceInPicture(Vec3f* corners, int plain)
+static void PlaceInPicture(Vec3f* corners, int plain, int across)
 {
+    if (across) {
+        const float left = MinN(corners[0].x, corners[1].x), width = MaxN(corners[0].x, corners[1].x) - left;
+        if (width >= 1.0f) return;
+        const float narrow = width / WIDENING, start = left / (1.0f - width) * (1.0f - narrow);     // at an edge it stays there
+        for (int i = 0; i < 4; i++) corners[i].x = (corners[i].x - left) / WIDENING + start;
+        return;
+    }
     for (int i = 0; i < 4; i++) {
         float& x = corners[i].x;
         if (plain && (x <= 0.0f || x >= 1.0f)) continue;
@@ -166,7 +173,7 @@ extern "C" void EffectHandle__DrawAll()
                         q->flags |= kQuadSkip;
                         *(QuadPos*)&VERTEX_POS[n] = *q->pos;
 #if __GNUC__ >= 3
-                        if (WIDENING != 1.0f) PlaceInPicture(&VERTEX_POS[n], !q->texture);
+                        if (WIDENING != 1.0f) PlaceInPicture(&VERTEX_POS[n], !q->texture, q->flags & kQuadAcross);
 #endif
                         BETWEEN(Quad((const void*)(AddrBits)q->id, &VERTEX_POS[n].x, 0));
                         if (q->texture) *(QuadTexCoord*)&VERTEX_TEXCOORD[n] = *q->texCoord;

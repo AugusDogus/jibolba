@@ -49,7 +49,12 @@ enum {
     kQuadTint = 0x100,
     kQuadTextureId = 0x200,         // created with a texture id instead of an index in the current set
     kQuadTintAlpha = 0x400,
-    kQuadAdditive = 0x800
+    kQuadAdditive = 0x800,
+#if __GNUC__ >= 3
+    kQuadAcross = 0x1000            // its place goes with the width of the picture, also where that is wider than 4:3; its size does not
+#else
+    kQuadAcross = 0
+#endif
 };
 enum { kQuadNoTexture = 0x12345678 };
 
