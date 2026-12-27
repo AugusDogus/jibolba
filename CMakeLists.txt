@@ -47,8 +47,10 @@ if(WIN32)
 endif()
 if(JIBOLBA_SANITIZE)
   # return, vptr, function, alignment, shift-base: known findings of the original source
+  # Local objects have to stay on the stack, whose addresses are script cells: no copies elsewhere to find their use after a return.
   set(BUILD_FLAGS -O1 -g -fno-omit-frame-pointer)
-  set(SANITIZE_FLAGS -fsanitize=address,undefined -fno-sanitize=return,vptr,function,alignment,shift-base)
+  set(SANITIZE_FLAGS -fsanitize=address,undefined -fno-sanitize=return,vptr,function,alignment,shift-base
+    -fsanitize-address-use-after-return=never)
 else()
   set(BUILD_FLAGS -O2 -g1)
   set(SANITIZE_FLAGS)
