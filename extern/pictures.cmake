@@ -8,6 +8,11 @@ if(JIBOLBA_AURORA)
   target_compile_options(gx_main PUBLIC -std=gnu++20 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fno-exceptions -fno-rtti -w)
   set(AURORA_LIBRARIES aurora::gd aurora::gx aurora::vi aurora::os aurora::core)
   target_link_libraries(gx_main PUBLIC ${AURORA_LIBRARIES})
+  if(APPLE)
+    # Apple's linker looks for one name after the other in all archives, and a stub that has come with another one of its file is good enough for it. Then the
+    # file here that has the real function is never read. So all files of gx_main go into the program.
+    target_link_options(gx_main INTERFACE "LINKER:-force_load,$<TARGET_FILE:gx_main>")
+  endif()
   target_link_libraries(aurora_gx INTERFACE $<LINK_ONLY:gx_main>)      # extern/CMakeLists.txt lets Aurora call two functions of gx_arrays.cpp and gx_lighting.cpp
 
   # jibolba_picture_program(NAME source...): the whole game with Aurora. Aurora's libraries are named here once more so that they stand before the stubs.
