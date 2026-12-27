@@ -36,10 +36,17 @@ void AvatarPushInt(CAvatar* self, int value, int thread) { ts_PushInt(self->ts, 
 int AvatarPopInt(CAvatar* self, int thread) { return ts_PopInt(self->ts, thread); }
 float AvatarPopFloat(CAvatar* self, int thread) { return ts_PopFloat(self->ts, thread); }
 
-void CActor__SetAnimScriptVarInt(CActor* self, const char* name, int value, int thread) { ts_SetVarInt(self->ts, thread, name, value); }
-void AvatarSetScriptVarFloat(CAvatar* self, const char* name, float value, int thread) { ts_SetVarFloat(self->ts, thread, name, value); }
-int AvatarGetScriptVarInt(CAvatar* self, const char* name, int thread) { return ts_GetVarInt(self->ts, thread, name); }
-float AvatarGetScriptVarFloat(CAvatar* self, const char* name, int thread) { return ScriptGetVariableFloat(self->ts, thread, name); }
+// A model without a second thread has no variables there. The guises of the animals have none, and the button that changes the weapon
+// may be read in the frame of the change: the console goes through the null pointer then.
+#if __GNUC__ >= 3
+#define HAS_THREAD(actor, thread) ((actor)->ts->threads[thread] != 0)
+#else
+#define HAS_THREAD(actor, thread) 1
+#endif
+void CActor__SetAnimScriptVarInt(CActor* self, const char* name, int value, int thread) { if (HAS_THREAD(self, thread)) ts_SetVarInt(self->ts, thread, name, value); }
+void AvatarSetScriptVarFloat(CAvatar* self, const char* name, float value, int thread) { if (HAS_THREAD(self, thread)) ts_SetVarFloat(self->ts, thread, name, value); }
+int AvatarGetScriptVarInt(CAvatar* self, const char* name, int thread) { if (!HAS_THREAD(self, thread)) return 0; return ts_GetVarInt(self->ts, thread, name); }
+float AvatarGetScriptVarFloat(CAvatar* self, const char* name, int thread) { if (!HAS_THREAD(self, thread)) return 0.0f; return ScriptGetVariableFloat(self->ts, thread, name); }
 
 // Script (rate): speed of the animation of the calling thread.
 void SetAnimationRate(CAvatar* self, int thread)

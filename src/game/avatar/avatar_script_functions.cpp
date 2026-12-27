@@ -184,7 +184,7 @@ void AvatarAdjustHealth(CAvatar* self, int thread) { CAvatar__AdjustHealth(self,
 static inline int Surface(CAvatar* self)
 {
 #if __GNUC__ >= 3
-    if (self->mode != AVATAR_MODE_ROAM) return -1;
+    if (self->mode != AVATAR_MODE_ROAM) return -2;       // -1 is that of a level without the surface
 #endif
     return ((AvatarModeRoam*)self->CurrentMode())->surface;
 }

@@ -32,6 +32,9 @@ static inline void SetGoal(CAvatar* avatar, const AvatarGoal* in) { avatar->goal
 void AvatarRoamGoTo::Begin()
 {
     AvatarGoal to;
+#if __GNUC__ >= 3
+    if (!mode->tuning.air) AvatarRoamTuning__SetAir(&mode->tuning, &mode->tuning.StandardAir);     // on a river no other state was there before
+#endif
     GetGoal(avatar, &to);
     CActor__SetAnimScriptVarInt(avatar, "translationAllowed", 1, 0);
     CActor__SetAnimScriptVarInt(avatar, "rotationAllowed", 1, 0);

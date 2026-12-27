@@ -256,6 +256,9 @@ void AvatarRoamTuning__Register(AvatarRoamTuning* self, AvatarTuning* tuning)
     REGISTER_FLOAT(ChickenMaxGlideSpeed, 1.0f, 0.0f, 10.0f, 0);
 
     self->form = &self->Upright;
+#if __GNUC__ >= 3
+    self->air = 0;                      // the console leaves it unset until a state asks for one
+#endif
 }
 
 // Changes the settings in use for walking and jumping, null for Upright.
