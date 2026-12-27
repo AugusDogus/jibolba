@@ -3,11 +3,19 @@
 #include "port/types.h"
 #include "game/check.h"
 
-extern "C" const char _ctype_[];     // character classes of the C library, entry 0 is EOF
+// The character classes of the C library, entry 0 is EOF. Letters beyond ASCII come as negative numbers. The console reads in front of the table
+// then; a host with 64-bit pointers would read 4 GB behind it, so there they are their bytes, which have no class.
+#if __GNUC__ >= 3
+extern "C" const char Game__CharacterClasses[];     // a name of its own: the C library of Android has another _ctype_
+#define CHARACTER_CLASS(c) (Game__CharacterClasses + 1)[(U8)(c)]
+#else
+extern "C" const char _ctype_[];
+#define CHARACTER_CLASS(c) (_ctype_ + 1)[(unsigned)(c)]
+#endif
 enum { kCtypeUpper = 1, kCtypeLower = 2 };
 
-static inline int ToLower(int c) { return (_ctype_ + 1)[(unsigned)c] & kCtypeUpper ? c - 'A' + 'a' : c; }
-static inline int ToUpper(int c) { return (_ctype_ + 1)[(unsigned)c] & kCtypeLower ? c - 'a' + 'A' : c; }
+static inline int ToLower(int c) { return CHARACTER_CLASS(c) & kCtypeUpper ? c - 'A' + 'a' : c; }
+static inline int ToUpper(int c) { return CHARACTER_CLASS(c) & kCtypeLower ? c - 'a' + 'A' : c; }
 
 // Heap-allocated text, member of the text menu items (the name comes from the functions EzString__*).
 // The character functions EzString__StrLen, StrCopy, StrNCopy and StrGreater are free functions.

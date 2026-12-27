@@ -53,9 +53,15 @@ int strncmp(const char*, const char*, size_t);
 void* MemAlloc(int size, int align); /* heap allocate */
 void MemFree(void*);                /* heap free */
 
+#if __GNUC__ < 3
 extern const char _ctype_[];
-#define isalnum(c) ((_ctype_ + 1)[(unsigned)(c)] & 7)
-#define isspace(c) ((_ctype_ + 1)[(unsigned)(c)] & 8)
+#define CHARACTER_CLASS(c) (_ctype_ + 1)[(unsigned)(c)]
+#else /* as in game/string.h */
+extern const char Game__CharacterClasses[];
+#define CHARACTER_CLASS(c) (Game__CharacterClasses + 1)[(unsigned char)(c)]
+#endif
+#define isalnum(c) (CHARACTER_CLASS(c) & 7)
+#define isspace(c) (CHARACTER_CLASS(c) & 8)
 
 #define XML_BLOCK_SIZE 5000
 #define XML_MAX_STRING 512
