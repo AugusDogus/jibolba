@@ -143,6 +143,7 @@ public:
 
     static std::map<std::string, FunctionStats> sStats;
     static int sSearches, sFound;
+    static bool sZeros;                                         // many floats of the input are 0 or equal to an earlier one: 0 / 0, points on each other, edges without a length
     static bool sSpoil;                                         // to test the comparison itself: changes one value that this side has, after each call
     static const char* sRunning;                                // for the message after a crash
     static unsigned sRunningNumber;
@@ -250,6 +251,7 @@ private:
 
     unsigned long long mState;
     unsigned mNumber;
+    float mLast = 0;                                            // see sZeros
     const char* mTest;
     bool mPrint;
     U32 mBlocksEnd = Console::kBlocks;

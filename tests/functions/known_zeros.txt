@@ -1,0 +1,16 @@
+# Functions that may differ from the console when many floats of the input are 0 or equal (function_run --zeros), with the reason. All of known.txt too.
+CAvatar__ResetDoorTimer
+CSimple__ScaleToTarget
+AvatarRoamSquirrel__Init
+# With a box of no size and a ray of no length the console takes the number of a face from a place that nobody has written, and stops.
+CollisionVolumeSet__CastRay
+# The determinant of the made-up matrix is 0 there or here, but for rounding.
+PSMTXInvXpose
+# A path without a length: the place 0 / 0 becomes the largest negative number as a segment. The console never comes back from that, here it is segment 0.
+SplinePath__EvaluateAtDistance
+SplinePath__FindSegment
+SplinePath__GetSegmentBounds
+SplinePath__GetTangentAtDistance
+SplinePath__WrapDistance
+# The made-up surface has fewer heights than its made-up size says, so both write outside of it.
+WaterPoolSurface__SplatPhysicsHeight

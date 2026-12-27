@@ -8,6 +8,7 @@
 //   --input N       only this input, with everything that goes in and comes out
 //   --known FILE    functions that are known to differ (known.txt); a function that is bad and not in it is an error
 //   --level IMAGE LEVEL MEMORY    the tests that need a level: IMAGE is the disc, MEMORY the reference's image loaded_LEVEL.mem (reference/README.md)
+//   --zeros         many floats of the input are 0 or equal to each other, for divisions by 0 and comparisons with what is not a number
 //   --spoil         a test of the comparison: one value of this side is changed after each call. Prints how many of the calls were bad, all should be
 //   --all           a line for each function, not only for those with something to say
 // Exit code 0: no function gave a result that rounding does not explain, except for the known ones.
@@ -27,7 +28,7 @@ struct Running { pid_t process; FunctionTest* test; FILE* out; };
 
 [[noreturn]] void Usage(const char* why)
 {
-    fprintf(stderr, "function_run: %s\nusage: function_run MAIN.DOL SYMBOLS.TXT [--times N] [--jobs N] [--seconds N] [--only TEXT] [--input N] [--known FILE] [--level IMAGE LEVEL MEMORY] [--spoil] [--all]\n", why);
+    fprintf(stderr, "function_run: %s\nusage: function_run MAIN.DOL SYMBOLS.TXT [--times N] [--jobs N] [--seconds N] [--only TEXT] [--input N] [--known FILE] [--level IMAGE LEVEL MEMORY] [--zeros] [--spoil] [--all]\n", why);
     exit(2);
 }
 Options Parse(int argc, char** argv)
@@ -43,6 +44,7 @@ Options Parse(int argc, char** argv)
         else if (a == "--input") o.input = atol(next());
         else if (a == "--known") o.known = next();
         else if (a == "--all") o.all = true;
+        else if (a == "--zeros") Case::sZeros = true;
         else if (a == "--spoil") Case::sSpoil = true;
         else if (a == "--level") { o.image = next(); o.level = next(); o.memory = next(); }
         else if (a[0] == '-') Usage(("unknown option " + a).c_str());
@@ -137,7 +139,7 @@ int main(int argc, char** argv)
             if (sum.example.empty()) sum.example = example;
         }
         fclose(r.out);
-        if (status) { broken = true; printf("test %s did not reach its end (status %#x)\n", r.test->name, status); }
+        if (status && !known.count(r.test->name)) { broken = true; printf("test %s did not reach its end (status %#x)\n", r.test->name, status); }
     };
     while (next < tests.size() || !running.empty()) {
         if (next < tests.size() && (int)running.size() < o.jobs) {

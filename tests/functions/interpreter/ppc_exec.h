@@ -193,14 +193,14 @@ PPC_BIGINL void Cpu::fp(u32 i, u32 op, u32 pc) {
     if (xo5 == 21) f[frd] = fin(a + b);
     else if (xo5 == 20) f[frd] = fin(a - b);
     else if (xo5 == 25) f[frd] = fin(a * c);
-    else if (xo5 == 18) f[frd] = fin(b != 0 ? a / b : (a != 0 ? std::copysign(INFINITY, a) : NAN));
+    else if (xo5 == 18) f[frd] = fin(a / b);
     else if (xo5 == 29) f[frd] = fin(a * c + b);
     else if (xo5 == 28) f[frd] = fin(a * c - b);
     else if (xo5 == 31) f[frd] = fin(-(a * c + b));
     else if (xo5 == 30) f[frd] = fin(-(a * c - b));
     else if (xo5 == 23 && op == 63) f[frd] = a >= 0 ? c : b;
-    else if (xo5 == 24 && op == 59) f[frd] = b != 0 ? (double)(float)(1.0 / b) : (double)INFINITY;
-    else if (xo5 == 26 && op == 63) f[frd] = b > 0 ? 1.0 / std::sqrt(b) : (double)INFINITY;
+    else if (xo5 == 24 && op == 59) f[frd] = (double)(float)(1.0 / b);
+    else if (xo5 == 26 && op == 63) f[frd] = 1.0 / std::sqrt(b);
     else if (op == 63 && (xo10 == 0 || xo10 == 32)) {
         int fld = (i >> 23) & 7; bool un = std::isnan(a) || std::isnan(b);
         setcrf(fld, !un && a < b, !un && a > b, !un && a == b, un);
@@ -211,7 +211,7 @@ PPC_BIGINL void Cpu::fp(u32 i, u32 op, u32 pc) {
         f[frd] = d_from_bits((u64)(u32)v);
     }
     else if (op == 63 && xo10 == 15) {
-        s64 v; if (std::isnan(b)) v = 0x7fffffff; else if (b >= 2147483648.0) v = 0x7fffffff; else if (b <= -2147483649.0) v = INT_MIN; else v = (s64)b;
+        s64 v; if (std::isnan(b)) v = INT_MIN; else if (b >= 2147483648.0) v = 0x7fffffff; else if (b <= -2147483649.0) v = INT_MIN; else v = (s64)b;
         if (v > 0x7fffffff) v = 0x7fffffff; if (v < INT_MIN) v = INT_MIN;
         f[frd] = d_from_bits((u64)(u32)v);
     }
@@ -273,7 +273,7 @@ PPC_BIGINL void Cpu::ps(u32 i, u32 op, u32 pc) {
     u32 xo10 = (i >> 1) & 0x3ff, xo5 = (i >> 1) & 31;
     double fa0 = f[ra], fa1 = f1[ra], fb0 = f[rb], fb1 = f1[rb], fc0 = f[frc], fc1 = f1[frc];
     auto put = [&](double x, double y) { f[frd] = (double)(float)x; f1[frd] = (double)(float)y; };
-    auto dv = [](double x, double y) { return y != 0 ? x / y : std::copysign((double)INFINITY, x); };
+    auto dv = [](double x, double y) { return x / y; };
     if (xo10 == 6 || xo10 == 7 || xo10 == 38 || xo10 == 39) {
         bool w = (i >> 10) & 1; u32 idx = (i >> 7) & 7;
         u32 ea = ((ra || xo10 == 38 || xo10 == 39) ? r[ra] : 0) + r[rb];
@@ -305,8 +305,8 @@ PPC_BIGINL void Cpu::ps(u32 i, u32 op, u32 pc) {
     else if (xo5 == 31) put(-(fa0 * fc0 + fb0), -(fa1 * fc1 + fb1));
     else if (xo5 == 30) put(-(fa0 * fc0 - fb0), -(fa1 * fc1 - fb1));
     else if (xo5 == 23) put(fa0 >= 0 ? fc0 : fb0, fa1 >= 0 ? fc1 : fb1);
-    else if (xo5 == 24) put(fb0 != 0 ? 1.0 / fb0 : (double)INFINITY, fb1 != 0 ? 1.0 / fb1 : (double)INFINITY);
-    else if (xo5 == 26) put(fb0 > 0 ? 1.0 / std::sqrt(fb0) : (double)INFINITY, fb1 > 0 ? 1.0 / std::sqrt(fb1) : (double)INFINITY);
+    else if (xo5 == 24) put(1.0 / fb0, 1.0 / fb1);
+    else if (xo5 == 26) put(1.0 / std::sqrt(fb0), 1.0 / std::sqrt(fb1));
     else if (xo5 == 10) put(fa0 + fb1, fc1);
     else if (xo5 == 11) put(fc0, fa1 + fb1);
     else if (xo5 == 12) put(fa0 * fc0, fa1 * fc0);

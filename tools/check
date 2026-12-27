@@ -181,6 +181,7 @@ functions() {
     run() { local n=$1 k=$2; shift 2; build/native/$k/function_run build/G2FE78/main.dol config/G2FE78/symbols.txt --jobs "$J" "$@" > "$o/$n.txt" 2> "$o/$n.err" || { grep -A1 -E '^BAD|did not reach' "$o/$n.txt" | cut -c1-240 | head -20; a=1; }; echo "$n: $(tail -1 "$o/$n.txt")"; }
     run opt opt --known tests/functions/known.txt; run san san --known tests/functions/known.txt --times 300
     grep 'runtime error:' "$o/san.err" | clean | sort -u | cut -c1-200 | grep . && a=1
+    run zeros opt --zeros --known tests/functions/known_zeros.txt
     run spoiled opt --spoil --times 100
     for l in ST1D1 ST1N1 ST1RR2 ST2RAA ST2MJINT DRMFORT; do
         m=$REF/runs/$l/dumps/loaded_$l.mem

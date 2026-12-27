@@ -10,6 +10,7 @@ const char* Case::sRunning = "";
 unsigned Case::sRunningNumber;
 int Case::sSearches, Case::sFound;
 bool Case::sSpoil;
+bool Case::sZeros;
 FunctionTest* FunctionTest::sFirst;
 
 namespace {
@@ -130,16 +131,21 @@ U32 Case::Bits()
 }
 float Case::Range(float low, float high)
 {
+    if (sZeros) {
+        int k = Int(0, 11);
+        float f = k < 4 ? 0.0f : mLast;
+        if (k < 6 && f >= low && f <= high) return f;
+    }
     if (Chance(24)) {
         float special[] = { low, high, 0.0f, 1.0f };
         float f = special[Bits() % 4];
         if (f >= low && f <= high) return f;
     }
-    return low + (high - low) * (float)(Bits() >> 8) / 16777216.0f;
+    return mLast = low + (high - low) * (float)(Bits() >> 8) / 16777216.0f;
 }
 Vec3f Case::Unit()
 {
-    if (Chance(16)) { float s = Chance(2) ? 1.0f : -1.0f; int k = Int(0, 2); return Vec3f(k == 0 ? s : 0.0f, k == 1 ? s : 0.0f, k == 2 ? s : 0.0f); }
+    if (Chance(sZeros ? 2 : 16)) { float s = Chance(2) ? 1.0f : -1.0f; int k = Int(0, 2); return Vec3f(k == 0 ? s : 0.0f, k == 1 ? s : 0.0f, k == 2 ? s : 0.0f); }
     for (;;) {
         float x = Range(-1, 1), y = Range(-1, 1), z = Range(-1, 1), l = x * x + y * y + z * z;
         if (l > 1 || l < 0.01f) continue;
@@ -150,7 +156,7 @@ Vec3f Case::Unit()
 Quat Case::Rotation()
 {
     Quat q;
-    if (Chance(24)) { q.Set(0, 0, 0, 1); return q; }
+    if (Chance(sZeros ? 3 : 24)) { q.Set(0, 0, 0, 1); return q; }
     for (;;) {
         float x = Range(-1, 1), y = Range(-1, 1), z = Range(-1, 1), w = Range(-1, 1), l = x * x + y * y + z * z + w * w;
         if (l > 1 || l < 0.01f) continue;

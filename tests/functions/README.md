@@ -17,7 +17,7 @@ $R --level IMAGE ST1D1 loaded_ST1D1.mem                                 # search
 | `case.h` | what a test can do; at `Case::Judge` how results are judged |
 | `console.h` | the console's side |
 | `types.txt`, `console_types.inc` | the classes that tests hand over, and their members on the console; after a change `make_types.sh` |
-| `known.txt` | functions that differ, with the reason |
+| `known.txt`, `known_zeros.txt` | functions that differ, with the reason; the second for the run with `--zeros` |
 
 **How results are judged.** Integers and pointers have to be the same, floats within a relative 1e-5. The console's compiler computes in another order and with fused multiplications, so a call may differ by more where numbers cancel or a comparison is close. Then the console's program runs nine more times: without fused multiplications, rounding up, down and towards zero, and with the last bit of its input changed. What lies in the range of those results is counted under `rounding`; anything else is `BAD`.
 
@@ -25,6 +25,8 @@ $R --level IMAGE ST1D1 loaded_ST1D1.mem                                 # search
 
 **When it does not compile**, a member or a function has another name: rename it here, and run `make_types.sh`.
 
+With `--zeros` many floats of the input are 0 or equal to each other, so that functions divide 0 by 0, get points on top of each other and edges without a length. The console often decides otherwise about a NaN than the same line of C++ does here (docs/port.md). `known_zeros.txt` has the functions that may differ then.
+
 The comparison itself is tested with `--spoil`, which changes one value after each call: nearly all of these calls have to be bad.
 
-Not compared: bit fields, unions, arrays of classes that are not in `types.txt` (they are named in comments of `console_types.inc`), variables of the program that a test does not name with `Global`, and which of its constants a pointer leads to. The interpreter gives +infinity for a division by -0, where the console gives -infinity.
+Not compared: bit fields, unions, arrays of classes that are not in `types.txt` (they are named in comments of `console_types.inc`), variables of the program that a test does not name with `Global`, and which of its constants a pointer leads to.
