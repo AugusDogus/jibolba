@@ -7,6 +7,7 @@
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_timer.h>
 #include <deque>
 #include <stdio.h>
 #include <string.h>
@@ -206,8 +207,9 @@ std::unique_ptr<DiscImage> OpenSpoiled(const std::string& path)
 void TestPacked(const std::string& image, const std::string& packed, int rounds)
 {
     CHECK(Disc__TryOpen(image.c_str()).empty());
-    const unsigned long long files = HashOfFiles(1);
+    const unsigned long long begin = SDL_GetTicks(), files = HashOfFiles(1), middle = SDL_GetTicks();
     CHECK(Disc__TryOpen(packed.c_str()).empty() && HashOfFiles(1) == files);
+    printf("all files of the disc: %llu ms, packed %llu ms\n", middle - begin, (unsigned long long)SDL_GetTicks() - middle);
 
     sOpen = gOpenFile;
     const long long length = sOpen(packed)->Size();
