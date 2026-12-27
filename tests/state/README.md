@@ -20,7 +20,9 @@ MOMENTS="loaded f2000" tests/state/check.sh ST1D1      # the images of the refer
 
 - It begins at the variables and follows each pointer on both sides. Two places to which a pointer leads for the first time are one object from then on, and every other pointer to it has to lead to the same place in it. So addresses, sizes and the order in memory may differ. The class of an object comes from its vtable, on both sides.
 - The chunks of the disc files are compared by the converter's own list of what became what.
+- The images are those of the unfused runs (`reference/README.md`, "Rounding"), in which the console's program rounds as the port does.
 - Integers, pointers, texts, functions and classes have to be equal. Decimals are "close" up to 1e-4 of the value or 1e-3; a line with `number<0.25` allows more for one member.
+- At the retraces 2000 and 3000 a decimal may also be three times as far away as it went in runs of the console's program whose results were rounded up or down at random (`fN.spread`, made by `reference/spread.py`). The report counts them as "within the spread of rounding": a few hundred values, nearly all in Tak's swinging hair and the bones that hang on it. So "rounding" is no reason for a line in the list: what is larger has another cause.
 - Memory that nobody has written is left out. A first run with 205 in all new memory finds it.
 - Script cells are followed as pointers.
 - Enemies whose first state is old memory on the console are treated as there (`ReadNotBegun` in `state_run.cpp`).

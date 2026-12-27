@@ -5,7 +5,7 @@
 # The whole lists are in build/native/scripts/counts.TAPE.RETRACE.{reference,native}. Environment as for run.sh.
 set -euo pipefail
 R=$(cd "$(dirname "$0")/../.." && pwd); cd "$R"; tape=${1:?usage: counts.sh TAPE RETRACE}; at=${2:?usage: counts.sh TAPE RETRACE}
-export REF=${REF:-$HOME/.cache/jibolba/reference}; J=${JOBS:-6}
+export REF=${REF:-$HOME/.cache/jibolba/reference}/unfused TAK2_ROUNDING=unfused; J=${JOBS:-6}
 T=${TAK2_DIR:-}; [ -n "$T" ] || { [ -d extern/tak2/src/game ] && T=$R/extern/tak2 || T=$(cd .. && pwd)/tak2; }
 ISO=${TAK2_ISO:-$T/orig/G2FE78/game.iso}; B=build/native/counts O=$R/build/native/scripts; D=$O/counts.$tape.$at; mkdir -p "$D"
 { cmake -S . -B $B -G Ninja -DTAK2_DIR="$T" -DCMAKE_CXX_FLAGS="-finstrument-functions" && cmake --build $B --target script_run -j "$J"; } > "$O/build_counts.txt" 2>&1 ||

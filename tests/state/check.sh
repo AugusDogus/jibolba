@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/state/check.sh [TAPE...]: compares the memory of the game with the reference, member by member (README.md here), on the tapes of six levels.
 # Exit code 0: every difference has a name in known_differences.txt. Needs tak2 with its console compiler, and the reference (reference/README.md).
-#   REF        the reference, default $HOME/.cache/jibolba/reference
+#   REF        the reference, default $HOME/.cache/jibolba/reference. Its runs in unfused/ are used, which round as the port does
 #   MOMENTS    the images, default "loaded update f2000 f3000": at the end of loading, at the first picture, and at these retraces
 #   JOBS       at the same time, default 6; TAK2_DIR, TAK2_ISO as in tools/check
 # build/state/prodg    the debug information of the console compiler, made again when the source of the game changes (30 s to 2 minutes)
@@ -10,8 +10,8 @@
 set -u
 R=$(cd "$(dirname "$0")/../.." && pwd); cd "$R" || exit 2
 T=${TAK2_DIR:-}; [ -n "$T" ] || { [ -d extern/tak2/src/game ] && T=$R/extern/tak2 || T=$(cd .. && pwd)/tak2; }
-REF=${REF:-$HOME/.cache/jibolba/reference}; ISO=${TAK2_ISO:-$T/orig/G2FE78/game.iso}; S=$R/build/state; B=$R/build/native/san_logged; J=${JOBS:-6}
-[ -d "$REF/runs" ] || { echo "no reference in $REF: make it with reference/build.sh and reference/run.sh, or set REF"; exit 2; }
+REF=${REF:-$HOME/.cache/jibolba/reference}/unfused; ISO=${TAK2_ISO:-$T/orig/G2FE78/game.iso}; S=$R/build/state; B=$R/build/native/san_logged; J=${JOBS:-6}
+[ -d "$REF/runs" ] || { echo "no reference in $REF: make it with reference/build.sh, reference/run.sh and reference/unfused.sh, or set REF"; exit 2; }
 all=; [ $# -gt 0 ] || [ -n "${MOMENTS:-}" ] || all=1
 export R T REF ISO S B MOMENTS="${MOMENTS:-loaded update f2000 f3000}"
 mkdir -p "$S/prodg"
@@ -26,7 +26,7 @@ prodg() {       # UNIT: the compiler may need longer than the time that prodg_cc
 one() {         # TAPE
     local t=$1 m a=() o=$S/$1 rc level; mkdir -p "$o"; rm -f "$o"/*.tsv
     level=$(awk -F'\t' '$2 == "loaded" { l = $3 } END { print l }' "$REF/runs/$t/events.tsv")
-    for m in $MOMENTS; do case $t/$m in ST1RR2/f3000) ;; */f*) a+=("$m");; *) a+=("${m}_$level");; esac; done      # ST1RR2: another course by then
+    for m in $MOMENTS; do case $t/$m in ST1RR2/f3000) ;; */f*) a+=("$m");; *) a+=("${m}_$level");; esac; done      # ST1RR2: another course by then, until AvatarModeRoam begins without a surface (surface = 0xFF, not 0)
     # twice: the first run finds the memory that nobody has written
     timeout 900 "$B/state_run" "$ISO" "$REF" "$t" "$S/table.txt" "$o" --unset "${a[@]}" > "$o/log" 2>&1 &&
         timeout 900 "$B/state_run" "$ISO" "$REF" "$t" "$S/table.txt" "$o" "${a[@]}" > "$o/log" 2>&1; rc=$?

@@ -364,12 +364,104 @@ index ee8df53..be3490d 100644
      bool snapshot_req_ = false, vb_direct_ = false, restore_pending_ = false, restore_direct_ = false; int restore_cur_ = 0;
      std::unique_ptr<AxDsp> axdsp_; u32 ai_addr_ = 0, ai_len_ = 0, dsp_task_ = 0, dsp_mail_ = 0; bool ai_running_ = false, dsp_expect_cl_ = false; double ai_acc_ = 0;
      void audio_tick(); void audio_one_tick(); void audio_pump(bool from_poll);
+diff --git a/runtime/src/ppc.cpp b/runtime/src/ppc.cpp
+index 08053c3..58028f6 100644
+--- a/runtime/src/ppc.cpp
++++ b/runtime/src/ppc.cpp
+@@ -29,6 +29,7 @@ bool Cpu::poll_now(u32 pc_here) {
+     pc = pc_here; aot_div = true; return true;
+ }
+ 
++bool g_unfused = false; u32 g_random = 0;   // ppc_exec.h: round_single
+ volatile int g_exec_mode = 0;   // profiling: 0 interpreter, 1 HLE / host-native override, 2 ahead-of-time translated code
+ struct ModeGuard { int prev; explicit ModeGuard(int m) : prev(g_exec_mode) { g_exec_mode = m; } ~ModeGuard() { g_exec_mode = prev; } };
+ bool Cpu::aot_call(u32 target, u32 ret, u32 site, int kind) {
+diff --git a/runtime/src/ppc_exec.h b/runtime/src/ppc_exec.h
+index 893b683..2ea4549 100644
+--- a/runtime/src/ppc_exec.h
++++ b/runtime/src/ppc_exec.h
+@@ -184,22 +184,34 @@ misc:
+     }
+ }
+ 
++// TAK2_ROUNDING (reference.h): how the results of single precision are rounded, for comparisons with a program that rounds differently. Without it as the console does.
++extern bool g_unfused;   // a product is rounded before something is added to it
++extern u32 g_random;     // not 0: a result that is not exact goes up or down at random instead of to the nearest number. Exact ones stay exact
++PPC_INL double round_single(double x) {
++    float y = (float)x;
++    if (__builtin_expect(!g_random, 1) || (double)y == x || !std::isfinite(y)) return y;
++    g_random ^= g_random << 13; g_random ^= g_random >> 17; g_random ^= g_random << 5;
++    return g_random & 0x100 ? y : std::nextafterf(y, x > y ? INFINITY : -INFINITY);
++}
++PPC_INL double single_product(double x) { return __builtin_expect(g_unfused, 0) ? round_single(x) : x; }
++
+ PPC_BIGINL void Cpu::fp(u32 i, u32 op, u32 pc) {
+     u32 frd = (i >> 21) & 31, fra = (i >> 16) & 31, frb = (i >> 11) & 31, frc = (i >> 6) & 31;
+     bool single = (op == 59);
+     u32 xo5 = (i >> 1) & 31, xo10 = (i >> 1) & 0x3ff;
+     double a = f[fra], b = f[frb], c = f[frc];
+-    auto fin = [&](double x) { return single ? (double)(float)x : x; };
++    auto fin = [&](double x) { return single ? round_single(x) : x; };
++    auto product = [&] { return single ? single_product(a * c) : a * c; };
+     if (xo5 == 21) f[frd] = fin(a + b);
+     else if (xo5 == 20) f[frd] = fin(a - b);
+     else if (xo5 == 25) f[frd] = fin(a * c);
+     else if (xo5 == 18) f[frd] = fin(b != 0 ? a / b : (a != 0 ? std::copysign(INFINITY, a) : NAN));
+-    else if (xo5 == 29) f[frd] = fin(a * c + b);
+-    else if (xo5 == 28) f[frd] = fin(a * c - b);
+-    else if (xo5 == 31) f[frd] = fin(-(a * c + b));
+-    else if (xo5 == 30) f[frd] = fin(-(a * c - b));
++    else if (xo5 == 29) f[frd] = fin(product() + b);
++    else if (xo5 == 28) f[frd] = fin(product() - b);
++    else if (xo5 == 31) f[frd] = fin(-(product() + b));
++    else if (xo5 == 30) f[frd] = fin(-(product() - b));
+     else if (xo5 == 23 && op == 63) f[frd] = a >= 0 ? c : b;
+-    else if (xo5 == 24 && op == 59) f[frd] = b != 0 ? (double)(float)(1.0 / b) : (double)INFINITY;
++    else if (xo5 == 24 && op == 59) f[frd] = b != 0 ? round_single(1.0 / b) : (double)INFINITY;
+     else if (xo5 == 26 && op == 63) f[frd] = b > 0 ? 1.0 / std::sqrt(b) : (double)INFINITY;
+     else if (op == 63 && (xo10 == 0 || xo10 == 32)) {
+         int fld = (i >> 23) & 7; bool un = std::isnan(a) || std::isnan(b);
+@@ -272,7 +284,7 @@ PPC_BIGINL void Cpu::ps(u32 i, u32 op, u32 pc) {
+     }
+     u32 xo10 = (i >> 1) & 0x3ff, xo5 = (i >> 1) & 31;
+     double fa0 = f[ra], fa1 = f1[ra], fb0 = f[rb], fb1 = f1[rb], fc0 = f[frc], fc1 = f1[frc];
+-    auto put = [&](double x, double y) { f[frd] = (double)(float)x; f1[frd] = (double)(float)y; };
++    auto put = [&](double x, double y) { f[frd] = round_single(x); f1[frd] = round_single(y); };
+     auto dv = [](double x, double y) { return y != 0 ? x / y : std::copysign((double)INFINITY, x); };
+     if (xo10 == 6 || xo10 == 7 || xo10 == 38 || xo10 == 39) {
+         bool w = (i >> 10) & 1; u32 idx = (i >> 7) & 7;
+@@ -300,10 +312,10 @@ PPC_BIGINL void Cpu::ps(u32 i, u32 op, u32 pc) {
+     else if (xo5 == 20) put(fa0 - fb0, fa1 - fb1);
+     else if (xo5 == 25) put(fa0 * fc0, fa1 * fc1);
+     else if (xo5 == 18) put(dv(fa0, fb0), dv(fa1, fb1));
+-    else if (xo5 == 29) put(fa0 * fc0 + fb0, fa1 * fc1 + fb1);
+-    else if (xo5 == 28) put(fa0 * fc0 - fb0, fa1 * fc1 - fb1);
+-    else if (xo5 == 31) put(-(fa0 * fc0 + fb0), -(fa1 * fc1 + fb1));
+-    else if (xo5 == 30) put(-(fa0 * fc0 - fb0), -(fa1 * fc1 - fb1));
++    else if (xo5 == 29) put(single_product(fa0 * fc0) + fb0, single_product(fa1 * fc1) + fb1);
++    else if (xo5 == 28) put(single_product(fa0 * fc0) - fb0, single_product(fa1 * fc1) - fb1);
++    else if (xo5 == 31) put(-(single_product(fa0 * fc0) + fb0), -(single_product(fa1 * fc1) + fb1));
++    else if (xo5 == 30) put(-(single_product(fa0 * fc0) - fb0), -(single_product(fa1 * fc1) - fb1));
+     else if (xo5 == 23) put(fa0 >= 0 ? fc0 : fb0, fa1 >= 0 ? fc1 : fb1);
+     else if (xo5 == 24) put(fb0 != 0 ? 1.0 / fb0 : (double)INFINITY, fb1 != 0 ? 1.0 / fb1 : (double)INFINITY);
+     else if (xo5 == 26) put(fb0 > 0 ? 1.0 / std::sqrt(fb0) : (double)INFINITY, fb1 > 0 ? 1.0 / std::sqrt(fb1) : (double)INFINITY);
+@@ -311,8 +323,8 @@ PPC_BIGINL void Cpu::ps(u32 i, u32 op, u32 pc) {
+     else if (xo5 == 11) put(fc0, fa1 + fb1);
+     else if (xo5 == 12) put(fa0 * fc0, fa1 * fc0);
+     else if (xo5 == 13) put(fa0 * fc1, fa1 * fc1);
+-    else if (xo5 == 14) put(fa0 * fc0 + fb0, fa1 * fc0 + fb1);
+-    else if (xo5 == 15) put(fa0 * fc1 + fb0, fa1 * fc1 + fb1);
++    else if (xo5 == 14) put(single_product(fa0 * fc0) + fb0, single_product(fa1 * fc0) + fb1);
++    else if (xo5 == 15) put(single_product(fa0 * fc1) + fb0, single_product(fa1 * fc1) + fb1);
+     else if (xo10 == 1014) { u32 bs = ((ra ? r[ra] : 0) + r[rb]) & ~31u; for (u32 k = 0; k < 32; k += 4) mem.wr32(bs + k, 0); }
+     else halt2("paired-single op4 xo", xo10, pc);
+ }
 diff --git a/runtime/src/reference.h b/runtime/src/reference.h
 new file mode 100644
-index 0000000..88e4e41
+index 0000000..ee3018a
 --- /dev/null
 +++ b/runtime/src/reference.h
-@@ -0,0 +1,125 @@
+@@ -0,0 +1,129 @@
 +// reference.h: what the reference writes for comparisons with the native port (--ref-out DIR). It only reads the memory of the game.
 +// The files and their columns are described in reference/README.md of the port.
 +#pragma once
@@ -384,6 +476,7 @@ index 0000000..88e4e41
 +#include <unistd.h>
 +#include <vector>
 +
++extern bool g_unfused; extern u32 g_random;   // ppc_exec.h
 +class Reference {
 +public:
 +    // dumps: a comma-separated list of retraces, and of events with the name of a level or without ("loaded:ST1D1", "archive")
@@ -392,6 +485,7 @@ index 0000000..88e4e41
 +        script_ = open("script.tsv", "retrace\tactor\tthread\tnative\targuments\tresults"); state_ = open("state.tsv", "retrace\tframe\tnow\tms\tgRandom\tparticleRandom\tswooshRandom\trand\tlevel\tx\ty\tz\tticks");
 +        files_ = open("files.tsv", "retrace\twaits\twhat\tname\toffset\tlength\tresult"); events_ = open("events.tsv", "retrace\tevent\targument"); dumps_ = open("dumps.tsv", "retrace\tfile\tmemory\taram");
 +        for (size_t p = 0; p < dumps.size();) { size_t q = dumps.find(',', p); if (q == std::string::npos) q = dumps.size(); if (q > p) wanted_.push_back(dumps.substr(p, q - p)); p = q + 1; }
++        if (const char* r = getenv("TAK2_ROUNDING")) { g_unfused = true; if (sscanf(r, "%u:%d", &seed_, &random_from_) == 2) seed_ = (seed_ + 1) * 2654435769u; else random_from_ = -1; }
 +        load_symbols(env + "/symbols.txt"); g_.os.ref_files = files_;
 +        auto prev = g_.cpu.call_hook; g_.cpu.call_hook = [this, prev](u32 target, u32 caller, int kind) { on_call(target, caller); if (prev) prev(target, caller, kind); };
 +    }
@@ -402,6 +496,7 @@ index 0000000..88e4e41
 +        g_.os.ref_files = nullptr; for (FILE* o : {f, script_, state_, files_, events_, dumps_}) fclose(o);
 +    }
 +    void on_retrace(int frame) {
++        if (frame == random_from_) g_random = seed_;
 +        const u32 gt = 0x803D525Cu, world = rd(0x80404F64u), game = rd(0x80404EDCu), tak = world ? rd(world + 0x3dc) : 0, reent = rd(0x80405458u);
 +        fprintf(state_, "%d\t%d\t%u\t%u\t%08X\t%08X\t%08X\t%08X\t%d", frame, (int)rd(gt), rd(gt + 4), rd(gt + 0x18), rd(0x80405F88u), rd(0x80406058u), rd(0x8040605Cu), reent ? rd(reent + 0x58) : 0, game ? (int)rd(game + 0x118) : -1);
 +        if (tak && ram(tak + 0x40)) fprintf(state_, "\t%.9g\t%.9g\t%.9g", fl(rd(tak + 0x34)), fl(rd(tak + 0x38)), fl(rd(tak + 0x3c))); else fprintf(state_, "\t-\t-\t-");
@@ -415,6 +510,7 @@ index 0000000..88e4e41
 +    }
 +
 +private:
++    u32 seed_ = 0; int random_from_ = -1;   // TAK2_ROUNDING: "unfused", or SEED:RETRACE for random rounding from this retrace on
 +    struct Call { bool open = true; int frame = 0; u32 ts = 0, thread = 0, r1 = 0; std::string head, args, results; };
 +    struct Sdk { u64 calls = 0; int first = 0; };
 +    Game& g_; std::string dir_; FILE *script_, *state_, *files_, *events_, *dumps_;

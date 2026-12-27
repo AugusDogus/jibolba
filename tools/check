@@ -203,7 +203,7 @@ saves() {
     iso || return 1; xargs -P "$J" -I{} bash -c 'one_save {}' < tests/levels/levels.txt > "$L/saves.result"
     grep BAD "$L/saves.result" | sort | head -20; echo "saves: $(grep -c ^good "$L/saves.result") of $(wc -l < tests/levels/levels.txt) levels good"; ! grep -q BAD "$L/saves.result"
 }
-reference() { [ -d "${REF:-$HOME/.cache/jibolba/reference}/runs" ] || { echo "no reference: make it with reference/build.sh and reference/run.sh, and set REF"; return 1; }; }
+reference() { [ -d "${REF:-$HOME/.cache/jibolba/reference}/unfused/runs" ] || { echo "no reference: make it with reference/build.sh, reference/run.sh and reference/unfused.sh, and set REF"; return 1; }; }
 scripts() { iso && reference && TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J tests/scripts/run.sh; }
 state() { iso && reference && TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J SHOW=12 tests/state/check.sh; }
 systems() { iso && TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J tools/cross --run; }

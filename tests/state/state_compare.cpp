@@ -66,6 +66,18 @@ public:
         if (f) fclose(f);
         return good;
     }
+    // How far the decimals depend on the last digit (reference/spread.py): IMAGE.spread, which only some images have.
+    bool ReadSpread(std::string path)
+    {
+        FILE* f = fopen(path.replace(path.rfind('.'), std::string::npos, ".spread").c_str(), "rb");
+        U8 b[8];
+        while (f && fread(b, 1, 8, f) == 8) {
+            U32 address = (U32)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3], bits = (U32)b[4] << 24 | b[5] << 16 | b[6] << 8 | b[7];
+            memcpy(&spread[address], &bits, 4);
+        }
+        return f && !fclose(f);
+    }
+    float Spread(U32 a) const { auto i = spread.find(a); return i == spread.end() ? 0 : i->second; }
     static bool Has(U32 a) { return (a >= kVirtualHeap && a < kVirtualEnd) || (a >= kMemory && a < kMemoryEnd); }
     const U8* At(U32 a) const { return &bytes[a - kVirtualHeap]; }
     U32 Number(U32 a, int size) const { const U8* p = At(a); U32 v = 0; while (size--) v = v << 8 | *p++; return v; }
@@ -94,6 +106,7 @@ public:
     std::map<U32, Block> blocks;
 private:
     std::vector<U8> bytes;
+    std::unordered_map<U32, float> spread;
 };
 
 // ---- Memory here ----
@@ -145,7 +158,7 @@ const char* CellTarget(U32 cell)
 // ---- The walk ----
 struct Region { U32 there, size; const char* here; int type; U32 count; U32 only; std::string path, key; };
 struct Frame { const Frame* up; const char* name; int index; const StateType* type; const Region* region; };       // where in an object
-enum { kExamples = 8 };
+enum { kExamples = 8, kSpread = 3 };
 struct Difference { U32 count = 0; double most = 0; struct Example { std::string path, there, here; U32 address; }; std::vector<Example> examples; };
 
 class Walk {
@@ -187,7 +200,7 @@ public:
 
     std::map<std::pair<std::string, std::string>, Difference> differences;     // by member and kind
     std::map<std::string, int> openKeys, oddBlocks, staleKeys;
-    U64 values = 0, equal = 0, close = 0, pointers = 0, cells = 0, texts = 0, functions = 0, stale = 0, untypedGood = 0, untypedOpen = 0, tails = 0, unset = 0;
+    U64 values = 0, equal = 0, close = 0, rounded = 0, pointers = 0, cells = 0, texts = 0, functions = 0, stale = 0, untypedGood = 0, untypedOpen = 0, tails = 0, unset = 0;
     // The bytes that nobody has written, from one run to the next.
     bool ReadUnset(const char* path)
     {
@@ -536,6 +549,8 @@ private:
         bool real = t.kind == StateType::kFloat || (t.there == 4 && fabsf(x) > 1e-20f && fabsf(x) < 1e20f && fabsf(y) > 1e-20f && fabsf(y) < 1e20f);
         apart = t.kind == StateType::kFloat ? fabs((double)x - y) : HUGE_VAL;
         if (real && (fabsf(x - y) <= std::max(1e-3f, 1e-4f * fabsf(x)) || (x != x && y != y))) { close++; return; }
+        // As far apart as this value also is in the console's program when its results are rounded up or down at random.
+        if (t.kind == StateType::kFloat && fabsf(x - y) <= kSpread * image.Spread(a)) { rounded++; return; }
         Differ("number", f, a, [&] { return std::string(t.kind == StateType::kFloat ? Text("%.9g", x) : Text("%u (%#x)", there, there)); }, [&] { return std::string(t.kind == StateType::kFloat ? Text("%.9g", y) : Text("%u (%#x)", v, v)); });
     }
 
@@ -787,12 +802,12 @@ private:
                 bool pointer = m.type && (types[m.type].kind == StateType::kPointer || types[m.type].kind == StateType::kWide || types[m.type].kind == StateType::kCode);
                 if (pointer != (pass == 0)) continue;
                 Frame owner = { f, 0, -1, &t, 0 }, next = { &owner, m.name, -1, 0, 0 };
-                U64 keep[] = { values, equal, close, pointers, cells, texts, functions, tails, untypedOpen };
+                U64 keep[] = { values, equal, close, pointers, cells, texts, functions, tails, untypedOpen, rounded };
                 int before = faults, was = matched;
                 trial++;
                 if (m.type) Value(a + m.there, h + m.here, m.type, &next); else Bits(a, h, m, &next);
                 trial--;
-                values = keep[0]; equal = keep[1]; close = keep[2]; pointers = keep[3]; cells = keep[4]; texts = keep[5]; functions = keep[6]; tails = keep[7]; untypedOpen = keep[8];
+                values = keep[0]; equal = keep[1]; close = keep[2]; pointers = keep[3]; cells = keep[4]; texts = keep[5]; functions = keep[6]; tails = keep[7]; untypedOpen = keep[8]; rounded = keep[9];
                 int bad = faults - before, good = matched - was;
                 faults = before; matched = was;
                 if (!best || bad < least || (bad == least && good > bestMatched && pointer)) { best = &m; least = bad; bestMatched = good; }
@@ -897,6 +912,7 @@ int StateCompare__Run(const StateTable& table, const char* path, const char* kno
     Image image;
     std::vector<Known> known;
     if (!image.Read(path) || !ReadKnown(knownPath, known)) return -1;
+    bool spread = image.ReadSpread(path);
     dl_iterate_phdr(FindProgram, 0);
     const StateVariable* runtime = table.Find("gRuntimeInfo");
     if (!runtime) { fprintf(stderr, "The table of classes has no gRuntimeInfo.\n"); return -1; }
@@ -933,7 +949,8 @@ int StateCompare__Run(const StateTable& table, const char* path, const char* kno
     int reached, all;
     U64 bytesReached, bytes;
     walk.Coverage(reached, all, bytesReached, bytes);
-    printf("%s: %llu numbers and %llu pointers in %zu objects; %llu equal, %llu close, %u differ with a name, %u without\n", when.c_str(), walk.values, walk.pointers, walk.Regions(), walk.equal, walk.close, named, open);
+    printf("%s: %llu numbers and %llu pointers in %zu objects; %llu equal, %llu close, %s, %u differ with a name, %u without\n", when.c_str(), walk.values, walk.pointers, walk.Regions(), walk.equal, walk.close,
+        spread ? Text("%llu within the spread of rounding", (unsigned long long)walk.rounded).c_str() : "no spread of rounding for this image", named, open);
     printf("  %d chunks of the disc (%d without a partner, %d parts freed here), %llu cells, %llu texts, %llu functions; %d of %d blocks, %.1f of %.1f MB reached; %llu pointers to freed memory, %llu to things of unknown type, %llu values never set here\n",
         walk.chunks, walk.lostChunks, walk.freedChunks, walk.cells, walk.texts, walk.functions, reached, all, bytesReached / 1e6, bytes / 1e6, walk.stale, walk.untypedOpen, walk.unset);
     for (const Known& k : known) if (k.used) printf("  named\t%d\t%s\t%s\t%s\n", k.used, k.key.c_str(), k.line.c_str(), k.reason.c_str());

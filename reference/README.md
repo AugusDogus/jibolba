@@ -5,6 +5,7 @@ The translated app (`runtime/`, commit c9913f4) with `reference.patch`: the cons
 | In `$REF` | |
 |---|---|
 | `runs/TAPE/` | the results, **ready to use**: logs, sound and memory images of each tape |
+| `unfused/runs/TAPE/` | the same with the rounding of the port, see "Rounding"; what `tests/scripts` and `tests/state` compare with |
 | `tapes/TAPE.t2rec` | the input, 18 bytes for each retrace (format: `runtime/src/replay.h`, `T2REC2`) |
 | `bin/` | the program, its tables, `main.dol` and a link to the disc image |
 | `port/` | the frozen clone |
@@ -13,6 +14,7 @@ The translated app (`runtime/`, commit c9913f4) with `reference.patch`: the cons
 ```sh
 ./build.sh                  # makes $REF from nothing (3 minutes); REF, TAK2_ISO, TAK2_LINUX choose the places
 ./run.sh [TAPE...]          # plays tapes into $REF/runs; -o DIR another place, -r records them anew from tapes.txt
+./unfused.sh [TAPE...]      # after run.sh: plays them with the rounding of the port into $REF/unfused (7 minutes)
 ./check.sh [TAPE...]        # plays them again and compares every file with $REF/runs; 0 if all are equal
 ./play.sh OUT --replay T.t2rec --frames N --ref-dumps 4000,loaded:ST1D1 [--goto-level LEVEL RETRACE] [--wav F]     # one run of your own
 ./shots.sh OUT F1,F2 [...]  # pictures of a run at these retraces, in a headless compositor; for looking only
@@ -73,6 +75,18 @@ Members of classes: `dw.py` and `walk.py` in `realport/oracle` read them from Pr
 8. **Answers**: CARDProbe 0, CARDProbeEx -3; date 11 October 2004, 12:34:56, a Monday (day 284 counted from 0); OSGetSoundMode 1; OSGetConsoleType 0x10000002; DVDGetDriveStatus 0; ARGetBaseAddress 0x4000, ARGetSize 0x1000000; arena 0x80417500 to 0x81700000; VIGetTvFormat, OSGetResetButtonState, PADReset 0; PADRead 1.
 9. **Movies** are not shown: FmvQueue::PlayNext and PlayNextIdle set their `done` to 1 and return 0. At each retrace, with the state line, `gGame->idleTime` is set to 0, so the title starts none by itself.
 10. **The warp** at its retrace, outside the threads: `level = CGameMgr__FindLevel(gGame, name)`, `SaveGame__CancelRestore(gGame->saveGame, level)`, `CWorld__StartVolumeFade(gWorld, 0.75, 1)`, `CWorld__ChangeLevel(gWorld, level, 0)`.
+
+## Rounding
+
+The console has one instruction for a product with a sum (`fmadds` and its relatives) and rounds once. The port rounds the product and then the sum, because not every processor has such an instruction. One last digit of difference is enough to let a run part after some time: in `newgame` Tak's speed differs from retrace 2688 on, and at 3196 a script gets 17 instead of 18 for a picture of an animation.
+
+In `ST1RR2` the first bit differs in the first step of the level, retrace 1572 (`FloatingBody::Step`, `Cross(ownForward, back)`, 0x800DBBC4), the river makes it larger, and in retrace 2300 the kayak bounces off a wall once on the console and twice here.
+
+`TAK2_ROUNDING=unfused` lets the reference round these instructions twice, too; nothing else changes. `unfused.sh` plays all tapes that way. The port then makes the same script calls as the console's program, with the same random numbers and clock, to the end of eight tapes. In `newgame`, `ST1D1`, `ST1N1` and `ST2RAA` Tak's place has the same bits in every retrace. `ST1RR2` parts at 2449 for another reason: `AvatarModeRoam` begins on surface 0 in the port and on none on the console. With that put right it goes on to 3767, where he touches a wall in the river and the last digit decides how.
+
+`TAK2_ROUNDING=SEED:RETRACE` also makes each result of single precision that is not exact go up or down at random from that retrace on. So one can see whether a difference may come from the last digit: such runs then differ by as much. In `ST1RR2` with `SEED:3690` six of six runs leave the way of the unfused run at 3767, by 0.08 to 1.6. `unfused.sh` makes five of them for each image that `tests/state` compares, and `spread.py` writes next to the image how far each decimal went.
+
+What is left between the port and the unfused runs is the order of sums and products: the console's compiler was allowed to change it (`-ffast-math`).
 
 ## Not there
 

@@ -146,43 +146,5 @@ OctreeCell.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr::po
 TriangleHit.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool): what lies there now
 TriangleCells.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool): what lies there now
 RayHit.pair	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool): what lies there now
-GroundShadow.up.*	number<0.25	ST1D1/*,ST2RAA/*	rounding: the ray goes down through a corner of several triangles, and the last digit decides which one is hit. Checked for the five in ST2RAA
-Instance.mtx.m[]	number<0.25	ST1D1/*,ST2RAA/*	rounding: the ray goes down through a corner of several triangles, and the last digit decides which one is hit. Checked for the five in ST2RAA
-ActorLight.floorColor	*	ST2RAA/*	rounding: the colour of that triangle
-CRope.attachPositions[][].*	*	ST1D1/*,ST2RAA/*	rounding: a rope that is too short for its two ends has no curve, and the last digit decides whether MathUtil__FindRootSecant gives up (CRope__LayOutAttached). There it did not
-ChainLink.pos.*	*	ST1D1/*,ST2RAA/*	rounding: a rope that is too short for its two ends has no curve, and the last digit decides whether MathUtil__FindRootSecant gives up (CRope__LayOutAttached). There it did not
-ChainNode.*	*	ST1D1/*,ST2RAA/*	rounding: a rope that is too short for its two ends has no curve, and the last digit decides whether MathUtil__FindRootSecant gives up (CRope__LayOutAttached). There it did not
-Bone.local.m[]	*	ST1D1/*,ST2RAA/*	rounding: a rope that is too short for its two ends has no curve, and the last digit decides whether MathUtil__FindRootSecant gives up (CRope__LayOutAttached). There it did not
-Bone.world.m[]	*	ST1D1/*,ST2RAA/*	rounding: a rope that is too short for its two ends has no curve, and the last digit decides whether MathUtil__FindRootSecant gives up (CRope__LayOutAttached). There it did not
-ChainNode.vel.*	number<0.35	*	rounding: a velocity is the small difference of two places
-ClothVertex.vel.*	number<0.35	*	rounding: a velocity is the small difference of two places
-SoundListener.vel.*	number<0.35	*	rounding: a velocity is the small difference of two places
-SoundListener.speed	number<0.35	*	rounding: the length of that velocity
-CActor.angVel.*	number<0.35	*	rounding: a velocity is the small difference of two places
-ClothVertex.next.*	number<0.25	ST2MJINT/*	rounding: a curtain that is still swinging; at 3000 it hangs in the same place again
-Instance.box.*	number<0.06	ST2MJINT/*	rounding: the box around that curtain
-Instance.center.*	number<0.06	ST2MJINT/*	rounding: the box around that curtain
-Instance.radius	number<0.06	ST2MJINT/*	rounding: the box around that curtain
-SecondaryModel.box.*	number<0.06	ST2MJINT/*	rounding: the box around that curtain
-ChainNode.*	number<0.08	*	rounding: swinging hair and feathers, and the bones that follow them
-ChainLink.pos.*	number<0.08	*	rounding: swinging hair and feathers, and the bones that follow them
-BoneChain.bounds.*	number<0.08	*	rounding: swinging hair and feathers, and the bones that follow them
-DynamicBoneChain.windSpeed	number<0.08	*	rounding: swinging hair and feathers, and the bones that follow them
-Bone.local.m[]	number<0.25	ST1N1/*,ST2RAA/*	rounding: the bones at the tips of swinging hair and feathers
-Bone.world.m[]	number<0.25	ST1N1/*,ST2RAA/*	rounding: the bones at the tips of swinging hair and feathers
 TerrainTriangle[].stamp	*	ST2RAA/f3000	the number of the last search that met the triangle: the count of searches is another one by then
-AvatarWeapons.target.*	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
-CCameraMgr.view.m[]	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
-DynamicBoneChain.boxInverse.m[]	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
-Frustum.skyBounds.*	number<3	ST1N1/f3000	rounding: the same angle of the camera, 2,400 units away
-Frustum.*	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
-gViewMatrix.m[]	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
-MatrixStack.base[][].m[]	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
-AvatarModeRoam.forwardSpeed	number<0.01	ST1N1/f3000	rounding: Tak goes a hair faster
-AvatarModeRoam.localMove.*	number<0.01	ST1N1/f3000	rounding: Tak goes a hair faster
-CActor.vel.*	number<0.01	ST1N1/f3000	rounding: Tak goes a hair faster
-CAvatar.stepVel.*	number<0.01	ST1N1/f3000	rounding: Tak goes a hair faster
-FollowCamera.targetSpeed	number<0.01	ST1N1/f3000	rounding: the camera follows Tak a hair apart
-ActorLight.intensityReached	*	ST2RAA/f3000	rounding: the light on an actor arrives one picture earlier or later
-ActorLight.targetReached	*	ST2RAA/f3000	rounding: the light on an actor arrives one picture earlier or later
 Particle.color	bytes	ST1RR2/f2000	rounding: red is one step of 255 apart
