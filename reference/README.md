@@ -19,6 +19,8 @@ The translated app (`runtime/`, commit c9913f4) with `reference.patch`: the cons
 ```
 All nine tapes take 40 s with 5 at a time. Run heavy ones through `ncap`.
 
+After a change of the reference make it in a second folder first (`REF=...`, for all scripts and for the checks), and bring up to date what the tests know of its runs: `kNotBegun` in `tests/scripts/script_run.cpp`, `tests/scripts/reached.txt`, `tests/state/known_differences.txt`, `same` in `tools/check`.
+
 ## Tapes
 
 `tapes.txt` has the presses, warps and images. No memory card, no movies, stereo, one controller. A warp is not on the tape: the host does it at that retrace (below).
@@ -26,10 +28,10 @@ All nine tapes take 40 s with 5 at a time. Run heavy ones through `ncap`.
 | Tape | Retraces | What happens |
 |---|---:|---|
 | `boot` | 1600 | legal text, "No Memory Card found", continue without save, title from 624, nothing pressed there |
-| `menu` | 3400 | title, main menu, load game and back, extras, options with two changed settings, Dinky Games: d_Tmpl starts at 2600 |
-| `newgame` | 6000 | title, main menu, New Adventure, ST1N1 starts at 1262; Tak obeys from 2061 |
-| `ST1D1` `ST1N1` `ST1RR2` `ST2RAA` | 6000 | the same way, warp at 1500, the level starts at 1572; Tak obeys from 2303, 2067, 1631, 2243 |
-| `ST2MJINT` `DRMFORT` | 8000 | the same; long cutscenes first, Tak obeys from 4837 and 4031 |
+| `menu` | 3400 | title, main menu, load game and back, extras, options with two changed settings, Dinky Games: d_Tmpl starts at 2602 |
+| `newgame` | 6000 | title, main menu, New Adventure, ST1N1 starts at 1260; Tak obeys from 2061 |
+| `ST1D1` `ST1N1` `ST1RR2` `ST2RAA` | 6000 | the same way, warp at 1500, the level starts at 1572; Tak obeys from 2297, 2373, 1631, 2237 |
+| `ST2MJINT` `DRMFORT` | 8000 | the same; long cutscenes first, Tak obeys from 4833 and 4027 |
 
 From retrace 1600 on the input is random (stick, all buttons, START every 700). That it moves Tak was seen by runs with other random input: from the retraces above on he is elsewhere. In what is left of the tape he goes 180 (`ST1N1`) to 930 units (`ST1RR2`).
 

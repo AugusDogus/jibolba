@@ -114,8 +114,9 @@ void OnEvent(const std::string& what, const std::string& argument)
 
 // CEnemy::Setup reads the enemy's state and phase before anything has set them (enemy_hits.cpp, CEnemy__SetState). The port gives it 0. On the console
 // it is what the memory held before, and with state 0 and another phase the enemy does not begin. Only these have met with it on the tapes; their memory
-// held an address or a decimal.
-const struct { const char* tape; int serial; } kNotBegun[] = { { "ST1D1", 300 }, { "ST2RAA", 336 }, { "ST2RAA", 338 }, { "ST2RAA", 343 }, { "ST2RAA", 344 }, { "ST2RAA", 352 }, { "ST2RAA", 361 }, { "ST2RAA", 377 } };
+// held an address or a decimal. tests/state/check.sh finds them in the memory images and prints them ("enemies do not begin at once"): after a new recording of
+// the reference bring this list up to date.
+const struct { const char* tape; int serial; } kNotBegun[] = { { "ST1D1", 300 }, { "ST2RAA", 336 }, { "ST2RAA", 338 }, { "ST2RAA", 343 }, { "ST2RAA", 344 }, { "ST2RAA", 352 }, { "ST2RAA", 361 }, { "ST2RAA", 370 }, { "ST2RAA", 377 } };
 
 [[noreturn]] void End()
 {

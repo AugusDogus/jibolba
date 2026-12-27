@@ -65,7 +65,7 @@ index d12a17f..1e1e4b3 100644
      if (wavf) {   // RIFF header for 32 kHz stereo s16 (little-endian host)
          unsigned char h[44] = {'R','I','F','F',0,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,1,0,2,0,0x00,0x7D,0,0,0,0xF4,1,0,4,0,16,0,'d','a','t','a'};
 diff --git a/runtime/src/os_hle.cpp b/runtime/src/os_hle.cpp
-index ecd007d..7948ca0 100644
+index ecd007d..0e6cb81 100644
 --- a/runtime/src/os_hle.cpp
 +++ b/runtime/src/os_hle.cpp
 @@ -2,7 +2,7 @@
@@ -168,7 +168,22 @@ index ecd007d..7948ca0 100644
          for (int k = 0; k < 10; k++) mem_.wr32(e.r[5] + 4 * k, (u32)f[k]);
          return NONE; };
      S["OSReport"] = [this, R](Cpu& e) { report(mem_.cstr(e.r[3]), 4); return R(0); };
-@@ -426,9 +431,10 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
+@@ -399,12 +404,8 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
+     S["OSEnableInterrupts"] = [this, R](Cpu&) { bool p = ints_; ints_ = true; return R(p ? 1 : 0); };
+     S["OSRestoreInterrupts"] = [this, R](Cpu& e) { bool p = ints_; ints_ = e.r[3] != 0; return R(p ? 1 : 0); };
+     S["VIWaitForRetrace"] = [this, R](Cpu&) { ints_ = true;   // a thread that waits for the retrace has interrupts on
+-        Thread* cur = cur_;
+-        cur->state = VI; vi_waiters_.push_back(cur);
+-        bool others = false;
+-        for (auto& t : threads_) if (t->state == READY) { others = true; break; }
+-        if (others) block_current();
+-        else { vb_direct_ = true; vblank(); vb_direct_ = false; cur->state = RUNNING; }
++        cur_->state = VI; vi_waiters_.push_back(cur_);
++        block_current();   // also if no other thread is ready: the retrace may wake one of higher priority, which then goes first
+         return R(0);
+     };
+     S["VISetPostRetraceCallback"] = [this, R](Cpu& e) { u32 old = post_cb_; post_cb_ = e.r[3]; return R(old); };
+@@ -426,9 +427,10 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
          if (aram_.empty()) aram_.assign(16u << 20, 0);
          u32 type = e.r[3], mm = e.r[4], ar = e.r[5], len = e.r[6];
          if ((u64)ar + len > aram_.size()) throw Halt("ARStartDMA out of range");
@@ -180,7 +195,7 @@ index ecd007d..7948ca0 100644
          return R(0);
      };
      // the game sizes its ARAM allocator from these (0x80261650); the reference stubs return 0, which empties its eviction lists
-@@ -450,16 +456,17 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
+@@ -450,16 +452,17 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
          if (it != fileinfo_.end() && disc_) {
              int ent = it->second; u32 size = disc_->ents()[ent].b;
              dtk_.reader = [this, ent](uint32_t o, uint32_t n) { return disc_->read(ent, o, n); };
@@ -202,7 +217,7 @@ index ecd007d..7948ca0 100644
      S["AISetStreamPlayState"] = [this, R](Cpu& e) { dtk_.playing = e.r[3] != 0; if (getenv("TAK2_DTKDBG")) fprintf(stderr, "[dtk] play state %u (frame %d)\n", e.r[3], frames_); return R(0); };
      S["AISetStreamVolLeft"] = [this, R](Cpu& e) { { static const bool vl = getenv("TAK2_DTKVOL") != nullptr; if (vl && (int)(e.r[3] & 255) != dtk_.vol_l) fprintf(stderr, "[dtkvol] f%d ax %llu L %d -> %u\n", frames_, (unsigned long long)audio_ticks, dtk_.vol_l, e.r[3] & 255); } dtk_.vol_l = (int)(e.r[3] & 255); return R(0); };   // TAK2_DTKVOL: log volume changes
      S["AISetStreamVolRight"] = [this, R](Cpu& e) { dtk_.vol_r = (int)(e.r[3] & 255); return R(0); };
-@@ -486,6 +493,9 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
+@@ -486,6 +489,9 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
          } else if (mail == 0xBABE0180u) dsp_expect_cl_ = true;
          return R(0);
      };
@@ -212,7 +227,7 @@ index ecd007d..7948ca0 100644
      S["ARGetDMAStatus"] = [R](Cpu&) { return R(0); };
      S["OSCreateAlarm"] = [this, R](Cpu& e) { mem_.wr32(e.r[3], 0); mem_.wr32(e.r[3] + 4, 0); alarms_.erase(e.r[3]); return R(0); };
      S["OSCancelAlarm"] = [this, R](Cpu& e) { alarms_.erase(e.r[3]); return R(0); };
-@@ -521,7 +531,7 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
+@@ -521,7 +527,7 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
          if (ent < 0) return R(0);
          const auto& d = disc_->ents()[ent];
          mem_.wr32(fi + 0x0c, 0); mem_.wr32(fi + 0x30, d.a); mem_.wr32(fi + 0x34, d.b); mem_.wr32(fi + 0x38, 0);
@@ -221,7 +236,7 @@ index ecd007d..7948ca0 100644
          return R(1);
      };
      S["DVDClose"] = [R](Cpu&) { return R(1); };
-@@ -535,14 +545,14 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
+@@ -535,14 +541,14 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
          if (!ok || disc_->ents()[ent].dir) return R(0);
          const auto& d = disc_->ents()[ent];
          mem_.wr32(fi + 0x0c, 0); mem_.wr32(fi + 0x30, d.a); mem_.wr32(fi + 0x34, d.b); mem_.wr32(fi + 0x38, 0);
@@ -238,7 +253,7 @@ index ecd007d..7948ca0 100644
          return R(1);
      };
      S["DVDReadPrio"] = [this, R](Cpu& e) { return R((u32)do_read(e.r[3], e.r[4], e.r[5], (s32)e.r[6])); };
-@@ -553,6 +563,7 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
+@@ -553,6 +559,7 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
      auto cancel = [this, R](Cpu& e, u32 ret) {
          u32 fi = e.r[3];
          if (getenv("TAK2_DVDDBG")) { fprintf(stderr, "[dvd] cancel fi %08X pending %zu:", fi, pending_cbs_.size()); for (auto& p : pending_cbs_) fprintf(stderr, " %08X(cb %08X)", p.fi, p.cb); fprintf(stderr, "\n"); }
@@ -246,7 +261,7 @@ index ecd007d..7948ca0 100644
          if (opt.dvd_delay) for (auto it = pending_cbs_.begin(); it != pending_cbs_.end();) {
              if (it->fi == fi) { PendingCb p = *it; it = pending_cbs_.erase(it); bool sv = in_cb_; in_cb_ = true; cpu_.call_func(p.cb, {(u32)-3, p.fi}); in_cb_ = sv; } else ++it;
          }
-@@ -561,15 +572,22 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
+@@ -561,15 +568,22 @@ void OsHle::install(const std::map<u32, std::string>& stubs) {
      S["DVDCancel"] = [cancel](Cpu& e) { return cancel(e, 0); };
      S["DVDCancelAsync"] = [cancel](Cpu& e) { return cancel(e, 1); };
  
@@ -272,7 +287,7 @@ index ecd007d..7948ca0 100644
              if (pending_switch_ && !e.switch_pending) {
                  if (ret.set) e.r[3] = ret.value;
                  Thread* t = pending_switch_; pending_switch_ = nullptr;
-@@ -642,7 +660,7 @@ void OsHle::shutdown() {
+@@ -642,7 +656,7 @@ void OsHle::shutdown() {
  // caller) or inside block_current() (the scheduler then picks the next thread). dump() stores what is needed to finish that step in a fresh process.
  void OsHle::dump(BinW& w) {
      auto idx = [&](const Thread* t) { for (size_t i = 0; i < threads_.size(); i++) if (threads_[i].get() == t) return (int)i; return -1; };
@@ -281,7 +296,7 @@ index ecd007d..7948ca0 100644
      w.u32(retry_set_); w.u32(retry_pc_); w.u32(entry_pc_); w.u32(ai_addr_); w.u32(ai_len_); w.u32(dsp_task_); w.u32(dsp_mail_); w.u32(ai_running_); w.u32(dsp_expect_cl_); w.f64(ai_acc_);
      w.u32(drawsync_); w.u32(sync_reads_); w.u32(sync_pending_); w.u32(sync_pending_val_); w.u32(vb_direct_); w.u32((u32)idx(cur_));
      w.u32((u32)threads_.size());
-@@ -679,7 +697,7 @@ bool OsHle::check(BinR& r) {
+@@ -679,7 +693,7 @@ bool OsHle::check(BinR& r) {
  
  bool OsHle::load(BinR& r) {
      if (r.u32() != 0x4F534831) return false;

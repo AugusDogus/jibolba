@@ -117,6 +117,7 @@ AvatarTrickTracker.labelTime	*	*	set to 0 on the host; the console does not set 
 CRigidBody.energyLoss	*	*	set to 0 on the host; the console does not set it before it is needed
 CPowerCannon.gunnerVelocity.*	*	*	set to 0 on the host; the console does not set it at all
 DinkyTemple.*	*	*	set to 0 on the host; the console does not set it before it is needed
+UiAnimator.unk_11	*	*	never set, and never read: what the memory held
 MoverNavigator.unk_58	*	*	never set in this object: leftover of the memory or the stack from which it was copied
 AnimMixerEntry.handle[]	*	*	never set in this object: leftover of the memory or the stack from which it was copied
 ModelBoneChain.colliders	*	*	never set in this object: leftover of the memory or the stack from which it was copied
@@ -156,11 +157,15 @@ TerrainTriangle[].stamp	*	ST2RAA/f3000	the number of the last search that met th
 AvatarWeapons.target.*	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
 CCameraMgr.view.m[]	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
 DynamicBoneChain.boxInverse.m[]	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
-FollowCamera.angles.*	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
-FollowCamera.heading	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
 Frustum.skyBounds.*	number<3	ST1N1/f3000	rounding: the same angle of the camera, 2,400 units away
 Frustum.*	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
 gViewMatrix.m[]	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
 MatrixStack.base[][].m[]	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
+AvatarModeRoam.forwardSpeed	number<0.01	ST1N1/f3000	rounding: Tak goes a hair faster
+AvatarModeRoam.localMove.*	number<0.01	ST1N1/f3000	rounding: Tak goes a hair faster
+CActor.vel.*	number<0.01	ST1N1/f3000	rounding: Tak goes a hair faster
+CAvatar.stepVel.*	number<0.01	ST1N1/f3000	rounding: Tak goes a hair faster
+FollowCamera.targetSpeed	number<0.01	ST1N1/f3000	rounding: the camera follows Tak a hair apart
 ActorLight.intensityReached	*	ST2RAA/f3000	rounding: the light on an actor arrives one picture earlier or later
 ActorLight.targetReached	*	ST2RAA/f3000	rounding: the light on an actor arrives one picture earlier or later
+Particle.color	bytes	ST1RR2/f2000	rounding: red is one step of 255 apart

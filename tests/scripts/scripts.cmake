@@ -7,7 +7,7 @@ if(NOT Python3_FOUND)
   message(STATUS "Without Python 3 the target script_run is not there.")
   return()
 endif()
-execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/hooks.py ${TAK2_DIR} ${CMAKE_SOURCE_DIR} ${SCRIPT_HOOKS}
+execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/hooks.py ${TAK2_DIR} ${SCRIPT_HOOKS}
   OUTPUT_VARIABLE hooked OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE failed)
 string(REPLACE "\n" ";" hooked "${hooked}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${hooked})
@@ -23,9 +23,9 @@ get_target_property(options game_units COMPILE_OPTIONS)
 target_compile_definitions(game_units_logged PRIVATE ${definitions})
 target_compile_options(game_units_logged PRIVATE ${options})
 
-# Linked like level_run, but for the units and for the threads.
+# Linked like level_run, but for the units.
 add_executable(script_run EXCLUDE_FROM_ALL tests/scripts/script_run.cpp tests/scripts/script_log.cpp tests/scripts/silent_voices.cpp tests/scripts/call_counts.cpp
-  ${SCRIPT_HOOKS}/sdk/os_thread.cpp "$<FILTER:$<TARGET_OBJECTS:port>,EXCLUDE,os_thread>")
+  $<TARGET_OBJECTS:port>)
 foreach(property INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
   get_target_property(value port ${property})
   set_property(TARGET script_run PROPERTY ${property} "${value}")

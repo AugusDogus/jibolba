@@ -133,7 +133,11 @@ int main(int argc, char** argv)
     if (!error.empty() || sPads.records.empty()) Fail(error.empty() ? "the tape is empty" : error);
     if (!sTable.Read(places[3].c_str())) _exit(2);
     if (!sWarpLevel.empty()) ReadNotBegun(sRun + "/dumps/loaded_" + sWarpLevel + ".mem");
-    if (!sNotBegun.empty()) printf("%zu enemies do not begin at once, because the console's memory held something else in their state\n", sNotBegun.size());
+    if (!sNotBegun.empty()) {
+        std::string serials;
+        for (int serial : sNotBegun) serials += " " + std::to_string(serial);
+        printf("%zu enemies do not begin at once, because the console's memory held something else in their state:%s\n", sNotBegun.size(), serials.c_str());
+    }
     Pad__Play(&sPads);
     Disc__Open(places[0].c_str());
     StateCompare__Watch();
