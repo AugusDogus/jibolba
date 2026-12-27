@@ -156,24 +156,29 @@ void DinkyGames__ShowTime(ts_Actor* ts, int thread) {
     ts_PushInt(ts, thread, (int)(ScriptBits)new DinkyTime(centered));
 }
 
-void DinkyGames__GetTime(ts_Actor* ts, int thread) {
-    DinkyTimer* timer = (DinkyTimer*)ts_PopInt(ts, thread);
 #if __GNUC__ >= 3
-    if (!timer) {       // see DinkyGames__StopTimer
-        ts_PushFloat(ts, thread, 0.0f);
-        return;
-    }
-#endif
-    ts_PushFloat(ts, thread, timer->GetTime());
+// The script of a race stops its timer when Tak dies: also during the countdown, when there is none yet, and behind the finish, when it is deleted. The
+// console calls functions of address 0 and of freed memory. Here a timer has to be on the display.
+static DinkyTimer* PopTimer(ts_Actor* ts, int thread) {
+    DinkyTimer* timer = (DinkyTimer*)ts_PopInt(ts, thread);
+    for (int i = 0; i < 10; i++)
+        if (timer && gDinkyHudElements[i] == timer) return timer;
+    return 0;
 }
-
-#if __GNUC__ >= 3
-// The script of a race stops its timer when Tak dies, also during the countdown, when there is none yet. The console calls a function of address 0.
+void DinkyGames__GetTime(ts_Actor* ts, int thread) {
+    DinkyTimer* timer = PopTimer(ts, thread);
+    ts_PushFloat(ts, thread, timer ? timer->GetTime() : 0.0f);
+}
 void DinkyGames__StopTimer(ts_Actor* ts, int thread) {
-    DinkyTimer* timer = (DinkyTimer*)ts_PopInt(ts, thread);
+    DinkyTimer* timer = PopTimer(ts, thread);
     if (timer) timer->Stop();
 }
 #else
+void DinkyGames__GetTime(ts_Actor* ts, int thread) {
+    DinkyTimer* timer = (DinkyTimer*)ts_PopInt(ts, thread);
+    ts_PushFloat(ts, thread, timer->GetTime());
+}
+
 void DinkyGames__StopTimer(ts_Actor* ts, int thread) { ((DinkyTimer*)ts_PopInt(ts, thread))->Stop(); }
 #endif
 

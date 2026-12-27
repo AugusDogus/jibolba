@@ -39,6 +39,14 @@ AvatarBoardState::AvatarBoardState(CAvatar* avatar, AvatarModeBoard* mode)
     sounds[BOARD_LOOP_WIND2] = 0;
     sounds[BOARD_LOOP_TURBO] = 0;
     justBegan = 0;
+#if __GNUC__ >= 3
+    // Read before the first landing, turn and boost; the console has old memory there.
+    canFlip = 0;
+    flipped = 0;
+    soundTimer = 0.0f;
+    boostStrength = 0.0f;
+    boostTime = 0.0f;
+#endif
     pathCameraSeen = 1;
     AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_BoardJumpLaunch, "BoardJumpLaunch", this, 0);
     AvatarRegisterScriptMethod(this->avatar, onBoardWallSplatFreeze.Set(this, &AvatarBoardState::BoardWallSplatFreeze),

@@ -25,8 +25,9 @@ CActor::CActor(const TypeId& id) : CStageEntity(id) { CActor__Construct(this); }
 extern "C" void Audio__ClearSourcesIn(CSoundMgr* self, const void* from, const void* to);
 extern "C" int Cast__Has(CActorMgr* self, const CActor* actor);
 
-// The lists of what is near the avatars are made once in a frame. Between two of them the console finds deleted actors there.
-static void LeaveNearbyLists(const CActor* actor)
+// Lets the avatars forget an actor that is deleted: their lists of what is near are made once in a frame, and nobody tells them that the actor at
+// the end of the tether has gone. The console reads the freed memory.
+static void LeaveAvatars(const CActor* actor)
 {
     if (!gWorld || !gActorMgr) return;
     for (U32 i = 0; i < gWorld->numPlayers; i++) {
@@ -36,6 +37,7 @@ static void LeaveNearbyLists(const CActor* actor)
         for (int k = 0; k < avatar->nearby.count; k++)
             if (avatar->nearby[k] != actor) avatar->nearby[kept++] = avatar->nearby[k];
         avatar->nearby.count = kept;
+        if (avatar->tetherTarget == actor) avatar->tetherTarget = 0;
     }
 }
 #endif
@@ -44,7 +46,7 @@ CActor::~CActor()
 {
 #if __GNUC__ >= 3
     Audio__ClearSourcesIn(gSound, this, this + 1);
-    LeaveNearbyLists(this);
+    LeaveAvatars(this);
 #endif
     if (chains) BoneChainSet__Destroy(chains, 3);
     AnimMixer__Destroy(ts->mixer);

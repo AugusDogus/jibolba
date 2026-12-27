@@ -94,6 +94,9 @@ AvatarTrickTracker::AvatarTrickTracker(AvatarBoardState* owner)
     current = 0;
     holds = 0;
     speed = 1.0f;
+#if __GNUC__ >= 3
+    labelTime = 0.0f;       // counts from here to the first label; the console begins with old memory
+#endif
     angles.x = 0.0f;
     angles.y = 0.0f;
     angles.z = 0.0f;
