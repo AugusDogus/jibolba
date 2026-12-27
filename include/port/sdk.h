@@ -49,8 +49,10 @@ void VIInit();
 void VISetNextFrameBuffer(void* buffer);
 // GXSetArray with the length of the data in bytes, for SET_ARRAY.
 void Gx__SetArray(int attr, const void* data, unsigned size, int stride);
-// GXCallDisplayList for the many small lists of models: the thread that reads the commands is not woken for each of them.
-void Gx__CallList(const void* list, unsigned size);
+// SET_ARRAY and GXCallDisplayList for models, whose data never change: a graphics library that can do so keeps them on the graphics card (docs/aurora.md). `content` is
+// another number for each content, or 0. For the lists it also says which ones are drawn one after the other: those with the same number.
+void Gx__SetModelArray(int attr, const void* data, unsigned size, int stride, unsigned content);
+void Gx__CallModelList(const void* list, unsigned size, unsigned content);
 // Clears a rectangle of the picture, like GXCopyDisp with its last argument, but without a copy: the colour, the depth or both.
 void Gx__Clear(int left, int top, int width, int height, int color, int depth, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
 void GXEnd();

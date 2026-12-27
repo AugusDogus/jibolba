@@ -184,6 +184,10 @@ extern "C" void ClothDef__Fixup(ClothDef* cloth, DatabaseTable* materials, Datab
 // textures with the flags 4 and 0x10 as parts of the model.
 extern "C" void Model__Fixup(Model* model, DatabaseTable* materials, DatabaseTable* levelMaterials)
 {
+#if __GNUC__ >= 3
+    static U32 sContents = 0;
+    model->content = ++sContents;
+#endif
     model->unk_5C = 0;
     model->unk_58 = 0;
     model->textures = TextureMgr__GetCurrentSet();

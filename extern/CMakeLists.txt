@@ -1,10 +1,24 @@
-# Aurora (GX, VI, PAD, CARD on WebGPU): https://github.com/encounter/aurora, a fixed commit without any change to its sources. What the port needs otherwise is
-# below, and docs/aurora.md says what Aurora could offer in its place.
+# Aurora (GX, VI, PAD, CARD on WebGPU): https://github.com/encounter/aurora, a fixed commit without any change to its sources, unless JIBOLBA_FAST_AURORA asks for one. What
+# the port needs otherwise is below, and docs/aurora.md says what Aurora could offer in its place.
 set(AURORA_REV f77492f74b0a81895511220bafa6bdc7e8bb9734)
 set(AURORA_SHA256 516201035e9ba621f4e363461e0f85f5d212100d8f17061aef2d0f1cc76e4c7d)
+option(JIBOLBA_FAST_AURORA "Change Aurora with 0004 and 0005 of docs/aurora: no long stops when something is drawn for the first time, and half the work for a picture (docs/aurora.md)" OFF)
 set(AURORA_DIR "" CACHE PATH "Your own checkout of Aurora, used in place of the pinned one")
 if(AURORA_DIR)
   set(aurora ${AURORA_DIR})
+elseif(JIBOLBA_FAST_AURORA)
+  file(GLOB patches CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/docs/aurora/000[45]-*.patch)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+  set(JIBOLBA_DEPENDENCY_KEY "")
+  foreach(patch IN LISTS patches)
+    file(SHA256 ${patch} sum)
+    string(APPEND JIBOLBA_DEPENDENCY_KEY ${sum})
+  endforeach()
+  find_program(GIT git REQUIRED)
+  # without the ceiling git would look for a repository above the folder and leave everything out that is not in it
+  jibolba_dependency(aurora https://github.com/encounter/aurora/archive/${AURORA_REV}.tar.gz SHA256=${AURORA_SHA256} aurora
+    ${CMAKE_COMMAND} -E env "GIT_CEILING_DIRECTORIES=${JIBOLBA_DEPS}" ${GIT} apply --whitespace=nowarn ${patches})
+  unset(JIBOLBA_DEPENDENCY_KEY)
 else()
   jibolba_dependency(aurora https://github.com/encounter/aurora/archive/${AURORA_REV}.tar.gz SHA256=${AURORA_SHA256} aurora)
 endif()
@@ -48,10 +62,12 @@ if(WIN32)
   jibolba_aurora_for_mingw()
 endif()
 
-# The room for one picture (picture_room.h).
-foreach(target aurora_core aurora_gx)
-  target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/picture_room.h>")
-  target_compile_definitions(${target} PRIVATE AURORA_RESOURCES="${aurora}/lib/gfx/resources.hpp" AURORA_FRAME="${aurora}/lib/gfx/frame.hpp")
-endforeach()
-# The reader of the commands copies a vertex array again each time the game comes back to it. src/sdk/gx_arrays.cpp gives it the copy that is there.
-set_property(SOURCE ${aurora}/lib/gx/command_processor.cpp TARGET_DIRECTORY aurora_gx APPEND PROPERTY COMPILE_DEFINITIONS push_storage=push_storage_once)
+if(NOT EXISTS ${aurora}/lib/gx/static_geometry.hpp)       # the changed one has both
+  # The room for one picture (picture_room.h).
+  foreach(target aurora_core aurora_gx)
+    target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/picture_room.h>")
+    target_compile_definitions(${target} PRIVATE AURORA_RESOURCES="${aurora}/lib/gfx/resources.hpp" AURORA_FRAME="${aurora}/lib/gfx/frame.hpp")
+  endforeach()
+  # The reader of the commands copies a vertex array again each time the game comes back to it. src/sdk/gx_arrays.cpp gives it the copy that is there.
+  set_property(SOURCE ${aurora}/lib/gx/command_processor.cpp TARGET_DIRECTORY aurora_gx APPEND PROPERTY COMPILE_DEFINITIONS push_storage=push_storage_once)
+endif()

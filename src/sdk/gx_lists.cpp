@@ -1,7 +1,22 @@
-// Display lists of models (port/sdk.h).
+// Arrays and display lists of models (port/sdk.h). With the change that docs/aurora.md offers, Aurora keeps them on the graphics card; without it they go there in each picture.
 #include <dolphin/gx.h>
 #include <dolphin/gx/GXAurora.h>
 #include <string.h>
+
+#ifdef GX_AURORA_CALL_STATIC_DL
+extern "C" {
+void Gx__SetModelArray(int attr, const void* data, unsigned size, int stride, unsigned content)
+{
+    if (content) GXSetStaticArray((GXAttr)attr, data, size, (u8)stride, true, content);
+    else GXSetArray((GXAttr)attr, data, size, (u8)stride, true);
+}
+void Gx__CallModelList(const void* list, unsigned size, unsigned content)
+{
+    if (content) GXCallStaticDisplayList(list, size, content);
+    else GXCallDisplayList(list, size);
+}
+}
+#else
 
 // Aurora's stream of commands, in lib/gx/fifo.hpp.
 namespace aurora::gx::fifo {
@@ -21,7 +36,10 @@ unsigned sWaiting;
 }
 
 extern "C" {
-void Gx__CallList(const void* list, unsigned size)
+void Gx__SetModelArray(int attr, const void* data, unsigned size, int stride, unsigned) { GXSetArray((GXAttr)attr, data, size, (u8)stride, true); }
+
+// Many small ones. The thread that reads the commands is not woken for each.
+void Gx__CallModelList(const void* list, unsigned size, unsigned)
 {
     GXFlush();          // only brings the settings before the list into the stream
     if (size <= detail::sBufferCapacity - detail::sBufferSize) {
@@ -35,3 +53,4 @@ void Gx__CallList(const void* list, unsigned size)
     publish();
 }
 }
+#endif

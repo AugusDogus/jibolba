@@ -113,9 +113,12 @@ float View__Dropped1(View* self)
 void RenderSettings__OnReset() {}
 
 #if __GNUC__ >= 3
-#define CALL_BATCH_LIST(batch) Gx__CallList((const char*)(batch) + (batch)->hostList, (batch)->hostListSize)
+#define SET_MODEL_ARRAY(attr, data, size, stride) Gx__SetModelArray(attr, data, size, stride, model->content)
+// shadowed: 1 for the batches that shadows fall on, which are drawn without those between them
+#define CALL_BATCH_LIST(batch, shadowed) Gx__CallModelList((const char*)(batch) + (batch)->hostList, (batch)->hostListSize, model->content ? model->content * 2 + shadowed : 0)
 #else
-#define CALL_BATCH_LIST(batch) GXCallDisplayList((batch)->displayList, (batch)->size)
+#define SET_MODEL_ARRAY(attr, data, size, stride) GXSetArray(attr, data, stride)
+#define CALL_BATCH_LIST(batch, shadowed) GXCallDisplayList((batch)->displayList, (batch)->size)
 #endif
 
 // Draws the batches of a model. A skinned model gets a position, normal and environment matrix for each bone of the
@@ -190,17 +193,23 @@ void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skelet
             SET_ARRAY(GX_TEX_MTX_ARRAY, environment, sizeof(GXMtx), sizeof(GXMtx));
         }
     }
-    SET_ARRAY(GX_VA_POS, model->positions, model->positionCount * sizeof(Vec3f), sizeof(Vec3f));
-    SET_ARRAY(GX_VA_NRM, model->normals, model->normalCount * 3, 3);
-    SET_ARRAY(GX_VA_TEX0, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
-    SET_ARRAY(GX_VA_TEX0 + 1, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
-    SET_ARRAY(GX_VA_TEX0 + 2, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
-    SET_ARRAY(GX_VA_TEX0 + 3, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
-    SET_ARRAY(GX_VA_TEX0 + 4, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
-    SET_ARRAY(GX_VA_TEX0 + 5, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
-    SET_ARRAY(GX_VA_TEX0 + 6, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
-    SET_ARRAY(GX_VA_TEX0 + 7, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
-    SET_ARRAY(GX_VA_CLR0, colors, model->colorCount * (flags & kModelColors32 ? 4 : 2), flags & kModelColors32 ? 4 : 2);
+    SET_MODEL_ARRAY(GX_VA_POS, model->positions, model->positionCount * sizeof(Vec3f), sizeof(Vec3f));
+    SET_MODEL_ARRAY(GX_VA_NRM, model->normals, model->normalCount * 3, 3);
+    SET_MODEL_ARRAY(GX_VA_TEX0, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
+    SET_MODEL_ARRAY(GX_VA_TEX0 + 1, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
+    SET_MODEL_ARRAY(GX_VA_TEX0 + 2, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
+    SET_MODEL_ARRAY(GX_VA_TEX0 + 3, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
+    SET_MODEL_ARRAY(GX_VA_TEX0 + 4, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
+    SET_MODEL_ARRAY(GX_VA_TEX0 + 5, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
+    SET_MODEL_ARRAY(GX_VA_TEX0 + 6, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
+    SET_MODEL_ARRAY(GX_VA_TEX0 + 7, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
+#if __GNUC__ >= 3
+    unsigned colorContent = 0;          // the colours of an instance can also be its own
+    for (U32 i = 0; i < model->colorSetCount; i++) if (colors == model->colorSets[i]) colorContent = model->content;
+    Gx__SetModelArray(GX_VA_CLR0, colors, model->colorCount * (flags & kModelColors32 ? 4 : 2), flags & kModelColors32 ? 4 : 2, colorContent);
+#else
+    GXSetArray(GX_VA_CLR0, colors, flags & kModelColors32 ? 4 : 2);
+#endif
     GXFlush();
     int noDepthWrite = RenderState__Get(kRenderState_DepthWrite) == 0;
     for (ModelBatch* batch = model->batches; batch; batch = batch->next) {
@@ -220,7 +229,7 @@ void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skelet
             unit = TexBind__Bind(stage->texture, unit, i);
         }
         gGfxContext->Load(batch->tev);
-        CALL_BATCH_LIST(batch);
+        CALL_BATCH_LIST(batch, 0);
         CountTriangles(batch);
     }
     if (gSceneMgr.current) gSceneMgr.current->stats.batches += model->batchCount;
@@ -233,13 +242,13 @@ void Model__DrawShadowedBatches(Model* model, Mtx44* mtx)
 {
     MatrixStack__Select(kMatrixStack_Model);
     MatrixStack__Load(mtx);
-    SET_ARRAY(GX_VA_POS, model->positions, model->positionCount * sizeof(Vec3f), sizeof(Vec3f));
-    SET_ARRAY(GX_VA_TEX0, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
+    SET_MODEL_ARRAY(GX_VA_POS, model->positions, model->positionCount * sizeof(Vec3f), sizeof(Vec3f));
+    SET_MODEL_ARRAY(GX_VA_TEX0, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
     GXFlush();
     for (ModelBatch* batch = model->batches; batch; batch = batch->next) {
         if (batch->flags & kBatchReceivesShadow) {
             RenderState__Change(kRenderState_CullMode, batch->flags & kBatchTwoSided ? 2 : 1);
-            CALL_BATCH_LIST(batch);
+            CALL_BATCH_LIST(batch, 1);
             CountTriangles(batch);
         }
     }

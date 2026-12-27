@@ -210,6 +210,9 @@ struct Model {
     S32 colorCount;                 // 0x94: in each set; 256 in the file can stand for any number
     U32 colorSetCount;              // 0x98
     GP(GP(void)) colorSets;         // 0x9C
+#if __GNUC__ >= 3
+    U32 content;                    // another number for each model that is loaded, for Gx__SetModelArray and Gx__CallModelList
+#endif
 
     Sphere& Bounds() { return *(Sphere*)&center; }
 };

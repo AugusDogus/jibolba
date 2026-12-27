@@ -1,0 +1,1969 @@
+Keep geometry that does not change on the graphics card, and waste less in each frame
+
+diff --git a/cmake/aurora_gx.cmake b/cmake/aurora_gx.cmake
+index a4adc13..9a04b29 100644
+--- a/cmake/aurora_gx.cmake
++++ b/cmake/aurora_gx.cmake
+@@ -13,6 +13,7 @@ add_library(aurora_gx STATIC
+         lib/gfx/recording.cpp
+         lib/gfx/render_worker.cpp
+         lib/gfx/resource_cache.cpp
++        lib/gfx/static_data.cpp
+         lib/gfx/dds_io.cpp
+         lib/gfx/tex_copy_conv.cpp
+         lib/gfx/tex_palette_conv.cpp
+@@ -31,6 +32,7 @@ add_library(aurora_gx STATIC
+         lib/gx/readback.cpp
+         lib/gx/shader.cpp
+         lib/gx/shader_info.cpp
++        lib/gx/static_geometry.cpp
+         lib/dolphin/gx/GXBump.cpp
+         lib/dolphin/gx/GXCull.cpp
+         lib/dolphin/gx/GXCpu2Efb.cpp
+diff --git a/include/dolphin/gx/GXAurora.h b/include/dolphin/gx/GXAurora.h
+index 60a64be..4118183 100644
+--- a/include/dolphin/gx/GXAurora.h
++++ b/include/dolphin/gx/GXAurora.h
+@@ -151,6 +151,22 @@ extern "C" {
+  */
+ #define GX_AURORA_CLEAR 0x0052
+ 
++/**
++ * GX_AURORA_LOAD_ARRAYBASE for data that never changes; written by GXSetStaticArray.
++ * The same payload, followed by a u32 content number.
++ */
++#define GX_AURORA_LOAD_STATIC_ARRAYBASE 0x0060
++
++/**
++ * Calls a display list that never changes; written by GXCallStaticDisplayList.
++ *
++ * Command format:
++ *   u64 address
++ *   u32 size
++ *   u32 content
++ */
++#define GX_AURORA_CALL_STATIC_DL 0x0070
++
+ #define GX2_SET_POLYGON_OFFSET 0x1000
+ 
+ /*
+@@ -243,6 +259,15 @@ void GXClear(GXBool color, GXBool alpha, GXBool depth, GXColor clearColor, u32 c
+ void GXClearSubrect(GXBool color, GXBool alpha, GXBool depth, GXColor clearColor, u32 clearZ, u32 left, u32 top,
+                     u32 width, u32 height);
+ 
++/**
++ * Vertex arrays and display lists that stay the same for many frames. Aurora keeps them on the graphics card instead of
++ * copying them for each draw. content is any number but 0 that stands for what is at these addresses; if something else
++ * is put there, it needs another number. The memory has to stay valid until the end of the frame, like that of any array.
++ * With the environment variable AURORA_CHECK_STATIC=1 a change of the content under the same number is a fatal error.
++ */
++void GXSetStaticArray(GXAttr attr, const void* data, u32 size, u8 stride, bool le, u32 content);
++void GXCallStaticDisplayList(const void* list, u32 nbytes, u32 content);
++
+ /*
+  * Asynchronous readback APIs
+  *
+diff --git a/lib/aurora.cpp b/lib/aurora.cpp
+index 0806828..e8b7740 100644
+--- a/lib/aurora.cpp
++++ b/lib/aurora.cpp
+@@ -11,6 +11,7 @@
+ #include "gx/command_processor.hpp"
+ #include "gx/fifo.hpp"
+ #include "gx/gx.hpp"
++#include "gx/static_geometry.hpp"
+ #include "gx/texture.hpp"
+ #include "imgui.hpp"
+ #include "webgpu/gpu.hpp"
+@@ -297,6 +298,7 @@ void end_frame() noexcept {
+   gx::fifo::drain();
+   gx::fifo::end_frame();
+   gx::texture::end_frame();
++  gx::end_static_frame();
+   gfx::finish();
+   imgui::DrawData drawData;
+   if (g_imguiFrame) {
+diff --git a/lib/dolphin/gx/GXDispList.cpp b/lib/dolphin/gx/GXDispList.cpp
+index 5bf9460..3c2e3f6 100644
+--- a/lib/dolphin/gx/GXDispList.cpp
++++ b/lib/dolphin/gx/GXDispList.cpp
+@@ -59,7 +59,21 @@ void GXCallDisplayList(const void* data, u32 nbytes) {
+ 
+   // Write display list contents to the FIFO
+   aurora::gx::fifo::write_data(data, nbytes);
+-  aurora::gx::fifo::publish();
++  aurora::gx::fifo::finish_draw();
++}
++
++void GXCallStaticDisplayList(const void* list, u32 nbytes, u32 content) {
++  if (__gx->dirtyState != 0) {
++    __GXSetDirtyState();
++  }
++  if (*reinterpret_cast<u32*>(&__gx->vNum) != 0) {
++    __GXSendFlushPrim();
++  }
++  GX_WRITE_AURORA(GX_AURORA_CALL_STATIC_DL);
++  GX_WRITE_U64(reinterpret_cast<u64>(list));
++  GX_WRITE_U32(nbytes);
++  GX_WRITE_U32(content);
++  aurora::gx::fifo::finish_draw();
+ }
+ 
+ }
+diff --git a/lib/dolphin/gx/GXFrameBuffer.cpp b/lib/dolphin/gx/GXFrameBuffer.cpp
+index 85c29e7..6ff2d8b 100644
+--- a/lib/dolphin/gx/GXFrameBuffer.cpp
++++ b/lib/dolphin/gx/GXFrameBuffer.cpp
+@@ -82,7 +82,7 @@ void clear_efb(const gfx::ClipRect& logicalRect, bool wholeTarget, bool clearCol
+       static_cast<float>(color.a) / 255.f,
+   };
+   gfx::clear_rect(rect, clearColor, clearAlpha && efb_has_alpha(g_gxState.pixelFmt), clearDepth, clearColorValue,
+-                  clear_depth_value(z));
++                  clear_depth_value(z), efb_has_alpha(g_gxState.pixelFmt));
+ }
+ } // namespace aurora::gx
+ 
+diff --git a/lib/dolphin/gx/GXGeometry.cpp b/lib/dolphin/gx/GXGeometry.cpp
+index fc0e27e..9c6ab51 100644
+--- a/lib/dolphin/gx/GXGeometry.cpp
++++ b/lib/dolphin/gx/GXGeometry.cpp
+@@ -234,6 +234,16 @@ void GXSetArray(GXAttr attr, const void* data, u32 size, u8 stride, bool le) {
+   GX_WRITE_CP_REG(CP_REG_ARRAYSTRIDE_ID | cpIdx, stride);
+ }
+ 
++void GXSetStaticArray(GXAttr attr, const void* data, u32 size, u8 stride, bool le, u32 content) {
++  const u32 cpIdx = (attr == GX_VA_NBT ? GX_VA_NRM : attr) - GX_VA_POS;
++  GX_WRITE_AURORA(GX_AURORA_LOAD_STATIC_ARRAYBASE | cpIdx);
++  GX_WRITE_U64(reinterpret_cast<u64>(data));
++  GX_WRITE_U32(size);
++  GX_WRITE_U8(le ? 1 : 0);
++  GX_WRITE_U32(content);
++  GX_WRITE_CP_REG(CP_REG_ARRAYSTRIDE_ID | cpIdx, stride);
++}
++
+ void GXSetTexCoordGen2(GXTexCoordID dst, GXTexGenType type, GXTexGenSrc src, u32 mtx, GXBool normalize, u32 postMtx) {
+   CHECK(dst >= GX_TEXCOORD0 && dst <= GX_TEXCOORD7, "invalid tex coord {}", underlying(dst));
+ 
+diff --git a/lib/gfx/clear.cpp b/lib/gfx/clear.cpp
+index 8b224f7..c1e2f0b 100644
+--- a/lib/gfx/clear.cpp
++++ b/lib/gfx/clear.cpp
+@@ -1,6 +1,7 @@
+ #include "clear.hpp"
+ 
+ #include "encoding.hpp"
++#include "../gx/pipeline.hpp"
+ #include "../webgpu/gpu.hpp"
+ #include "tracy/Tracy.hpp"
+ 
+@@ -148,5 +149,6 @@ void render(const DrawData& data, const wgpu::RenderPassEncoder& pass, const wgp
+                    data.depth);
+   pass.SetScissorRect(data.rect.x, data.rect.y, data.rect.width, data.rect.height);
+   pass.Draw(3);
++  gx::forget_bound(); // the blend constant is another one now
+ }
+ } // namespace aurora::gfx::clear
+diff --git a/lib/gfx/encoding.cpp b/lib/gfx/encoding.cpp
+index 7f05dc6..cb0c4c1 100644
+--- a/lib/gfx/encoding.cpp
++++ b/lib/gfx/encoding.cpp
+@@ -105,6 +105,14 @@ void execute_encoder_task(wgpu::CommandEncoder& cmd, FramePacket& frame, const E
+   }
+ }
+ 
++// What stays bound for the whole pass. The draws only set what is different from the draw before them.
++void bind_shared(const wgpu::RenderPassEncoder& pass) {
++  pass.SetBindGroup(0, resources().staticBindGroup);
++  pass.SetBindGroup(2, gx::g_emptyTextureBindGroup);
++  pass.SetIndexBuffer(resources().indexBuffer, wgpu::IndexFormat::Uint16);
++  gx::forget_bound();
++}
++
+ void render_pass(const wgpu::RenderPassEncoder& pass, FramePacket& frame, RenderPass& passInfo) {
+   ZoneScoped;
+   g_currentPipeline = nullptr;
+@@ -116,9 +124,7 @@ void render_pass(const wgpu::RenderPassEncoder& pass, FramePacket& frame, Render
+   bool hasViewport = false;
+   bool hasScissor = false;
+ 
+-  // Bind bind group for the whole pass
+-  pass.SetBindGroup(0, resources().staticBindGroup);
+-  pass.SetBindGroup(2, gx::g_emptyTextureBindGroup);
++  bind_shared(pass);
+ 
+   for (auto& cmd : passInfo.commands) {
+ #ifdef AURORA_GFX_DEBUG_GROUPS
+@@ -161,8 +167,7 @@ void render_pass(const wgpu::RenderPassEncoder& pass, FramePacket& frame, Render
+     case CommandType::CustomDraw: {
+       render_custom_draw(cmd.data.customDraw, pass, passInfo);
+       g_currentPipeline = nullptr;
+-      pass.SetBindGroup(0, resources().staticBindGroup);
+-      pass.SetBindGroup(2, gx::g_emptyTextureBindGroup);
++      bind_shared(pass);
+       if (hasViewport) {
+         apply_viewport(pass, currentViewport);
+       }
+@@ -358,14 +363,14 @@ constexpr uint64_t TextureUploadStagingOffset = StorageStagingOffset + StorageBu
+ 
+ constexpr uint32_t align_down_copy_offset(uint32_t value) noexcept { return value & ~3u; }
+ 
+-void copy_staging_buffer_range(wgpu::CommandEncoder& cmd, const FramePacket& frame, uint32_t& copied,
++void copy_staging_buffer_range(wgpu::CommandEncoder& cmd, const wgpu::Buffer& staging, uint32_t& copied,
+                                uint32_t highWater, uint64_t stagingOffset, const wgpu::Buffer& dst) {
+   if (highWater <= copied) {
+     return;
+   }
+   const uint32_t copyStart = align_down_copy_offset(copied);
+   const uint32_t copyEnd = AURORA_ALIGN(highWater, 4);
+-  cmd.CopyBufferToBuffer(staging_buffer(frame.stagingBuffer), stagingOffset + copyStart, dst, copyStart,
++  cmd.CopyBufferToBuffer(staging, stagingOffset + copyStart, dst, copyStart,
+                          copyEnd - copyStart);
+   copied = highWater;
+ }
+@@ -376,6 +381,9 @@ bool needs_staging_copy(const FramePacket& frame, const FrameOp& op) {
+       highWater.indices > frame.copied.indices || highWater.storage > frame.copied.storage) {
+     return true;
+   }
++  if (!op.bufferUploads.empty()) {
++    return true;
++  }
+   if constexpr (UseTextureBuffer) {
+     return op.textureUploads.size() > frame.copied.textureUploadCount;
+   }
+@@ -383,19 +391,30 @@ bool needs_staging_copy(const FramePacket& frame, const FrameOp& op) {
+ }
+ 
+ void copy_staging_to_high_water(wgpu::CommandEncoder& cmd, FramePacket& frame, const FrameOp& op) {
++  if (op.staging.Get() != frame.copiedFrom.Get()) {
++    // The frame goes on in another buffer, from its begin
++    frame.copied = {.textureUploadCount = frame.copied.textureUploadCount};
++    frame.copiedFrom = op.staging;
++  }
+   if (!needs_staging_copy(frame, op)) {
+     return;
+   }
+   const webgpu::gpu_prof::Zone zone{cmd, "Staging copies"};
+   const auto& highWater = op.highWater;
+   auto& res = resources();
+-  copy_staging_buffer_range(cmd, frame, frame.copied.verts, highWater.verts, VertexStagingOffset, res.vertexBuffer);
+-  copy_staging_buffer_range(cmd, frame, frame.copied.uniforms, highWater.uniforms, UniformStagingOffset,
++  copy_staging_buffer_range(cmd, op.staging, frame.copied.verts, highWater.verts, VertexStagingOffset, res.vertexBuffer);
++  copy_staging_buffer_range(cmd, op.staging, frame.copied.uniforms, highWater.uniforms, UniformStagingOffset,
+                             res.uniformBuffer);
+-  copy_staging_buffer_range(cmd, frame, frame.copied.indices, highWater.indices, IndexStagingOffset, res.indexBuffer);
+-  copy_staging_buffer_range(cmd, frame, frame.copied.storage, highWater.storage, StorageStagingOffset,
++  copy_staging_buffer_range(cmd, op.staging, frame.copied.indices, highWater.indices, IndexStagingOffset, res.indexBuffer);
++  copy_staging_buffer_range(cmd, op.staging, frame.copied.storage, highWater.storage, StorageStagingOffset,
+                             res.storageBuffer);
+ 
++  for (const auto& upload : op.bufferUploads) {
++    cmd.CopyBufferToBuffer(upload.source ? upload.source : op.staging,
++                           upload.source ? upload.offset : upload.offset + TextureUploadStagingOffset, upload.destination,
++                           upload.range.offset, AURORA_ALIGN(upload.range.size, 4));
++  }
++
+   if constexpr (UseTextureBuffer) {
+     for (size_t i = frame.copied.textureUploadCount; i < op.textureUploads.size(); ++i) {
+       const auto& item = *op.textureUploads[i];
+@@ -406,7 +425,7 @@ void copy_staging_to_high_water(wgpu::CommandEncoder& cmd, FramePacket& frame, c
+                   .bytesPerRow = AURORA_ALIGN(item.layout.bytesPerRow, 256),
+                   .rowsPerImage = item.layout.rowsPerImage,
+               },
+-          .buffer = item.buffer ? item.buffer : staging_buffer(frame.stagingBuffer),
++          .buffer = item.buffer ? item.buffer : op.staging,
+       };
+       cmd.CopyBufferToTexture(&buf, &item.tex, &item.size);
+     }
+diff --git a/lib/gfx/frame.cpp b/lib/gfx/frame.cpp
+index 82e25ea..a800895 100644
+--- a/lib/gfx/frame.cpp
++++ b/lib/gfx/frame.cpp
+@@ -245,7 +245,21 @@ namespace detail {
+ 
+ Resources& resources() noexcept { return g_resources; }
+ 
+-const wgpu::Buffer& staging_buffer(size_t slot) { return g_stagingBuffers[slot]; }
++void map_staging_streams(FramePacket& frame, const wgpu::Buffer& buffer) {
++  size_t bufferOffset = 0;
++  const auto mapBuffer = [&](ByteBuffer& buf, uint64_t size) {
++    buf = ByteBuffer{static_cast<u8*>(buffer.GetMappedRange(bufferOffset, size)), static_cast<size_t>(size)};
++    bufferOffset += size;
++  };
++  mapBuffer(frame.verts, VertexBufferSize);
++  mapBuffer(frame.uniforms, UniformBufferSize);
++  mapBuffer(frame.indices, IndexBufferSize);
++  mapBuffer(frame.storage, StorageBufferSize);
++  if constexpr (UseTextureBuffer) {
++    mapBuffer(frame.textureUpload, TextureUploadSize);
++  }
++  frame.staging = buffer;
++}
+ 
+ std::optional<RegisteredDrawType> find_runtime_draw_type(DrawTypeId id) {
+   std::lock_guard lock{g_runtimeTypeMutex};
+@@ -420,23 +434,18 @@ void initialize() {
+   createBuffer(g_resources.uniformBuffer, wgpu::BufferUsage::Uniform | wgpu::BufferUsage::CopyDst, UniformBufferSize,
+                "Shared Uniform Buffer");
+   createBuffer(g_resources.vertexBuffer,
+-               wgpu::BufferUsage::Storage | wgpu::BufferUsage::Vertex | wgpu::BufferUsage::CopyDst, VertexBufferSize,
++               wgpu::BufferUsage::Storage | wgpu::BufferUsage::Vertex | wgpu::BufferUsage::CopyDst,
++               VertexBufferSize + StaticVertexBufferSize,
+                "Shared Vertex Buffer");
+-  createBuffer(g_resources.indexBuffer, wgpu::BufferUsage::Index | wgpu::BufferUsage::CopyDst, IndexBufferSize,
++  createBuffer(g_resources.indexBuffer, wgpu::BufferUsage::Index | wgpu::BufferUsage::CopyDst,
++               IndexBufferSize + StaticIndexBufferSize,
+                "Shared Index Buffer");
+-  createBuffer(g_resources.storageBuffer, wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopyDst, StorageBufferSize,
++  createBuffer(g_resources.storageBuffer, wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopyDst,
++               StorageBufferSize + StaticStorageBufferSize,
+                "Shared Storage Buffer");
+-  for (size_t i = 0; i < g_stagingBuffers.size(); ++i) {
+-    const auto label = fmt::format("Staging Buffer {}", i);
+-    createBuffer(g_stagingBuffers[i], wgpu::BufferUsage::MapWrite | wgpu::BufferUsage::CopySrc, StagingBufferSize,
+-                 label.c_str());
+-  }
+   for (auto& state : g_mappingStates) {
+     state.store(BufferMapState::Unmapped, std::memory_order_release);
+   }
+-  for (size_t slot = 0; slot < g_stagingBuffers.size(); ++slot) {
+-    map_staging_buffer(slot);
+-  }
+ 
+   {
+     constexpr std::array layoutEntries{
+@@ -581,6 +590,18 @@ void shutdown() {
+ 
+ bool wait_for_staging_buffer(size_t slot) {
+   ZoneScopedN("Wait for buffer map");
++  if (!g_stagingBuffers[slot]) {
++    const auto label = fmt::format("Staging Buffer {}", slot);
++    const wgpu::BufferDescriptor descriptor{
++        .label = label.c_str(),
++        .usage = wgpu::BufferUsage::MapWrite | wgpu::BufferUsage::CopySrc,
++        .size = StagingBufferSize,
++        .mappedAtCreation = true,
++    };
++    g_stagingBuffers[slot] = g_device.CreateBuffer(&descriptor);
++    g_mappingStates[slot].store(BufferMapState::Mapped, std::memory_order_release);
++    return true;
++  }
+   map_staging_buffer(slot);
+   while (true) {
+     const auto mappingState = g_mappingStates[slot].load(std::memory_order_acquire);
+@@ -639,22 +660,7 @@ bool begin_frame() {
+   frame.stagingBuffer = *stagingSlot;
+   prepare_recording();
+   frame.efb = efb::prepare_frame();
+-  size_t bufferOffset = 0;
+-  const auto& stagingBuf = g_stagingBuffers[*stagingSlot];
+-  const auto mapBuffer = [&](ByteBuffer& buf, uint64_t size) {
+-    if (size <= 0) {
+-      return;
+-    }
+-    buf = ByteBuffer{static_cast<u8*>(stagingBuf.GetMappedRange(bufferOffset, size)), static_cast<size_t>(size)};
+-    bufferOffset += size;
+-  };
+-  mapBuffer(frame.verts, VertexBufferSize);
+-  mapBuffer(frame.uniforms, UniformBufferSize);
+-  mapBuffer(frame.indices, IndexBufferSize);
+-  mapBuffer(frame.storage, StorageBufferSize);
+-  if constexpr (UseTextureBuffer) {
+-    mapBuffer(frame.textureUpload, TextureUploadSize);
+-  }
++  map_staging_streams(frame, g_stagingBuffers[*stagingSlot]);
+ 
+   begin_recording(frame, frameSlot);
+   begin_pipeline_frame();
+@@ -686,6 +692,9 @@ void end_frame(EndFrameCallback callback) {
+   render_worker::enqueue_end_frame(frameId, [frameSlot, stagingSlot, callback = std::move(callback)]() mutable {
+     auto& packet = g_framePackets[frameSlot];
+     g_stagingBuffers[stagingSlot].Unmap();
++    for (auto& chunk : packet.uploadChunks) {
++      chunk.buffer.Unmap();
++    }
+     g_mappingStates[stagingSlot].store(BufferMapState::Unmapped, std::memory_order_release);
+     auto encoder = std::move(packet.encoder);
+     const auto stats = packet.stats;
+diff --git a/lib/gfx/frame.hpp b/lib/gfx/frame.hpp
+index 9e1152c..7c5dea0 100644
+--- a/lib/gfx/frame.hpp
++++ b/lib/gfx/frame.hpp
+@@ -8,11 +8,12 @@
+ namespace aurora::gfx::detail {
+ 
+ inline constexpr size_t FrameSlotCount = 2;
+-inline constexpr size_t StagingBufferCount = FrameSlotCount + 3;
++inline constexpr size_t StagingBufferCount = FrameSlotCount + 2; // at most; made when they are needed first
+ inline constexpr uint64_t StagingBufferSize = UniformBufferSize + VertexBufferSize + IndexBufferSize +
+                                               StorageBufferSize + (UseTextureBuffer ? TextureUploadSize : 0);
+ 
+-const wgpu::Buffer& staging_buffer(size_t slot);
++// Divides the memory of a mapped staging buffer among the streams of the frame.
++void map_staging_streams(FramePacket& frame, const wgpu::Buffer& buffer);
+ 
+ struct RegisteredDrawType {
+   DrawCallback draw = nullptr;
+diff --git a/lib/gfx/frame_packet.hpp b/lib/gfx/frame_packet.hpp
+index a49f144..0445e7a 100644
+--- a/lib/gfx/frame_packet.hpp
++++ b/lib/gfx/frame_packet.hpp
+@@ -194,6 +194,21 @@ enum class FrameOpType : uint8_t {
+   Resample,
+ };
+ 
++// Copy into the part of a shared buffer that stays (static_data.hpp)
++struct BufferUpload {
++  wgpu::Buffer source; // null: the texture part of the staging buffer
++  uint64_t offset = 0;
++  wgpu::Buffer destination;
++  Range range;
++};
++
++struct UploadChunk {
++  wgpu::Buffer buffer;
++  uint8_t* data = nullptr;
++  uint64_t used = 0;
++  uint64_t size = 0;
++};
++
+ struct FrameOp {
+   FrameOpType type = FrameOpType::RenderPass;
+   uint32_t index = 0;
+@@ -203,7 +218,9 @@ struct FrameOp {
+   ReadbackTask* readbackTask = nullptr;
+   ResampleTask* resampleTask = nullptr;
+   StagingHighWater highWater;
++  wgpu::Buffer staging; // that the high water and the uploads belong to
+   std::vector<const TextureUpload*> textureUploads;
++  std::vector<BufferUpload> bufferUploads;
+ };
+ 
+ using RenderPassList = std::deque<RenderPass>;
+@@ -218,6 +235,8 @@ struct FramePacket {
+   std::vector<present::Request> presents;
+   std::deque<FrameOp> ops;
+   std::deque<TextureUpload> textureUploads;
++  std::vector<BufferUpload> bufferUploads; // since the last op
++  std::vector<UploadChunk> uploadChunks;   // for uploads that the staging buffer has no room for
+ #ifdef AURORA_GFX_DEBUG_GROUPS
+   std::vector<std::string> debugMarkers;
+ #endif
+@@ -231,7 +250,9 @@ struct FramePacket {
+   uint64_t frameId = 0;
+   uint32_t frameIndex = 0;
+   size_t stagingBuffer = 0;
++  wgpu::Buffer staging; // where the frame goes on: the buffer of that number, or one of uploadChunks (ensure_room)
+   StagingHighWater copied;
++  wgpu::Buffer copiedFrom;
+   AuroraStats stats{};
+ };
+ 
+diff --git a/lib/gfx/recording.cpp b/lib/gfx/recording.cpp
+index c2e51f5..584f39e 100644
+--- a/lib/gfx/recording.cpp
++++ b/lib/gfx/recording.cpp
+@@ -265,7 +265,10 @@ FrameOp capture_frame_op(FramePacket& frame, FrameOpType type, uint32_t index) {
+       .resampleTask =
+           type == FrameOpType::Resample && index < frame.resampleTasks.size() ? &frame.resampleTasks[index] : nullptr,
+       .highWater = current_high_water(frame),
++      .staging = frame.staging,
+   };
++  op.bufferUploads = std::move(frame.bufferUploads);
++  frame.bufferUploads.clear();
+   op.textureUploads.reserve(op.highWater.textureUploadCount);
+   for (size_t i = 0; i < op.highWater.textureUploadCount; ++i) {
+     op.textureUploads.push_back(&frame.textureUploads[i]);
+@@ -554,7 +557,7 @@ void enqueue_op(FramePacket& frame, uint32_t opIndex) {
+   if (opIndex >= frame.ops.size() || g_recorder.suppressRenderWorker) {
+     return;
+   }
+-  auto op = frame.ops[opIndex];
++  auto op = std::move(frame.ops[opIndex]);
+   render_worker::enqueue_encode_pass(frame.frameId, opIndex, [packet = &frame, op = std::move(op)] {
+     if (op.renderPass == nullptr && op.textureCopy == nullptr && op.encoderTask == nullptr &&
+         op.readbackTask == nullptr && op.resampleTask == nullptr) {
+@@ -807,6 +810,24 @@ void increment_merged_draw_count() noexcept {
+ 
+ } // namespace detail
+ 
++// A buffer with room for size bytes more, for what does not fit into the staging buffer. size: a multiple of 256
++static UploadChunk& upload_chunk(FramePacket& frame, uint64_t size) {
++  constexpr uint64_t ChunkSize = 4 * 1024 * 1024;
++  if (frame.uploadChunks.empty() || frame.uploadChunks.back().used + size > frame.uploadChunks.back().size) {
++    UploadChunk chunk{.size = std::max(ChunkSize, size)};
++    const wgpu::BufferDescriptor descriptor{
++        .label = "Overflow Upload Buffer",
++        .usage = wgpu::BufferUsage::MapWrite | wgpu::BufferUsage::CopySrc,
++        .size = chunk.size,
++        .mappedAtCreation = true,
++    };
++    chunk.buffer = webgpu::g_device.CreateBuffer(&descriptor);
++    chunk.data = static_cast<uint8_t*>(chunk.buffer.GetMappedRange(0, chunk.size));
++    frame.uploadChunks.push_back(std::move(chunk));
++  }
++  return frame.uploadChunks.back();
++}
++
+ void queue_texture_upload(TextureUpload upload) {
+   if (g_recorder.currentRenderPass != UINT32_MAX) {
+     AURORA_ASSERT(!current_render_passes()[g_recorder.currentRenderPass].sealed,
+@@ -831,27 +852,21 @@ void queue_texture_upload_data(const uint8_t* data, uint32_t bytesPerRow, uint32
+   }
+ 
+   const uint64_t uploadSize = copyBytesPerRow * rowsPerImage;
+-  const wgpu::BufferDescriptor descriptor{
+-      .label = "Overflow Texture Upload Buffer",
+-      .usage = wgpu::BufferUsage::MapWrite | wgpu::BufferUsage::CopySrc,
+-      .size = uploadSize,
+-      .mappedAtCreation = true,
+-  };
+-  auto buffer = webgpu::g_device.CreateBuffer(&descriptor);
+-  auto* dst = static_cast<uint8_t*>(buffer.GetMappedRange(0, uploadSize));
++  auto& chunk = upload_chunk(frame, uploadSize);
++  auto* dst = chunk.data + chunk.used;
+   for (uint32_t row = 0; row < rowsPerImage; ++row) {
+     memcpy(dst, data, bytesPerRow);
+     data += bytesPerRow;
+     dst += copyBytesPerRow;
+   }
+-  buffer.Unmap();
+ 
+   const wgpu::TexelCopyBufferLayout layout{
+-      .offset = 0,
++      .offset = chunk.used,
+       .bytesPerRow = bytesPerRow,
+       .rowsPerImage = rowsPerImage,
+   };
+-  queue_texture_upload(TextureUpload{layout, std::move(tex), size, std::move(buffer)});
++  chunk.used += uploadSize;
++  queue_texture_upload(TextureUpload{layout, std::move(tex), size, chunk.buffer});
+ }
+ 
+ void queue_texture_copy(wgpu::TexelCopyTextureInfo src, wgpu::TexelCopyTextureInfo dst, wgpu::Extent3D size) {
+@@ -1087,7 +1102,31 @@ void copy_disp(ClipRect rect, bool clearColor, bool clearAlpha, bool clearDepth,
+ }
+ 
+ void clear_rect(ClipRect rect, bool clearColor, bool clearAlpha, bool clearDepth, Vec4<float> clearColorValue,
+-                float clearDepthValue) {
++                float clearDepthValue, bool hasAlpha) {
++  auto& pass = current_render_passes()[g_recorder.currentRenderPass];
++  const auto& targetSize = pass.colorAttachments[SceneColorAttachmentIndex].size;
++  if (!pass.hasDraws && rect.x <= 0 && rect.y <= 0 && rect.x + rect.width >= static_cast<int32_t>(targetSize.width) &&
++      rect.y + rect.height >= static_cast<int32_t>(targetSize.height)) {
++    // Nothing is drawn yet: the pass can begin with these values, instead of loading what is covered at once
++    if (clearColor && (clearAlpha || !hasAlpha)) {
++      auto& color = pass.colorAttachments[SceneColorAttachmentIndex];
++      color.clear = true;
++      color.loadOp = wgpu::LoadOp::Undefined;
++      color.clearValue = clearColorValue;
++      clearColor = clearAlpha = false;
++    }
++    if (clearDepth && pass.hasDepth) {
++      pass.clearDepth = true;
++      pass.depthLoadOp = wgpu::LoadOp::Undefined;
++      pass.clearDepthValue = clearDepthValue;
++      for (uint32_t i = 0; i < pass.colorAttachmentCount; ++i) {
++        if (pass.colorAttachments[i].semantic == ColorAttachmentSemantic::Normal) {
++          pass.colorAttachments[i].clear = true;
++        }
++      }
++      clearDepth = false;
++    }
++  }
+   if (!push_clear_draw(rect, clearColor, clearAlpha, clearDepth, clearColorValue, clearDepthValue)) {
+     return;
+   }
+@@ -1476,6 +1515,69 @@ void finish() {
+   }
+ }
+ 
++bool has_room(size_t verts, size_t indices) noexcept {
++  const auto& frame = current_frame_packet();
++  return frame.verts.size() + verts + 256 <= VertexBufferSize && frame.indices.size() + indices + 256 <= IndexBufferSize;
++}
++
++size_t storage_room() noexcept { return StorageBufferSize - current_frame_packet().storage.size(); }
++
++bool ensure_room(size_t verts, size_t indices, size_t storage) {
++  constexpr size_t Reserve = 256 * 1024; // of uniforms, and of the others for alignment
++  auto& frame = current_frame_packet();
++  if (has_room(verts, indices) &&
++      frame.storage.size() + storage + Reserve <= StorageBufferSize &&
++      frame.uniforms.size() + Reserve <= UniformBufferSize)
++    LIKELY { return false; }
++  if (g_recorder.currentRenderPass == UINT32_MAX || g_recorder.suspendedEfbPass) {
++    return false; // draws that are not handed over yet need what is there. If it is too much, ByteBuffer stops
++  }
++  ZoneScopedN("Go on in another staging buffer");
++  const wgpu::BufferDescriptor descriptor{
++      .label = "Extra Staging Buffer",
++      .usage = wgpu::BufferUsage::MapWrite | wgpu::BufferUsage::CopySrc,
++      .size = StagingBufferSize,
++      .mappedAtCreation = true,
++  };
++  auto buffer = webgpu::g_device.CreateBuffer(&descriptor);
++  enqueue_pass(frame, g_recorder.currentRenderPass);
++  map_staging_streams(frame, buffer);
++  // Kept until the end of the frame, like the buffers of large uploads; full, so that none of those go there
++  frame.uploadChunks.insert(frame.uploadChunks.begin(), UploadChunk{.buffer = std::move(buffer)});
++  resume_pass_loading(current_render_passes()[g_recorder.currentRenderPass]);
++  return true;
++}
++
++static uint8_t* alloc(ByteBuffer& target, size_t length, size_t alignment, Range& range) {
++  if (alignment != 0) {
++    target.append_zeroes(AURORA_ALIGN(target.size(), alignment) - target.size());
++  }
++  range = {static_cast<uint32_t>(target.size()), static_cast<uint32_t>(length)};
++  return target.extend(length);
++}
++
++uint8_t* alloc_verts(size_t length, size_t alignment, Range& range) {
++  return alloc(current_frame_packet().verts, length, alignment, range);
++}
++
++uint8_t* alloc_indices(size_t length, size_t alignment, Range& range) {
++  return alloc(current_frame_packet().indices, length, alignment, range);
++}
++
++uint8_t* queue_buffer_upload(const wgpu::Buffer& buffer, Range range) {
++  auto& frame = current_frame_packet();
++  const uint64_t size = AURORA_ALIGN(static_cast<uint64_t>(range.size), 256); // the textures behind it need that
++  if (frame.textureUpload.size() + size <= TextureUploadSize) {
++    const auto offset = frame.textureUpload.size();
++    frame.bufferUploads.push_back({.offset = offset, .destination = buffer, .range = range});
++    return frame.textureUpload.extend(size);
++  }
++  auto& chunk = upload_chunk(frame, size);
++  frame.bufferUploads.push_back({.source = chunk.buffer, .offset = chunk.used, .destination = buffer, .range = range});
++  chunk.used += size;
++  return chunk.data + chunk.used - size;
++}
++
+ Range push_verts(const uint8_t* data, size_t length, size_t alignment) {
+   ZoneScoped;
+   if (!check_recording("push_verts")) {
+diff --git a/lib/gfx/recording.hpp b/lib/gfx/recording.hpp
+index 15f52cd..74111d7 100644
+--- a/lib/gfx/recording.hpp
++++ b/lib/gfx/recording.hpp
+@@ -85,11 +85,21 @@ template <typename T>
+ Range push_verts(ArrayRef<T> data, size_t alignment) {
+   return push_verts(reinterpret_cast<const uint8_t*>(data.data()), data.size() * sizeof(T), alignment);
+ }
++// Room for length bytes in the frame's vertices or indices, which the caller has to fill at once.
++// Makes sure that the frame has room for so many bytes more, and for the uniforms of some draws. If it goes on in another
++// buffer, every range of this frame is used up: true.
++bool ensure_room(size_t verts, size_t indices, size_t storage);
++bool has_room(size_t verts, size_t indices) noexcept;
++size_t storage_room() noexcept;
++uint8_t* alloc_verts(size_t length, size_t alignment, Range& range);
++uint8_t* alloc_indices(size_t length, size_t alignment, Range& range);
+ Range push_indices(const uint8_t* data, size_t length, size_t alignment);
+ template <typename T>
+ Range push_indices(ArrayRef<T> data, size_t alignment) {
+   return push_indices(reinterpret_cast<const uint8_t*>(data.data()), data.size() * sizeof(T), alignment);
+ }
++// Memory for a range of one of the shared buffers, which is copied there before the current render pass.
++uint8_t* queue_buffer_upload(const wgpu::Buffer& buffer, Range range);
+ Range push_uniform(const uint8_t* data, size_t length);
+ template <typename T>
+ Range push_uniform(const T& data) {
+@@ -119,7 +129,7 @@ void resolve_pass_into(TextureHandle texture, ClipRect rect, bool clearColor, bo
+ void copy_disp(ClipRect rect, bool clearColor, bool clearAlpha, bool clearDepth, Vec4<float> clearColorValue,
+                float clearDepthValue);
+ void clear_rect(ClipRect rect, bool clearColor, bool clearAlpha, bool clearDepth, Vec4<float> clearColorValue,
+-                float clearDepthValue);
++                float clearDepthValue, bool hasAlpha);
+ uint32_t align_uniform(uint32_t value);
+ Vec2<uint32_t> get_render_target_size() noexcept;
+ void set_viewport(const Viewport& viewport) noexcept;
+diff --git a/lib/gfx/render_worker.cpp b/lib/gfx/render_worker.cpp
+index 8a56d78..47d3537 100644
+--- a/lib/gfx/render_worker.cpp
++++ b/lib/gfx/render_worker.cpp
+@@ -11,7 +11,6 @@
+ namespace aurora::gfx::render_worker {
+ namespace {
+ constexpr size_t QueueCapacity = 256;
+-constexpr auto IdlePumpInterval = std::chrono::milliseconds{1};
+ 
+ BoundedQueue g_queue{QueueCapacity};
+ thread::Thread g_thread;
+@@ -36,7 +35,7 @@ void worker_main(std::stop_token token) {
+ 
+   while (true) {
+     bool closed = false;
+-    auto item = g_queue.pop_for(IdlePumpInterval, closed);
++    auto item = g_queue.pop(closed);
+     if (!item) {
+       if (closed || token.stop_requested()) {
+         break;
+@@ -98,6 +97,14 @@ bool BoundedQueue::push(QueueItem item) {
+   return true;
+ }
+ 
++std::optional<QueueItem> BoundedQueue::pop(bool& closed) {
++  {
++    std::unique_lock lock{m_mutex};
++    m_notEmpty.wait(lock, [&] { return m_closed || !m_items.empty(); });
++  }
++  return pop_for({}, closed);
++}
++
+ std::optional<QueueItem> BoundedQueue::pop_for(std::chrono::milliseconds timeout, bool& closed) {
+   std::unique_lock lock{m_mutex};
+   m_notEmpty.wait_for(lock, timeout, [&] { return m_closed || !m_items.empty(); });
+diff --git a/lib/gfx/render_worker.hpp b/lib/gfx/render_worker.hpp
+index a3171e9..20e9ea6 100644
+--- a/lib/gfx/render_worker.hpp
++++ b/lib/gfx/render_worker.hpp
+@@ -44,6 +44,8 @@ public:
+ 
+   bool push(QueueItem item);
+   std::optional<QueueItem> pop_for(std::chrono::milliseconds timeout, bool& closed);
++  // Waits for an item as long as it takes. Nothing if the queue was closed.
++  std::optional<QueueItem> pop(bool& closed);
+   void close();
+   void reset();
+   [[nodiscard]] size_t size() const;
+diff --git a/lib/gfx/resources.hpp b/lib/gfx/resources.hpp
+index 3fdc0ee..d670fa9 100644
+--- a/lib/gfx/resources.hpp
++++ b/lib/gfx/resources.hpp
+@@ -4,11 +4,17 @@
+ 
+ namespace aurora::gfx {
+ inline constexpr bool UseTextureBuffer = true;
+-inline constexpr uint64_t UniformBufferSize = 25165824; // 24 MiB
+-inline constexpr uint64_t VertexBufferSize = 5242880;   // 5 MiB
+-inline constexpr uint64_t IndexBufferSize = 2097152;    // 2 MiB
+-inline constexpr uint64_t StorageBufferSize = 8388608;  // 8 MiB
+-inline constexpr uint64_t TextureUploadSize = 25165824; // 24 MiB
++// Room for the data of one frame. If it is not enough, the frame goes on in another staging buffer (ensure_room), and
++// textures in buffers of their own, so these only have to fit the usual frame.
++inline constexpr uint64_t UniformBufferSize = 6 * 1024 * 1024;
++inline constexpr uint64_t VertexBufferSize = 2 * 1024 * 1024;
++inline constexpr uint64_t IndexBufferSize = 2 * 1024 * 1024;
++inline constexpr uint64_t StorageBufferSize = 4 * 1024 * 1024;
++inline constexpr uint64_t TextureUploadSize = 4 * 1024 * 1024;
++// Behind the data of a frame (static_data.hpp), on the graphics card only
++inline constexpr uint64_t StaticVertexBufferSize = 6 * 1024 * 1024;
++inline constexpr uint64_t StaticIndexBufferSize = 6 * 1024 * 1024;
++inline constexpr uint64_t StaticStorageBufferSize = 8 * 1024 * 1024;
+ 
+ namespace detail {
+ struct Resources {
+diff --git a/lib/gfx/static_data.cpp b/lib/gfx/static_data.cpp
+new file mode 100644
+index 0000000..c0ef310
+--- /dev/null
++++ b/lib/gfx/static_data.cpp
+@@ -0,0 +1,80 @@
++#include "static_data.hpp"
++
++#include "recording.hpp"
++#include "resources.hpp"
++
++#include <array>
++#include <iterator>
++#include <map>
++
++namespace aurora::gfx {
++namespace {
++struct Region {
++  uint32_t begin;
++  uint32_t size;
++  std::map<uint32_t, uint32_t> free{}; // offset and size
++  bool used = false;
++};
++
++std::array<Region, 3> sRegions{{
++    {VertexBufferSize, StaticVertexBufferSize},
++    {IndexBufferSize, StaticIndexBufferSize},
++    {StorageBufferSize, StaticStorageBufferSize},
++}};
++} // namespace
++
++bool static_alloc(StaticStream stream, uint32_t size, uint32_t alignment, Range& range) {
++  auto& region = sRegions[static_cast<size_t>(stream)];
++  if (!region.used) {
++    region.free = {{region.begin, region.size}};
++    region.used = true;
++  }
++  size = AURORA_ALIGN(size, alignment);
++  for (auto it = region.free.begin(); it != region.free.end(); ++it) {
++    const auto [offset, length] = *it;
++    if (length < size || size == 0) {
++      continue;
++    }
++    // Every size is a multiple of its alignment, and so is the begin of the region
++    region.free.erase(it);
++    if (length > size) {
++      region.free.emplace(offset + size, length - size);
++    }
++    range = {offset, size};
++    return true;
++  }
++  return false;
++}
++
++void static_free(StaticStream stream, Range range) {
++  auto& free = sRegions[static_cast<size_t>(stream)].free;
++  auto next = free.lower_bound(range.offset);
++  if (next != free.begin()) {
++    const auto before = std::prev(next);
++    if (before->first + before->second == range.offset) {
++      range = {before->first, before->second + range.size};
++      free.erase(before);
++    }
++  }
++  if (next != free.end() && range.offset + range.size == next->first) {
++    range.size += next->second;
++    free.erase(next);
++  }
++  free.emplace(range.offset, range.size);
++}
++
++uint8_t* static_upload(StaticStream stream, Range range) {
++  const auto& res = detail::resources();
++  const auto& buffer = stream == StaticStream::Verts     ? res.vertexBuffer
++                       : stream == StaticStream::Indices ? res.indexBuffer
++                                                         : res.storageBuffer;
++  return queue_buffer_upload(buffer, range);
++}
++
++void static_shutdown() {
++  for (auto& region : sRegions) {
++    region.free.clear();
++    region.used = false;
++  }
++}
++} // namespace aurora::gfx
+diff --git a/lib/gfx/static_data.hpp b/lib/gfx/static_data.hpp
+new file mode 100644
+index 0000000..168c60f
+--- /dev/null
++++ b/lib/gfx/static_data.hpp
+@@ -0,0 +1,17 @@
++#pragma once
++
++#include "types.hpp"
++
++namespace aurora::gfx {
++// Vertices, indices and arrays that stay the same over many frames. They lie behind the part of the shared buffers that
++// each frame fills anew, so a draw uses them by their offset like any other. Only the thread that records may call these.
++enum class StaticStream : uint8_t { Verts, Indices, Storage };
++
++// Finds room for size bytes; false: there is none.
++bool static_alloc(StaticStream stream, uint32_t size, uint32_t alignment, Range& range);
++// The range must not have been used in the frame that is being recorded.
++void static_free(StaticStream stream, Range range);
++// Memory for the content of the range, to be filled at once. It is copied before the render pass that is being recorded.
++uint8_t* static_upload(StaticStream stream, Range range);
++void static_shutdown();
++} // namespace aurora::gfx
+diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
+index e846a89..e52366f 100644
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -1,6 +1,7 @@
+ #include "command_processor.hpp"
+ 
+ #include "../gfx/recording.hpp"
++#include "../gfx/resources.hpp"
+ #include "../internal.hpp"
+ #include "dolphin/gd/GDGeometry.h"
+ #include "dolphin/gx/GXAurora.h"
+@@ -9,8 +10,10 @@
+ #include "readback.hpp"
+ #include "regs.hpp"
+ #include "shader_info.hpp"
++#include "static_geometry.hpp"
+ #include "texture.hpp"
+ 
++#include <absl/container/flat_hash_map.h>
+ #include <tracy/Tracy.hpp>
+ 
+ #include <algorithm>
+@@ -23,74 +26,16 @@ namespace aurora::gx::fifo {
+ namespace {
+ constexpr Module Log{"aurora::gx::fifo"};
+ 
+-u16 prepare_idx_buffer(ByteBuffer& buf, GXPrimitive prim, u16 vtxStart, u16 vtxCount) noexcept {
+-  u16 numIndices = 0;
+-  if (prim == GX_QUADS) {
+-    buf.reserve_extra((vtxCount / 4) * 6 * sizeof(u16));
++// Vertex arrays of this frame that are already in the storage buffer, by address. Games that alternate between the same
++// arrays upload each of them once, until GXInvalidateVtxCache.
++absl::flat_hash_map<const void*, gfx::Range> sUploadedArrays;
+ 
+-    for (u16 v = 0; v < vtxCount; v += 4) {
+-      u16 idx0 = vtxStart + v;
+-      u16 idx1 = vtxStart + v + 1;
+-      u16 idx2 = vtxStart + v + 2;
+-      u16 idx3 = vtxStart + v + 3;
+-
+-      buf.append(idx0);
+-      buf.append(idx1);
+-      buf.append(idx2);
+-      numIndices += 3;
+-
+-      buf.append(idx2);
+-      buf.append(idx3);
+-      buf.append(idx0);
+-      numIndices += 3;
+-    }
+-  } else if (prim == GX_TRIANGLES) {
+-    buf.reserve_extra(vtxCount * sizeof(u16));
+-    for (u16 v = 0; v < vtxCount; ++v) {
+-      const u16 idx = vtxStart + v;
+-      buf.append(idx);
+-      ++numIndices;
+-    }
+-  } else if (prim == GX_TRIANGLEFAN) {
+-    buf.reserve_extra(((u32(vtxCount) - 3) * 3 + 3) * sizeof(u16));
+-    for (u16 v = 0; v < vtxCount; ++v) {
+-      const u16 idx = vtxStart + v;
+-      if (v < 3) {
+-        buf.append(idx);
+-        ++numIndices;
+-        continue;
+-      }
+-      buf.append(std::array{vtxStart, static_cast<u16>(idx - 1), idx});
+-      numIndices += 3;
+-    }
+-  } else if (prim == GX_TRIANGLESTRIP) {
+-    buf.reserve_extra(((static_cast<u32>(vtxCount) - 3) * 3 + 3) * sizeof(u16));
+-    for (u16 v = 0; v < vtxCount; ++v) {
+-      const u16 idx = vtxStart + v;
+-      if (v < 3) {
+-        buf.append(idx);
+-        ++numIndices;
+-        continue;
+-      }
+-      if ((v & 1) == 0) {
+-        buf.append(std::array{static_cast<u16>(idx - 2), static_cast<u16>(idx - 1), idx});
+-      } else {
+-        buf.append(std::array{static_cast<u16>(idx - 1), static_cast<u16>(idx - 2), idx});
+-      }
+-      numIndices += 3;
+-    }
+-  } else if (prim == GX_LINES || prim == GX_LINESTRIP || prim == GX_POINTS) {
+-    buf.reserve_extra(6 * sizeof(u16));
+-    buf.append<u16>(0);
+-    buf.append<u16>(1);
+-    buf.append<u16>(3);
+-    buf.append<u16>(3);
+-    buf.append<u16>(2);
+-    buf.append<u16>(0);
+-    numIndices = 6;
+-  } else
+-    UNLIKELY FATAL("unsupported primitive type {}", static_cast<u32>(prim));
+-  return numIndices;
++// Adds the indices of one primitive to those of the frame and returns their number.
++u32 push_prim_indices(GXPrimitive prim, u32 vtxStart, u32 vtxCount, size_t alignment, gfx::Range& range) noexcept {
++  const u32 count = index_count(prim, vtxCount);
++  write_indices(reinterpret_cast<u16*>(gfx::alloc_indices(count * sizeof(u16), alignment, range)), prim, vtxStart,
++                vtxCount);
++  return count;
+ }
+ 
+ // GX FIFO opcodes - use CP_ prefix to avoid clashing with GXCommandList.h macros
+@@ -210,6 +155,61 @@ u8 line_mode_for_prim(GXPrimitive prim) noexcept {
+ }
+ } // namespace
+ 
++u32 index_count(GXPrimitive prim, u32 vtxCount) noexcept {
++  switch (prim) {
++  case GX_QUADS:
++    return vtxCount / 4 * 6;
++  case GX_TRIANGLES:
++    return vtxCount;
++  case GX_TRIANGLEFAN:
++  case GX_TRIANGLESTRIP:
++    return vtxCount < 3 ? 0 : (vtxCount - 2) * 3;
++  case GX_LINES:
++  case GX_LINESTRIP:
++  case GX_POINTS:
++    return 6;
++  default:
++    UNLIKELY FATAL("unsupported primitive type {}", static_cast<u32>(prim));
++  }
++}
++
++u16* write_indices(u16* out, GXPrimitive prim, u32 vtxStart, u32 vtxCount) noexcept {
++  const auto put = [&out](u32 a, u32 b, u32 c) {
++    out[0] = static_cast<u16>(a);
++    out[1] = static_cast<u16>(b);
++    out[2] = static_cast<u16>(c);
++    out += 3;
++  };
++  const u32 end = vtxStart + vtxCount;
++  if (prim == GX_TRIANGLESTRIP) {
++    u32 i = vtxStart + 2;
++    for (; i + 1 < end; i += 2) {
++      put(i - 2, i - 1, i);
++      put(i, i - 1, i + 1);
++    }
++    if (i < end) {
++      put(i - 2, i - 1, i);
++    }
++  } else if (prim == GX_TRIANGLES) {
++    for (u32 i = vtxStart; i < end; ++i) {
++      *out++ = static_cast<u16>(i);
++    }
++  } else if (prim == GX_QUADS) {
++    for (u32 i = vtxStart; i + 3 < end; i += 4) {
++      put(i, i + 1, i + 2);
++      put(i + 2, i + 3, i);
++    }
++  } else if (prim == GX_TRIANGLEFAN) {
++    for (u32 i = vtxStart + 2; i < end; ++i) {
++      put(vtxStart, i - 1, i);
++    }
++  } else { // lines and points: a rectangle for each instance
++    put(0, 1, 3);
++    put(3, 2, 0);
++  }
++  return out;
++}
++
+ static void handle_draw(u8 cmd, ByteReader& reader) noexcept;
+ static void handle_aurora(ByteReader& reader) noexcept;
+ 
+@@ -286,6 +286,7 @@ ProcessResult process(const u8* data, u32 size) noexcept {
+       for (auto& array : g_gxState.arrays) {
+         array.cachedRange = {};
+       }
++      sUploadedArrays.clear();
+       g_gxState.dirty |= DirtyImmediates;
+       break;
+     }
+@@ -379,7 +380,11 @@ static u32 calc_vtx_size(GXVtxFmt fmt) noexcept {
+   return vtxSize;
+ }
+ 
+-static void push_gx_draw(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, gfx::Range vertRange, gfx::Range idxRange,
++u32 vertex_size(GXVtxFmt fmt) noexcept {
++  return g_gxState.lastVtxFmt == fmt ? g_gxState.lastVtxSize : calc_vtx_size(fmt);
++}
++
++static void push_gx_draw(GXPrimitive prim, GXVtxFmt fmt, u32 vtxCount, gfx::Range vertRange, gfx::Range idxRange,
+                          u32 numIndices) noexcept {
+   auto& state = g_gxState;
+   auto& cache = sDrawCache;
+@@ -391,7 +396,13 @@ static void push_gx_draw(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, gfx::Rang
+     }
+     auto& array = state.arrays[i];
+     if (array.cachedRange.size == 0) {
+-      array.cachedRange = gfx::push_storage(static_cast<const uint8_t*>(array.data), array.size);
++      if (!find_static_array(array, array.cachedRange)) {
++        auto& uploaded = sUploadedArrays[array.data];
++        if (uploaded.size < array.size) {
++          uploaded = gfx::push_storage(static_cast<const uint8_t*>(array.data), array.size);
++        }
++        array.cachedRange = uploaded;
++      }
+     }
+     immediates.arrayStart[i - GX_VA_POS] = array.cachedRange.offset;
+   }
+@@ -482,41 +493,94 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+ 
+   if (prim != GX_TRIANGLES) {
+     ZoneScopedN("build idx buffer");
+-    static ByteBuffer idxBuf;
+-    numIndices = prepare_idx_buffer(idxBuf, prim, 0, vtxCount);
+-    idxRange = gfx::push_indices(idxBuf.data(), idxBuf.size(), 4);
+-    idxBuf.clear();
++    numIndices = push_prim_indices(prim, 0, vtxCount, 4, idxRange);
+   }
+ 
+   push_gx_draw(prim, fmt, vtxCount, vertRange, idxRange, numIndices);
+ }
+ 
+-// Truncate vertex count to a valid number for the given primitive type
+-static constexpr u16 trunc_vtx_count(GXPrimitive prim, u16 vtxCount) noexcept {
+-  switch (prim) {
+-  case GX_QUADS:
+-    return vtxCount & ~3;
+-  case GX_TRIANGLES:
+-    return vtxCount - vtxCount % 3;
+-  case GX_TRIANGLESTRIP:
+-  case GX_TRIANGLEFAN:
+-    return vtxCount < 3 ? 0 : vtxCount;
+-  case GX_LINES:
+-    return vtxCount & ~1;
+-  case GX_LINESTRIP:
+-    return vtxCount < 2 ? 0 : vtxCount;
+-  default:
+-    return vtxCount;
++// Adds a primitive to the draw before it, which has the same state. Its vertices are already behind those of that draw.
++static void merge_draw(DrawData& last, GXPrimitive prim, u32 vtxCount, u32 vtxBytes) noexcept {
++  gfx::Range idxRange;
++  if (last.indexCount == 0 && prim != GX_TRIANGLES) {
++    // The draw had triangles only, which need no indices alone
++    last.indexCount = push_prim_indices(GX_TRIANGLES, 0, last.vtxCount, 4, last.idxRange);
++  }
++  if (last.indexCount != 0) {
++    last.indexCount += push_prim_indices(prim, last.vtxCount, vtxCount, 0, idxRange);
++    CHECK(last.idxRange.offset + last.idxRange.size == idxRange.offset, "Non-consecutive index ranges ({} < {})",
++          last.idxRange.offset + last.idxRange.size, idxRange.offset);
++    last.idxRange.size += idxRange.size;
++  }
++  last.vertRange.size += vtxBytes;
++  last.vtxCount += vtxCount;
++  gfx::detail::increment_merged_draw_count();
++}
++
++// Before a draw: room for its vertices and indices, its arrays and its uniforms.
++static void ensure_room(size_t verts, size_t indices) noexcept {
++  size_t storage = 0;
++  if (gfx::storage_room() < gfx::StorageBufferSize / 2) {
++    for (int i = GX_VA_POS; i <= GX_VA_TEX7; ++i) {
++      if ((g_gxState.vtxDesc[i] == GX_INDEX8 || g_gxState.vtxDesc[i] == GX_INDEX16) &&
++          g_gxState.arrays[i].cachedRange.size == 0) {
++        storage += g_gxState.arrays[i].size;
++      }
++    }
++  }
++  if (gfx::ensure_room(verts, indices, storage)) {
++    clear_draw_cache();
++    for (auto& array : g_gxState.arrays) {
++      array.cachedRange = {};
++    }
++    g_gxState.dirty |= DirtyUniform | DirtyImmediates;
++  }
++}
++
++// Models are lists of short strips. Takes the primitives that follow in the stream as long as nothing but triangles comes.
++static void merge_following_draws(DrawData& last, GXVtxFmt fmt, u32 vtxSize, ByteReader& reader) noexcept {
++  while (reader.remaining() > 3) {
++    const u8* head = reader.data() + reader.offset();
++    const auto prim = static_cast<GXPrimitive>(head[0] & CP_OPCODE_MASK);
++    if ((head[0] & CP_VAT_MASK) != fmt || head[0] < 0x80 || !is_triangle_prim(prim)) {
++      return;
++    }
++    const u16 given = read_bits<u16>(head + 1);
++    const u32 givenBytes = given * vtxSize;
++    const u16 vtxCount = trunc_vtx_count(prim, given);
++    if (givenBytes > reader.remaining() - 3 || last.vtxCount + vtxCount > MaxMergedVertices ||
++        !gfx::has_room(givenBytes, vtxCount * 3 * sizeof(u16))) {
++      return;
++    }
++    reader.skip(3 + givenBytes);
++    if (vtxCount == 0) {
++      continue;
++    }
++    gfx::Range vertRange;
++    std::memcpy(gfx::alloc_verts(vtxCount * vtxSize, 0, vertRange), head + 3, vtxCount * vtxSize);
++    merge_draw(last, prim, vtxCount, vertRange.size);
+   }
+ }
+ 
++void draw_static(GXVtxFmt fmt, u32 vtxCount, u32 indexCount, gfx::Range vertRange, gfx::Range idxRange) noexcept {
++  ensure_room(0, 0);
++  // The parts of a model often have the same state, and lie one after the other
++  if (g_gxState.dirty == 0 && fmt == sDrawCache.lastDrawFmt && sDrawCache.lineMode == 0) {
++    auto* last = gfx::get_last_draw_command<DrawData>();
++    if (last != nullptr && last->instanceCount == 1 && last->vertRange.offset == vertRange.offset &&
++        last->idxRange.offset + last->idxRange.size == idxRange.offset) {
++      last->idxRange.size += idxRange.size;
++      last->indexCount += indexCount;
++      gfx::detail::increment_merged_draw_count();
++      return;
++    }
++  }
++  push_gx_draw(GX_TRIANGLES, fmt, vtxCount, vertRange, idxRange, indexCount);
++}
++
+ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, ByteReader& reader) noexcept {
+   ZoneScoped;
+-  u32 vtxSize;
+-  if (g_gxState.lastVtxFmt == fmt)
+-    LIKELY { vtxSize = g_gxState.lastVtxSize; }
+-  else
+-    UNLIKELY { vtxSize = calc_vtx_size(fmt); }
++  const u32 vtxSize = vertex_size(fmt);
+ 
+   u32 totalVtxBytes = vtxCount * vtxSize;
+   if (totalVtxBytes > reader.remaining())
+@@ -527,50 +591,29 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, ByteReader&
+   if (vtxCount == 0)
+     UNLIKELY { return; }
+ 
+-  const bool cleanState = g_gxState.dirty == 0 && fmt == sDrawCache.lastDrawFmt && sDrawCache.lineMode == 0 &&
+-                          prim != GX_LINES && prim != GX_LINESTRIP && prim != GX_POINTS;
++  ensure_room(vtxCount * vtxSize, vtxCount * 3 * sizeof(u16));
++  const bool cleanState =
++      g_gxState.dirty == 0 && fmt == sDrawCache.lastDrawFmt && sDrawCache.lineMode == 0 && is_triangle_prim(prim);
+   auto* lastDraw = cleanState ? gfx::get_last_draw_command<DrawData>() : nullptr;
+-  const bool canMerge = lastDraw != nullptr && lastDraw->instanceCount == 1;
++  const bool canMerge =
++      lastDraw != nullptr && lastDraw->instanceCount == 1 && lastDraw->vtxCount + vtxCount <= MaxMergedVertices &&
++      lastDraw->vertRange.offset < gfx::VertexBufferSize; // not a static one
+ 
+   // Push raw vertex data to buffer. Merged draws must remain contiguous with the previous range.
+   gfx::Range vertRange = gfx::push_verts(vertexData.data(), vtxCount * vtxSize, canMerge ? 0 : 4);
+ 
+-  // Try to merge with previous draw call
+   if (canMerge) {
+-    u32 numIndices = 0;
+-    gfx::Range idxRange;
+-    static ByteBuffer idxBuf;
+-    const bool hadIndexRange = lastDraw->idxRange.size != 0;
+-    if (lastDraw->indexCount == 0 && prim != GX_TRIANGLES) {
+-      // Generate triangle index buffer for previous draw
+-      lastDraw->indexCount = prepare_idx_buffer(idxBuf, GX_TRIANGLES, 0, lastDraw->vtxCount);
+-    }
+-    if (lastDraw->indexCount != 0) {
+-      numIndices += prepare_idx_buffer(idxBuf, prim, lastDraw->vtxCount, vtxCount);
+-      idxRange = gfx::push_indices(idxBuf.data(), idxBuf.size(), hadIndexRange ? 0 : 4);
+-      idxBuf.clear();
+-    }
+     CHECK(lastDraw->vertRange.offset + lastDraw->vertRange.size == vertRange.offset,
+           "Non-consecutive vertex ranges ({} < {})", lastDraw->vertRange.offset + lastDraw->vertRange.size,
+           vertRange.offset);
+-    if (hadIndexRange) {
+-      CHECK(lastDraw->idxRange.offset + lastDraw->idxRange.size == idxRange.offset,
+-            "Non-consecutive index ranges ({} < {})", lastDraw->idxRange.offset + lastDraw->idxRange.size,
+-            idxRange.offset);
+-    }
+-    lastDraw->vertRange.size += vertRange.size;
+-    if (lastDraw->idxRange.size == 0) {
+-      lastDraw->idxRange = idxRange;
+-    } else {
+-      lastDraw->idxRange.size += idxRange.size;
+-    }
+-    lastDraw->vtxCount += vtxCount;
+-    lastDraw->indexCount += numIndices;
+-    gfx::detail::increment_merged_draw_count();
+-    return;
++    merge_draw(*lastDraw, prim, vtxCount, vertRange.size);
++  } else {
++    handle_draw_unmerged(prim, fmt, vtxCount, vertRange);
++    lastDraw = is_triangle_prim(prim) && g_gxState.dirty == 0 ? gfx::get_last_draw_command<DrawData>() : nullptr;
++  }
++  if (lastDraw != nullptr) {
++    merge_following_draws(*lastDraw, fmt, vtxSize, reader);
+   }
+-
+-  handle_draw_unmerged(prim, fmt, vtxCount, vertRange);
+ }
+ 
+ static void handle_draw(u8 cmd, ByteReader& reader) noexcept {
+@@ -616,15 +659,23 @@ void handle_aurora(ByteReader& reader) noexcept {
+       g_gxState.xfRegValid.reset(reg);
+     }
+     g_gxState.dirty |= DirtyUniform;
+-  } else if (subCmd >= GX_AURORA_LOAD_ARRAYBASE && subCmd <= (GX_AURORA_LOAD_ARRAYBASE | 0x0f)) {
+-    const u32 attrIdx = subCmd - GX_AURORA_LOAD_ARRAYBASE + GX_VA_POS;
++  } else if (subCmd == GX_AURORA_CALL_STATIC_DL) {
++    const auto* list = reinterpret_cast<const u8*>(reader.read<u64>());
++    const u32 size = reader.read<u32>();
++    const u32 content = reader.read<u32>();
++    if (!draw_static_list(list, size, content)) {
++      process(list, size);
++    }
++  } else if ((subCmd & ~0x0f) == GX_AURORA_LOAD_ARRAYBASE || (subCmd & ~0x0f) == GX_AURORA_LOAD_STATIC_ARRAYBASE) {
++    const u32 attrIdx = (subCmd & 0x0f) + GX_VA_POS;
+     const u64 arrayAddr = reader.read<u64>();
+     const u32 arraySize = reader.read<u32>();
+     const bool le = reader.read<u8>() == 1;
++    const u32 content = (subCmd & ~0x0f) == GX_AURORA_LOAD_STATIC_ARRAYBASE ? reader.read<u32>() : 0;
+ 
+     auto& array = g_gxState.arrays[attrIdx];
+     const auto newData = reinterpret_cast<void*>(arrayAddr);
+-    if (array.data != newData || array.size != arraySize || array.le != le) {
++    if (array.data != newData || array.size != arraySize || array.le != le || array.content != content) {
+       if (array.le != le) {
+         // Endianness is baked into the shader
+         g_gxState.dirty |= DirtyPipeline;
+@@ -632,6 +683,7 @@ void handle_aurora(ByteReader& reader) noexcept {
+       array.data = newData;
+       array.size = arraySize;
+       array.le = le;
++      array.content = content;
+       array.cachedRange = {};
+       g_gxState.dirty |= DirtyImmediates;
+     }
+@@ -781,6 +833,7 @@ void handle_aurora(ByteReader& reader) noexcept {
+     const u32 indexCount = reader.read<u32>();
+     const GXVtxFmt fmt = static_cast<GXVtxFmt>(cmd & CP_VAT_MASK);
+     const GXPrimitive prim = static_cast<GXPrimitive>(cmd & CP_OPCODE_MASK);
++    ensure_room(vtxCount * vertex_size(fmt), indexCount * sizeof(u16));
+     AURORA_ASSERT(prim == GX_TRIANGLES, "GX_AURORA_DRAW_INDEXED: primitive must be GX_TRIANGLES, got {}",
+                   static_cast<u32>(prim));
+     const size_t idxBytes = static_cast<size_t>(indexCount) * sizeof(u16);
+@@ -830,6 +883,7 @@ void clear_draw_cache() noexcept {
+   sDrawCache.uniformRange = {};
+   sDrawCache.fogRange = {};
+   sDrawCache.hasFogRange = false;
++  sUploadedArrays.clear();
+ }
+ 
+ } // namespace aurora::gx::fifo
+diff --git a/lib/gx/command_processor.hpp b/lib/gx/command_processor.hpp
+index fb9fe15..cf08602 100644
+--- a/lib/gx/command_processor.hpp
++++ b/lib/gx/command_processor.hpp
+@@ -1,6 +1,9 @@
+ #pragma once
+ 
+ #include "../internal.hpp"
++#include "../gfx/types.hpp"
++
++#include <dolphin/gx/GXEnum.h>
+ 
+ #include <cstdint>
+ 
+@@ -15,4 +18,39 @@ struct ProcessResult {
+ ProcessResult process(const uint8_t* data, uint32_t size) noexcept;
+ void clear_draw_cache() noexcept;
+ 
++constexpr u32 MaxMergedVertices = 0xFFFF; // the indices have 16 bits
++
++constexpr bool is_triangle_prim(GXPrimitive prim) noexcept {
++  return prim == GX_TRIANGLESTRIP || prim == GX_TRIANGLES || prim == GX_QUADS || prim == GX_TRIANGLEFAN;
++}
++
++// Truncate vertex count to a valid number for the given primitive type
++constexpr u16 trunc_vtx_count(GXPrimitive prim, u16 vtxCount) noexcept {
++  switch (prim) {
++  case GX_QUADS:
++    return vtxCount & ~3;
++  case GX_TRIANGLES:
++    return vtxCount - vtxCount % 3;
++  case GX_TRIANGLESTRIP:
++  case GX_TRIANGLEFAN:
++    return vtxCount < 3 ? 0 : vtxCount;
++  case GX_LINES:
++    return vtxCount & ~1;
++  case GX_LINESTRIP:
++    return vtxCount < 2 ? 0 : vtxCount;
++  default:
++    return vtxCount;
++  }
++}
++
++// Number of indices that write_indices makes of vtxCount vertices.
++u32 index_count(GXPrimitive prim, u32 vtxCount) noexcept;
++// Writes the triangles of vtxCount vertices from vtxStart on and returns where they end. The memory may be slow to read,
++// so it is only written, in order.
++u16* write_indices(u16* out, GXPrimitive prim, u32 vtxStart, u32 vtxCount) noexcept;
++// Bytes of a vertex in the stream with the current description.
++u32 vertex_size(GXVtxFmt fmt) noexcept;
++// Draws triangles whose vertices and indices are in the shared buffers already.
++void draw_static(GXVtxFmt fmt, u32 vtxCount, u32 indexCount, gfx::Range vertRange, gfx::Range idxRange) noexcept;
++
+ } // namespace aurora::gx::fifo
+diff --git a/lib/gx/fifo.cpp b/lib/gx/fifo.cpp
+index 3c62a6d..6ad0807 100644
+--- a/lib/gx/fifo.cpp
++++ b/lib/gx/fifo.cpp
+@@ -25,10 +25,11 @@ uint32_t sDlWritePos = 0;
+ namespace {
+ constexpr Module Log{"aurora::gx::fifo"};
+ ProcessingMode sProcessingMode = ProcessingMode::Thread;
+-constexpr uint32_t kDrawBatchSize = 1;
++// So many bytes are collected before the processor is woken, which costs more than reading a small display list. publish, for copies
++// and at the end of a frame, does not wait for them.
++constexpr uint32_t kDrawBatchBytes = 16 * 1024;
+ 
+ bool sFrameActive = false;
+-uint32_t sPendingDraws = 0;
+ std::atomic<uint64_t> sPublished{0};
+ std::atomic<uint64_t> sProcessed{0};
+ uint64_t sStreamBase = 0;
+@@ -129,7 +130,6 @@ void init(ProcessingMode mode) {
+   detail::sDlWritePos = 0;
+ 
+   sFrameActive = false;
+-  sPendingDraws = 0;
+   sStreamBase = 0;
+   sPublished.store(0, std::memory_order_relaxed);
+   sProcessed.store(0, std::memory_order_relaxed);
+@@ -177,7 +177,6 @@ void publish() noexcept {
+ 
+   const uint64_t target = sStreamBase + detail::sBufferSize;
+   if (target > sPublished.load(std::memory_order_relaxed)) {
+-    sPendingDraws = 0;
+     sPublished.store(target, std::memory_order_release);
+     if (sProcessingMode == ProcessingMode::Thread) {
+       wake_worker();
+@@ -195,7 +194,7 @@ void finish_draw() noexcept {
+   if (!sFrameActive || sProcessingMode == ProcessingMode::Drain || detail::sInDisplayList) {
+     return;
+   }
+-  if (++sPendingDraws >= kDrawBatchSize) {
++  if (sStreamBase + detail::sBufferSize - sPublished.load(std::memory_order_relaxed) >= kDrawBatchBytes) {
+     publish();
+   }
+ }
+@@ -266,7 +265,6 @@ void drain() {
+     sStreamBase = target;
+     detail::sBufferSize = 0;
+   }
+-  sPendingDraws = 0;
+ }
+ 
+ const uint8_t* get_buffer_data() { return detail::sBufferData; }
+@@ -279,7 +277,6 @@ void clear_buffer() {
+   std::lock_guard lock{sBufferMutex};
+   sStreamBase = processed;
+   detail::sBufferSize = 0;
+-  sPendingDraws = 0;
+ }
+ 
+ } // namespace aurora::gx::fifo
+diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
+index 490de4c..a322ebc 100644
+--- a/lib/gx/gx.cpp
++++ b/lib/gx/gx.cpp
+@@ -1,6 +1,7 @@
+ #include "gx.hpp"
+ 
+ #include "pipeline.hpp"
++#include "static_geometry.hpp"
+ #include "texture.hpp"
+ #include "../dolphin/vi/vi_internal.hpp"
+ #include "../webgpu/gpu.hpp"
+@@ -613,5 +614,7 @@ void shutdown() noexcept {
+   g_gxState.loadedTextures.fill({});
+   g_gxState.loadedTluts.fill({});
+   texture::shutdown();
++  shutdown_static_geometry();
++  forget_bound();
+ }
+ } // namespace aurora::gx
+diff --git a/lib/gx/gx.hpp b/lib/gx/gx.hpp
+index 257f127..a6c61ed 100644
+--- a/lib/gx/gx.hpp
++++ b/lib/gx/gx.hpp
+@@ -298,6 +298,7 @@ struct AttrArray {
+   u32 size;
+   u8 stride;
+   bool le = true;
++  u32 content = 0; // of a static array (GXSetStaticArray), otherwise 0
+   gfx::Range cachedRange;
+ };
+ inline bool operator==(const AttrArray& lhs, const AttrArray& rhs) {
+diff --git a/lib/gx/pipeline.cpp b/lib/gx/pipeline.cpp
+index aaf7c60..46d0aa6 100644
+--- a/lib/gx/pipeline.cpp
++++ b/lib/gx/pipeline.cpp
+@@ -57,28 +57,48 @@ gfx::CompiledPipeline create_pipeline(const PipelineConfig& config, const gfx::R
+   return pipeline;
+ }
+ 
+-void render(const DrawData& data, const wgpu::RenderPassEncoder& pass) {
++namespace {
++struct {
++  bool hasPipeline = false;
++  gfx::PipelineRef pipelineRef = 0;
+   gfx::CompiledPipeline pipeline;
+-  if (!gfx::get_pipeline(data.pipeline, pipeline)) {
+-    return;
++  gfx::BindGroupRef textures = 0;
++  uint32_t uniformOffset = UINT32_MAX;
++  uint32_t dstAlpha = UINT32_MAX;
++} sBound;
++} // namespace
++
++void forget_bound() { sBound = {}; }
++
++void render(const DrawData& data, const wgpu::RenderPassEncoder& pass) {
++  if (!sBound.hasPipeline || sBound.pipelineRef != data.pipeline) {
++    sBound.hasPipeline = gfx::get_pipeline(data.pipeline, sBound.pipeline);
++    sBound.pipelineRef = data.pipeline;
++    if (!sBound.hasPipeline) {
++      return;
++    }
+   }
+-  const auto& resources = gfx::detail::resources();
++  const auto& pipeline = sBound.pipeline;
+   pass.SetImmediates(0, &data.immediateData, sizeof(data.immediateData));
+-  const std::array offsets{data.uniformRange.offset};
+-  pass.SetBindGroup(1, resources.uniformBindGroup, offsets.size(), offsets.data());
+-  if (data.bindGroups.textureBindGroup) {
++  if (sBound.uniformOffset != data.uniformRange.offset) {
++    const std::array offsets{data.uniformRange.offset};
++    pass.SetBindGroup(1, gfx::detail::resources().uniformBindGroup, offsets.size(), offsets.data());
++    sBound.uniformOffset = data.uniformRange.offset;
++  }
++  if (data.bindGroups.textureBindGroup && data.bindGroups.textureBindGroup != sBound.textures) {
+     pass.SetBindGroup(2, gfx::find_bind_group(data.bindGroups.textureBindGroup));
++    sBound.textures = data.bindGroups.textureBindGroup;
+   }
+-  pass.SetIndexBuffer(resources.indexBuffer, wgpu::IndexFormat::Uint16, data.idxRange.offset, data.idxRange.size);
+-  if (data.dstAlpha != UINT32_MAX) {
++  if (data.dstAlpha != UINT32_MAX && data.dstAlpha != sBound.dstAlpha) {
+     const wgpu::Color color{0.f, 0.f, 0.f, data.dstAlpha / 255.f};
+     pass.SetBlendConstant(&color);
++    sBound.dstAlpha = data.dstAlpha;
+   }
+   const auto draw = [&] {
+     if (data.indexCount == 0) {
+       pass.Draw(data.vtxCount, data.instanceCount);
+     } else {
+-      pass.DrawIndexed(data.indexCount, data.instanceCount);
++      pass.DrawIndexed(data.indexCount, data.instanceCount, data.idxRange.offset / sizeof(u16));
+     }
+   };
+   if (pipeline.prepass) {
+diff --git a/lib/gx/pipeline.hpp b/lib/gx/pipeline.hpp
+index 54456ed..8988efe 100644
+--- a/lib/gx/pipeline.hpp
++++ b/lib/gx/pipeline.hpp
+@@ -44,6 +44,8 @@ struct PipelineOptions {
+ 
+ gfx::CompiledPipeline create_pipeline(const PipelineConfig& config, const gfx::RenderTargetLayout& layout);
+ void render(const DrawData& data, const wgpu::RenderPassEncoder& pass);
++// At the beginning of a pass, and after something else has bound its own.
++void forget_bound();
+ 
+ void queue_surface(const u8* dlStart, uint32_t dlSize, bool bigEndian) noexcept;
+ } // namespace aurora::gx
+diff --git a/lib/gx/static_geometry.cpp b/lib/gx/static_geometry.cpp
+new file mode 100644
+index 0000000..cea1c92
+--- /dev/null
++++ b/lib/gx/static_geometry.cpp
+@@ -0,0 +1,364 @@
++#include "static_geometry.hpp"
++
++#include "../gfx/frame.hpp"
++#include "../gfx/static_data.hpp"
++#include "command_processor.hpp"
++
++#include <dolphin/gx/GXCommandList.h>
++
++#include <cstdlib>
++#include <memory>
++#include <vector>
++#include <xxhash.h>
++
++namespace aurora::gx {
++namespace {
++constexpr Module Log{"aurora::gx::static"};
++
++constexpr u32 IdleFrames = 600;     // after so many frames without use the room is given back
++constexpr u32 SweepPeriod = 64;
++constexpr u32 FullIdleFrames = 8;   // the same while there is no room
++
++struct Key {
++  const void* data;
++  u32 size;
++  u32 content;
++
++  bool operator==(const Key&) const = default;
++  template <typename H>
++  friend H AbslHashValue(H h, const Key& key) {
++    return H::combine(std::move(h), key.data, key.size, key.content);
++  }
++};
++
++struct Array {
++  gfx::Range range;
++  u32 lastUsedFrame;
++  u64 hash;
++};
++
++// Room for the lists that are drawn one after the other. The indices count from its begin, so that draws of the same state
++// whose indices follow each other become one (draw_static).
++struct Chunk {
++  gfx::Range vertRange;
++  gfx::Range idxRange;
++  u32 vtxSize = 0;
++  u32 vtxCount = 0;
++  u32 indexCount = 0;
++  u32 lastUsedFrame = 0;
++};
++constexpr u32 ChunkVertexBytes = 64 * 1024;
++constexpr u32 ChunkIndices = 32 * 1024;
++
++// Either commands other than primitives, or a run of primitives.
++struct Item {
++  u32 stateOffset = 0;
++  u32 stateSize = 0;
++  GXVtxFmt fmt = GX_VTXFMT0;
++  Chunk* chunk = nullptr;
++  u32 firstIndex = 0;
++  u32 indexCount = 0;
++  bool outerLayout = false; // the vertices are described outside of the list
++};
++
++struct List {
++  std::vector<Item> items;
++  std::vector<u8> state;
++  bool usable = false;
++  u32 lastUsedFrame = 0;
++  u64 hash = 0;
++};
++
++absl::flat_hash_map<Key, Array> sArrays;
++absl::flat_hash_map<Key, List> sLists;
++std::vector<std::unique_ptr<Chunk>> sChunks;
++u32 sNoRoomFrame = UINT32_MAX; // nothing is asked for again in a frame that had no room
++
++// AURORA_CHECK_STATIC=1: stop if the content of something static has changed.
++const bool sCheck = [] {
++  const char* value = std::getenv("AURORA_CHECK_STATIC");
++  return value != nullptr && value[0] == '1';
++}();
++
++void check(const Key& key, u64 hash, const char* what) {
++  if (sCheck && XXH3_64bits(key.data, key.size) != hash) {
++    FATAL("the {} at {} ({} bytes, content {}) has changed, although the game calls it static", what, key.data, key.size,
++          key.content);
++  }
++}
++
++void sweep(u32 idleFrames) {
++  const u32 now = gfx::current_frame();
++  const auto idle = [&](u32 lastUsedFrame) { return now - lastUsedFrame > idleFrames; };
++  absl::erase_if(sArrays, [&](const auto& entry) {
++    if (!idle(entry.second.lastUsedFrame)) {
++      return false;
++    }
++    gfx::static_free(gfx::StaticStream::Storage, entry.second.range);
++    return true;
++  });
++  // A list goes with the first of its chunks; none of them can be idle if the list is not
++  absl::erase_if(sLists, [&](const auto& entry) {
++    for (const auto& item : entry.second.items) {
++      if (item.chunk != nullptr && idle(item.chunk->lastUsedFrame)) {
++        return true;
++      }
++    }
++    return !entry.second.usable && idle(entry.second.lastUsedFrame);
++  });
++  std::erase_if(sChunks, [&](const auto& chunk) {
++    if (!idle(chunk->lastUsedFrame)) {
++      return false;
++    }
++    gfx::static_free(gfx::StaticStream::Verts, chunk->vertRange);
++    gfx::static_free(gfx::StaticStream::Indices, chunk->idxRange);
++    return true;
++  });
++}
++
++bool allocate(gfx::StaticStream stream, u32 size, u32 alignment, gfx::Range& range) {
++  if (gfx::static_alloc(stream, size, alignment, range)) {
++    return true;
++  }
++  if (sNoRoomFrame == gfx::current_frame()) {
++    return false;
++  }
++  sNoRoomFrame = gfx::current_frame();
++  sweep(FullIdleFrames);
++  return gfx::static_alloc(stream, size, alignment, range);
++}
++
++struct Primitive {
++  GXPrimitive prim;
++  const u8* vertices;
++  u32 vtxCount;
++};
++
++// A chunk with room for this many more; nullptr: there is no room.
++Chunk* find_chunk(u32 vtxSize, u32 vtxCount, u32 indexCount) {
++  for (auto it = sChunks.rbegin(); it != sChunks.rend(); ++it) {
++    auto& chunk = **it;
++    if (chunk.vtxSize == vtxSize) { // the last one of this size; those before it are full
++      if (chunk.vtxCount + vtxCount <= fifo::MaxMergedVertices &&
++          (chunk.vtxCount + vtxCount) * vtxSize <= chunk.vertRange.size &&
++          (chunk.indexCount + indexCount) * sizeof(u16) <= chunk.idxRange.size) {
++        return &chunk;
++      }
++      break;
++    }
++  }
++  auto chunk = std::make_unique<Chunk>(Chunk{.vtxSize = vtxSize});
++  if (!allocate(gfx::StaticStream::Verts, std::max(vtxCount * vtxSize, ChunkVertexBytes), 4, chunk->vertRange)) {
++    return nullptr;
++  }
++  if (!allocate(gfx::StaticStream::Indices, std::max(indexCount, ChunkIndices) * sizeof(u16), 4, chunk->idxRange)) {
++    gfx::static_free(gfx::StaticStream::Verts, chunk->vertRange);
++    return nullptr;
++  }
++  return sChunks.emplace_back(std::move(chunk)).get();
++}
++
++// Copies a run of primitives to the graphics card. false: no room.
++bool add_draw(List& list, GXVtxFmt fmt, u32 vtxSize, bool outerLayout, const std::vector<Primitive>& run) {
++  u32 vtxCount = 0;
++  u32 indexCount = 0;
++  for (const auto& p : run) {
++    vtxCount += p.vtxCount;
++    indexCount += fifo::index_count(p.prim, p.vtxCount);
++  }
++  // Only whole words can be copied, and nothing may lie between two lists: so fill up with vertices that are not used and
++  // a triangle without an area.
++  const u32 paddedVertices = AURORA_ALIGN(vtxCount, 4);
++  const u32 paddedIndices = indexCount % 2 != 0 ? indexCount + 3 : indexCount;
++  Chunk* chunk = find_chunk(vtxSize, paddedVertices, paddedIndices);
++  if (chunk == nullptr) {
++    return false;
++  }
++  u8* vertices = gfx::static_upload(gfx::StaticStream::Verts, {chunk->vertRange.offset + chunk->vtxCount * vtxSize,
++                                                               paddedVertices * vtxSize});
++  auto* indices = reinterpret_cast<u16*>(gfx::static_upload(
++      gfx::StaticStream::Indices, {static_cast<u32>(chunk->idxRange.offset + chunk->indexCount * sizeof(u16)),
++                                   static_cast<u32>(paddedIndices * sizeof(u16))}));
++  u32 first = 0;
++  for (const auto& p : run) {
++    std::memcpy(vertices + first * vtxSize, p.vertices, p.vtxCount * vtxSize);
++    indices = fifo::write_indices(indices, p.prim, chunk->vtxCount + first, p.vtxCount);
++    first += p.vtxCount;
++  }
++  for (u32 i = indexCount; i < paddedIndices; ++i) {
++    *indices++ = static_cast<u16>(chunk->vtxCount);
++  }
++  list.items.push_back({
++      .fmt = fmt,
++      .chunk = chunk,
++      .firstIndex = chunk->indexCount,
++      .indexCount = paddedIndices,
++      .outerLayout = outerLayout,
++  });
++  chunk->vtxCount += paddedVertices;
++  chunk->indexCount += paddedIndices;
++  chunk->lastUsedFrame = gfx::current_frame();
++  return true;
++}
++
++// Reads a display list into items. false: something in it cannot be kept, or there is no room. The commands other than
++// primitives are carried out on the way, because they can describe the vertices behind them; the caller does it once more.
++bool compile(List& list, const u8* data, u32 size) {
++  ByteReader reader{data, size};
++  std::vector<Primitive> run;
++  GXVtxFmt runFmt = GX_VTXFMT0;
++  u32 runVertices = 0;
++  bool outerLayout = true;
++  const auto endRun = [&] {
++    const bool good = run.empty() || add_draw(list, runFmt, fifo::vertex_size(runFmt), outerLayout, run);
++    run.clear();
++    runVertices = 0;
++    return good;
++  };
++  while (!reader.empty()) {
++    const u32 begin = static_cast<u32>(reader.offset());
++    const u8 cmd = reader.read<u8>();
++    const u8 opcode = cmd & GX_OPCODE_MASK;
++    u32 length = 0; // of a command that is kept as it is
++    if (cmd >= 0x80) {
++      const auto prim = static_cast<GXPrimitive>(opcode);
++      const auto fmt = static_cast<GXVtxFmt>(cmd & GX_VAT_MASK);
++      if (!fifo::is_triangle_prim(prim) || reader.remaining() < 2) {
++        return false;
++      }
++      const u32 given = reader.read<u16>();
++      const u32 bytes = given * fifo::vertex_size(fmt);
++      if (bytes == 0 || reader.remaining() < bytes) {
++        return false;
++      }
++      const u8* vertices = reader.take(bytes).data();
++      const u32 count = fifo::trunc_vtx_count(prim, static_cast<u16>(given));
++      if (count == 0) {
++        continue;
++      }
++      if (!run.empty() && (fmt != runFmt || runVertices + count > fifo::MaxMergedVertices) && !endRun()) {
++        return false;
++      }
++      runFmt = fmt;
++      runVertices += count;
++      run.push_back({prim, vertices, count});
++      continue;
++    }
++    switch (opcode) {
++    case GX_NOP:
++      continue;
++    case GX_LOAD_BP_REG & GX_OPCODE_MASK:
++      length = 5;
++      break;
++    case GX_LOAD_CP_REG:
++      length = 6;
++      break;
++    case GX_LOAD_XF_REG:
++      if (reader.remaining() < 4) {
++        return false;
++      }
++      length = 5 + (read_bits<u16>(data + begin + 1) + 1) * 4;
++      break;
++    case GX_LOAD_INDX_A:
++    case GX_LOAD_INDX_B:
++    case GX_LOAD_INDX_C:
++    case GX_LOAD_INDX_D:
++      length = 5;
++      break;
++    default:
++      return false;
++    }
++    if (size - begin < length || !endRun()) {
++      return false;
++    }
++    reader.skip(length - 1);
++    fifo::process(data + begin, length);
++    if (opcode == GX_LOAD_CP_REG && (data[begin + 1] == 0x50 || data[begin + 1] == 0x60)) {
++      outerLayout = false;
++    }
++    if (list.items.empty() || list.items.back().stateSize == 0) {
++      list.items.push_back({.stateOffset = static_cast<u32>(list.state.size())});
++    }
++    list.state.insert(list.state.end(), data + begin, data + begin + length);
++    list.items.back().stateSize += length;
++  }
++  return endRun();
++}
++} // namespace
++
++bool find_static_array(const AttrArray& array, gfx::Range& range) noexcept {
++  if (array.content == 0) {
++    return false;
++  }
++  const Key key{array.data, array.size, array.content};
++  auto it = sArrays.find(key);
++  if (it == sArrays.end()) {
++    if (sNoRoomFrame == gfx::current_frame() ||
++        !allocate(gfx::StaticStream::Storage, array.size, 16, range)) {
++      return false;
++    }
++    std::memcpy(gfx::static_upload(gfx::StaticStream::Storage, range), array.data, array.size);
++    it = sArrays.emplace(key, Array{range, 0, sCheck ? XXH3_64bits(array.data, array.size) : 0}).first;
++  }
++  check(key, it->second.hash, "vertex array");
++  it->second.lastUsedFrame = gfx::current_frame();
++  range = it->second.range;
++  return true;
++}
++
++bool draw_static_list(const u8* data, u32 size, u32 content) noexcept {
++  const Key key{data, size, content};
++  auto it = sLists.find(key);
++  if (it == sLists.end()) {
++    if (sNoRoomFrame == gfx::current_frame()) {
++      return false;
++    }
++    List list;
++    list.usable = compile(list, data, size);
++    list.hash = sCheck ? XXH3_64bits(data, size) : 0;
++    if (!list.usable) {
++      list = {}; // what is in a chunk already stays there unused
++      if (sNoRoomFrame == gfx::current_frame()) {
++        return false; // tried again in another frame
++      }
++    }
++    it = sLists.emplace(key, std::move(list)).first;
++  }
++  List& list = it->second;
++  list.lastUsedFrame = gfx::current_frame();
++  if (!list.usable) {
++    return false;
++  }
++  check(key, list.hash, "display list");
++  for (const auto& item : list.items) {
++    if (item.outerLayout && fifo::vertex_size(item.fmt) != item.chunk->vtxSize) {
++      return false; // the vertices have another layout now
++    }
++  }
++  for (const auto& item : list.items) {
++    if (item.chunk == nullptr) {
++      fifo::process(list.state.data() + item.stateOffset, item.stateSize);
++      continue;
++    }
++    item.chunk->lastUsedFrame = gfx::current_frame();
++    fifo::draw_static(item.fmt, item.chunk->vtxCount, item.indexCount, item.chunk->vertRange,
++                      {static_cast<u32>(item.chunk->idxRange.offset + item.firstIndex * sizeof(u16)),
++                       static_cast<u32>(item.indexCount * sizeof(u16))});
++  }
++  return true;
++}
++
++void end_static_frame() noexcept {
++  if (gfx::current_frame() % SweepPeriod == 0) {
++    sweep(IdleFrames);
++  }
++}
++
++void shutdown_static_geometry() noexcept {
++  sArrays.clear();
++  sLists.clear();
++  sChunks.clear();
++  sNoRoomFrame = UINT32_MAX;
++  gfx::static_shutdown();
++}
++} // namespace aurora::gx
+diff --git a/lib/gx/static_geometry.hpp b/lib/gx/static_geometry.hpp
+new file mode 100644
+index 0000000..b57fffc
+--- /dev/null
++++ b/lib/gx/static_geometry.hpp
+@@ -0,0 +1,17 @@
++#pragma once
++
++#include "../internal.hpp"
++#include "../gfx/types.hpp"
++#include "gx.hpp"
++
++namespace aurora::gx {
++// Arrays and display lists that the game says will not change (GXSetStaticArray, GXCallStaticDisplayList). They go to the
++// graphics card once, the lists as one list of triangles for each run of primitives.
++
++// Where the array is in the storage buffer; false: there is no room for it, or it is not static.
++bool find_static_array(const AttrArray& array, gfx::Range& range) noexcept;
++// Draws the list; false: it cannot be kept, and has to be read like any other.
++bool draw_static_list(const u8* data, u32 size, u32 content) noexcept;
++void end_static_frame() noexcept;
++void shutdown_static_geometry() noexcept;
++} // namespace aurora::gx
+diff --git a/lib/gx/texture.cpp b/lib/gx/texture.cpp
+index 33a8c99..77bae47 100644
+--- a/lib/gx/texture.cpp
++++ b/lib/gx/texture.cpp
+@@ -147,6 +147,11 @@ void do_clear_static_texture_cache() noexcept {
+ }
+ 
+ void apply_pending_invalidations() noexcept {
++  // Asked for each draw, and there is hardly ever one: exchange is much slower than load.
++  if (s_pendingCacheClears.load(std::memory_order_relaxed) == 0 &&
++      s_pendingInvalidations.load(std::memory_order_relaxed) == 0) {
++    return;
++  }
+   const uint64_t pendingCacheClears = s_pendingCacheClears.exchange(0, std::memory_order_acq_rel);
+   const uint64_t pendingInvalidations = s_pendingInvalidations.exchange(0, std::memory_order_acq_rel);
+   if (pendingCacheClears != 0) {
+diff --git a/lib/internal.hpp b/lib/internal.hpp
+index d1adb6c..210cf39 100644
+--- a/lib/internal.hpp
++++ b/lib/internal.hpp
+@@ -286,9 +286,16 @@ public:
+   [[nodiscard]] bool empty() const noexcept { return m_length == 0; }
+ 
+   void append(const void* data, size_t size) {
+-    resize(m_length + size, false);
+-    memcpy(m_data + m_length, data, size);
++    memcpy(extend(size), data, size);
++  }
++
++  // Makes the buffer longer by size bytes and returns where they begin. They have to be written by the caller.
++  uint8_t* extend(size_t size) {
++    if (size > m_capacity - m_length)
++      UNLIKELY { resize(m_length + size, false); }
++    uint8_t* out = m_data + m_length;
+     m_length += size;
++    return out;
+   }
+ 
+   template <typename T>
+@@ -329,7 +336,9 @@ private:
+   void resize(size_t size, bool zeroed) {
+     if (size == 0) {
+       clear();
+-    } else if (m_data == nullptr) {
++      return;
++    }
++    if (m_data == nullptr) {
+       m_data = static_cast<uint8_t*>(zeroed ? calloc(1, size) : malloc(size));
+       m_owned = true;
+     } else if (size > m_capacity) {

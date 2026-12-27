@@ -27,12 +27,26 @@ The last three depend on names or texts inside Aurora. When a new version change
 
 ## What could be offered to Aurora
 
-Nothing of this has been posted. The patches in `docs/aurora/` are for commit f77492f, in Aurora's style. They are independent of each other but for their context lines: apply them in order.
+Nothing of this has been posted. The patches in `docs/aurora/` are for commit f77492f, in Aurora's style. 0001 to 0003 are independent of each other but for their context lines: apply them in order. 0004 and 0005 fit onto the unchanged commit, alone or together. `cmake -DJIBOLBA_FAST_AURORA=ON` builds the port with these two. It is off, because the port wants Aurora as it is.
 
 1. **0001, larger buffers.** `AURORA_VERTEX_BUFFER_SIZE`, `AURORA_INDEX_BUFFER_SIZE` and `AURORA_STORAGE_BUFFER_SIZE` can be defined by the build; the defaults stay. When a buffer is full, the program ends with a message in the log instead of a bare `abort()`. Takes the place of `picture_room.h`.
 2. **0002, each array once.** The command processor remembers by address which arrays of the frame are in the storage buffer. Before, two models drawn in turn uploaded their arrays at each change. `GXInvalidateVtxCache` and the end of the frame forget them, as the console's vertex cache would. It asks one thing of a game: an array that changes within a frame needs `GXInvalidateVtxCache`, which the console needs too. Takes the place of `gx_arrays.cpp`.
 3. **0003, light by the pixel.** `AuroraSetPixelLighting(true)`, off by default. The lit colours are computed again in the fragment shader; the vertex shader keeps its result for texture coordinates made from colours. Shaders without lights, without normals or with an orthographic projection stay the same. Takes the place of `gx_lighting.cpp`, but for the highlights.
 4. **0004, new pipelines at the same time.** With `AuroraSetDrawsBlocking(true)` a picture is complete, but the reading of its commands stops at each pipeline that has to be compiled first. The first level needs 90 of them. Without any compiled before, its first 20 seconds had 172 and 179 gaps of more than 50 ms, together 17 and 22 s; with the patch 11 and 25, together 1.5 and 2.8 s (a busy Ryzen 9, RTX 3070 Ti, the driver's own cache off). The port has nothing in its place, so the first start on a computer hitches; later ones do not.
+5. **0005, models stay on the graphics card.** Takes the place of `picture_room.h` and `gx_arrays.cpp`.
+   - `GXSetStaticArray` and `GXCallStaticDisplayList` take data that never change, with a number for the content. They are copied to the graphics card once, the lists as triangles with an index for each corner, in a part of the shared buffers that stays (20 MiB). What is not used for 600 frames makes room again. With `AURORA_CHECK_STATIC=1` a change of the content ends the program.
+   - A frame that needs more than its staging buffer goes on in another one, so the buffers can be small: 18 MiB for a frame, made when they are needed, and nothing ends the program any more. This was tried with buffers of 256 KB: the same pictures.
+   - The indices of strips are written straight into the buffer; the thread that reads the commands is woken for each 16 KB, not for each draw; the thread that draws sets only what is new for a draw, and sleeps while there is nothing to do, where it woke up 1,000 times a second; a clear before the first draw becomes the begin of the pass.
+   - It also repairs two faults: draws that are joined to more than 65,535 vertices got wrong indices, and `ByteBuffer` forgot its size when it was asked for no more room.
+
+   Milliseconds of the processor for a picture, all threads, best of several runs on a busy Ryzen 9 5950X (`tests/aurora/speed.sh`), all but the first with the same pictures to the last bit. The older app's are the difference of two runs of different length:
+
+   | | ST1D1 | ST2RAA | D_KrashKourse | d_Vine |
+   |---|---:|---:|---:|---:|
+   | the older app, which runs the console's program | 17.7 | 19.6 | 46 | 16.3 |
+   | the port before both | 7.1 | 6.6 | 13.1 | 3.2 |
+   | the port with Aurora as it is | 5.2 | 4.4 | 9.1 | 2.0 |
+   | the same with 0005 | 2.4 | 1.5 | 3.6 | 1.1 |
 
 To report without a patch:
 
