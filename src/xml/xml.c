@@ -62,7 +62,11 @@ extern const char _ctype_[];
 
 /* Constants of functions that are not in retail. By the strings, one looked at the ending of a file name and another
  * read a vector from the attributes of a node. They were literals, which are never small data. */
+#if __GNUC__ < 3
 #define RODATA __attribute__((section(".rodata")))
+#else
+#define RODATA
+#endif
 RODATA const char kXmlExtension[] = ".XML";
 RODATA const char kDatabaseExtension[] = ".dbx";
 RODATA const char kXmlThousand[] = "1000";
