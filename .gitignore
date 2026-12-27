@@ -63,3 +63,4 @@ __pycache__
 # ---- Local agent / personal notes ----
 CLAUDE.md
 .claude/
+/local.cmake

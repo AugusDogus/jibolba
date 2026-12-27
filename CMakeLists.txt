@@ -26,6 +26,14 @@ else()
   option(JIBOLBA_AURORA "Build Aurora, which draws the pictures" ON)
 endif()
 
+# Settings of this one folder, not in the repository.
+include(${CMAKE_SOURCE_DIR}/local.cmake OPTIONAL)
+option(JIBOLBA_PRIVATE_DESKTOP "Programs find neither the display nor the speakers of whoever sits at the computer (for unattended tests)" OFF)
+if(JIBOLBA_PRIVATE_DESKTOP AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_library(private_desktop OBJECT tests/private_desktop.c)
+  link_libraries($<TARGET_OBJECTS:private_desktop>)
+endif()
+
 # ---- Compiler ----
 find_program(CCACHE ccache)
 if(CCACHE)
