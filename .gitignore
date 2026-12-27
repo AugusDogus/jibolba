@@ -22,6 +22,17 @@ LogoData.inc
 *.gci
 *.sav
 
+# input recordings, save states, memory cards, pictures and sound of play sessions
+*.t2rec
+*.t2s
+*.t2state
+*.gxr
+*.mem
+*.aram
+*.wav
+*.mov
+*.mp4
+
 # ---- Builds, logs ----
 build/
 .ninja_*
@@ -35,7 +46,10 @@ ctx.*
 *.a
 *.log
 /*.txt
+!/CMakeLists.txt
 *.exe
+*.app/
+deps/
 
 # ---- Tools / editors ----
 .venv

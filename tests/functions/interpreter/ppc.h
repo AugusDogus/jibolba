@@ -54,7 +54,7 @@ struct Cpu {
     std::vector<CallRec> calls;
     std::function<void(u32 target, u32 caller, int kind)> call_hook;
 
-    // ---- ahead-of-time translated functions (runtime/aot/*.cpp) ----
+    // ---- ahead-of-time translated functions (in the older app) ----
     std::vector<AotFn> aot_tab;      // indexed by (addr - mask_lo) / 4
     std::vector<AotFn> aot_list; std::vector<u32> aot_addr;   // behind aot_near, in the order of set_aot
     void set_aot(u32 addr, AotFn fn);

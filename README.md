@@ -1,55 +1,45 @@
-<p align="center"><img src="assets/banner.jpg" alt="The title screen of Tak 2: The Staff of Dreams"></p>
+# Jibolba
 
-# Tak 2: The Staff of Dreams
+[![License]](LICENSE)
 
-[![Check]][actions] [![Matching]](docs/code_map.md) [![License]](LICENSE)
-
-[Check]: https://github.com/AugusDogus/tak2/actions/workflows/check.yml/badge.svg
-[actions]: https://github.com/AugusDogus/tak2/actions/workflows/check.yml
-[Matching]: https://img.shields.io/badge/main.dol-100%25%20matching-brightgreen
 [License]: https://img.shields.io/badge/license-GPL--3.0-blue
 
-The complete source code of *Tak 2: The Staff of Dreams* (GameCube, 2004), reconstructed as readable C++. It builds a `main.dol` that is identical, byte for byte, to the one on the USA disc (`G2FE78`).
+A native port of *Tak 2: The Staff of Dreams* (GameCube, 2004): the C++ source of the game, reconstructed by the matching decompilation [tak2](https://github.com/AugusDogus/tak2), compiled for the systems of today. No emulator and no translated machine code. [Aurora](https://github.com/encounter/aurora) takes the place of the console's graphics library.
 
 > [!IMPORTANT]
-> The game itself is not included, and none of its models, textures, sounds or movies. You need your own copy to build this.
+> **This is not finished, and you cannot play it yet.** The game starts from its own `main` and runs all 44 levels with recorded or random input, compared with the console's program step by step. It draws no picture, plays no sound and saves nothing so far.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/progress-dark.svg">
-  <img src="assets/progress.svg" width="1024" alt="Treemap of the code in main.dol: 35 units of the game and the libraries, all built from source">
-</picture>
-
-<sub>Everything in the program, by size of code. Each rectangle is one source file of the game or one library.</sub>
+> [!IMPORTANT]
+> The game itself is not included, and none of its models, textures, sounds or movies. You need your own copy: a disc image of the USA version (`G2FE78`) as an `.iso`.
 
 ## Building
 
-You need [git](https://git-scm.com), [uv](https://docs.astral.sh/uv/getting-started/installation/) and your disc image as an `.iso`. uv and the build download everything else, also Python and the compilers.
+You need clang, CMake 3.24 or newer, [ninja](https://ninja-build.org), Python 3.12 or newer and git. The first configuration downloads Aurora and its libraries. So far this was done on Linux (x86-64); [the port](docs/port.md) says how to build for other systems from there.
 
 ```sh
-git clone https://github.com/AugusDogus/tak2.git
-cd tak2
-uv run tools/setup/check_disc.py /path/to/Tak2.iso
-uv run configure.py
-uv run ninja
+cmake -S . -B build/native/opt -G Ninja
+cmake --build build/native/opt
+build/native/opt/level_run /path/to/Tak2.iso ST1D1 1500 --input walk 7      # plays a level at random and prints where Tak goes
 ```
 
-After about half a minute you should see `build/G2FE78/main.dol: OK`. That line is the proof; the percentages printed after it [can be ignored](docs/contributing.md#objdiff).
+## The console's program
 
-This works on Linux (x86-64). macOS and Windows are untested, see [Dependencies](docs/dependencies.md).
+The same source still gives the `main.dol` of the disc, byte for byte. That proves that a change made for the port has not changed the game by accident. It needs [uv](https://docs.astral.sh/uv/getting-started/installation/), and downloads the original compilers:
+
+```sh
+uv run tools/setup/check_disc.py /path/to/Tak2.iso
+uv run configure.py
+uv run ninja            # ends with "build/G2FE78/main.dol: OK"
+```
 
 ## Finding your way
 
-- [Where to find what](docs/code_map.md): the folders, the 35 units, and what is certain and what is a guess
-- [How the game runs](docs/how_the_game_runs.md): start, frames, sound, levels
-- [Source layout](docs/source_layout.md): headers, names and the traps of the compiler
-- [Contributing](docs/contributing.md): how to check a change, and how to build a modified game
-
-Better names, clearer code and corrected comments are welcome, as long as `main.dol` stays identical. Questions and mistakes: [open an issue](https://github.com/AugusDogus/tak2/issues).
+- [The port](docs/port.md): its folders, tools and checks
+- [Where to find what](docs/code_map.md) in the game's source, and [how the game runs](docs/how_the_game_runs.md)
+- [Source layout](docs/source_layout.md) and [contributing](docs/contributing.md): headers, names, and how to check a change against the console's program
 
 ## Credits
 
-This project started in March 2026. In December it was rebuilt on the code of [liam02k/tak2](https://github.com/liam02k/tak2), about 9,200 files with one function each, which were then completed, merged into
-the original 35 units and named. It uses [dtk-template](https://github.com/encounter/dtk-template), [decomp-toolkit](https://github.com/encounter/decomp-toolkit),
-[objdiff](https://github.com/encounter/objdiff) and [wibo](https://github.com/decompals/wibo), and library sources from other decompilations. [`THIRD_PARTY.md`](THIRD_PARTY.md) lists them all.
+Jibolba is a fork of [tak2](https://github.com/AugusDogus/tak2) and has its whole history. tak2 was rebuilt on the code of [liam02k/tak2](https://github.com/liam02k/tak2), and uses library sources from other decompilations. [`THIRD_PARTY.md`](THIRD_PARTY.md) lists them all.
 
 Licensed under the [GPL-3.0](LICENSE); third-party parts keep their own licences. *Tak 2: The Staff of Dreams* belongs to its rights holders, and this project is not affiliated with them.

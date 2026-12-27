@@ -29,7 +29,7 @@ wheels = [
 ]
 
 [[package]]
-name = "tak2"
+name = "jibolba"
 version = "0"
 source = { virtual = "." }
 dependencies = [

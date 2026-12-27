@@ -1,4 +1,4 @@
-Changes of the native build to Aurora head; extern/CMakeLists.txt applies them in the order of their names. The older app has its own patch in `patches/aurora`.
+Changes of the port to Aurora head; extern/CMakeLists.txt applies them in the order of their names.
 
 | Patch | Why |
 |---|---|

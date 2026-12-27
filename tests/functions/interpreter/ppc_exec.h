@@ -1,5 +1,5 @@
 // ppc_exec.h - the instruction semantics of the PowerPC interpreter (everything except branches), shared by the interpreter loop (ppc.cpp) and the
-// ahead-of-time translated functions (runtime/aot/*.cpp, tools/port/aot.py). With a constant instruction word the compiler folds Cpu::exec down to
+// ahead-of-time translated functions (in the older app). With a constant instruction word the compiler folds Cpu::exec down to
 // the single case that applies, so translated code runs exactly the interpreter's arithmetic.
 #pragma once
 #include "ppc.h"

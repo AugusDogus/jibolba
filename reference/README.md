@@ -1,25 +1,25 @@
 # The reference
 
-The translated app (`runtime/`, commit c9913f4) with `reference.patch`: the console's own program, run without instructions, dates or real time having any influence. The native port is compared with what it writes. On the shared computer it is ready in `REF=$HOME/.cache/jibolba/reference`; nothing that comes out of it belongs into a repository.
+The translated app, an older project that is not in this repository, at its commit c9913f4 and with `reference.patch`: the console's own program, run without instructions, dates or real time having any influence. The native port is compared with what it writes. All scripts look for it in `$REF`, by default `$HOME/.cache/jibolba/reference`. Nothing that comes out of it belongs into a repository.
 
 | In `$REF` | |
 |---|---|
 | `runs/TAPE/` | the results, **ready to use**: logs, sound and memory images of each tape |
 | `unfused/runs/TAPE/` | the same with the rounding of the port, see "Rounding"; what `tests/scripts` and `tests/state` compare with |
-| `tapes/TAPE.t2rec` | the input, 18 bytes for each retrace (format: `runtime/src/replay.h`, `T2REC2`) |
+| `tapes/TAPE.t2rec` | the input, 18 bytes for each retrace (format: `src/sdk/input_tape.h`) |
 | `bin/` | the program, its tables, `main.dol` and a link to the disc image |
 | `port/` | the frozen clone |
 | `tools/` | these scripts |
 
 ```sh
-./build.sh                  # makes $REF from nothing (3 minutes); REF, TAK2_ISO, TAK2_LINUX choose the places
+./build.sh                  # makes $REF from nothing (3 minutes); REF, APP, TAK2_ISO, TAK2_LINUX choose the places (head of the script)
 ./run.sh [TAPE...]          # plays tapes into $REF/runs; -o DIR another place, -r records them anew from tapes.txt
 ./unfused.sh [TAPE...]      # after run.sh: plays them with the rounding of the port into $REF/unfused (7 minutes)
 ./check.sh [TAPE...]        # plays them again and compares every file with $REF/runs; 0 if all are equal
 ./play.sh OUT --replay T.t2rec --frames N --ref-dumps 4000,loaded:ST1D1 [--goto-level LEVEL RETRACE] [--wav F]     # one run of your own
 ./shots.sh OUT F1,F2 [...]  # pictures of a run at these retraces, in a headless compositor; for looking only
 ```
-All nine tapes take 40 s with 5 at a time. Run heavy ones through `ncap`.
+All nine tapes take 40 s with 5 at a time.
 
 After a change of the reference make it in a second folder first (`REF=...`, for all scripts and for the checks), and bring up to date what the tests know of its runs: `kNotBegun` in `tests/scripts/script_run.cpp`, `tests/scripts/reached.txt`, `tests/state/known_differences.txt`, `same` in `tools/check`.
 
@@ -49,7 +49,7 @@ Text files are separated by tabs and have a line of headings. `retrace` is the n
 | `files.tsv` | each disc and ARAM operation | retrace; number of waiting calls so far (below); `open`, `read`, `callback`, `cancel`, `stream`, `stream_cancel`, `stream_end`, `to_aram`, `from_aram`; file; offset (in the ARAM for the last two); length; result, for `callback` the argument it got |
 | `events.tsv` | each event | retrace, event, argument |
 | `sdk.tsv` | each function outside the game's units that the game called | name, calls, retrace of the first. Made when the run ends, in the order of addresses |
-| `dumps.tsv` | each memory image | retrace, name, hash of the memory, hash of the ARAM (`hash_bytes` in `runtime/src/replay.h`) |
+| `dumps.tsv` | each memory image | retrace, name, hash of the memory, hash of the ARAM (`hash_bytes` in `runtime/src/replay.h` of the app) |
 | `dumps/NAME.mem` | | the memory 0x7E000000 to 0x81800000, big-endian: offset = address - 0x7E000000. Up to 0x7EC00000 it is the virtual heap, 0x80000000 is at 0x2000000. 56 MB with holes, about 23 MB on the disk (`cp --reflink`) |
 | `dumps/NAME.aram` | | the 16 MB of the ARAM. The virtual heap is not in it: the reference has it in the memory |
 | `sound.wav` | | all that was played: voices and music, 32 kHz, stereo, 16 bits |
@@ -59,7 +59,7 @@ Text files are separated by tabs and have a line of headings. `retrace` is the n
 
 **Events**: `mode` CGameMgr::SetMode; `card` a result of the CARD library; `movie` queued (none is shown); `goto` the warp; `change_level` CWorld::ChangeLevel; `open` the archive of a level is about to be loaded; `archive` it is in the memory; `loaded` CWorld::Init calls LoadingScreen::End; `update` first CWorld::Update of the level. The images `archive_LEVEL`, `loaded_LEVEL`, `update_LEVEL` are taken at the last three, `fN` at retrace N where the line of `state.tsv` is written. Everything from `open` to `loaded` happens within one retrace.
 
-Members of classes: `dw.py` and `walk.py` in `realport/oracle` read them from ProDG's debug information. Addresses of variables: `config/G2FE78/symbols.txt`.
+Members of classes: `tests/state/layouts.py` reads them from ProDG's debug information. Addresses of variables: `config/G2FE78/symbols.txt`.
 
 ## Rules of time, to be the same in the native port
 
@@ -90,4 +90,4 @@ What is left between the port and the unfused runs is the order of sums and prod
 
 ## Not there
 
-Records of single draws and of single voices, two players on the tape, a memory card (`--card` of the app works with a window only), movies, other levels. The mixer of the reference is simpler than the console's (head of `runtime/src/ax_dsp.h`), and the disc needs no time.
+Records of single draws and of single voices, two players on the tape, a memory card (`--card` of the app works with a window only), movies, other levels. The mixer of the reference is simpler than the console's (head of `runtime/src/ax_dsp.h` of the app), and the disc needs no time.

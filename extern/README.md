@@ -1,4 +1,4 @@
-# Aurora in the native build
+# Aurora in the port
 
 [Aurora](https://github.com/encounter/aurora) draws. `extern/CMakeLists.txt` names the commit, `patches/aurora-head` has the small changes to it. The first configuration downloads it and its libraries into `~/.cache/jibolba/deps` (`JIBOLBA_DEPS` changes that), where all builds and clones find them; from then on nothing needs the internet. `-DJIBOLBA_AURORA=OFF` builds without it.
 

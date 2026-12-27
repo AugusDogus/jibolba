@@ -3,8 +3,11 @@
 This project's own files are licensed under the GNU General Public License v3.0 (see `LICENSE`). The components below keep their own
 licenses; the GPL-3.0 is compatible with each license named here.
 
+## The game's source and the console's program
+
 | Component | Where | License |
 |---|---|---|
+| [tak2](https://github.com/AugusDogus/tak2), the matching decompilation of the game, of which this repository is a fork | repository, with its history | GNU GPL 3.0 (`LICENSE`) |
 | [liam02k/tak2](https://github.com/liam02k/tak2), on whose code the present source was started in December 2026 (the project itself began in March 2026) | repository | GNU GPL 3.0 (`LICENSE`) |
 | decomp-toolkit project template (`configure.py`, `tools/project.py`, `tools/download_tool.py`, `tools/decompctx.py`, `tools/changes_fmt.py`, `tools/transform_dep.py`, `docs/{dependencies,getting_started,symbols,splits,common_bss,comment_section}.md`) | repository | CC0 1.0 (https://github.com/encounter/dtk-template) |
 | `tools/ninja_syntax.py` | tools/ | Apache License 2.0 (Google Inc., from the Ninja project) |
@@ -17,11 +20,24 @@ licenses; the GPL-3.0 is compatible with each license named here.
 | Bink video, decompiled | `src/bink/`, `include/bink/` | from [mitsevox/n100f](https://github.com/mitsevox/n100f) (CC0 1.0). Contains Takuya Ooura's FFT package and parts of the Independent JPEG Group's software (`src/bink/src/sdk/IJG-README`) |
 | Hash function lookup2 | in `src/game/math/hash.cpp` | public domain (Bob Jenkins) |
 | XML reader | `src/xml/` | written for this project, partly after [thebabyhippo303/dbzsagas-decomp](https://github.com/thebabyhippo303/dbzsagas-decomp) (CC0 1.0) |
-| Picture at the top of the README | `assets/banner.jpg` | screenshot of the game's title screen; the logo and the art belong to the game's rights holders and are not covered by this project's licence |
 | Build tools downloaded by `configure.py` (decomp-toolkit, objdiff, wibo, binutils, compilers) | `build/` | their own licenses; the SN ProDG and Metrowerks compilers are proprietary and fetched from the usual decomp mirrors, not redistributed here |
-| Aurora, for the native build | downloaded by CMake (`extern/CMakeLists.txt`), not in this repository; `patches/aurora-head/` changes it | MIT (Luke Street), https://github.com/encounter/aurora |
-| nlohmann/json | downloaded by CMake for the native build | MIT (Niels Lohmann) |
+
+## The port
+
+| Component | Where | License |
+|---|---|---|
+| [liam02k/tak2](https://github.com/liam02k/tak2), the macOS port from which the older, translated app grew | `tests/functions/interpreter/`, the interpreter of that app. `reference/reference.patch` and `tests/aurora/recorder.patch` change files of the app, which are not in this repository | GNU GPL 3.0 (`LICENSE`) |
 | newlib 1.8.2, maths functions by SunPro | `src/clib/console_math.cpp`, rewritten after them | permissive notice of Sun Microsystems, in the file |
 | Tcl 8.4.0, `compat/strtod.c` | `Game__Atof` in `src/clib/console_text.cpp`, rewritten after it | Tcl licence, BSD-style: `src/clib/licence_tcl.txt` |
 | [emoose/re4](https://github.com/emoose/re4), `src/game/vfprintf.c` | `FormatFloat` in `src/clib/console_text.cpp`, rewritten after it | CC0 1.0 |
 | [minicoro](https://github.com/edubart/minicoro), commit 02dad0f8 | `src/third_party/minicoro.h`, unchanged | public domain / MIT No Attribution (Eduardo Bart) |
+| [Aurora](https://github.com/encounter/aurora) | downloaded by CMake (`extern/CMakeLists.txt` names the commit); `patches/aurora-head/` changes it and quotes lines of it | MIT (Luke Street) |
+| [Dawn](https://dawn.googlesource.com/dawn) (WebGPU) | downloaded by Aurora's CMake | BSD 3-Clause (The Dawn & Tint Authors) |
+| [Abseil](https://github.com/abseil/abseil-cpp) | the same | Apache License 2.0 (Google Inc.) |
+| [{fmt}](https://github.com/fmtlib/fmt) | the same | MIT (Victor Zverovich and contributors) |
+| [Dear ImGui](https://github.com/ocornut/imgui) | the same | MIT (Omar Cornut) |
+| [nlohmann/json](https://github.com/nlohmann/json) | the same | MIT (Niels Lohmann) |
+| [Tracy](https://github.com/wolfpld/tracy), switched off | the same | BSD 3-Clause (Bartosz Taudul) |
+| [xxHash](https://github.com/Cyan4973/xxHash) | the same | BSD 2-Clause (Yann Collet) |
+| [SDL 3](https://libsdl.org) | the system's, or downloaded by Aurora's CMake | zlib license (Sam Lantinga and contributors) |
+| FreeType, libpng, SQLite, zstd, zlib | the system's, or downloaded by Aurora's CMake (zlib-ng for zlib) | their own licenses: FreeType License or GPL 2.0; libpng license; public domain; BSD 3-Clause or GPL 2.0; zlib license |

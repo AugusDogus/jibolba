@@ -4,7 +4,7 @@
 
 ## Steps
 
-1. Build once as the [README](../README.md#building) says. The tools below use what the first `ninja` downloads.
+1. Build once as the [README](../README.md#the-consoles-program) says. The tools below use what the first `ninja` downloads.
 2. Read [Source layout](source_layout.md), at least "Working on a unit" and "Traps".
 3. Change a part in `src/game/FOLDER/`, a header, or a unit in `src/game/units/`.
 4. Compare the unit. Everything in it depends on what stands before it, so look at all of the output, not only at the function you changed:
@@ -20,7 +20,7 @@
 
 GitHub Actions runs the tests and compiles the 35 units. It has no `main.dol`, so it cannot link or compare: a green check does not mean that the build still matches. Say in a pull request that yours did.
 
-If a unit was renamed or its borders changed, draw the picture of the README again: `uv run assets/progress.py`.
+If a unit was renamed or its borders changed, draw `assets/progress.svg` again: `uv run assets/progress.py`.
 
 ## Building a modified game
 

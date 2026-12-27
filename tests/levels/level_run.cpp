@@ -8,7 +8,7 @@
 //   --heap-fill BYTE        value of new memory
 //   --heap-wait             freed memory waits as long as under AddressSanitizer before it is used again
 //   --functions FILE        collision and animation of fixed inputs, for a comparison with the translated functions
-//   --scripts NAMES FILE    log of the native functions that scripts call; NAMES is docs/port/natives.tsv
+//   --scripts NAMES FILE    log of the native functions that scripts call; NAMES is natives.tsv of the reference
 //   --seeds DUMP RETRACE    random numbers and clock from a memory dump of the reference
 //   --compare DUMP          the loaded chunks against a memory dump of the reference
 //   --dump PICTURE FILE     writes the arena at a picture and stops

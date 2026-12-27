@@ -1,4 +1,4 @@
-// The 64 voices of the console's sound library without any sound, for comparisons with the reference until the port has its own mixer (package C14).
+// The 64 voices of the console's sound library without any sound, for comparisons with the reference until the port has its own mixer.
 // The game asks a voice whether it still plays and how far it is, and its scripts wait for that. So time has to pass here as it does there:
 // one step of 5 ms, 160 samples, for each sound tick of rule 6 in reference/README.md.
 // All functions are weak: as soon as src/sdk has real ones, those are used and nothing here runs.

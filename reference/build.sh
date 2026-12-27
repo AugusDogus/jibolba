@@ -1,12 +1,13 @@
 #!/bin/bash
 # build.sh: makes the reference in $REF: a clone of the translated app at a fixed commit with reference.patch, built into $REF/bin. Three minutes with 6 jobs.
+# The app is not in this repository: APP is a clone of it that has the commit BASE. It is only read, and only if $REF/port is not there yet.
 # Aurora with the port's patch and the unpacked sources of its libraries come from an earlier build of the app (TAK2_LINUX), so nothing is loaded from the internet.
 # After a change in the clone: git -C $REF/port diff BASE > reference.patch, land it, and build again.
 set -euo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"; REF="${REF:-$HOME/.cache/jibolba/reference}"; BASE=c9913f4
 L="${TAK2_LINUX:-$HOME/.cache/jibolba/linux}"; ISO="${TAK2_ISO:-$HOME/.cache/jibolba/tak2.iso}"
 P="$REF/port"; export CC=clang CXX=clang++
-if [ ! -d "$P/.git" ]; then mkdir -p "$REF"; git clone -q --no-hardlinks "$(git -C "$HERE" rev-parse --show-toplevel)" "$P"; git -C "$P" checkout -q --detach $BASE; git -C "$P" apply "$HERE/reference.patch"; fi
+if [ ! -d "$P/.git" ]; then git -C "${APP:?a clone of the translated app}" cat-file -e $BASE; mkdir -p "$REF"; git clone -q --no-hardlinks "$APP" "$P"; git -C "$P" checkout -q --detach $BASE; git -C "$P" apply "$HERE/reference.patch"; fi
 [ "$(git -C "$P" add -AN; git -C "$P" diff $BASE | git patch-id --stable | cut -d' ' -f1)" = "$(git patch-id --stable < "$HERE/reference.patch" | cut -d' ' -f1)" ] || { echo "$P is not $BASE with reference.patch: move it away, or bring the patch up to date"; exit 1; }
 cd "$P"
 [ "$(cat patches/aurora/*.patch | git hash-object --stdin)" = "$(cat "$L/deps/aurora/.tak2_patched")" ] || { echo "Aurora in $L has another patch than the reference"; exit 1; }
