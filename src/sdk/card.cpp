@@ -17,8 +17,6 @@
 #include <unistd.h>
 #endif
 
-const char* const kCardFileName = "MemoryCardA.USA.raw";
-
 namespace {
 namespace fs = std::filesystem;
 typedef std::vector<unsigned char> Bytes;

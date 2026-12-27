@@ -8,6 +8,7 @@
 enum { kTicksPerSecond = 40500000, kTicksPerRetrace = 675675 };      // 59.94 retraces a second
 
 void Time__UseHostClock();
+void Time__UseHostDate();           // saves get the date of the computer also with the counted clock. Nothing in the game depends on it but what the menus show of a save
 long long Time__Ask();              // what OSGetTime gives
 
 // For the threads (os_thread.cpp).

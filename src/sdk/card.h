@@ -5,7 +5,7 @@
 // place in one step. If the program or the system stops before that, the old card is still there. An error on the way is one of the game's own card errors.
 #include <string>
 
-extern const char* const kCardFileName;         // the usual name of the file, the one that Dolphin and the older app give to it
+constexpr char kCardFileName[] = "MemoryCardA.USA.raw";      // the usual name of the file, the one that Dolphin and the older app give to it
 
 // Puts the card into the slot. A file that does not exist is made with the first save; its folder has to be there. A file that is no card, or a damaged one, is a card
 // that the game offers to format. Returns a sentence for the player and leaves the slot empty if the file cannot be read or written, else "".

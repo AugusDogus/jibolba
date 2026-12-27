@@ -1,11 +1,13 @@
 // The program for a player: jibolba [IMAGE] [options]. It needs none of them: src/shell/start finds the disc image and has the options that are not here (--help).
 //   --mute                  no sound
+//   --import-save FILE      copies a saved game out of a .gci file onto the memory card
 // For tests, always with --folder, or the player's own settings and saves are used:
 //   --headless              no window, no sound, no questions; everything else is the same
 //   --sound-driver NAME     SDL's driver for the sound, also with --headless: dummy, or disk, which writes to $SDL_AUDIO_DISK_OUTPUT_FILE what the device gets
 //   --sound-file FILE       a .wav file of what the game plays
-//   --tape FILE             plays recorded input (sdk/input_tape.h) in place of the controllers
+//   --tape FILE             plays recorded input (sdk/input_tape.h) in place of the controllers. Without --card the slot of the memory card is then empty, as on the tapes of the reference
 //   --movies                the tape was recorded with movies; otherwise there are none while a tape plays
+//   --card FILE             another file for the memory card
 //   --level LEVEL           starts in this level instead of with the title
 //   --goto LEVEL RETRACE    changes to a level at this retrace
 //   --state FILE            a line of state for each retrace, as tape_run writes it
@@ -22,8 +24,10 @@
 #include "probe/unit_order.h"
 #include "sdk/ai.h"
 #include "sdk/bink.h"
+#include "sdk/card.h"
 #include "sdk/dvd.h"
 #include "sdk/os_thread.h"
+#include "sdk/os_time.h"
 #include "sdk/pad.h"
 #include "sdk/vi.h"
 #include "sound_device.h"
@@ -142,11 +146,14 @@ int main(int argc, char** argv)
     bool movies = false;
     bool mute = false;
     const char* soundDriver = 0;
+    std::string card, import;
     for (size_t i = 0; i < options.size(); i++) {
         const std::string& a = options[i];
         auto next = [&] { if (++i == options.size()) Fail("Something is missing behind the option " + a + "."); return options[i].c_str(); };
         if (a == "--headless") settings.headless = true;
         else if (a == "--mute") mute = true;
+        else if (a == "--card") card = next();
+        else if (a == "--import-save") import = next();
         else if (a == "--sound-driver") soundDriver = next();
         else if (a == "--sound-file") { if (!SoundFile__Open(next())) Fail(options[i] + " cannot be written."); }
         else if (a == "--tape") {
@@ -171,6 +178,12 @@ int main(int argc, char** argv)
     settings.folder = app::Folders().cache.c_str();
     if (!sTape.records.empty() && !movies) Disc__HideMovies();
     else UseMovies();
+    if (sTape.records.empty()) Time__UseHostDate();
+    if (!card.empty() || sTape.records.empty()) {
+        std::string problem = Card__Insert(card.empty() ? app::CardFile() : card);
+        if (problem.empty() && !import.empty()) problem = Card__Import(import);
+        if (!problem.empty()) app::Tell(problem);
+    }
     gChunkFault = OnDamage;
     if (!window::Open(settings)) {
         app::Tell("The game cannot start: no graphics card was found that it can use (Vulkan, Metal or Direct3D 12). A newer graphics driver may help.");

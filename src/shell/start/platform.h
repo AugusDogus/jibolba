@@ -16,6 +16,7 @@ struct Folders {
 Folders PlayerFolders();                        // where this system keeps such things; "" where it has no place
 std::vector<std::string> ImageFolders();        // where the player may have put the disc image: beside the app, or a folder that he can reach on a phone. Each ends with a slash
 std::string OlderSettings();                    // the settings file of the older, translated app, or ""
+std::string OlderCard();                        // the file of its memory card, or ""
 std::vector<std::pair<std::string, std::string>> StandardSettings();    // settings that begin with another value than elsewhere (settings.cpp)
 std::vector<std::string> Arguments(int argc, char** argv);              // of the command line, without the program's name
 

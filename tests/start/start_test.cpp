@@ -234,6 +234,18 @@ void TestPacked(const std::string& image, const std::string& packed, int rounds)
     sSpoiled = -1;
     gOpenFile = sOpen;
 }
+
+// The first memory card is a copy of the older app's; later that one does not count any more.
+void TestCard()
+{
+    const std::string older = sFolder + "/older.raw", file = app::Folders().player + "/card/MemoryCardA.USA.raw";
+    CHECK(app::OlderCard().empty());                    // the program was started with --folder
+    CHECK(app::CardFile() == file && !SDL_GetPathInfo(file.c_str(), 0) && app::CardFile(older) == file && !SDL_GetPathInfo(file.c_str(), 0));
+    Write(older, "the older card");
+    CHECK(app::CardFile(older) == file && Read(file) == "the older card" && Read(older) == "the older card" && !SDL_GetPathInfo((file + ".new").c_str(), 0));
+    Write(older, "changed");
+    CHECK(app::CardFile(older) == file && Read(file) == "the older card");
+}
 }
 
 int main(int argc, char** argv)
@@ -255,6 +267,7 @@ int main(int argc, char** argv)
     CHECK(app::PlayerSettings().Get("sound") == "mono" && Has(Read(folder + "/settings.conf"), "sound = stereo"));
     CHECK(SDL_GetPathInfo((folder + "/cache").c_str(), 0));
     CHECK(!platform::LockFile(folder + "/lock"));        // a second handle is like a second program
+    TestCard();
     TestDisc(image, given.size() == 3 ? given[2] : "");
     if (given.size() == 3) TestPacked(image, given[2], 200);
     printf("%d checks, %d faults\n", sChecks, sBad);

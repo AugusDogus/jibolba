@@ -26,5 +26,6 @@ std::vector<std::string> ImageFolders()
 }
 
 std::string OlderSettings() { return ""; }
+std::string OlderCard() { return ""; }
 std::vector<std::pair<std::string, std::string>> StandardSettings() { return { { "fullscreen", "on" } }; }
 }

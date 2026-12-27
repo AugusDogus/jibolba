@@ -13,6 +13,10 @@ bool Start(const std::vector<std::string>& arguments, std::vector<std::string>* 
 Settings& PlayerSettings();
 const platform::Folders& Folders();                 // they exist after Start
 
+std::string OlderCard();                            // platform::OlderCard, but "" if the program was started with --folder
+// The file of the player's memory card, in the folder `player`. If there is none yet and `older` is a card of the older app, it begins as a copy of that.
+std::string CardFile(const std::string& older = OlderCard());
+
 void Tell(const std::string& text);                 // an error in a message window, or on the terminal if there is one. Also goes to the log
 [[noreturn]] void Restart();                        // the program from its beginning, as the console's reset
 [[noreturn]] void End(int exitCode);                // leaves without destroying the game's global objects

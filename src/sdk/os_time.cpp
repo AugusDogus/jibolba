@@ -13,7 +13,7 @@ namespace {
 enum { kMostLate = 15 * kTicksPerRetrace };
 enum { kTicksPerQuestion = 5000 };          // of the counted clock
 
-bool sReal;
+bool sReal, sHostDate;
 long long sNow;                     // the last answer
 long long sStart;                   // the host's clock when the game's stood at 0, in ticks
 int sPollsPerRetrace, sPolls;
@@ -27,6 +27,8 @@ long long NextRetrace() { return (gRetraces + 1) * kTicksPerRetrace; }
 }
 
 void (*gWaitForDueTime)();
+
+void Time__UseHostDate() { sHostDate = true; }
 
 void Time__UseHostClock()
 {
@@ -69,12 +71,12 @@ long long OSGetTime()
     return Time__Ask();
 }
 
-// The game asks only for the present date, for a save. The counted clock always gives the date of the reference.
+// The game asks only for the present date, for a save. The counted clock gives the date of the reference, unless the program wants the computer's.
 void OSTicksToCalendarTime(long long, void* to)
 {
     struct Date { S32 second, minute, hour, day, month, year, weekday, dayOfYear, millisecond, microsecond; };     // OSCalendarTime; month and dayOfYear from 0
     Date date = { 56, 34, 12, 11, 9, 2004, 1, 284, 0, 0 };
-    if (sReal) {
+    if (sReal || sHostDate) {
         time_t seconds = time(0);
         if (const tm* t = localtime(&seconds)) date = { t->tm_sec, t->tm_min, t->tm_hour, t->tm_mday, t->tm_mon, t->tm_year + 1900, t->tm_wday, t->tm_yday, 0, 0 };
     }

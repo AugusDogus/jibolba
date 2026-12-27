@@ -11,12 +11,13 @@ namespace {
 Settings sSettings;
 platform::Folders sFolders;
 std::vector<std::string> sArguments;
-bool sTerminal, sHeadless;
+bool sTerminal, sHeadless, sOwnFolder;
 
 const char kHelp[] =
     "jibolba [FILE] [OPTIONS]: Tak 2: The Staff of Dreams. The game asks for your disc image (.iso, .rvz) if it does not find one beside itself.\n"
     "  FILE, --disc FILE    use this disc image from now on\n"
     "  --set KEY=VALUE      another value of a setting, for this run only; the settings file explains the keys\n"
+    "  --import-save FILE   copy a saved game out of a .gci file (Dolphin, card readers) onto the memory card\n"
     "  --folder FOLDER      settings, saves, log and cache lie there and not in your home folder\n"
     "  --mute               no sound\n"
     "  --verbose            print the log here and not into its file\n"
@@ -68,6 +69,7 @@ int TellCrash(const std::string& log)
 namespace app {
 Settings& PlayerSettings() { return sSettings; }
 const platform::Folders& Folders() { return sFolders; }
+std::string OlderCard() { return sOwnFolder ? "" : platform::OlderCard(); }
 
 void Tell(const std::string& text)
 {
@@ -111,6 +113,7 @@ bool Start(const std::vector<std::string>& arguments, std::vector<std::string>* 
     *exitCode = 1;
     if (folder.empty()) sFolders = platform::PlayerFolders();
     else {
+        sOwnFolder = true;
         folder = Whole(folder);
         sFolders = { folder, folder, folder + "/cache", folder };
     }

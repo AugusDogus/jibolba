@@ -19,6 +19,10 @@ for _ in $(seq 100); do grep -q "disc image" "$F/jibolba.log" && [ -e "$F/jibolb
 run --until 30; is $? 1 "a second program at the same time ends"; has "already running" "$D/out" "and says why"
 kill -SEGV $first; wait $first 2> /dev/null; is $? 139 "a crash ends as a crash"; has "The program has died: signal 11" "$F/jibolba.log" "and the log has the place"
 
+printf 'no save' > "$D/no.gci"; run --until 30 --import-save "$D/no.gci"; is $? 0 "a wrong file to import"; has "was not copied to the memory card" "$F/jibolba.log" "is refused with a reason"
+mkdir -p "$F/card"; head -c 100000 /dev/urandom > "$F/card/MemoryCardA.USA.raw"; before=$(sha1sum < "$F/card/MemoryCardA.USA.raw"); run --until 700; is $? 0 "a file that is no memory card"
+is "$(sha1sum < "$F/card/MemoryCardA.USA.raw")" "$before" "is not touched before the player says so"; rm -r "$F/card"
+
 # X, B and START held from retrace 1300 on: the reset of the console
 python3 - "$D/reset.t2rec" <<'EOF'
 import struct, sys

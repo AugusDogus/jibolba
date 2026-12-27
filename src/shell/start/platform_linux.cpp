@@ -33,5 +33,6 @@ std::vector<std::string> ImageFolders()
 }
 
 std::string OlderSettings() { return Under(Base("XDG_CONFIG_HOME", ".config"), "tak2/tak2.conf"); }
+std::string OlderCard() { return Under(Base("XDG_DATA_HOME", ".local/share"), "tak2/card/MemoryCardA.USA.raw"); }
 std::vector<std::pair<std::string, std::string>> StandardSettings() { return {}; }
 }
