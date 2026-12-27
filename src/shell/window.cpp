@@ -153,6 +153,7 @@ bool Open(const gx_main::Settings& settings)
     sWindow = aurora_get_window();
     if (!sWindow) return true;
     ChooseQueue();
+    gx_main::Show();
     sIsWayland = !strcmp(SDL_GetCurrentVideoDriver(), "wayland");
     SDL_AddEventWatch(Watch, nullptr);
     // The pointer of the mouse has no use in the game: out of sight two seconds after its last move.

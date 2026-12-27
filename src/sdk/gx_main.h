@@ -56,7 +56,9 @@ struct Counters {                       // of the last picture that was finished
     int pixel_shaders, unknown_shaders; // since the start: made for light by the pixel, and lit ones that could not be
 };
 
-bool Start(const Settings& settings);   // false: no usable graphics card; the reason is on stderr
+bool Start(const Settings& settings);   // false: no usable graphics card; the reason is on stderr. The window is hidden until Show
+void Show();                            // the window, with a black picture at once. The first one of the game takes a second or, on a busy computer, half a minute, and until
+                                        // there is any the system decides what one sees: Windows may show white
 void Stop();
 const char* Backend();                  // "Vulkan", "Metal", "D3D12", ...
 std::string Card();                     // the name of the graphics card and the version of its driver

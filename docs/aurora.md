@@ -13,6 +13,7 @@
 | A vertex array is copied again whenever the game comes back to it: 15 to 37 MB in one picture. | One name of a function in one file of Aurora leads to ours, which remembers the copies of a picture: less than 2 MB. | `src/sdk/gx_arrays.cpp` |
 | The drawing thread looks for work every millisecond. | A header in front of one file lets it wait a second at a time; work wakes it. | `extern/idle_worker.h` |
 | `aurora_begin_frame` asks every 0.1 ms whether one of the two pictures on their way is finished. | `BeginPicture` waits for that before it calls Aurora. The drawing thread tells it, by work that Aurora takes with a function of its own. | `CountPicture` in `src/sdk/gx_main.cpp` |
+| The window is shown in the middle of the start, seconds before a picture on a busy computer. | `SDL_ShowWindow` leads to a function that does nothing, and `gx_main::Show` shows the window with a black picture. | `src/sdk/gx_main.cpp`, name in `extern/CMakeLists.txt` |
 | An interface of the graphics driver gets one try. | The first one of Aurora's order is also named as the wanted one, so it is tried twice. | `Start` in `src/sdk/gx_main.cpp` |
 | Light at the corners of a triangle only. | The function of WebGPU that makes shaders leads to ours, which adds light by the pixel to the text of the shader. | `src/sdk/gx_lighting.cpp` |
 

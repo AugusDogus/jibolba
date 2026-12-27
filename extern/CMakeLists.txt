@@ -61,6 +61,8 @@ add_subdirectory(${aurora} aurora EXCLUDE_FROM_ALL SYSTEM)
 if(WIN32)
   jibolba_aurora_for_mingw()
 endif()
+# Aurora shows its window in the middle of its start, long before there is a picture. gx_main::Show does it later.
+set_property(SOURCE ${aurora}/lib/window.cpp TARGET_DIRECTORY aurora_core APPEND PROPERTY COMPILE_DEFINITIONS SDL_ShowWindow=Gx__ShowLater)
 
 if(NOT EXISTS ${aurora}/lib/gx/static_geometry.hpp)       # the changed one has both
   # The room for one picture (picture_room.h).

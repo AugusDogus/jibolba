@@ -6,6 +6,8 @@
 #include <dolphin/gx.h>
 #include <dolphin/gx/GXAurora.h>
 #include <dolphin/vi.h>
+#include <SDL3/SDL_error.h>
+#include <SDL3/SDL_video.h>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -106,6 +108,7 @@ void Log(AuroraLogLevel level, const char* module, const char* message, unsigned
 }
 }
 
+extern "C" bool Gx__ShowLater(SDL_Window*) { return true; }             // Aurora calls it in place of SDL_ShowWindow (extern/CMakeLists.txt): see gx_main::Show
 extern "C" void Aurora__VIConfigure(const GXRenderModeObj* mode);        // extern/CMakeLists.txt gives it this name, because src/sdk has a VIConfigure
 
 namespace gx_main {
@@ -156,8 +159,20 @@ bool Start(const Settings& s)
     sReadTask = aurora::gfx::register_encoder_task_type(read);
     sLook = s.look;
     VISetFrameBufferScale(sLook.resolution);
-    aurora_update();
+    if (!info.window) aurora_update();      // it would wait for an event while the window is hidden
     return sRunning = true;
+}
+
+void Show()
+{
+    if (!aurora_get_window()) return;
+    if (!SDL_ShowWindow(aurora_get_window())) fprintf(stderr, "The window cannot be shown: %s\n", SDL_GetError());
+    if (BeginPicture()) {
+        Blacken();
+        EndPicture();
+        WaitUntilDrawn();
+    }
+    aurora_update();        // the first one looks for controllers, which takes a while
 }
 
 void Stop()

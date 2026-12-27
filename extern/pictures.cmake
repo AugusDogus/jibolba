@@ -13,7 +13,7 @@ if(JIBOLBA_AURORA)
     # file here that has the real function is never read. So all files of gx_main go into the program.
     target_link_options(gx_main INTERFACE "LINKER:-force_load,$<TARGET_FILE:gx_main>")
   endif()
-  target_link_libraries(aurora_gx INTERFACE $<LINK_ONLY:gx_main>)      # extern/CMakeLists.txt lets Aurora call two functions of gx_arrays.cpp and gx_lighting.cpp
+  target_link_libraries(aurora_gx INTERFACE $<LINK_ONLY:gx_main>)      # extern/CMakeLists.txt lets Aurora call functions of gx_main.cpp, gx_arrays.cpp and gx_lighting.cpp
   if(JIBOLBA_PIPELINES)
     add_dependencies(gx_main pipelines)     # whatever draws has the list beside it
   endif()

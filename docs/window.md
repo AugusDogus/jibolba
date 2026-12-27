@@ -10,6 +10,8 @@
 
 **Waiting.** A thread that waits for a time sleeps once for all but the last two milliseconds (`src/sdk/host_clock.h`), and one that waits for another thread sleeps until that one wakes it. `BeginPicture` waits itself for the drawing thread, and `extern/idle_worker.h` lets that thread sleep while it has nothing to draw: Aurora would look again every 0.1 and every 1 ms.
 
+**The window is black until the first picture.** Aurora would show it in the middle of its start. It stays hidden until `gx_main::Show`, which draws a black picture at once: with Direct3D under Wine an empty window is white.
+
 **No tearing.** The window takes pictures by "mailbox" where the system has it, and else in a queue (`ChooseQueue` in `window.cpp`).
 
 **While nobody can see the window** (minimized, hidden, a phone's background) the game stands still, and the time does not count.
