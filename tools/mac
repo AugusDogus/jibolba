@@ -1,0 +1,84 @@
+#!/bin/bash
+# tools/mac HOST [PART...]: builds and checks Jibolba on a Mac that ssh reaches without a question, started on Linux. Exit code 0: all good.
+#   build     the files of this folder go there, and Apple's clang builds them
+#   small     the tests of maths, threads, tasks, heap, sound queue and the start of the program
+#   runs      tools/same_run there and here: 44 levels with six kinds of input and the tapes of the reference must be the same runs (4 minutes)
+#   pictures  tests/aurora/places.py with pictures that the Mac draws through Metal (9 minutes)
+#   speed     ST1D1 on its tape without waiting for the time: milliseconds for each picture. Says something only while the Mac has nothing else to do
+#   arm64     built for Apple's processors; on an Intel Mac it cannot run
+# Without a part: build small runs pictures speed.
+# Nobody at the Mac sees or hears anything (tools/mac_quiet.sb), and its other programs go first. It needs Xcode, CMake and Ninja.
+# Environment: MAC_DIR (folder there, default dev/jibolba-native), MAC_ISO (image there, default dev/tak2-disc/tak2.iso), both from the home folder;
+#   MAC_JOBS (default 8), TAK2_ISO, REF and JOBS as in tools/check.
+set -u
+R=$(cd "$(dirname "$0")/.." && pwd); D=${MAC_DIR:-dev/jibolba-native}
+far() {     # HOST: runs the script on stdin there, in the folder MAC_DIR
+    { printf 'cd ~/%q || exit 1; ISO=$HOME/%q J=%q\n' "$D" "${MAC_ISO:-dev/tak2-disc/tak2.iso}" "${MAC_JOBS:-8}"
+      cat <<'H'
+export PATH=/usr/local/bin:/opt/homebrew/bin:$PATH JIBOLBA_DEPS=$PWD/deps; renice -n 10 $$ > /dev/null
+quiet() { sandbox-exec -f src/tools/mac_quiet.sb "$@"; }
+H
+      cat; } | ssh -o BatchMode=yes "$1" 'bash -s'
+}
+if [ "${1:-}" = --place ]; then     # HOST and the arguments that places.py gives to place_run
+    host=$2 tape=$4 last=$5 out=$6; name=$(basename "$out"); shift 6; more=()
+    while [ $# -gt 0 ]; do case $1 in --cache) shift 2;; *) more+=("$1"); shift;; esac; done
+    o=out/places/$name
+    far "$host" <<< "rm -rf $o; mkdir -p $o cache/$name; quiet build/opt/place_run \"\$ISO\" tapes/$(basename "$tape") $last $o --cache cache/$name ${more[*]} 2>&1"; rc=$?
+    rsync -az -e 'ssh -o BatchMode=yes' "$host:$D/$o/" "$out/" || rc=1
+    far "$host" <<< "rm -rf $o"; exit $rc
+fi
+HOST=${1:?usage: tools/mac HOST [PART...]}; shift; cd "$R" || exit 1
+ISO=$(realpath "${TAK2_ISO:-orig/G2FE78/game.iso}"); REF=$(realpath "${REF:-$HOME/.cache/jibolba/reference}"); O=$R/build/native/mac; mkdir -p "$O"
+
+make_there() {      # FOLDER TARGETS [cmake options]
+    far "$HOST" <<< "{ cmake -S src -B build/$1 -G Ninja ${*:3} && cmake --build build/$1 -j \$J --target $2; } > build_$1.log 2>&1 && echo \"$1: built\" && exit
+        grep -E 'CMake Error|error:|, referenced|Undefined' -A2 build_$1.log | cut -c1-240 | head -30; echo \"$1: the build failed, all of it is in build_$1.log there\"; exit 1"
+}
+build() {
+    ssh -o BatchMode=yes "$HOST" "mkdir -p ~/$D/src ~/$D/deps ~/$D/tapes" < /dev/null || return 1
+    # also files that are not added yet; what is gone here goes there too, or CMake would still find it
+    git ls-files --cached --others --exclude-standard | while read -r f; do [ ! -f "$f" ] || echo "$f"; done | LC_ALL=C sort > "$O/files"
+    rsync -a --files-from="$O/files" -e 'ssh -o BatchMode=yes' ./ "$HOST:$D/src/" && rsync -a -e 'ssh -o BatchMode=yes' "$O/files" "$HOST:$D/files" || return 1
+    far "$HOST" <<< 'cd src && find . -type f | sed "s#^\./##" | LC_ALL=C sort | LC_ALL=C comm -23 - ../files | while read -r f; do rm "$f"; done' || return 1
+    [ ! -d "$REF/tapes" ] || rsync -a -e 'ssh -o BatchMode=yes' "$REF/tapes/" "$HOST:$D/tapes/"
+    make_there opt "all place_run"
+}
+small() {
+    far "$HOST" <<'H'
+bad=0; mkdir -p out; rm -rf out/start; mkdir out/start
+for t in "libc_test src/tests/libc/sums.txt 200000" thread_test "task_run $ISO" heap_test sound_test "start_test $ISO $PWD/out/start" "empty_picture out"; do
+    set -- $t; p=$1; shift; quiet build/opt/$p "$@" > out/$p.txt 2>&1 || bad=1; echo "$p: $(tail -1 out/$p.txt | cut -c1-200)"
+done; rm -rf out/start; exit $bad
+H
+}
+runs() {
+    far "$HOST" <<< 'JOBS=$J TAPES=$PWD/tapes quiet src/tools/same_run build/opt "$ISO" out/runs' || return 1
+    mkdir -p "$O/runs"; rsync -a --delete -e 'ssh -o BatchMode=yes' "$HOST:$D/out/runs/" "$O/runs/" || return 1
+    { cmake -S . -B build/native/opt -G Ninja -DJIBOLBA_SANITIZE=OFF && cmake --build build/native/opt -j "${JOBS:-6}" --target level_run tape_run; } > "$O/build_here.txt" 2>&1 || { echo "the build here failed: $O/build_here.txt"; return 1; }
+    REF=$REF tools/same_run build/native/opt "$ISO" "$O/runs_here" || return 1
+    tools/same_run --compare "$O/runs_here" "$O/runs"
+}
+pictures() {
+    mkdir -p "$O/far"; printf '#!/bin/bash\nexec %q --place %q "$@"\n' "$R/tools/mac" "$HOST" > "$O/far/place_run"; chmod +x "$O/far/place_run"
+    MAC_DIR=$D TAK2_ISO=$ISO REF=$REF BUILD=$O/far JOBS=4 CELLS=${CELLS:-1.5} tests/aurora/places.py
+}
+speed() {
+    far "$HOST" <<'H'
+mkdir -p out/speed cache
+quiet build/opt/picture_run "$ISO" tapes/ST1D1.t2rec 4100 out/speed --goto ST1D1 1500 --size 960 720 --cache cache > out/speed/log 2>&1 || { tail -3 out/speed/log; exit 1; }     # makes the pipelines
+for i in 1 2 3; do quiet build/opt/picture_run "$ISO" tapes/ST1D1.t2rec 4100 out/speed --goto ST1D1 1500 --size 960 720 --cache cache | grep -E '^retrace (2602|2802|3002|3202|3402|3602|3802|4002)' |
+    sed -E 's/.* ([0-9.]+) ms and ([0-9.]+) ms of.*/\1 \2/' | awk '{ a += $1; b += $2; if ($1 > m) m = $1 } END { printf "ST1D1, 960x720: %.1f ms for a picture, %.1f ms of processor time, the slowest hundred %.1f ms\n", a / NR, b / NR, m }'
+done; uptime
+H
+}
+arm64() { make_there arm64 all -DCMAKE_OSX_ARCHITECTURES=arm64; }
+
+[ $# -gt 0 ] || set -- build small runs pictures speed
+fail=0
+for part in "$@"; do
+    case $part in build|small|runs|pictures|speed|arm64) ;; *) echo "mac: no part $part, see the head of tools/mac"; exit 2;; esac
+    s=$(date +%s); echo "== $part"; if $part; then w=good; else w=BAD; fail=1; fi; echo "== $part: $w, $(( $(date +%s) - s )) s"
+    [ $w = good ] || [ $part != build ] || break
+done
+exit $fail

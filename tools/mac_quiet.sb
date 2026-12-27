@@ -1,0 +1,11 @@
+; For sandbox-exec: a program started with this can neither open a window nor play a sound nor listen to an input device, whatever it tries. Metal works.
+(version 1)
+(allow default)
+(deny mach-lookup
+    (global-name-regex #"^com\.apple\.windowserver")
+    (global-name-regex #"^com\.apple\.window_proxies")
+    (global-name-regex #"^com\.apple\.audio\.")
+    (global-name-regex #"^com\.apple\.coreservices\.appleevents")
+    (global-name "com.apple.dock.server")
+    (global-name "com.apple.pasteboard.1"))
+(deny iokit-open (iokit-user-client-class "IOHIDLibUserClient") (iokit-user-client-class "IOHIDParamUserClient"))

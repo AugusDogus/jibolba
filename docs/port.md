@@ -18,6 +18,7 @@ The game itself is in `src/game` and `include/game`. What the host needs there s
 | `tools/levels` | plays the levels with six kinds of input in several builds, compares every actor, and finds where two runs part |
 | `tools/stubs` | lists the stubs a program still uses, and compares their prototypes with the game's |
 | `tools/cross` | builds for Windows, Linux on ARM, macOS and Android on one system, runs what Wine and QEMU can run |
+| `tools/mac` | builds and checks the port on a Mac in the network, without a window or a sound there |
 | `tools/same_run` | plays all levels and tapes on any Unix, and compares the runs of two systems |
 | `cmake/toolchains` | the compilers for these systems, for `-DCMAKE_TOOLCHAIN_FILE=` |
 

@@ -30,3 +30,5 @@ known | D_KrashKourse | 2150 | 600,0,720,120
 known | D_KrashKourse | 2150 | 600,360,720,480
 known | D_KrashKourse | 3150 | 840,0,960,120
 known | D_KrashKourse | 3600 | 240,360,360,480
+# A ring of dust that lies in the plane of the ground: the last digit of the depth decides which of the two is seen, and that differs between graphics cards. The ring flickers.
+known | d_phnx        | 2150 | 160,450,510,660

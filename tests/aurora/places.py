@@ -9,7 +9,8 @@ of 255, and at most 0.3 % of the pixels off by more than 8.
 
 place_run draws them: picture_run with the logged units, because only those know all random numbers and which enemies do not begin (picture_run.cpp).
 The pictures of the reference are made once, in a headless compositor, for all clones: 5 minutes. They belong to the game: keep them out of repositories.
-Environment: TAK2_ISO, REF (the folder of the reference), REFERENCE_PICTURES (default ~/.cache/jibolba/pictures), BUILD (default build/native/opt; with build/native/windows-x86_64 it runs under Wine), JOBS (default 6).
+Environment: TAK2_ISO, REF (the folder of the reference), REFERENCE_PICTURES (default ~/.cache/jibolba/pictures), BUILD (default build/native/opt; with build/native/windows-x86_64 it runs under Wine), JOBS (default 6),
+CELLS (the limit for the mean colours; 1.5 for a graphics card of another maker, whose roundings add up where many particles lie over each other).
 Output: build/pictures/places/result.tsv, NAME/log, and for what is not good NAME/bad_RETRACE.png: the reference, this run, the difference times 8."""
 import concurrent.futures
 import fcntl
@@ -34,7 +35,7 @@ JOBS = int(os.environ.get("JOBS", "6"))
 FORMAT = 3          # of the folders in STORE: another number makes them anew
 STATE = ("level", "gRandom", "rand", "x", "y", "z", "particleRandom", "swooshRandom")
 AFTER = 8           # the console shows a picture this many retraces after its end at most
-CELLS, PIXELS = 1.0, 0.3
+CELLS, PIXELS = float(os.environ.get("CELLS", "1")), 0.3
 
 
 class Place:
