@@ -18,11 +18,13 @@
 #   functions about 1,200 single functions of the game against the console's program, and searches in levels if the reference's memory images are there
 #   menus     every menu and display opened and moved through in three levels, under the sanitizers
 #   creatures enemies, trigger boxes, plants and catapults in all levels: their records in a saved game and other ways that no level goes by itself
-#   scripts   the calls that scripts make, against the reference, as far as tests/scripts/reached.txt says
+#   scripts   the calls that scripts make on nine tapes, against the reference: as far as tests/scripts/reached.txt says, and at least the first 2,000 of six levels
+#   stubs     the declarations of the console's libraries in the units of the game are those of src/sdk
 #   state     the memory of six levels against the reference, member by member, with no difference that has no name
-#   systems   the tests of threads, tasks, heap and maths, and 300 pictures of each level, on Windows (Wine) and arm64 Linux (QEMU)
+#   systems   built for Windows, arm64 Linux, macOS and Android; the tests of threads, tasks, heap and maths, and 300 pictures of each level, on Windows (Wine)
+#             and arm64 Linux (QEMU)
 #   m1        all of the above: what milestone 1 of the port has to reach. The same without a part
-#   quick     source, build of san, names of classes, libc with 200,000 calls, disc, heap and 300 pictures of each level with random input
+#   quick     source, stubs, build of san and of the program of "functions", names of classes, libc with 200,000 calls, disc, heap and 300 pictures of each level with random input
 # Environment: TAK2_DIR (default extern/tak2 or ../tak2), TAK2_ISO (default orig/G2FE78/game.iso of tak2), JOBS (default 6), INPUT (seed, default 7),
 #   LEVELS (default all), WINDOWS=0 (levels without Wine). Output of the runs: build/native/levels. REF_TAPES (default ../../../reference/tapes, if it is there): more tapes to read and write.
 set -u
@@ -68,7 +70,7 @@ build_one() {
     { cmake -S . -B "$b" -G Ninja -DJIBOLBA_SANITIZE=$on -DTAK2_DIR="$T" && cmake --build "$b" -j "$J" -- -k 0; } > "$log" 2>&1 && { echo "$1: built"; return 0; }
     grep -E 'CMake Error|error:|undefined|>>> ' -A3 "$log" | clean | cut -c1-240 | head -30; echo "$1: the build failed, all of it is in $log"; return 1
 }
-names() { find build/native/san -path "*src/game/units/*.o" -print0 | xargs -0 tools/doubled_classes.py; }
+names() { find build/native/san -path "*game_units.dir*" -name '*.o' -print0 | xargs -0 tools/doubled_classes.py; }
 build() { build_one san && names && build_one opt; }
 
 HOST_LIBC='a?(sin|cos|tan)h?f?|atan2f?|sincosf?|(exp|log)(2|10|1p|m1)?f?|powf?|fmodf?|(floor|ceil|trunc|round|rint|nearbyint)f?|v?sn?printf|v?sscanf|ato[fil]|(__isoc23_)?strto(d|f|l|ul)|strn?casecmp|qsort|s?rand'
@@ -145,11 +147,14 @@ threads() {
     done
     return $a
 }
+function_run() {  # VARIANT
+    local o=$L/functions; mkdir -p "$o"
+    ninja -C "build/native/$1" -j "$J" function_run > "$o/build_$1.txt" 2>&1 && return
+    grep -E 'error:|undefined' "$o/build_$1.txt" | clean | cut -c1-240 | head; echo "$1: function_run was not built (tests/functions/README.md says what to do after a rename)"; return 1
+}
 functions() {
-    iso || return 1; local k a=0 l o=$L/functions m; mkdir -p "$o"
-    for k in opt san; do
-        ninja -C build/native/$k -j "$J" function_run > "$o/build_$k.txt" 2>&1 || { grep -E 'error:|undefined' "$o/build_$k.txt" | clean | cut -c1-240 | head; echo "$k: function_run was not built (tests/functions/README.md says what to do after a rename)"; return 1; }
-    done
+    iso || return 1; local k a=0 l o=$L/functions m
+    for k in opt san; do function_run $k || return 1; done
     run() { local n=$1 k=$2; shift 2; build/native/$k/function_run "$T/build/G2FE78/main.dol" "$T/config/G2FE78/symbols.txt" --jobs "$J" "$@" > "$o/$n.txt" 2> "$o/$n.err" || { grep -A1 -E '^BAD|did not reach' "$o/$n.txt" | cut -c1-240 | head -20; a=1; }; echo "$n: $(tail -1 "$o/$n.txt")"; }
     run opt opt --known tests/functions/known.txt; run san san --known tests/functions/known.txt --times 300
     grep 'runtime error:' "$o/san.err" | clean | sort -u | cut -c1-200 | grep . && a=1
@@ -189,14 +194,15 @@ creatures() {
 reference() { [ -d "${REF:-$HOME/.cache/jibolba/reference}/runs" ] || { echo "no reference: make it with reference/build.sh and reference/run.sh, and set REF"; return 1; }; }
 scripts() { iso && reference && TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J tests/scripts/run.sh; }
 state() { iso && reference && TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J SHOW=12 tests/state/check.sh; }
-systems() { iso && TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J tools/cross --run windows-x86_64 linux-arm64; }
+systems() { iso && TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J tools/cross --run; }
+stubs() { TAK2_DIR=$T JOBS=$J tools/stubs --prototypes | sed "s/; not used by a unit:.*//"; return "${PIPESTATUS[0]}"; }
 quick() {
-    source_ && build_one san && names && libc san && iso || return 1
+    source_ && stubs && build_one san && names && libc san && iso && function_run san || return 1
     heap san || return 1
     disc & local d=$!; run_levels quick 300 --input "${INPUT:-7}"; local a=$?; wait $d && [ $a = 0 ]
 }
 
-PARTS="console source build libc disc heap levels memory strict tape threads functions menus creatures scripts state systems"
+PARTS="console source stubs build libc disc heap levels memory strict tape threads functions menus creatures scripts state systems"
 [ $# -gt 0 ] && [ "$*" != m1 ] || set -- $PARTS
 fail=0 table=
 for part in "$@"; do

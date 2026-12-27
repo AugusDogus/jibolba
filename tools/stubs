@@ -2,7 +2,7 @@
 # tools/stubs [PROGRAM]: the stubs of the console's libraries (src/sdk/null_*.cpp) that a program still uses, and those that can be deleted.
 #   PROGRAM   default build/native/opt/level_run; it must be linked with null_sdk
 # tools/stubs --prototypes: compares the declarations in the units of the game with the functions of src/sdk, as the calling convention sees them:
-#   the names have C linkage, so the linker says nothing when they differ. Exit code 1 for a difference. Takes about 10 s. TAK2_DIR as in tools/check.
+#   the names have C linkage, so the linker says nothing when they differ. Exit code 1 for a difference. Takes about 10 s. gx_main.cpp is left out, it needs Aurora. TAK2_DIR as in tools/check.
 # Which stubs a run calls: level_run prints it at its end; with JIBOLBA_PRINT_STUBS=1 in the environment the first call of each is printed, too.
 set -u; export LC_ALL=C
 R=$(cd "$(dirname "$0")/.." && pwd); cd "$R" || exit 1
@@ -18,7 +18,7 @@ T=${TAK2_DIR:-}; [ -n "$T" ] || { [ -d extern/tak2/src/game ] && T=$R/extern/tak
 D=$(mktemp -d); trap 'rm -r "$D"' EXIT
 FLAGS=(-S -emit-llvm -O0 -w -fsigned-char -fno-exceptions -fno-rtti -I "$T/include" -I "$T/src" -I "$T/build/G2FE78/include" -DBUILD_VERSION=0 -DVERSION_G2FE78)
 export T D; mkdir "$D/sdk" "$D/units"
-ls src/sdk/*.cpp | xargs -P "${JOBS:-6}" -I{} bash -c 'clang++ -std=gnu++20 "$@" -I src {} -o "$D/sdk/$(basename {} .cpp)"' _ "${FLAGS[@]}" || exit 2
+ls src/sdk/*.cpp | grep -v /gx_main | xargs -P "${JOBS:-6}" -I{} bash -c 'clang++ -std=gnu++20 "$@" -I src {} -o "$D/sdk/$(basename {} .cpp)"' _ "${FLAGS[@]}" || exit 2
 ls "$T"/src/game/units/*.cpp | xargs -P "${JOBS:-6}" -I{} bash -c 'clang++ -std=gnu++98 -include "$T/include/port/game_new.h" -Dmain=Game__Main "$@" {} -o "$D/units/$(basename {} .cpp)"' _ "${FLAGS[@]}" || exit 2
 python3 - "$D" <<'P'
 import glob, os, re, sys
