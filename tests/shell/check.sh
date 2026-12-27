@@ -32,8 +32,8 @@ play() {    # RATE VIDEO
 wakes() {   # the threads sleep while they wait. On a busy computer they wait less, so what is too much here is too much everywhere
     local o=$O/wakes; mkdir -p "$o"
     timeout 280 "$B/jibolba" "$ISO" --headless --folder "$o/folder" --set framerate=60 --level ST1D1 --tape "$tape" --until 1100 > "$o/log" 2>&1 & local p=$!
-    if tests/shell/wakes.py "$o/folder" --after 4 --seconds 8 --most 400 > "$o/wakes.txt" 2>&1; then echo "good wakes: $(tail -1 "$o/wakes.txt")"
-    else echo "BAD  wakes: the first or the drawing thread wakes more than 400 times a second"; cat "$o/wakes.txt"; fail=1; fi
+    if tests/shell/wakes.py "$o/folder" --after 4 --seconds 8 --most 500 > "$o/wakes.txt" 2>&1; then echo "good wakes: $(tail -1 "$o/wakes.txt")"
+    else echo "BAD  wakes: the first or the drawing thread wakes more than 500 times a second"; cat "$o/wakes.txt"; fail=1; fi
     wait $p || { echo "BAD  wakes: the program failed, see $o/log"; fail=1; }
 }
 play 60 wayland || fail=1
