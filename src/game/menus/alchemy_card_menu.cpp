@@ -41,7 +41,7 @@ struct AlchemyCard {
     S32 reward;                     // 0x18, AlchemyReward
     union {
         GP(const char) rewardFlag;  // 0x1C
-        S32 rewardId;               // level or row of gDinkyCharacters, level -1: none
+        IdBits rewardId;            // level or row of gDinkyCharacters, level -1: none; as wide as rewardFlag, which the tables set
     };
     GP(const char) name;            // 0x20
     GP(const char) description;     // 0x24
@@ -617,9 +617,9 @@ void AlchemyCardMenu::Refresh()
 {
     if (!messageShown) CloseMessage(0);
     CAvatar* player = gWorld->GetPlayer(0);
-    ownedCount0.SetText(CMenuItem__Printf("%d", (unsigned)player->inventory->slots[kItemVegetable].amount));
-    ownedCount1.SetText(CMenuItem__Printf("%d", (unsigned)player->inventory->slots[kItemMineral].amount));
-    ownedCount2.SetText(CMenuItem__Printf("%d", (unsigned)player->inventory->slots[kItemAnimal].amount));
+    ownedCount0.SetText(CMenuItem__Printf("%d", ToU32(player->inventory->slots[kItemVegetable].amount)));
+    ownedCount1.SetText(CMenuItem__Printf("%d", ToU32(player->inventory->slots[kItemMineral].amount)));
+    ownedCount2.SetText(CMenuItem__Printf("%d", ToU32(player->inventory->slots[kItemAnimal].amount)));
     if (mixing) {
         mixedText.HideSelf();
         backLabel.SetText("Exit Card");
@@ -767,9 +767,9 @@ void AlchemyCardMenu::UnusedHandlerD() {}
 int AlchemyCardMenu::GetOwnedCount(int ingredient)
 {
     CAvatar* player = gWorld->GetPlayer(0);
-    if (ingredient == 0) return (int)player->inventory->slots[kItemAnimal].amount;
-    if (ingredient == 1) return (int)player->inventory->slots[kItemMineral].amount;
-    if (ingredient == 2) return (int)player->inventory->slots[kItemVegetable].amount;
+    if (ingredient == 0) return ToS32(player->inventory->slots[kItemAnimal].amount);
+    if (ingredient == 1) return ToS32(player->inventory->slots[kItemMineral].amount);
+    if (ingredient == 2) return ToS32(player->inventory->slots[kItemVegetable].amount);
     return 0;
 }
 
@@ -909,9 +909,9 @@ int AlchemyCardMenu::CanMix(int card)
 {
     CAvatar* player = gWorld->GetPlayer(0);
     int enough = 0;
-    if (gAlchemyCards[card].cost[0] <= (unsigned)player->inventory->slots[kItemVegetable].amount)
-        if (gAlchemyCards[card].cost[1] <= (unsigned)player->inventory->slots[kItemMineral].amount)
-            if (gAlchemyCards[card].cost[2] <= (unsigned)player->inventory->slots[kItemAnimal].amount)
+    if (gAlchemyCards[card].cost[0] <= ToU32(player->inventory->slots[kItemVegetable].amount))
+        if (gAlchemyCards[card].cost[1] <= ToU32(player->inventory->slots[kItemMineral].amount))
+            if (gAlchemyCards[card].cost[2] <= ToU32(player->inventory->slots[kItemAnimal].amount))
                 enough = 1;
     return enough;
 }
@@ -943,7 +943,7 @@ void AlchemyCardMenu::Mix(int card, int sound)
         CPersistentData__SetInt(&gGame->persistentData, gAlchemyCards[card].rewardFlag, 1);
     } else if (reward == kRewardFlagWithEvent) {
         CPersistentData__SetInt(&gGame->persistentData, gAlchemyCards[card].rewardFlag, 1);
-        CEventDispatcher__Send(&gEvents, 0x10150, (void*)(IdBits)gAlchemyCards[card].rewardId, 0, 0);
+        CEventDispatcher__Send(&gEvents, 0x10150, (void*)gAlchemyCards[card].rewardId, 0, 0);
     }
     if (isOpen) Refresh();
 }
