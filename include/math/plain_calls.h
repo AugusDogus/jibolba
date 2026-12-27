@@ -1,6 +1,8 @@
 // GCC knows sinf, sqrtf, strcpy and others as built-in functions and may merge, reorder or expand their calls.
 // A few functions of the game match only if these are ordinary calls. Include this at the start of such a file or
 // in front of the functions, and math/plain_calls_end.h behind them: what follows has the built-in functions again.
+// On the host this does nothing: the port names the functions that the game shall call.
+#if __GNUC__ < 3
 #ifndef MATH_PLAIN_CALLS_H
 #define MATH_PLAIN_CALLS_H
 extern "C" {
@@ -14,3 +16,4 @@ char* call_strcpy(char*, const char*) asm("strcpy");
 #define cosf call_cosf
 #define sqrtf call_sqrtf
 #define strcpy call_strcpy
+#endif
