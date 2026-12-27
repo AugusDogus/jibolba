@@ -1,0 +1,39 @@
+# A system that carries out only the settings of the page Look: the other pages are not in the menu.
+wait 520
+press DOWN
+wait 28
+press A             # "Continue without save"
+wait 240
+press START
+wait 100
+press RIGHT
+press DOWN          # Options
+wait 30
+press A
+wait 60
+page menu
+shot few_menu
+press UP            # Done, next to it Look, next to it Sound and Rumble
+press UP
+press A
+wait 60
+page look
+press LEFT
+is style original
+is resolution window
+press DOWN 8
+press A
+wait 60
+page menu
+kept resolution -
+kept bloom off
+press UP
+press A
+wait 60
+page sound
+press B
+wait 60
+page menu
+press B
+wait 60
+page none

@@ -10,6 +10,7 @@ The game itself is in `src/game` and `include/game`. What the host needs there s
 | `src/data` | conversion of the disc's data, script cells, the game's heap and stacks |
 | `src/sdk` | the console's libraries, one file for each; `gx_*.cpp` lead to Aurora, which draws, and are the only ones with its headers; `null_*.cpp` are stubs for what is still missing (`null_functions.h` says how they work) |
 | `src/shell/start` | the start of the player's program (`app.h`): folders, log, one instance, settings file, disc image, messages. `platform_*.cpp` is all that differs from system to system |
+| `src/options` | the settings and the pages that the port adds to the game's Options menu; `options.h` says how a part of the port carries out a setting |
 | `src/clib` | names that C and C++ parts of the game share; the console's maths, printing, reading and sorting, with its results to the last bit |
 | `src/probe` | check of the order in which the game's units start |
 | `tests` | programs and data of the checks |
@@ -56,6 +57,8 @@ The player's program looks for the disc image in this order: the one in its sett
 | Windows | `%APPDATA%\Jibolba` | the same | `%LOCALAPPDATA%\Jibolba` | `%LOCALAPPDATA%\Jibolba\cache` |
 
 `--folder FOLDER` puts all of them into one folder; use it for every test, so that no test touches a player's saves. If the program dies, it writes the place into the log and starts itself once more only to tell the player.
+
+`options_run IMAGE SCRIPT OUT` presses buttons as a script says, writes pictures, and compares the settings with what the script expects; `tests/options/pages.txt` goes through every page of the Options menu. Only a program that calls `options::ShowPages` has these pages. The others open the original screen, so that tapes go the same way as in the reference.
 
 The build needs clang and nothing from the disc: the program reads the image when it starts.
 

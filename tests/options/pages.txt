@@ -1,0 +1,301 @@
+# Every page of the Options menu and every value on it, from the main menu. options_run.cpp says what the commands mean.
+wait 520
+press DOWN
+wait 28
+press A             # "Continue without save"
+wait 240
+press START
+wait 100
+press RIGHT
+press DOWN          # Options
+wait 30
+press A
+wait 60
+page menu
+shot menu
+
+# ---- Sound and Rumble: the game's own screen, and back ----
+press A
+wait 60
+page sound
+shot sound
+press DOWN 6
+press A             # Done
+wait 60
+page menu
+press A
+wait 60
+press B
+wait 60
+page menu
+
+# ---- Picture ----
+press DOWN
+press A
+wait 60
+page picture
+shot picture
+is fullscreen off
+press LEFT
+is fullscreen on
+press LEFT          # stays
+is fullscreen on
+press A             # the other one
+is fullscreen off
+press A
+is fullscreen on
+press DOWN
+is aspect 4:3
+press LEFT
+is aspect 4:3
+press RIGHT
+is aspect 16:10
+press RIGHT
+shot shape
+press RIGHT
+is aspect 21:9
+press RIGHT
+is aspect 21:9
+press A             # behind the last comes the first
+is aspect 4:3
+press RIGHT 2
+is aspect 16:9
+press DOWN
+is resolution window
+press RIGHT
+is resolution window
+press LEFT
+is resolution 8
+press LEFT 5
+is resolution 1
+press DOWN
+press LEFT
+is framerate 30
+press DOWN
+press RIGHT
+is msaa 1
+press DOWN
+press LEFT
+is anisotropy 8
+press DOWN
+press LEFT
+is show_fps on
+shot picture_changed
+kept aspect -
+press B             # Cancel: all as before
+wait 60
+page menu
+is fullscreen off
+is aspect 4:3
+is resolution window
+is framerate 60
+is msaa 4
+is anisotropy 16
+is show_fps off
+kept aspect -
+press A             # the entry that was chosen last is selected
+wait 60
+page picture
+press DOWN
+press RIGHT 2
+press DOWN 7
+press A             # Done
+wait 60
+page menu
+is aspect 16:9
+kept aspect 16:9
+kept fullscreen -
+press A
+wait 60
+press UP 2          # over the top to Default
+press A
+is aspect 4:3
+kept aspect 16:9
+press DOWN
+press A
+wait 60
+kept aspect 4:3
+
+# ---- Look ----
+press DOWN
+press A
+wait 60
+page look
+is style enhanced
+press RIGHT         # there is no own mixture yet
+is style enhanced
+press LEFT
+is style original
+is lighting original
+is occlusion off
+is colour off
+is resolution 1
+shot look_original
+press DOWN 2
+press LEFT          # highlights need the fine lighting
+is specular off
+press UP
+press LEFT
+is lighting pixel
+is style own
+press DOWN
+press LEFT
+is specular on
+press DOWN
+press RIGHT 3
+is occlusion 0.3
+press LEFT
+is occlusion 0.2
+press DOWN
+press RIGHT 12
+is bloom 1.0
+press DOWN
+press RIGHT 3
+is colour warm:0.6
+press DOWN
+press LEFT
+is sharpening off
+press RIGHT
+is sharpening 0.1
+shot look_own
+press UP 6
+press LEFT          # Enhanced
+is style enhanced
+is occlusion 0.6
+is colour natural:0.6
+is resolution window
+press RIGHT
+is style own
+is occlusion 0.2
+is bloom 1.0
+is colour warm:0.6
+press UP
+press A             # Done
+wait 60
+kept occlusion 0.2
+kept bloom 1.0
+kept colour warm:0.6
+kept resolution 1
+set style enhanced  # as F9 does it
+is occlusion 0.6
+kept occlusion 0.6
+kept resolution window
+
+# ---- Controls ----
+press DOWN
+press A
+wait 60
+page controls
+shot controls
+press RIGHT
+is keyboard 2
+press DOWN 2
+press A
+wait 60
+kept keyboard 2
+
+# ---- Game ----
+press DOWN
+press A
+wait 60
+page game
+shot game
+press RIGHT
+is movies off
+set movies on       # a key while the page is open: the page shows it, and Cancel leaves it
+shot game_set
+press B
+wait 60
+kept movies -        # it was "on" before the page was opened
+is movies on
+
+# ---- Quit Game ----
+press DOWN
+press A
+wait 60
+page quit
+shot quit
+press A             # No
+wait 60
+page menu
+done nothing
+press A
+wait 60
+press UP
+press A             # Yes
+wait 10
+done quit
+press B
+wait 60
+page menu
+press DOWN
+press A             # Done: the main menu
+wait 60
+page none
+shot back
+press RIGHT         # it begins with its first entry again, as on the console
+press DOWN
+wait 30
+press A
+wait 60
+page menu
+press B
+wait 60
+page none
+
+# ---- The same from the pause menu ----
+level ST1D1
+wait 1400
+press START
+wait 60
+page pause
+shot pause
+press DOWN 4        # Continue, Quit, Save Game, Control Information, Options
+wait 20
+shot pause_options
+press A
+wait 60
+page menu
+shot pause_menu
+press A
+wait 60
+page sound
+press B
+wait 60
+page menu
+press DOWN 2
+press A
+wait 60
+page look
+shot pause_look
+press A
+is style own          # the mixture from before is remembered
+press B
+wait 60
+press DOWN 3
+press A
+wait 60
+page quit
+shot pause_quit     # here something may be lost
+press B
+wait 60
+page menu
+press START         # does nothing here, as in the game's own screens
+wait 30
+page menu
+press B
+wait 60
+page pause
+shot pause_back
+press START
+wait 60
+page none
+press START
+wait 60
+press DOWN 4
+press A
+wait 60
+page menu
+level ST1N1         # the menu is open while the level ends
+wait 600
+page none

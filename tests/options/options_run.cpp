@@ -1,0 +1,201 @@
+// Plays a script of button presses through the Options menu, draws without a window, and compares the settings with what the script expects.
+//   options_run IMAGE SCRIPT OUT [--size WIDTH HEIGHT] [--cache FOLDER] [--without KEY,KEY,...]
+// Every setting is provided by this program, but those behind --without: it notes what it is told to carry out and to keep. OUT must exist and gets NAME.ppm for
+// each picture and tape.t2rec, the buttons as a tape. Exit code 0: everything was as expected.
+//
+// The script has a command in each line, # begins a comment:
+//   wait N            so many retraces
+//   press BUTTON [N]  A B X Y START UP DOWN LEFT RIGHT, so many times
+//   level NAME        goes to this level
+//   shot NAME         writes the next picture
+//   page NAME         this page is open: menu picture look controls game quit, sound (the game's own screen), pause (the pause menu), none
+//   is KEY VALUE      the setting has this value, and it was carried out
+//   kept KEY VALUE    this value was the last one to be kept; - for none
+//   set KEY VALUE     as if a key of the keyboard changed the setting
+//   done NAME         this action was chosen, since the last such line
+#include "game/functions.h"
+#include "game/engine.h"
+#include "game/game_mgr.h"
+#include "game/level.h"
+#include "game/world.h"
+#include "options/option_table.h"
+#include "probe/unit_order.h"
+#include "sdk/dvd.h"
+#include "sdk/gx_main.h"
+#include "sdk/os_thread.h"
+#include "sdk/pad.h"
+#include "sdk/vi.h"
+#include "tests/scripts/silent_voices.h"
+#include <fstream>
+#include <map>
+#include <sstream>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string>
+#include <unistd.h>
+#include <vector>
+
+extern "C" int Game__Main(int argc, char** argv);
+
+namespace {
+struct Command { int line; std::string name, a, b; };
+std::vector<Command> sScript;
+size_t sNext;
+std::string sOut, sShot;
+int sWait, sPresses, sPhase, sButton, sPictures, sWrong, sChecks;
+bool sIsDown;
+InputTape sTape;
+std::map<std::string, std::string> sApplied, sKept;
+
+[[noreturn]] void Fail(const std::string& why) { fprintf(stderr, "options_run: %s\n", why.c_str()); _exit(2); }
+
+const std::map<std::string, int> kButtons = { { "LEFT", 1 }, { "RIGHT", 2 }, { "DOWN", 4 }, { "UP", 8 }, { "A", 0x100 }, { "B", 0x200 }, { "X", 0x400 }, { "Y", 0x800 }, { "START", 0x1000 } };
+const std::map<std::string, int> kPageNames = { { "menu", options::kMenuPage }, { "picture", options::kPicturePage }, { "look", options::kLookPage }, { "controls", options::kControlsPage },
+    { "game", options::kGamePage }, { "quit", options::kQuitPage } };
+
+void ReadScript(const char* path)
+{
+    std::ifstream in(path);
+    if (!in) Fail(std::string("there is no script ") + path);
+    std::string text;
+    for (int line = 1; std::getline(in, text); line++) {
+        std::istringstream words(text.substr(0, text.find('#')));
+        Command c = { line };
+        if (words >> c.name) { words >> c.a >> c.b; sScript.push_back(c); }
+    }
+}
+
+void Check(const Command& c, const std::string& found)
+{
+    sChecks++;
+    const std::string& expected = c.name == "is" || c.name == "kept" ? c.b : c.a;
+    if (found == expected) return;
+    printf("wrong: line %d, retrace %lld: %s %s %s, but it is \"%s\"\n", c.line, gRetraces, c.name.c_str(), c.a.c_str(), c.b.c_str(), found.c_str());
+    sWrong++;
+}
+
+std::string ShownPage()
+{
+    if (!gWorld || !gWorld->hud) return "none";
+    std::string found;
+    auto add = [&](const std::string& name) { found += (found.empty() ? "" : "+") + name; };
+    for (const auto& page : kPageNames) if (options::OpenPage() == page.second) add(page.first);
+    if (gWorld->hud->audioOptions.IsOpen()) add("sound");
+    if (gWorld->hud->pauseList.IsOpen()) add("pause");
+    return found.empty() ? "none" : found;
+}
+
+// Runs the commands up to the next one that takes time.
+void RunScript()
+{
+    enum { kDown = 4, kUp = 8 };        // the game looks at the buttons in every second retrace
+    sIsDown = false;
+    if (sPresses) {
+        sIsDown = sPhase < kDown;
+        if (++sPhase == kDown + kUp) { sPhase = 0; sPresses--; }
+        return;
+    }
+    if (sWait) { sWait--; return; }
+    while (!sPresses && !sWait && sShot.empty() && sNext < sScript.size()) {
+        const Command& c = sScript[sNext++];
+        const auto button = kButtons.find(c.a);
+        if (c.name == "wait") sWait = atoi(c.a.c_str());
+        else if (c.name == "press" && button != kButtons.end()) { sButton = button->second; sPresses = c.b.empty() ? 1 : atoi(c.b.c_str()); }
+        else if (c.name == "shot") sShot = c.a;
+        else if (c.name == "page") Check(c, ShownPage());
+        else if (c.name == "is") { Check(c, options::Get(c.a.c_str())); if (sApplied.count(c.a)) Check(c, sApplied[c.a]); }
+        else if (c.name == "kept") Check(c, sKept.count(c.a) ? sKept[c.a] : "-");
+        else if (c.name == "set") options::Set(c.a.c_str(), c.b.c_str());
+        else if (c.name == "done") { Check(c, sApplied.count(c.a) ? c.a : "nothing"); sApplied.erase(c.a); }
+        else if (c.name == "level") {
+            int level = CGameMgr__FindLevel(gGame, c.a.c_str());
+            if (level < 0 || !gWorld) Fail("the game cannot go to the level " + c.a);
+            SaveGame__CancelRestore(gGame->saveGame, level);
+            CWorld__StartVolumeFade(gWorld, 1, 0.75f);
+            gWorld->setup->state = SETUP_LEVEL;     // as the main menu does it; otherwise START does not pause
+            CWorld__ChangeLevel(gWorld, level, 0);
+        } else Fail("line " + std::to_string(c.line) + " of the script is not understood");
+    }
+    if (sNext == sScript.size() && !sPresses && !sWait && sShot.empty()) {
+        std::string error = sTape.Save((sOut + "/tape.t2rec").c_str());
+        if (!error.empty()) Fail(error);
+        printf("%d of %d checks good, %d pictures, %lld retraces\n", sChecks - sWrong, sChecks, sPictures, gRetraces);
+        fflush(stdout);
+        _exit(sWrong != 0);
+    }
+}
+
+void OnRetrace()
+{
+    if (gGame) gGame->idleTime = 0;         // the title screen starts no movies by itself
+    RunScript();
+}
+
+void ReadPads(PadState* pads)
+{
+    Pads__SetIdle(pads);
+    if (sIsDown) pads[0].button = sButton;
+}
+
+void OnEndPicture()
+{
+    if (sShot.empty()) gx_main::EndPicture();
+    else {
+        gx_main::Picture picture;
+        if (!gx_main::EndPictureAndRead(&picture)) Fail("a picture could not be read");
+        const std::string name = sOut + "/" + sShot + ".ppm";
+        FILE* out = fopen(name.c_str(), "wb");
+        if (!out) Fail(name + " cannot be written. The folder has to be there.");
+        fprintf(out, "P6\n%u %u\n255\n", picture.width, picture.height);
+        for (size_t i = 0; i < picture.rgba.size(); i += 4) fwrite(&picture.rgba[i], 1, 3, out);
+        fclose(out);
+        sShot.clear();
+        sPictures++;
+    }
+    if (!gx_main::BeginPicture()) Fail("a picture was not begun");
+}
+
+// One function for each setting, as an Apply has no argument to tell them apart.
+template <int N> void Carry(const char* value) { sApplied[options::At(N).key] = value; }
+template <int... N> void ProvideAll(const std::string& without, std::integer_sequence<int, N...>)
+{
+    ([&] { if (N < options::Count() && without.find("," + std::string(options::At(N).key) + ",") == std::string::npos) options::Provide(options::At(N).key, Carry<N>); }(), ...);
+}
+}
+
+int main(int argc, char** argv)
+{
+    UnitOrder__Check();
+    setvbuf(stdout, 0, _IOLBF, 0);
+    if (argc < 4) Fail("usage: options_run IMAGE SCRIPT OUT [--size WIDTH HEIGHT] [--cache FOLDER] [--without KEY,KEY,...]");
+    ReadScript(argv[2]);
+    sOut = argv[3];
+    std::string without = ",";
+    gx_main::Settings settings;
+    settings.headless = settings.wait_for_pipelines = true;
+    for (int i = 4; i < argc; i++) {
+        std::string a = argv[i];
+        auto next = [&] { if (++i == argc) Fail("a value is missing behind " + a); return argv[i]; };
+        if (a == "--size") { settings.width = atoi(next()); settings.height = atoi(next()); }
+        else if (a == "--cache") settings.folder = next();
+        else if (a == "--without") without += std::string(next()) + ",";
+        else Fail("unknown option " + a);
+    }
+    options::OnKeep([](const char* key, const char* value) { sKept[key] = value; });
+    ProvideAll(without, std::make_integer_sequence<int, 40>());
+    options::ShowPages();
+    gPadSource = ReadPads;
+    Pad__Record(&sTape);
+    Disc__Open(argv[1]);
+    Disc__HideMovies();
+    if (!gx_main::Start(settings) || !gx_main::BeginPicture()) return 1;
+    gx_main::OnEndPicture(OnEndPicture);
+    Retrace__On(kRetraceTest, OnRetrace);
+    SilentVoices__Start();
+    Threads__Run([] {
+        static char name[] = "tak2";
+        char* arguments[] = { name, 0 };
+        Game__Main(1, arguments);
+    });
+    Fail("the game has left its main or asked for a reset, before the end of the script");
+}

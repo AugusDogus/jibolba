@@ -31,7 +31,8 @@
 #             (tests/aurora/check.sh; PLACES=none leaves these out)
 #   sound     not in m1, needs the reference: the music of nine tapes, sample by sample (tests/sound/music.sh); and what waits between the game and
 #             the sound device, with clocks, delays and speeds that differ
-#   m1        all of the above but pictures and sound: what milestone 1 of the port has to reach. The same without a part
+#   options   not in m1, needs a graphics card, no window: every page of the Options menu and every value on it, from the main menu and from the pause menu
+#   m1        all of the above but options, pictures and sound: what milestone 1 of the port has to reach. The same without a part
 #   quick     source, stubs, build of san, names of classes, start, libc with 200,000 calls, 20 calls of each of the single functions, disc, heap, the queue of the sound device and 300 pictures of each level with random input
 # Environment: TAK2_ISO (default orig/G2FE78/game.iso), PACKED (see start), JOBS (default 6), INPUT (seed, default 7),
 #   LEVELS (default all), WINDOWS=0 (levels without Wine). Output of the runs: build/native/levels. REF (default ~/.cache/jibolba/reference, if it is there): what reference/README.md makes.
@@ -230,6 +231,11 @@ pictures() {
 }
 sound_queue() { build/native/$1/sound_test > "$L/sound_queue.txt" 2>&1 || { grep -E 'BAD|ERROR|runtime error' "$L/sound_queue.txt" | head -5; return 1; }; echo "queue of the sound device: $(tail -1 "$L/sound_queue.txt")"; }
 sound() { build_one opt && sound_queue opt && iso && reference && TAK2_ISO=$ISO JOBS=$J tests/sound/music.sh; }
+options() {
+    iso || return 1; local o=$L/options_build.txt
+    { cmake -S . -B build/native/san -G Ninja -DJIBOLBA_SANITIZE=ON && cmake --build build/native/san -j "$J" --target options_run; } > "$o" 2>&1 || { grep -E 'CMake Error|error:|undefined' -A3 "$o" | clean | cut -c1-240 | head -20; return 1; }
+    tests/options/check.sh "$ISO" "$L/options"
+}
 stubs() { JOBS=$J tools/stubs --prototypes | sed "s/; not used by a unit:.*//"; return "${PIPESTATUS[0]}"; }
 single_functions() {    # a short run of "functions", for quick
     local o=$L/functions/quick.txt
@@ -247,7 +253,7 @@ PARTS="console source stubs build libc disc start heap levels memory strict tape
 [ $# -gt 0 ] && [ "$*" != m1 ] || set -- $PARTS
 fail=0 table=
 for part in "$@"; do
-    case " $PARTS quick pictures sound " in *" $part "*) f=$part;; *) echo "check: no part $part ($PARTS m1 quick pictures sound)"; exit 2;; esac
+    case " $PARTS quick options pictures sound " in *" $part "*) f=$part;; *) echo "check: no part $part ($PARTS m1 quick options pictures sound)"; exit 2;; esac
     [ $part != source ] || f=source_
     s=$(date +%s); echo "== $part"
     if $f; then w=good; else w=BAD; fail=1; fi
