@@ -149,12 +149,26 @@ ScriptValue ts_GetVarInt(ts_Actor* ts, int thread, const char* name) {
     return ts_PopInt(ts, thread);
 }
 
+#if __GNUC__ >= 3
+// With nothing on the stack and no variable of that name the console pops what lies before the stack. No script of the disc is asked for such a one.
+static bool HasNothingToPop(ts_Thread* t, const char* name) { return t->sp < 0 && ts_FindVar(t, name) == -1; }
+#endif
+
 float ScriptGetVariableFloat(ts_Actor* ts, int thread, const char* name) {
+#if __GNUC__ >= 3
+    if (HasNothingToPop(ts->threads[thread], name)) return 0.0f;
+#endif
     Script__PushVariable(ts, thread, name);
     return ts_PopFloat(ts, thread);
 }
 
 char* ScriptGetVariableString(ts_Actor* ts, int thread, const char* name, int* owned) {
+#if __GNUC__ >= 3
+    if (HasNothingToPop(ts->threads[thread], name)) {
+        *owned = 0;
+        return "";
+    }
+#endif
     Script__PushVariable(ts, thread, name);
     return ts_PopString(ts, thread, owned);
 }

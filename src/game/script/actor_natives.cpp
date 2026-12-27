@@ -198,7 +198,11 @@ void Actor__SetLightColor(ts_Actor* ts, int thread)
 void Actor__Hide(ts_Actor* ts, int thread)
 {
     int hide = ts_PopInt(ts, thread) != 0;
-    ts_PopActor(ts, thread, 0)->Hide(hide);
+    CActor* actor = ts_PopActor(ts, thread, 0);
+#if __GNUC__ >= 3
+    if (!actor) return;             // the script of ANMLPZZL can ask for one that is gone; the console stops there
+#endif
+    actor->Hide(hide);
 }
 
 void Actor__IsHidden(ts_Actor* ts, int thread)
