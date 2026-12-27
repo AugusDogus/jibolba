@@ -1,0 +1,89 @@
+#!/bin/bash
+# tools/check [PART...]: builds and checks the native port. Exit code 0: everything asked for is good.
+#   console   tak2 still gives the console's program: SHA-1 of main.dol, and the objects of the 35 units are those of the last accepted build
+#   source    no more compiler warnings of the kinds that hide 64-bit faults than tools/warnings_known.txt allows
+#   build     both variants: build/native/san (sanitizers) and build/native/opt
+#   disc      every chunk of the disc converted and compared with the console's bytes
+#   levels    44 levels under the sanitizers, 1,500 pictures without input and 3,000 with random input
+#   quick     source, build of san, disc and 300 pictures of each level with random input
+# Without a part: console, source, build, disc, levels.
+# Environment: TAK2_DIR (default extern/tak2 or ../tak2), TAK2_ISO (default orig/G2FE78/game.iso of tak2), JOBS (default 6), INPUT (seed, default 7),
+#   LEVELS (default all). Output of the runs: build/native/levels.
+set -u
+R=$(cd "$(dirname "$0")/.." && pwd); cd "$R" || exit 1
+T=${TAK2_DIR:-}; [ -n "$T" ] || { [ -d extern/tak2/src/game ] && T=$R/extern/tak2 || T=$(cd .. && pwd)/tak2; }
+[ -d "$T/src/game/units" ] || { echo "check: no tak2 in $T. Set TAK2_DIR to a clone of its branch pc."; exit 1; }
+ISO=${TAK2_ISO:-$T/orig/G2FE78/game.iso}; J=${JOBS:-6}; L=$R/build/native/levels; mkdir -p "$L"
+DOL_SHA1=ef623a8ce7bbc1e320bacae8ea62be4664ec92c6
+export UBSAN_OPTIONS=print_stacktrace=0:print_summary=0 ASAN_OPTIONS=detect_leaks=0:check_initialization_order=0
+clean() { sed -E "s#(\.\./)+tak2/##; s#^$T/##"; }
+
+console() {
+    local log=$L/console.txt sum bad=0 n=0 o ref=$T/build/reference_units
+    [ -f "$T/build.ninja" ] || { echo "$T has no build.ninja: run configure.py there (its README says how)"; return 1; }
+    ninja -C "$T" -j "$J" > "$log" 2>&1; local rc=$?
+    [ $rc = 0 ] || { grep -m5 -A12 -E 'FAILED|error' "$log" | cut -c1-240; echo "ninja stopped with $rc, all of it is in $log"; }
+    sum=$(sha1sum "$T/build/G2FE78/main.dol" | cut -d' ' -f1)
+    if [ -d "$ref" ]; then
+        for o in "$ref"/*.o; do n=$((n+1)); cmp -s "$o" "$T/build/G2FE78/src/game/units/${o##*/}" || { bad=$((bad+1)); echo "another object: $(basename "$o" .o)"; }; done
+        echo "objects of the units: $((n-bad)) of $n identical"
+    else echo "objects of the units: not compared, $ref is missing"; fi
+    [ "$sum" = $DOL_SHA1 ] && echo "main.dol: SHA-1 equal" || { echo "main.dol: SHA-1 $sum, should be $DOL_SHA1"; return 1; }
+    [ $rc = 0 ] && [ $bad = 0 ]
+}
+
+FLAGS=(-std=gnu++98 -fsigned-char -fwrapv -fno-strict-aliasing -fno-exceptions -fno-rtti -fwritable-strings -fno-caret-diagnostics -include "$T/include/port/game_new.h"
+    -I "$T/include" -I "$T/src" -I "$T/build/G2FE78/include" -DBUILD_VERSION=0 -DVERSION_G2FE78 -Dmain=Game__Main -Wno-everything -Wreturn-type -Wno-return-type-c-linkage
+    -Wint-to-pointer-cast -Wint-to-void-pointer-cast -Wclass-varargs -Wint-conversion)
+source_() {
+    local d; d=$(mktemp -d); local f
+    ls "$T"/src/game/units/*.cpp | xargs -P "$J" -I{} bash -c 'o=$1/$(basename "$2" .cpp); shift; shift; clang++ -fsyntax-only "$@" "{}" > "$o" 2>&1' _ "$d" {} "${FLAGS[@]}"
+    if grep -hE 'error:' "$d"/* | clean | sort -u | head -10 | grep .; then rm -r "$d"; echo "the units do not compile"; return 1; fi
+    cat "$d"/* | clean | grep 'warning:' | sort -u > "$L/warnings.txt"; rm -r "$d"
+    sed -E 's/^([^:]+):.*\[-W([a-z-]+)\]$/\2 \1/' "$L/warnings.txt" | sort | uniq -c | awk '{print $1, $2, $3}' > "$L/warnings_now.txt"
+    if [ "${ACCEPT:-}" = 1 ]; then { echo "# COUNT KIND FILE: made by ACCEPT=1 tools/check source. A count may only fall."; cat "$L/warnings_now.txt"; } > tools/warnings_known.txt; fi
+    awk 'FNR==NR { if ($1 != "#") known[$2 " " $3] = $1; next } $1 > known[$2 " " $3] + 0 { printf "%d warnings of -W%s in %s, %d are known\n", $1, $2, $3, known[$2 " " $3]; bad = 1 } END { exit bad }' \
+        tools/warnings_known.txt "$L/warnings_now.txt" || { echo "the lines are in $L/warnings.txt"; return 1; }
+    echo "$(wc -l < "$L/warnings.txt") warnings, none of them new"
+}
+
+build_one() {
+    local b=build/native/$1 on=OFF log=$L/build_$1.txt; [ "$1" = san ] && on=ON
+    { cmake -S . -B "$b" -G Ninja -DJIBOLBA_SANITIZE=$on -DTAK2_DIR="$T" && cmake --build "$b" -j "$J" -- -k 0; } > "$log" 2>&1 && { echo "$1: built"; return 0; }
+    grep -E 'CMake Error|error:|undefined|>>> ' -A3 "$log" | clean | cut -c1-240 | head -30; echo "$1: the build failed, all of it is in $log"; return 1
+}
+build() { build_one san && build_one opt; }
+
+iso() { [ -r "$ISO" ] || { echo "no disc image at $ISO: set TAK2_ISO to your own image"; return 1; }; }
+disc() { iso && build/native/san/level_run "$ISO" --disc > "$L/disc.txt" 2>&1; local rc=$?; tail -1 "$L/disc.txt" | cut -c1-240; return $rc; }
+
+one_level() {   # KIND LEVEL PICTURES [--input SEED]
+    local o=$L/$1.$2.txt rc k=$1; shift
+    timeout 300 build/native/san/level_run "$ISO" "$@" > "$o" 2>&1; rc=$?
+    grep 'runtime error:' "$o" | clean | sed -E 's/^([^:]+):[0-9:]+ runtime error: /\1: /; s/0x[0-9a-f]+|-?[0-9]+(\.[0-9]+)?(e[+-]?[0-9]+)?|-?nan/N/g' | sort -u > "$o.found"
+    local new; new=$(grep -vxFf <(grep -v '^#' tests/levels/known_faults.txt; echo -) "$o.found")
+    if [ $rc = 0 ] && grep -q '^finished$' "$o" && [ -z "$new" ]; then echo "good $k $1"; return; fi
+    echo "BAD  $k $1: exit $rc, $(grep -c '^frame' "$o") positions; $(grep -m1 -E 'ERROR: Add|script cell|started in the wrong' "$o" | cut -c1-120) $(grep -m1 -A8 'ERROR: Add' "$o" | grep -oE '#[0-9] .* in .*' | grep -v asan_ | head -3 | clean | sed 's/.* in //' | tr '\n' '<') $(echo "$new" | head -3 | tr '\n' ';')"
+}
+run_levels() {  # KIND PICTURES [--input SEED]
+    local k=$1 n=$2; shift 2
+    local s; s=$(date +%s); xargs -P "$J" -I{} bash -c 'one_level "$1" {} "${@:2}"' _ "$k" "$n" "$@" < <(tr ' ' '\n' <<< "${LEVELS:-$(cat tests/levels/levels.txt)}") > "$L/$k.result"
+    grep BAD "$L/$k.result" | sort | cut -c1-420
+    local good all; good=$(grep -c ^good "$L/$k.result"); all=$(wc -l < "$L/$k.result"); echo "$k: $good of $all levels good, $n pictures each, $(( $(date +%s)-s )) s"
+    [ "$good" = "$all" ] && [ "$all" -gt 0 ]
+}
+export -f one_level clean; export L T ISO
+levels() { iso || return 1; run_levels idle 1500; local a=$?; run_levels "input${INPUT:-7}" 3000 --input "${INPUT:-7}" && [ $a = 0 ]; }
+quick() {
+    source_ && build_one san && iso || return 1
+    disc & local d=$!; run_levels quick 300 --input "${INPUT:-7}"; local a=$?; wait $d && [ $a = 0 ]
+}
+
+[ $# -gt 0 ] || set -- console source build disc levels
+fail=0
+for part in "$@"; do
+    case $part in console|build|disc|levels|quick) f=$part;; source) f=source_;; *) echo "check: no part $part (console, source, build, disc, levels, quick)"; exit 2;; esac
+    s=$(date +%s); echo "== $part"
+    if $f; then echo "== $part: good, $(( $(date +%s)-s )) s"; else echo "== $part: BAD, $(( $(date +%s)-s )) s"; fail=1; [ "$part" = build ] && break; fi
+done
+exit $fail
