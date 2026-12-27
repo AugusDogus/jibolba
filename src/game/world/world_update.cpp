@@ -87,6 +87,9 @@ int CWorld::Update() {
         float seconds = gTime.dt;
         if (!input && !gGame->moviePlaying) gGame->idleTime += seconds;
         else gGame->idleTime = 0.0f;
+#if __GNUC__ >= 3
+        if (!Bink__IsReady()) gGame->idleTime = 0.0f;       // no movie would be seen, but the music would begin anew each time
+#endif
         if (gGame->idleTime > 30.0f) {
             gGame->moviePlaying = 1;
             StreamQueue__Kill(&gSound->music);

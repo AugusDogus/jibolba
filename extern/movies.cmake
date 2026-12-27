@@ -61,6 +61,8 @@ elseif(movies)
     endif()
   endforeach()
   set(ffmpeg ffmpeg_avcodec ffmpeg_avutil)
+  # What a package puts beside the program, under the names by which it looks for them.
+  file(GLOB JIBOLBA_MOVIE_LIBRARIES ${ffmpeg_dir}/built/bin/*.dll ${ffmpeg_dir}/built/lib/lib*.so.?? ${ffmpeg_dir}/built/lib/lib*.??.dylib)
 endif()
 
 if(ffmpeg)

@@ -41,7 +41,7 @@ void Play(const std::string& path)
     const Head& head = *(const Head*)movie;
     const U32 width = head.width, height = head.height;
     BinkSetVolume(movie, 0, 32768);
-    std::vector<U8> image(head.width * head.height * 4);
+    std::vector<U8> image(((width + 3) & ~3) * ((height + 3) & ~3) * 4);
     sLoud = 0;
     long long start = gRetraces;
     double latest = 0, apart = 0;

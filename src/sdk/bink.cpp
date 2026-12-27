@@ -42,7 +42,7 @@ struct Bink {
 namespace {
 enum { kSurface32A = 5 };               // the pixel format that the game asks for
 enum { kOutputRate = kPairsPerSecond };
-enum { kMostTracks = 16, kMostFrames = 100000, kMostWidth = 4096, kMostRate = 10000000, kMostRateDiv = 1000000 };       // BinkWait has room for these
+enum { kMostTracks = 16, kMostFrames = 100000, kMostSize = 1024, kMostRate = 10000000, kMostRateDiv = 1000000 };       // the size of the largest texture; BinkWait has room for the numbers
 enum { kTrackIsStereo = 0x2000, kTrackIsDct = 0x1000 };
 
 MovieDecoderMaker sMaker;
@@ -63,7 +63,7 @@ bool ReadHead(Bink* movie, MovieFormat* format)
     movie->frameRate = Little(head + 28);
     movie->frameRateDiv = Little(head + 32);
     movie->tracks = Little(head + 40);
-    if (!movie->frames || movie->frames > kMostFrames || !movie->width || movie->width > kMostWidth || !movie->height || movie->height > kMostWidth ||
+    if (!movie->frames || movie->frames > kMostFrames || !movie->width || movie->width > kMostSize || !movie->height || movie->height > kMostSize ||
         !movie->frameRate || movie->frameRate > kMostRate || !movie->frameRateDiv || movie->frameRateDiv > kMostRateDiv || (U32)movie->tracks > kMostTracks) return false;
     format->width = movie->width;
     format->height = movie->height;
@@ -231,9 +231,11 @@ int BinkSetSoundSystem(void*, void*)
 }
 void BinkOpenNGCSound() {}
 
+int Bink__IsReady() { return sMaker || sKeepTime; }
+
 Bink* BinkOpen(const char* path, int)
 {
-    if (!sMaker && !sKeepTime) return 0;
+    if (!Bink__IsReady()) return 0;
     std::unique_ptr<Bink> movie(new Bink());
     movie->path = path;
     movie->entry = DVDConvertPathToEntrynum(path);
