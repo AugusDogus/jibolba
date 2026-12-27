@@ -218,11 +218,18 @@ int ObbMeshPair::Test()
         crossings = NewArray((PooledArray<Vec3f>*)0, pool);
         if (crossings) crossings->Reserve(n * 2);
         inner = NewArray((PooledArray<Vec3f>*)0, pool);
+#if __GNUC__ >= 3
+        if (inner) inner->Reserve(n + (n & 1));     // a multiple of 8 bytes, so that the next object in the pool can hold pointers
+#else
         if (inner) inner->Reserve(n);
+#endif
     } else {
         hit = 0;
     }
-    // The original returns nothing here.
+    // The original returns nothing here: r3 is what the last allocation left, 0 or an address. All callers read `hit`.
+#if __GNUC__ >= 3
+    return hit;
+#endif
 }
 
 // The sum of the normals of the triangles that touch the box, computed once.

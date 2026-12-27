@@ -120,7 +120,11 @@ int CCollisionMgr__Load(CCollisionMgr* self, DatabaseFile* file)
         Swap(section->max);
         Swap(section->id);
     }
+#if __GNUC__ >= 3
+    self->pool.Create(2 * 0x1C000);         // contacts, pairs and lists of pointers are up to twice as large with pointers of 8 bytes
+#else
     self->pool.Create(0x1C000);
+#endif
     self->statics.found.SetPool(&self->pool);
     self->entities.Create(GetArea(self->bounds));
     CCollisionMgr__AddSection(self, 0, file);
