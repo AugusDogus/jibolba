@@ -1,4 +1,4 @@
-# COUNT KIND FILE: made by ACCEPT=1 tools/check source. A count may only fall.
+# COUNT KIND FILE: made by ACCEPT=1 tools/check source. A count may only fall; the list need not be changed then.
 2 int-to-pointer-cast src/game/actors/missile_behaviors.cpp
 1 int-to-pointer-cast src/game/avatar/animal_boundary.cpp
 1 int-to-pointer-cast src/game/avatar/avatar_core.cpp

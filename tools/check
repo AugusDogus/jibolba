@@ -41,7 +41,7 @@ source_() {
     if grep -hE 'error:' "$d"/* | clean | sort -u | head -10 | grep .; then rm -r "$d"; echo "the units do not compile"; return 1; fi
     cat "$d"/* | clean | grep 'warning:' | sort -u > "$L/warnings.txt"; rm -r "$d"
     sed -E 's/^([^:]+):.*\[-W([a-z-]+)\]$/\2 \1/' "$L/warnings.txt" | sort | uniq -c | awk '{print $1, $2, $3}' > "$L/warnings_now.txt"
-    if [ "${ACCEPT:-}" = 1 ]; then { echo "# COUNT KIND FILE: made by ACCEPT=1 tools/check source. A count may only fall."; cat "$L/warnings_now.txt"; } > tools/warnings_known.txt; fi
+    if [ "${ACCEPT:-}" = 1 ]; then { echo "# COUNT KIND FILE: made by ACCEPT=1 tools/check source. A count may only fall; the list need not be changed then."; cat "$L/warnings_now.txt"; } > tools/warnings_known.txt; fi
     awk 'FNR==NR { if ($1 != "#") known[$2 " " $3] = $1; next } $1 > known[$2 " " $3] + 0 { printf "%d warnings of -W%s in %s, %d are known\n", $1, $2, $3, known[$2 " " $3]; bad = 1 } END { exit bad }' \
         tools/warnings_known.txt "$L/warnings_now.txt" || { echo "the lines are in $L/warnings.txt"; return 1; }
     echo "$(wc -l < "$L/warnings.txt") warnings, none of them new"
