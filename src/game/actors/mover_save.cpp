@@ -179,7 +179,7 @@ struct LocalQuery : LocalQueryBase {
             ignored = 0;
             ownsIgnored = 0;
         } else {
-            ignored = CQuery::MakeIgnoreList(gCollisionPool, actor, 0);
+            ignored = CQuery::MakeIgnoreList(gCollisionPool, actor, (CActor*)0);
             MarkPool* p = gCollisionPool;
             ownsIgnored = 1;
             mark.Set(p);

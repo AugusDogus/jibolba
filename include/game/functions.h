@@ -4834,8 +4834,12 @@ char* strncpy(char*, const char*, unsigned);
 char* strstr(const char*, const char*);
 void fflush(void*);
 #endif
+#if __GNUC__ < 3
 long long __ashldi3(long long, ...);
 long long __udivdi3(...);
+#else
+#define __ashldi3(v, n) ((long long)(v) << (n))     // in the library of the console's compiler
+#endif
 void PPCSync();
 void DCStoreRangeNoSync(char*, int);
 void OSInitMessageQueue(void*, void*, int);
@@ -10261,4 +10265,7 @@ void AvatarIdleMode__Place(AvatarIdleMode* self, Vec3f* pos, float heading);
 int AvatarIdleMode__WantsControl(AvatarIdleMode* self);
 AvatarState* AvatarIdleMode__Continue(AvatarIdleMode* self);
 }
+#if __GNUC__ >= 3
+#include "port/sdk.h"
+#endif
 #endif

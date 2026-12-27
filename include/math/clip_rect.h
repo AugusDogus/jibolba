@@ -61,7 +61,7 @@ struct ClipRect {
     int Clip56(const Vec3f* a, const Vec3f* b, Vec3f* outA, Vec3f* outB);
     int Clip57(const Vec3f* a, const Vec3f* b, Vec3f* outA, Vec3f* outB);
 };
-SIZE_CHECK(ClipRect, 0x10);
+HOST_SIZE_CHECK(ClipRect, 0x10);
 
 extern ClipRect::ClipMethod gClipMethods[9][9];
 

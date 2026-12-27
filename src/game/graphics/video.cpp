@@ -43,7 +43,7 @@ void VISetBlack(int);
 void VISetNextFrameBuffer(void*);
 void VIFlush();
 void VIWaitForRetrace();
-void DCInvalidateRange(void*, int);
+void DCInvalidateRange(void*, unsigned);
 void* GXInit(void*, int);
 void GXDrawDone();
 int OSReport(const char*, ...);

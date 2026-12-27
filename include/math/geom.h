@@ -184,7 +184,7 @@ struct Aabb {
                !(Lo().z > o.Hi().z) && Hi().z >= o.Lo().z;
     }
 };
-SIZE_CHECK(Aabb, 0x18);
+HOST_SIZE_CHECK(Aabb, 0x18);
 OFFSET_CHECK(Aabb, hi, 0xC);
 
 // Rectangle on the ground plane (descriptive name).
@@ -211,14 +211,14 @@ struct RectXZ {
     bool Overlaps(const RectXZ* r) const { return maxX >= r->minX && minX <= r->maxX && minZ <= r->maxZ && maxZ >= r->minZ; }
     bool Contains(const RectXZ& r) const { return r.minX >= minX && r.maxX <= maxX && r.minZ >= minZ && r.maxZ <= maxZ; }
 };
-SIZE_CHECK(RectXZ, 0x10);
+HOST_SIZE_CHECK(RectXZ, 0x10);
 
 // Sphere (descriptive name).
 struct Sphere {
     Vec3f center;
     F32 radius;     // 0x0C
 };
-SIZE_CHECK(Sphere, 0x10);
+HOST_SIZE_CHECK(Sphere, 0x10);
 
 // Plane: a point p is on it when Dot(n, p) + d is 0 (descriptive name).
 struct Plane {
@@ -227,7 +227,7 @@ struct Plane {
 
     float Dist(const Vec3f& p) const { return (p * n).Ref().Sum() + d; }
 };
-SIZE_CHECK(Plane, 0x10);
+HOST_SIZE_CHECK(Plane, 0x10);
 
 // Line segment between two points (descriptive name).
 struct Segment {
@@ -253,6 +253,6 @@ struct Segment {
     }
     float DistSq(const Vec3f& p) const { return LenSq((p - Closest(p)).Ref()); }
 };
-SIZE_CHECK(Segment, 0x18);
+HOST_SIZE_CHECK(Segment, 0x18);
 
 #endif

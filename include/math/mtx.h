@@ -425,8 +425,8 @@ struct Mtx44 {
                 x * m[2][0] + y * m[2][1] + z * m[2][2]);
     }
 };
-SIZE_CHECK(Mtx33, 0x24);
-SIZE_CHECK(Mtx44, 0x40);
+HOST_SIZE_CHECK(Mtx33, 0x24);
+HOST_SIZE_CHECK(Mtx44, 0x40);
 
 // Members of Mtx33 (declared in math/vec.h).
 inline Vec3f Mtx33::Right() const { return Vec3f(m[0], m[1], m[2]); }
@@ -576,7 +576,7 @@ struct Mat33 : Mtx33 {
     }
     Mat33& Ref() { return *this; }
 };
-SIZE_CHECK(Mat33, 0x24);
+HOST_SIZE_CHECK(Mat33, 0x24);
 
 inline void Mtx44::SetByValue(Mat33 r)
 {

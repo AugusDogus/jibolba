@@ -14,7 +14,7 @@ inline void Clock::Tick() {
     case kPaused:
         stepMs = 0;
         if (singleStep) {
-            stepMs = (U32)(gRenderSettings.frameRetraces * 16.666668f);
+            stepMs = ToU32(gRenderSettings.frameRetraces * 16.666668f);
             singleStep = 0;
         }
         break;

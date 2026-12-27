@@ -14,9 +14,9 @@ extern "C" {
 typedef void (*DvdCallback)(int result, DvdFileInfo* info);
 int DVDConvertPathToEntrynum(const char* path);
 int DVDClose(void* info);
-int DVDReadAsyncPrio(void* info, void* buffer, int size, int offset, DvdCallback callback, int priority);
+int DVDReadAsyncPrio(void* info, void* buffer, unsigned size, unsigned offset, DvdCallback callback, int priority);
 int DVDGetCommandBlockStatus(void* info);
-void DCStoreRange(void* start, int size);
+void DCStoreRange(void* start, unsigned size);
 }
 
 S32 gFileError = kFileOk;                   // FileError

@@ -13,7 +13,7 @@ struct PerlinNoise {
     F32 grad1[514];                     // 0x3030, slopes
     PerlinNoise();
 };
-SIZE_CHECK(PerlinNoise, 0x3838);
+HOST_SIZE_CHECK(PerlinNoise, 0x3838);
 
 extern "C" {
 extern PerlinNoise gPerlinNoise;        // noise of the wave signals

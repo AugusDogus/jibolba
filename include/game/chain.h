@@ -286,7 +286,7 @@ struct ClothVertexDef {
     U8 flags;                       // 0x19 kClothVertex bits
     char unk_1A[2];
 };
-SIZE_CHECK(ClothVertexDef, 0x1C);
+HOST_SIZE_CHECK(ClothVertexDef, 0x1C);
 
 struct ClothEdge {
     U16 a, b;

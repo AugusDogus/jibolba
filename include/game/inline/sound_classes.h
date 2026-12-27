@@ -34,7 +34,7 @@ inline void SoundDriver::ResumeAfterMovie() {}
 #include "game/inline/sound_driver.h"
 inline void SoundDriverGcn::SetRatio(AxVoiceSrc& src, float ratio)
 {
-    U32 fixed = (U32)(ratio * 65536.0f);
+    U32 fixed = ToU32(ratio * 65536.0f);
     src.ratioHi = fixed >> 16;
     src.ratioLo = fixed;
 }

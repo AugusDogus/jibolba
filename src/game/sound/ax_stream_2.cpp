@@ -9,7 +9,7 @@ const int kBufferSize = 0x4000;
 extern "C" {
 int DVDGetDriveStatus();
 int DVDConvertPathToEntrynum(const char* path);
-int DVDReadAsyncPrio(DvdFileInfo* file, void* dest, unsigned size, unsigned offset, void (*callback)(int result, DvdFileInfo* file), int priority);
+int DVDReadAsyncPrio(void* file, void* dest, unsigned size, unsigned offset, void (*callback)(int result, DvdFileInfo* file), int priority);
 void DCFlushRange(void* start, unsigned size);
 void DCInvalidateRange(void* start, unsigned size);
 }

@@ -287,7 +287,7 @@ struct DatabaseHeader {
     S32 chunkCount;                 // 0x18
     S32 unk_01C;
 };
-SIZE_CHECK(DatabaseHeader, 0x20);
+HOST_SIZE_CHECK(DatabaseHeader, 0x20);
 
 // DatabaseChunk::flags
 enum DatabaseChunkFlags {
@@ -304,7 +304,7 @@ struct DatabaseChunk {
     U16 unk_008;
     char name[0x36];                // 0x0A
 };
-SIZE_CHECK(DatabaseChunk, 0x40);
+HOST_SIZE_CHECK(DatabaseChunk, 0x40);
 
 // DatabaseTable::flags
 enum DatabaseTableFlags {

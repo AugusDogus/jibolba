@@ -18,8 +18,8 @@ enum {
 
 extern "C" {
 void OSInit();
-void OSResumeThread(void* thread);
-void OSSuspendThread(void* thread);
+int OSResumeThread(void* thread);
+int OSSuspendThread(void* thread);
 int OSGetResetButtonState();
 void OSResetSystem(int reset, int resetCode, int forceMenu);
 void DVDInit();

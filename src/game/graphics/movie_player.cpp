@@ -35,14 +35,11 @@ struct OSThread { char data[0x318]; };
 struct DVDFileInfo { char data[0x3C]; };
 
 // The message about the disc drive, on a black screen.
-#if __GNUC__ >= 3
-#define DiscMessage DiscMessage_MoviePlayer      // two files have a class of this name
-#endif
-struct DiscMessage {
+struct DiscMessage_MoviePlayer {
     MenuItem background;
     TextItem text;
 
-    DiscMessage()
+    DiscMessage_MoviePlayer()
     {
         background.AddChild(&text);
         background.SetTexture(((Font*)DefaultFont__Get())->textures, kNoImage, 0, 1, 1);
@@ -78,12 +75,12 @@ DiscErrorText gMovieErrorText;
 int DVDConvertPathToEntrynum(const char* path);
 int DVDGetDriveStatus();
 int DVDCheckDisk();
-int DVDOpen(const char* path, DVDFileInfo* file);
-int DVDReadAsyncPrio(DVDFileInfo* file, void* to, int size, int offset, void* callback, int priority);
-int DVDClose(DVDFileInfo* file);
-int DVDCancel(DVDFileInfo* file);
-void OSResumeThread(OSThread* thread);
-void OSCancelThread(OSThread* thread);
+int DVDOpen(const char* path, void* file);
+int DVDReadAsyncPrio(void* file, void* to, unsigned size, unsigned offset, void (*callback)(int result, DvdFileInfo* file), int priority);
+int DVDClose(void* file);
+int DVDCancel(void* file);
+int OSResumeThread(void* thread);
+void OSCancelThread(void* thread);
 void VIWaitForRetrace();
 void DCFlushRange(void* data, unsigned size);
 void GXDrawDone();
@@ -305,7 +302,7 @@ extern "C" int MoviePlayer__ThreadMain()
                 return 0;
             }
             VIWaitForRetrace();
-            DiscMessage* message = new DiscMessage;
+            DiscMessage_MoviePlayer* message = new DiscMessage_MoviePlayer;
             while (gMovieDiscError) {
                 Gfx__Clear(kClear_Color | kClear_Depth, &black, 0);
                 EffectHandle__SwapBuffers();

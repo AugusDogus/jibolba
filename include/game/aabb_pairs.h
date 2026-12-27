@@ -45,7 +45,7 @@ struct MeshVertex {
     Vec3f pos;                  // world
     Vec3f local;                // in the frame of the box
 };
-SIZE_CHECK(MeshVertex, 0x18);
+HOST_SIZE_CHECK(MeshVertex, 0x18);
 
 // Edge shared by the faces, two vertex numbers.
 struct MeshEdge {

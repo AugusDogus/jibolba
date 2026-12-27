@@ -3,8 +3,8 @@
 #include "game/sound.h"
 
 extern "C" {
-int DVDCancel(DvdCommandBlock* block);
-int DVDClose(DvdFileInfo* file);
+int DVDCancel(void* block);
+int DVDClose(void* file);
 }
 
 AxStream::~AxStream()

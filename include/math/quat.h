@@ -34,6 +34,6 @@ struct Quat {
     void Set(const Mtx33& r) { PORT_TEMP0(Mtx44, t); t.Set(r); Quat__FromMatrix(&t, this); }
     Mat33 Matrix() { Mat33 r; PORT_TEMP0(Mtx44, t); Quat__ToMatrix(this, &t); r.Set(t); return r; }
 };
-SIZE_CHECK(Quat, 0x10);
+HOST_SIZE_CHECK(Quat, 0x10);
 
 #endif

@@ -68,15 +68,36 @@ typedef __SIZE_TYPE__ USize;              // what sizeof gives: unsigned int on 
 #define LOW_BYTE(v) (((U8*)&(v))[3])
 #define FOUR_BYTES(A, a, B, b, C, c, D, d) A a; B b; C c; D d;
 #endif
+// The place where the console runs into an illegal instruction: the PC says where and stops.
+#if __GNUC__ >= 3
+extern "C" void Port__Stop(const char* file, int line) __attribute__((noreturn));
+#endif
 // "named return value" of g++ 2.95: T f() NAMED_RESULT(T, r) ... } with r.member set in the body and no return at its end
 #if __GNUC__ >= 3
-#define ILLEGAL_INSTRUCTION() __builtin_trap()
+#define ILLEGAL_INSTRUCTION() Port__Stop(__FILE__, __LINE__)
 #define NAMED_RESULT(T, r) { T r;
 #define NAMED_RESULT_END(r) return r;
 #else
 #define ILLEGAL_INSTRUCTION() asm volatile (".long 1")
 #define NAMED_RESULT(T, r) return r; {
 #define NAMED_RESULT_END(r)
+#endif
+// A float or double as an integer, by the console's rule: too large gives the largest number, too small and NaN the smallest one. Without them
+// x86 and arm64 differ. For 8 or 16 bits convert in two steps: (U16)ToS32(f), also when the result is unsigned.
+#if __GNUC__ >= 3
+static inline S32 ToS32(double f) { return f >= 2147483647.0 ? 0x7FFFFFFF : f > -2147483649.0 ? (S32)f : (S32)0x80000000; }
+static inline U32 ToU32(double f) { return f >= 2147483648.0 ? (U32)ToS32(f - 2147483648.0) ^ 0x80000000 : (U32)ToS32(f); }
+#else
+#define ToS32(f) ((S32)(f))
+#define ToU32(f) ((U32)(f))
+#endif
+// Vertex data for the graphics library: size is the length of the array in bytes, which the console does not ask for.
+#if __GNUC__ >= 3
+#define SET_ARRAY(attr, data, size, stride) Gx__SetArray(attr, data, size, stride)
+#define END_PRIMITIVE() GXEnd()          // behind the last vertex of a GXBegin
+#else
+#define SET_ARRAY(attr, data, size, stride) GXSetArray(attr, data, stride)
+#define END_PRIMITIVE() ((void)0)
 #endif
 // The offset of a member, for lists whose links are given by number. The console compiler folds it to the same constant.
 #if __GNUC__ >= 3

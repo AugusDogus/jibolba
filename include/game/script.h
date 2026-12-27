@@ -184,9 +184,9 @@ struct SavedThread {
     S32 source;             // 0x30
     char state[1];          // 0x34
 };
-OFFSET_CHECK(SavedThread, ticksLeft, 0x28);
+HOST_OFFSET_CHECK(SavedThread, ticksLeft, 0x28);
 enum { kSavedThreadHeader = 0x34 };     // bytes before the state
-OFFSET_CHECK(SavedThread, state, kSavedThreadHeader);
+HOST_OFFSET_CHECK(SavedThread, state, kSavedThreadHeader);
 
 // Script and animation instance of an actor (original name, from a string).
 struct ts_Actor : public Instance {

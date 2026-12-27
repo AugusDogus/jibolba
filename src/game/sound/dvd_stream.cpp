@@ -9,8 +9,8 @@ extern "C" {
 extern DvdFileInfo gDvdStreamFile;            // file of the stream
 extern DvdCommandBlock gDvdStreamStatusBlock;        // for the status requests
 
-int DVDCancel(DvdCommandBlock* block);
-int DVDClose(DvdFileInfo* file);
+int DVDCancel(void* block);
+int DVDClose(void* file);
 int DVDGetDriveStatus();
 int DVDConvertPathToEntrynum(const char* path);
 }
