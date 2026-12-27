@@ -171,6 +171,8 @@ int main(int argc, char** argv)
                 100.0 * s.equal / std::max(1, s.calls), 100.0 * s.close / std::max(1, s.calls), s.worst, 100.0 * s.rounding / std::max(1, s.calls), s.bad);
         if (s.bad) printf("      %s\n", s.example.c_str());
     }
+    for (const std::string& name : known)
+        if (auto it = stats.find(name); it != stats.end() && !it->second.bad && !o.only) printf("%s is good now: take it out of %s\n", name.c_str(), o.known);
     printf("%zu functions in %zu tests: %d equal to the last bit in all calls, %d bad (%d of them known)\n", stats.size(), tests.size(), bitwise, wrong, wrong - bad);
     fflush(stdout);
     _exit(bad || broken ? 1 : 0);       // the game never destroys its global objects
