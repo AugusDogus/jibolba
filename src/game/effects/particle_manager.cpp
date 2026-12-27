@@ -98,15 +98,24 @@ extern "C" void ParticleMgr__SetCollideCallback(ParticleCollideFn collide) { gPa
 // Takes a particle from the free list and puts it on the list of the delayed ones. 0 if all are in use.
 extern "C" Particle* Particle__AllocEntry(int library)
 {
+#if __GNUC__ >= 3
+    Particle* p = (Particle*)IntrusiveList__PopFront(sideTurn ? &freeSideParticles : &gParticleSystem.freeParticles);
+#else
     Particle* p = (Particle*)IntrusiveList__PopFront(&gParticleSystem.freeParticles);
+#endif
     if (!p) return 0;
     IntrusiveList__PushFront(&gParticleSystem.delayed[library], p);
     ParticleMgr* mgr = &gParticleSystem;
+#if __GNUC__ >= 3
+    U16& nextSerial = sideTurn ? sideSerial : mgr->nextSerial;
+#else
+#define nextSerial mgr->nextSerial
+#endif
     p->index = p - mgr->particles;
-    unsigned short serial = mgr->nextSerial++;
+    unsigned short serial = nextSerial++;
     p->serial = serial;
     if (p->id == 0) {
-        serial = mgr->nextSerial++;
+        serial = nextSerial++;
         p->serial = serial;
     }
     p->def = 0;
@@ -184,17 +193,25 @@ extern "C" void ParticleMgr__KillGroupEmitters(int group, DatabaseFile* handle)
 // Takes an emitter from the free list. 0 if all are in use.
 extern "C" Emitter* Emitter__AllocEntry(int group)
 {
+#if __GNUC__ >= 3
+    Emitter* e = (Emitter*)SList__PopFront(sideTurn ? &freeSideEmitters : &gParticleSystem.freeEmitters);
+#else
     Emitter* e = (Emitter*)SList__PopFront(&gParticleSystem.freeEmitters);
+#endif
     if (!e) return 0;
     e->flags = 0;
     ParticleMgr* mgr = &gParticleSystem;
+#if __GNUC__ >= 3
+    U16& nextSerial = sideTurn ? sideSerial : mgr->nextSerial;
+#endif
     e->index = e - mgr->emitters;
-    unsigned short serial = mgr->nextSerial++;
+    unsigned short serial = nextSerial++;
     e->serial = serial;
     if (e->id == 0) {
-        serial = mgr->nextSerial++;
+        serial = nextSerial++;
         e->serial = serial;
     }
+#undef nextSerial
     e->group = group;
     SList__PushFront(&mgr->usedEmitters, e);
     return e;
@@ -224,7 +241,12 @@ extern "C" void ParticleMgr__QueueSpawnRequest(int library, int effect, const Ve
     gParticleSystem.effectExtra.mtx = 0;
     gParticleSystem.effectExtra.target = 0;
     if (!gParticleSystem.enabled || size == 0.0f || alpha == 0.0f) return;
+#if __GNUC__ >= 3
+    ParticleSpawnRequest own;               // a side turn spawns at once and leaves the queue to the game
+    ParticleSpawnRequest* request = sideTurn ? &own : (ParticleSpawnRequest*)SList__PopFront(&gParticleSystem.freeRequests);
+#else
     ParticleSpawnRequest* request = (ParticleSpawnRequest*)SList__PopFront(&gParticleSystem.freeRequests);
+#endif
     if (!request) {
         ParticleMgr__FlushSpawnRequests();
         request = (ParticleSpawnRequest*)SList__PopFront(&gParticleSystem.freeRequests);
@@ -268,6 +290,12 @@ extern "C" void ParticleMgr__QueueSpawnRequest(int library, int effect, const Ve
     request->planes = planes;
     request->box = box;
     request->path = path;
+#if __GNUC__ >= 3
+    if (sideTurn) {
+        ParticleMgr__SpawnRequest(request);
+        return;
+    }
+#endif
     SList__PushFront(&gParticleSystem.usedRequests, request);
 }
 
@@ -291,6 +319,9 @@ extern "C" unsigned Particle__SpawnOwned(const char* name, const Vec3f* pos, con
             p->onFree = onFree;
             p->onFreeArg = onFreeArg;
             p->life = 0.0f;
+#if __GNUC__ >= 3
+            p->flags |= kParticleOwned;
+#endif
             return id;
         }
     }
@@ -328,6 +359,10 @@ extern "C" void ParticleMgr__Update()
             p = cur->next;
             if (cur->flags & kParticleSeen) continue;
             if (cur->def->flags & kParticleDefUnseen) continue;
+#if __GNUC__ >= 3
+            if ((cur->flags & (kParticleSide | kParticleDrawn)) == (kParticleSide | kParticleDrawn)) continue;
+            SideParticles__TakeOver(cur);
+#endif
             Particle__FreeEntry(cur);
         }
     }
@@ -361,9 +396,15 @@ extern "C" void ParticleMgr__Update()
         }
         for (int j = 0; j < gParticleSystem.orderCount; j++) {
             cur = gParticleSystem.order[j];
+#if __GNUC__ >= 3
+            sideTurn = (cur->flags & kParticleSide) != 0;
+#endif
             if (cur->flags & kParticlePending) Particle__Update(cur, wind);
         }
     }
+#if __GNUC__ >= 3
+    sideTurn = 0;
+#endif
     if (gParticleSystem.fade.active) {
         gParticleSystem.fade.time += gParticleSystem.dt;
         if (gParticleSystem.fade.time > gParticleSystem.fade.length) gParticleSystem.fade.active = 0;
@@ -378,7 +419,13 @@ extern "C" void ParticleMgr__UpdateEmitters()
         Emitter* cur = e;
         e = e->next;
         if (!gParticleSystem.suspended || (cur->flags & kEmitterAlways)) {
+#if __GNUC__ >= 3
+            sideTurn = (cur->flags & kEmitterSide) != 0;
+#endif
             if (cur->flags & kEmitterActive) Emitter__Update(cur);
+#if __GNUC__ >= 3
+            sideTurn = 0;
+#endif
         }
     }
 }
@@ -393,6 +440,9 @@ extern "C" void ParticleMgr__MarkAllUnseen()
         for (Particle* p = (Particle*)mgr->active[i].head; p; p = p->next) {
             gParticleSystem.activeCount++;
             p->flags &= ~kParticleSeen;
+#if __GNUC__ >= 3
+            p->flags &= ~kParticleDrawn;
+#endif
         }
     }
 }
@@ -553,6 +603,9 @@ extern "C" void ParticleMgr__CullLibrary(int library, int view)
         gParticleBounds.radius += p->orbitRadius;
         View* v = (View*)SceneMgr__GetCurrentView();
         if (Frustum__TestSphereIn(&v->frustum, &gParticleBounds, 0)) p->flags |= kParticleSeen;
+#if __GNUC__ >= 3
+        else if (v->IsWide() && Frustum__TestSphereIn(&v->wideFrustum, &gParticleBounds, 0)) p->flags |= kParticleDrawn;
+#endif
         else p->flags |= kParticleSkip;
         if (p->size.x == 0.0f || Y(p->size) == 0.0f || p->color[3] == 0) p->flags |= kParticleSkip;
     }

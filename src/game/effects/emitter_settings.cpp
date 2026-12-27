@@ -154,7 +154,7 @@ extern "C" void Emitter__UpdateBox(Emitter* e, int view)
 }
 
 static inline float Volume(const Vec3f& lo, const Vec3f& hi) { return (hi.x - lo.x) * (hi.y - lo.y) * (hi.z - lo.z); }
-static inline float RandomPart(float range) { return Rand__FloatMax(&particleRandom.seed, range); }
+static inline float RandomPart(float range) { return Rand__FloatMax(PARTICLE_SEED, range); }
 
 // Spawns effects at random places in a box, one for each 10 * baseInterval of its volume. `carry` is the fraction left over
 // from the last call; returns the new one.

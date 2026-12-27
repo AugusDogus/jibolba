@@ -253,6 +253,9 @@ struct InstanceInfo {
     GP(CActor) actor;               // 0x18
     S32 unk_1C;
     char name[0x20];                // 0x20
+#if __GNUC__ >= 3
+    S32 sideFrame;                  // the last frame in which only the sides of a wider picture showed it: drawnFrame is for what a 4:3 picture shows
+#endif
 };
 SIZE_CHECK(InstanceInfo, 0x40);
 OFFSET_CHECK(InstanceInfo, actor, 0x18);

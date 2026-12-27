@@ -7,6 +7,9 @@
 enum { kProfileAnimMixer = 13 };    // section of the profiler
 
 extern "C" {
+#if __GNUC__ >= 3
+void SidePose__Drop(const Skeleton* skeleton);          // models/side_poses.cpp
+#endif
 U32 gAnimMixerPass = 1;
 
 AnimMixer* AnimMixer__Create(int count, Skeleton* skeleton) {
@@ -24,6 +27,9 @@ AnimMixer* AnimMixer__Create(int count, Skeleton* skeleton) {
 // Frees a mixer.
 void AnimMixer__Destroy(AnimMixer* mixer) {
     if (mixer) {
+#if __GNUC__ >= 3
+        SidePose__Drop(mixer->pose->skeleton);
+#endif
         AnimPose__Destroy(mixer->pose);
         MemFree(mixer->entries);
         MemFree(mixer);
@@ -35,6 +41,9 @@ void AnimMixer__Destroy(AnimMixer* mixer) {
 int AnimMixer__Update(AnimMixer* mixer, int ticks, int apply) {
     Profiler__Start(kProfileAnimMixer);
     int playing = 0;
+#if __GNUC__ >= 3
+    if (apply) SidePose__Drop(mixer->pose->skeleton);
+#endif
     AnimPose__ClearBoneChannels(mixer->pose);
     gAnimMixerPass++;
     AnimMixerEntry* entry;

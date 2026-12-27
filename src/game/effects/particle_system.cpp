@@ -3,6 +3,10 @@
 #include "game/files.h"
 #include "game/particle.h"
 
+#if __GNUC__ < 3
+enum { kSideParticles = 0, kSideEmitters = 0 };     // effects/side_particles.cpp
+#endif
+
 // Offsets of the links in the nodes of the lists.
 #define kParticlePrev OFFSET_IN(Particle, prev)
 #define kParticleNext OFFSET_IN(Particle, next)
@@ -51,7 +55,7 @@ int ParticleMgr__Initialize(int particleCount, int emitterCount, int requestCoun
     if (!particleCount) return 1;
 
     gParticleSystem.particleCount = particleCount;
-    gParticleSystem.particles = (Particle*)MemAlloc(particleCount * sizeof(Particle), 8);
+    gParticleSystem.particles = (Particle*)MemAlloc((particleCount + kSideParticles) * sizeof(Particle), 8);
     IntrusiveList__Init(&gParticleSystem.freeParticles, kParticleNext, kParticlePrev);
     IntrusiveList__LinkArray(&gParticleSystem.freeParticles, gParticleSystem.particles, gParticleSystem.particleCount, sizeof(Particle));
     for (i = 0; i < kParticleLibraries; i++) {
@@ -59,7 +63,7 @@ int ParticleMgr__Initialize(int particleCount, int emitterCount, int requestCoun
         IntrusiveList__Init(&gParticleSystem.delayed[i], kParticleNext, kParticlePrev);
     }
     gParticleSystem.emitterCount = emitterCount;
-    gParticleSystem.emitters = (Emitter*)MemAlloc(emitterCount * sizeof(Emitter), 8);
+    gParticleSystem.emitters = (Emitter*)MemAlloc((emitterCount + kSideEmitters) * sizeof(Emitter), 8);
     SList__Init(&gParticleSystem.freeEmitters, kEmitterNext);
     SList__LinkArray(&gParticleSystem.freeEmitters, gParticleSystem.emitters, gParticleSystem.emitterCount, sizeof(Emitter));
     SList__Init(&gParticleSystem.usedEmitters, kEmitterNext);
@@ -68,15 +72,18 @@ int ParticleMgr__Initialize(int particleCount, int emitterCount, int requestCoun
     SList__Init(&gParticleSystem.freeRequests, kRequestNext);
     SList__LinkArray(&gParticleSystem.freeRequests, gParticleSystem.requests, gParticleSystem.requestCount, sizeof(ParticleSpawnRequest));
     SList__Init(&gParticleSystem.usedRequests, kRequestNext);
-    gParticleSystem.order = (GP(Particle)*)MemAlloc(gParticleSystem.particleCount * sizeof(Particle*), 8);
+    gParticleSystem.order = (GP(Particle)*)MemAlloc((gParticleSystem.particleCount + kSideParticles) * sizeof(Particle*), 8);
 
+#if __GNUC__ >= 3
+    SideParticles__Init(&gParticleSystem);
+#endif
     Particle* particle = gParticleSystem.particles;
-    for (i = 0; i < gParticleSystem.particleCount; i++, particle++) {
+    for (i = 0; i < gParticleSystem.particleCount + kSideParticles; i++, particle++) {
         particle->flags = 0;
         particle->id = 0;
     }
     Emitter* emitter = gParticleSystem.emitters;
-    for (i = 0; i < gParticleSystem.emitterCount; i++, emitter++) {
+    for (i = 0; i < gParticleSystem.emitterCount + kSideEmitters; i++, emitter++) {
         emitter->flags = 0;
         emitter->id = 0;
 #if __GNUC__ >= 3

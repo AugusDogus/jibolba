@@ -20,6 +20,9 @@
 #include "game/files/database_registry.cpp"
 #include "game/files/database_loader.cpp"
 #include "game/files/database_chunks.cpp"
+#if __GNUC__ >= 3
+#include "game/models/side_poses.cpp"
+#endif
 #include "game/graphics/instance.cpp"
 #include "game/graphics/instance_lights.cpp"
 #include "game/graphics/light_update.cpp"
@@ -38,6 +41,9 @@
 #include "game/graphics/scene_lights.cpp"
 #include "game/engine/render_pools.cpp"
 #include "game/script/event_names.cpp"
+#if __GNUC__ >= 3
+#include "game/effects/side_particles.cpp"
+#endif
 #include "game/effects/particle_system.cpp"
 #include "game/effects/particle_manager.cpp"
 #include "game/effects/particle.cpp"

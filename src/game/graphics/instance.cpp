@@ -307,6 +307,9 @@ extern "C" {
 void RenderInstance__Draw(Instance* self, float distance)
 {
     gDrawnInstance = self;
+#if __GNUC__ >= 3
+    if (self->info->sideFrame != gSceneMgr.frame)
+#endif
     self->info->drawnFrame = gSceneMgr.frame;
     RenderState__Change(kRenderState_CullWinding, !(self->flags & kInstanceMirrored));
     float alpha = self->alpha;
@@ -405,7 +408,13 @@ void RenderInstance__Draw(Instance* self, float distance)
                     RenderState__Lock(kRenderState_BlendMode);
                 }
             }
+#if __GNUC__ >= 3
+            int posed = self->skeleton && WIDENING != 1.0f && SidePose__Exchange(self->skeleton);
+#endif
             DRAW_MODEL(self, model, mtx, level, depthWrite, additive);
+#if __GNUC__ >= 3
+            if (posed) SidePose__Exchange(self->skeleton);
+#endif
         }
     }
     if (!(Abs(drawnAlpha) >= 1e-7f)) self->info->drawnFrame = 0;

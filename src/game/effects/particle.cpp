@@ -16,6 +16,11 @@ static inline U8 ColorByte(float v, float scale) { float c = v * 255.0f; return 
     }
 
 static Random particleRandom(0);
+#if __GNUC__ >= 3
+#define PARTICLE_SEED (sideTurn ? &sideSeed : &particleRandom.seed)
+#else
+#define PARTICLE_SEED &particleRandom.seed
+#endif
 
 // Next free group id.
 extern "C" unsigned short ParticleMgr__AllocateGroupId()
@@ -100,6 +105,9 @@ extern "C" unsigned Particle__Spawn(int library, const Vec3f* offset, const Vec3
     if (!p) return 0;
     p->library = library;
     p->flags = flags | kParticleNew;
+#if __GNUC__ >= 3
+    if (sideTurn) p->flags |= kParticleSide;
+#endif
     if (view != -1) p->flags |= kParticleView0 << view;
     p->def = def;
     p->onFree = 0;
@@ -109,7 +117,7 @@ extern "C" unsigned Particle__Spawn(int library, const Vec3f* offset, const Vec3
     if (def->firstTexture == def->lastTexture) {
         p->flags &= ~kParticleAnimateTexture;
     } else if (def->flags & kParticleDefRandomTexture) {
-        p->texture = Rand__RangeInt(&particleRandom.seed, def->firstTexture, def->lastTexture);
+        p->texture = Rand__RangeInt(PARTICLE_SEED, def->firstTexture, def->lastTexture);
     }
     if (def->fps == 0) {
         p->flags &= ~kParticleAnimateTexture;
@@ -213,11 +221,11 @@ extern "C" unsigned Particle__Spawn(int library, const Vec3f* offset, const Vec3
         Mtx44 turn;
         Mtx44 basis;
         Vec3f y, z;
-        float angle = Rand__FloatMax(&particleRandom.seed, kTwoPi);
+        float angle = Rand__FloatMax(PARTICLE_SEED, kTwoPi);
         turn.SetRotX(angle);
         float unit = kHalfPi * (1.0f / 255.0f);
         angle = (float)def->cone * unit;
-        if (def->coneVar) angle += Rand__FloatMax(&particleRandom.seed, (float)def->coneVar * unit);
+        if (def->coneVar) angle += Rand__FloatMax(PARTICLE_SEED, (float)def->coneVar * unit);
         {
             Mtx44 rot;
             Mtx44& r = rot;
@@ -479,7 +487,11 @@ extern "C" void Particle__Update(Particle* p, int forces)
             Vec3f surface;
             int pool = Water__CastSegmentPools(gSplashes, &line, &surface, 0);
             if (pool != -1) {
+#if __GNUC__ >= 3
+                if ((p->def->collide & kCollideSplash) && !sideTurn) Water__SpawnSplash(gSplashes, 3, pool, &surface, &p->vel);
+#else
                 if (p->def->collide & kCollideSplash) Water__SpawnSplash(gSplashes, 3, pool, &surface, &p->vel);
+#endif
                 Die(p);
                 return;
             }
@@ -645,7 +657,11 @@ extern "C" void Particle__FreeEntry(Particle* p)
     p->id = 0;
     if (delay > 0.0f) IntrusiveList__Remove(&gParticleSystem.delayed[p->library], p);
     else IntrusiveList__Remove(&gParticleSystem.active[p->library], p);
+#if __GNUC__ >= 3
+    IntrusiveList__PushFront(FreeList(p), p);
+#else
     IntrusiveList__PushFront(&gParticleSystem.freeParticles, p);
+#endif
     p->flags = 0;
 }
 
@@ -763,7 +779,7 @@ extern "C" float Particle__EvaluateCurve(Particle* p, int curve)
 extern "C" float Particle__RandomizeFloat(float base, int var)
 {
     if (var) {
-        float r = RandRange(&particleRandom.seed, -1.0f, 1.0f);
+        float r = RandRange(PARTICLE_SEED, -1.0f, 1.0f);
         if (var == 255) {
             base *= r;
         } else if (base >= 0.0f) {
@@ -783,7 +799,7 @@ extern "C" float Particle__RandomizeFloat(float base, int var)
 extern "C" int Particle__RandomizeInt(int base, int var)
 {
     if (var) {
-        float r = RandRange(&particleRandom.seed, -1.0f, 1.0f);
+        float r = RandRange(PARTICLE_SEED, -1.0f, 1.0f);
         if (var == 255) {
             base = ToS32((float)base * r);
         } else {

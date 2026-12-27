@@ -25,11 +25,14 @@ extern "C" unsigned Emitter__Create(int library, unsigned type, int effect, cons
     if (!e) return 0;
     e->library = library;
     e->flags = (e->flags & ~kEmitterTypeMask) | (U16)type | kEmitterRestart;
+#if __GNUC__ >= 3
+    if (sideTurn) e->flags |= kEmitterSide;
+#endif
     if (view != -1) e->flags |= kEmitterView0 << view;
     e->effect = effect;
     e->anchor = anchor;
     e->interval = interval;
-    e->timer = Rand__FloatMax(&particleRandom.seed, interval);
+    e->timer = Rand__FloatMax(PARTICLE_SEED, interval);
     e->distInterval = distInterval;
     e->radius = radius;
     e->baseInterval = interval;
@@ -174,7 +177,7 @@ extern "C" int Emitter__SetOrbit(unsigned id, float radius, float speed, const V
     ParticleMgr* mgr = &gParticleSystem;
     Emitter* e = mgr->GetEmitter(id);
     if (e->id != id) return 0;
-    e->orbitAngle = Rand__FloatMax(&particleRandom.seed, kTwoPi);
+    e->orbitAngle = Rand__FloatMax(PARTICLE_SEED, kTwoPi);
     e->orbitRadius = radius;
     e->orbitSpeed = speed;
     e->axis = axis;
@@ -347,9 +350,17 @@ extern "C" void Emitter__Update(Emitter* e)
             frustum = SceneMgr__NextFrustum();
         }
     }
+#if __GNUC__ >= 3
+    if (sideTurn) visible = IsDrawn(&gParticleBounds);
+    int atSides = 0;
+#endif
     if (!visible) {
         Emitter__ResetEmissionState(e);
         e->flags &= ~kEmitterVisible;
+#if __GNUC__ >= 3
+        atSides = SideParticles__BeginEmission(e, &gParticleBounds, dt);
+        if (!atSides)
+#endif
         return;
     }
     e->flags |= kEmitterVisible;
@@ -501,6 +512,12 @@ extern "C" void Emitter__Update(Emitter* e)
         }
     }
     e->prev = place;
+#if __GNUC__ >= 3
+    if (atSides) {
+        SideParticles__EndEmission(e);
+        return;
+    }
+#endif
     if (e->flags & kEmitterOnce) ParticleEmitter__Kill(e->id);
 }
 
@@ -519,6 +536,10 @@ extern "C" int ParticleEmitter__Kill(unsigned id)
         e->planes = 0;
     }
     SList__Remove(&mgr->usedEmitters, e);
+#if __GNUC__ >= 3
+    SList__PushFront(FreeList(e), e);
+#else
     SList__PushFront(&mgr->freeEmitters, e);
+#endif
     return 1;
 }

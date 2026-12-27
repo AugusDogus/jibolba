@@ -4,6 +4,21 @@
 #include "game/model.h"
 #include "game/scene.h"
 
+#if __GNUC__ >= 3
+#include "game/gfx.h"
+static int onlyAtSides;       // the boxes around the present node are seen by a wider picture, but not by one of 4:3 (SceneMgr__QueueNode)
+
+// Whether a group that the picture shows is outside the view of a 4:3 one.
+static int IsOnlyAtSides(const Aabb* box, int sky)
+{
+    View* view = (View*)SceneMgr__GetCurrentView();
+    if (!view || !view->IsWide()) return 0;
+    int seen = Frustum__TestAABBIn(&view->frustum, box, sky);
+    Frustum__SetCurrent(&view->wideFrustum);
+    return !seen;
+}
+#endif
+
 extern "C" {
 // Draws a node and its children, unless the node is hidden or outside the frustum.
 void SceneTree__Render(SceneNode* node)
@@ -24,7 +39,14 @@ void SceneTree__Render(SceneNode* node)
         break;
     }
     if (visible == 0) return;
+#if __GNUC__ >= 3
+    int outer = onlyAtSides;
+    if (!outer && node->Kind() == kSceneNode_Group) onlyAtSides = IsOnlyAtSides(node->bounds, ((unsigned)flags >> 29) & 1);
+#endif
     for (SceneNode* child = node->child; child != 0; child = child->next) SceneTree__Render(child);
+#if __GNUC__ >= 3
+    onlyAtSides = outer;
+#endif
 }
 
 // Draws the boxes of the nodes that SceneTree__Render would draw.

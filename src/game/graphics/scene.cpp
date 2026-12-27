@@ -51,6 +51,15 @@ extern "C" void SceneMgr__QueueNode(SceneNode* node)
         if (gSceneMgr.current) gSceneMgr.current->stats.culled++;
         return;
     }
+#if __GNUC__ >= 3
+    View* view = &gSceneMgr.current->view;
+    if (view->IsWide()) {
+        U8 unusedCrossed;
+        int seen = !onlyAtSides && Frustum__TestSphereAndAABBIn(&view->frustum, (const Sphere*)&instance->center, &instance->box, &unusedCrossed, &unused, (instance->flags >> 9) & 1);
+        Frustum__SetCurrent(&view->wideFrustum);
+        instance->info->sideFrame = seen ? 0 : gSceneMgr.frame;
+    }
+#endif
     if (gSceneMgr.current) gSceneMgr.current->stats.drawn++;
     if (crossed) {
         instance->state |= kInstanceCrosses;
@@ -134,8 +143,11 @@ extern "C" void Scene__Render(Scene* scene, int keepCamera)
     RotateTo(xAxis, worldX, gViewMatrix);
     gBillboardYaw = Atan2(Z(xAxis), X(xAxis));
 
-    Frustum* frustum = &scene->view.frustum;
+    Frustum* frustum = PICTURE_FRUSTUM(scene->view);
     Frustum__TransformToWorld(frustum, &gCameraToWorld);
+#if __GNUC__ >= 3
+    if (frustum != &scene->view.frustum) Frustum__TransformToWorld(&scene->view.frustum, &gCameraToWorld);
+#endif
     memset(gSceneMgr.slices, 0, gSceneMgr.sliceCount * sizeof(SceneNode*));
     SceneTree__SetFrustum(scene->root, frustum);
     Frustum__SetCurrent(frustum);
@@ -273,6 +285,9 @@ extern "C" void Scene__DrawOverlay(Scene* scene)
     VertexBufferRef__Flush(scene->overlayVertices);
     Mtx44 identity;
     identity.SetIdentity();
+#if __GNUC__ >= 3
+    identity.m[0][0] = WIDENING;
+#endif
     RenderState__Change(kRenderState_Lighting, 0);
     RenderState__Change(kRenderState_DepthWrite, 0);
     RenderState__Change(kRenderState_DepthTest, 0);
@@ -386,7 +401,7 @@ extern "C" void Scene__UpdatePartitionVolumes(Scene* scene, int useFrustum)
     for (i = 0; i < VOLUMES(scene)->count; i++) PartitionVolume__SetActive(GetVolume(VOLUMES(scene), i), 0);
     if (ShowAllVolumes()) {
         if (scene->cullPartitions) {
-            Frustum__SetCurrent(&scene->view.frustum);
+            Frustum__SetCurrent(PICTURE_FRUSTUM(scene->view));
             for (i = 0; i < VOLUMES(scene)->count; i++) {
                 PartitionVolume* volume = GetVolume(VOLUMES(scene), i);
                 if (Frustum__IsAABBVisible(&volume->bounds, 0)) PartitionVolume__SetActive(volume, 1);
@@ -416,7 +431,7 @@ extern "C" void Scene__UpdatePartitionVolumes(Scene* scene, int useFrustum)
         }
     }
     if (!found && useFrustum) {
-        Frustum__SetCurrent(&scene->view.frustum);
+        Frustum__SetCurrent(PICTURE_FRUSTUM(scene->view));
         for (i = 0; i < VOLUMES(scene)->count; i++) {
             PartitionVolume* volume = GetVolume(VOLUMES(scene), i);
             if (Frustum__IsAABBVisible(&volume->bounds, 0)) PartitionVolume__SetActive(volume, 1);

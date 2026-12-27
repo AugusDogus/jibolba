@@ -403,6 +403,9 @@ static inline void Animate(AnimMixer* mixer, int ticks, int force, int seen)
 {
     AnimMixer__Update(mixer, ticks, IsSet(force) | IsSet(seen));
 }
+#if __GNUC__ >= 3
+extern "C" void SidePose__Update(AnimMixer* mixer, int ticks);          // models/side_poses.cpp
+#endif
 
 void CActor::UpdateModel() { CActor::AdvanceAnimation(0, 0); }
 
@@ -430,6 +433,9 @@ void CActor::AdvanceAnimation(int force, int realTime)
     }
     if (ticks || force) {
         if (ts->mixer) Animate(ts->mixer, ticks, force, ts->info->drawnFrame == gSceneMgr.frame);
+#if __GNUC__ >= 3
+        if (ts->mixer && !force && ts->info->drawnFrame != gSceneMgr.frame && ts->info->sideFrame == gSceneMgr.frame) SidePose__Update(ts->mixer, ticks);
+#endif
     }
     CActor__UpdateSecondaryModels(this, (float)ticks * (1.0f / 300.0f));
     ts->UpdateBounds();
