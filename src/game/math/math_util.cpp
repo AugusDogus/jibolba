@@ -36,6 +36,17 @@ SIZE_CHECK(RowTable, 0x14);
 extern "C" {
 // ---- Polynomials ----
 
+// c + a * b and a * b - c with one rounding at the end, as the console computes them. The search for the factors of a polynomial needs that: with
+// the products rounded, its determinant, the difference of two large numbers, is often exactly 0, and the search starts again without end.
+// A double holds the product of two floats exactly.
+#if __GNUC__ >= 3
+static inline float MUL_ADD(float a, float b, float c) { return (float)((double)a * b + c); }
+static inline float MUL_SUB(float a, float b, float c) { return (float)((double)a * b - c); }
+#else
+#define MUL_ADD(a, b, c) ((c) + (a) * (b))
+#define MUL_SUB(a, b, c) ((a) * (b) - (c))
+#endif
+
 // Splits a polynomial into quadratic factors x^2 - p x - q (Bairstow's method) and writes the pairs (p, q) to `factors`. A single root r
 // gives the pair (r, 0). a[0..degree] are the coefficients, lowest power first; they are destroyed. `work` has room for
 // 2 * (degree + 1) floats. p and q are the first guess. Returns the degree without leading zeros, -1 if a factor needs more than
@@ -63,25 +74,27 @@ int MathUtil__FactorPolynomial(int degree, F32* a, F32* factors, F32* work, int 
         for (step = 0; step < maxIterations; step++) {
             b[m] = a[m];
             i = m - 1;
-            b[i] = a[i] + p * b[m];
+            b[i] = MUL_ADD(p, b[m], a[i]);
             c[m] = b[m];
-            c[i] = b[i] + p * c[m];
+            c[i] = MUL_ADD(p, c[m], b[i]);
             for (i--; i >= 0; i--) {
-                b[i] = a[i] + p * b[i + 1] + q * b[i + 2];
-                c[i] = b[i] + p * c[i + 1] + q * c[i + 2];
+                b[i] = MUL_ADD(q, b[i + 2], MUL_ADD(p, b[i + 1], a[i]));
+                c[i] = MUL_ADD(q, c[i + 2], MUL_ADD(p, c[i + 1], b[i]));
             }
-            float det = c[2] * c[2] - c[3] * c[1];
-            if (Abs(det) > ROOT_EPSILON) {
-                float dp = (b[0] * c[3] - b[1] * c[2]) / det;
-                float dq = (b[1] * c[1] - b[0] * c[2]) / det;
+            float det = MUL_SUB(c[2], c[2], c[3] * c[1]);
+            // The search can run away to infinity, and all is NaN from then on. The console, whose compiler had -ffast-math, takes a NaN for
+            // greater here and counts the steps to their end. So the tests are written as !(a <= b), which is true for a NaN everywhere.
+            if (!(Abs(det) <= ROOT_EPSILON)) {
+                float dp = MUL_SUB(b[0], c[3], b[1] * c[2]) / det;
+                float dq = MUL_SUB(b[1], c[1], b[0] * c[2]) / det;
                 p += dp;
                 q += dq;
                 // The error is relative for values above 1.
                 float error;
-                if (Abs(p) > 1.0f) error = Abs(dp / p);
+                if (!(Abs(p) <= 1.0f)) error = Abs(dp / p);
                 else error = Abs(dp);
-                if (error < toleranceP) {
-                    if (Abs(q) > 1.0f) error = Abs(dq / q);
+                if (!(error >= toleranceP)) {
+                    if (!(Abs(q) <= 1.0f)) error = Abs(dq / q);
                     else error = Abs(dq);
                     if (error < toleranceQ) break;
                 }
@@ -121,13 +134,13 @@ int MathUtil__FactorPolynomial(int degree, F32* a, F32* factors, F32* work, int 
 // Roots of x^2 - p x - q. Returns 0 if they are complex; with wantComplex, root1 and root2 are then the real and the imaginary part.
 int MathUtil__SolveQuadratic(float p, float q, F32* root1, F32* root2, int wantComplex)
 {
-    if (Abs(q) < ROOT_EPSILON) {
+    if (!(Abs(q) >= ROOT_EPSILON)) {        // also for a NaN, as on the console
         *root1 = p;
         *root2 = 0.0f;
         return 1;
     }
     float disc = p * p + q * 4.0f;
-    if (disc < 0.0f) {
+    if (!(disc >= 0.0f)) {
         if (wantComplex) {
             *root1 = p * 0.5f;
             *root2 = sqrtf(-disc) * 0.5f;
