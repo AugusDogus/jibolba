@@ -1,0 +1,17 @@
+# The whole sound of the nine tapes against the reference (voices.sh): how many ticks of 5 ms are the same to the last bit from the start on, and how many of those behind may differ.
+# Looked at voice by voice, in every tick: in all tapes but ST1RR2 each voice has the same place, decoder state and pitch as there. Only volume and pan of some sounds differ. Two things hang
+# on old memory on the console, and the port does otherwise on purpose:
+# - A sound whose owner is deleted plays on where it was (Audio__ClearSourcesIn). The console reads the freed memory: volume and pan jump. All tapes from newgame on.
+# - A new channel is taken to have its reverb on already (SoundChannel::SoundChannel), as nearly always there. In ST1N1 one long sound, from tick 5196 on, meets with a 0 and has the reverb;
+#   with a 0 there as well the port was equal up to tick 9945, the reverb included. In newgame a few short ones do.
+# ST1RR2 leaves the way of the reference at a wall at retrace 3767.
+# tape	equal	others
+boot	5271	0
+menu	11277	0
+newgame	7729	1013
+ST1D1	11133	183
+ST1N1	5196	14757
+ST1RR2	12514	7439
+ST2RAA	7856	431
+ST2MJINT	16538	618
+DRMFORT	14042	3325
