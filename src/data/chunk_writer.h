@@ -4,6 +4,7 @@
 // So a converter needs to ask Good() only where it would go on for a long time.
 #include "data/chunk_converter.h"
 #include "port/file_layout.h"
+#include "sdk/os_thread.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string>
@@ -95,6 +96,7 @@ public:
         else for (U32 i = 0; i < count; i++) Element(from + i * elementSize, to + i * elementSize, elementSize, elementSize);
         ChunkRun run = { from, to, 0, elementSize, count };
         runs.push_back(run);
+        LetOthersRun(bytes);
     }
     U32 Array(U32 from, U32 elementSize, U64 count, U32 align)
     {
@@ -127,6 +129,7 @@ public:
         }
         ChunkRun run = { from, to, FileLayout<T>::kMembers, FileLayout<T>::kSize, 1 };
         runs.push_back(run);
+        LetOthersRun(FileLayout<T>::kSize);
     }
     template <class T> U32 Records(U32 from, U32 count, U32 align = alignof(T))
     {
@@ -167,6 +170,14 @@ private:
         }();
         return used;
     }
+    // A large chunk takes longer than the sound can wait.
+    void LetOthersRun(U64 bytes)
+    {
+        if ((worked += bytes) < 0x8000) return;
+        worked = 0;
+        Threads__Poll();
+    }
+    U64 worked = 0;
     bool Fits(U32 to, U64 bytes) { return (to <= out.size() && bytes <= out.size() - to) || Fault(size, "the converter wanted to write behind its block"); }
     void Element(U32 from, U32 to, U32 fromSize, U32 toSize)
     {
