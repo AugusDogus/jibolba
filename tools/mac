@@ -48,7 +48,7 @@ build() {
 small() {
     far "$HOST" <<'H'
 bad=0; mkdir -p out; rm -rf out/start; mkdir out/start
-for t in "libc_test src/tests/libc/sums.txt 200000" thread_test "task_run $ISO" heap_test sound_test input_test "start_test $ISO $PWD/out/start" "empty_picture out"; do
+for t in "libc_test src/tests/libc/sums.txt 200000" thread_test "task_run $ISO" heap_test sound_test voice_test input_test "start_test $ISO $PWD/out/start" "empty_picture out"; do
     set -- $t; p=$1; shift; quiet build/opt/$p "$@" > out/$p.txt 2>&1 || bad=1; echo "$p: $(tail -1 out/$p.txt | cut -c1-200)"
 done; rm -rf out/start
 (cd src && quiet tests/options/check.sh "$ISO" ../out/options ../build/opt) || bad=1; exit $bad
