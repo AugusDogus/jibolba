@@ -161,9 +161,14 @@ void Scenes(int reading)
     // and the console, call a function of an actor at address 0.
     names.erase(std::remove(names.begin(), names.end(), "takrift"), names.end());
     started = ended = reading;
-    if (names.empty()) return;
+    // The one that belongs to no level comes first: Tak gets a new power (CAvatar__RaisePowerLevel). Most levels do not have its emitters.
+    // Not in the Dinky games, which give no power: at its end Tak listens, an animation that his model there does not have. The console crashes too.
+    static bool first = strncasecmp(CWorld__GetLevelDir(gWorld), "d_", 2) != 0;
+    if (first) names.assign(1, "shamanlevel");
+    else if (names.empty()) return;
     char name[32] = "";         // letter by letter, or MemorySanitizer takes what the library of the host has written for unwritten (cmake/msan_ignore.txt)
-    const std::string& chosen = names[next++ % names.size()];
+    const std::string& chosen = names[first ? 0 : next++ % names.size()];
+    first = false;
     for (size_t i = 0; i < chosen.size() && i < sizeof name - 1; i++) name[i] = chosen[i];
     printf("scene %d: %s\n", reading, name);
     CutscenePlayer__Play(player, name, 0, 0, 1);
