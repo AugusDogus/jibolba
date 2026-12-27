@@ -24,6 +24,8 @@ tools/cross --run
 
 `tape_run IMAGE TAPE LAST_RETRACE OUT` starts the game's own `main` with recorded input and writes one line of state for each retrace, in the terms of `reference/README.md`. `TAPE` is a file (`src/sdk/input_tape.h` has the format, the reference plays the same files) or `random:SEED`; `--record FILE` makes a new one, `--level LEVEL` leaves out the title. `tools/check tape` proves that a tape gives the same run again.
 
+The data of the disc is converted while a file loads, chunk by chunk (`src/data/chunk_converter.cpp`): the console's byte order and 4-byte links go in, structures of this computer come out. Where the members lie on the console is in `file_layouts.inc`, which `tools/make_layouts.sh` generates. Nothing in a file is trusted: a damaged chunk, or one of another game, ends the program with a message that names the file and the place, or calls `gChunkFault`. `tools/check disc` converts the whole disc and puts it back, and gives the converter spoiled chunks (`chunk_damage IMAGE ROUNDS SEED` for more of them).
+
 Threads and tasks of the game have stacks of their own in the arena and take turns on one thread of the host (`src/sdk/os_thread.h`). A program starts the game with `Threads__Run`. Time is counted, not measured, until `Time__UseHostClock` (`src/sdk/os_time.h`): every run is then the same. `tape_run` has `--real` for the clock of the host, `--retrace-every N` to let threads change in the middle of things, and `--gaps MS` to find stretches in which they cannot.
 
 The build looks for tak2 in `extern/tak2`, then beside this folder (`../tak2`), or at `-DTAK2_DIR=`. It needs clang and nothing from the disc: the program reads the image when it starts.
