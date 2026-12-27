@@ -21,8 +21,8 @@ static inline int HasActorType(const CSimple* actor, const char* name)
 
 static inline Bone* BoneAt(Skeleton* skeleton, int i) { return &skeleton->bones[i]; }
 // Copies the matrix as words; the assignment of Mtx44 copies floats.
-struct MatrixWords { F32 m[16]; };
-static inline void CopyPose(Bone* to, const Bone* from) { *(MatrixWords*)&to->world = *(const MatrixWords*)&from->world; }
+struct BossMatrixWords { F32 m[16]; };
+static inline void CopyPose(Bone* to, const Bone* from) { *(BossMatrixWords*)&to->world = *(const BossMatrixWords*)&from->world; }
 
 extern "C" {
 void Exploder__Explode(ts_Actor* ts, int thread) {

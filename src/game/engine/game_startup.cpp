@@ -15,10 +15,7 @@
 #include "game/world.h"
 #include "game/data/built_in_files.h"
 
-#if __GNUC__ >= 3
-#define DiscMessage DiscMessage_GameStartup      // two files have a class of this name
-#endif
-struct DiscMessage {
+struct DiscMessage_GameStartup {
     TextItem text;
 
     // Not the plain new and delete: the extra inline calls make the loop of DiscErrorThread__Main come out right.
@@ -391,7 +388,7 @@ void* DiscErrorThread__Main(void*)
         int error = GetDiscError();
         if (error) {
             gDiscErrorShown = 1;
-            DiscMessage* message = new DiscMessage;
+            DiscMessage_GameStartup* message = new DiscMessage_GameStartup;
             message->text.SetPivot(0.5f, 0.5f);
             message->text.SetScreenPos(0.5f, 0.5f);
             message->text.SetColor(1.0f, 1.0f, 1.0f, 1.0f);

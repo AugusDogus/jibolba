@@ -20,10 +20,10 @@ enum { kWeaponAnimSecondPlayer = 0x100 };
 enum { kLastWeaponLevel = LEVEL_HOLOCHRIS };
 
 // The shapes that the chains of a weapon collide with, and room for them.
-template <int N> struct ColliderBuffer : Colliders {
+template <int N> struct WeaponColliderBuffer : Colliders {
     GP(CollisionShape) buffer[N];
 
-    ColliderBuffer() { count = 0; capacity = N; items = buffer; }
+    WeaponColliderBuffer() { count = 0; capacity = N; items = buffer; }
     void Collect(PooledListChunk* list)
     {
         if (!list) return;
@@ -299,7 +299,7 @@ extern "C" int Weapon__UpdatePose(Weapon* self, CActor* owner, int part, Mat33* 
         query.box.Set(lo, hi);
         gCollision->pool.Rewind();
         query.excludeMask = kLayerTerrain.Plus(kLayer00000002).Plus(kLayer00000004).Plus(kLayer00000020);
-        ColliderBuffer<50> colliders;
+        WeaponColliderBuffer<50> colliders;
         colliders.Collect(gCollision->Find(&query));
         BoneChainSet__SetColliders(self->chains, &colliders);
         if (self->resetChains) {

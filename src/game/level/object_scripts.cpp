@@ -22,7 +22,7 @@ void Sheep__IsActorSheep(ts_Actor* ts, int thread) {
 }
 
 // A rectangle, a segment or a box on the ground plane, for a search in the tree of the entities.
-struct SearchArea {
+struct ScriptSearchArea {
     S32 kind;                           // as in StageVolume
     RectXZ rect;
     Vec3f start;
@@ -46,7 +46,7 @@ struct SearchArea {
             break;
         }
     }
-    SearchArea* Updated(Aabb* from) { Update(from); return this; }
+    ScriptSearchArea* Updated(Aabb* from) { Update(from); return this; }
 };
 
 typedef GP(CStageEntity) EntityRef;
@@ -56,7 +56,7 @@ static inline EntityRef& At(const Array<EntityRef>& a, int i) { return a.data[i]
 static inline CStageEntity* Deref(EntityRef* p) { return *p; }
 
 // The tree of the entities, as CCollisionMgr holds it.
-struct EntityTree {
+struct ScriptEntityTree {
     GP(SpatialTree) root;
 
     // The list belongs to the tree.
@@ -67,7 +67,7 @@ struct EntityTree {
         count = Count(tree->results);
         list = count ? &At(tree->results, 0) : 0;
     }
-    S32 Get(GP(EntityRef)& list, SearchArea& area, Aabb* box) { S32 count; Find(list, &area.Updated(box)->rect, count); return count; }
+    S32 Get(GP(EntityRef)& list, ScriptSearchArea& area, Aabb* box) { S32 count; Find(list, &area.Updated(box)->rect, count); return count; }
 };
 
 extern "C" {
@@ -81,13 +81,13 @@ void Sheep__MovingForward(ts_Actor* ts) {
     hi = self->pos;
     lo -= 0.5f;
     hi += 0.5f;
-    SearchArea area;
+    ScriptSearchArea area;
     area.kind = 0;
     RectXZ& rect = area.rect;
     SetRect(rect, lo.x, lo.z, hi.x, hi.z);
     Aabb* box = &area.box;
     GP(EntityRef) list;
-    int count = ((EntityTree*)&gCollision->entities)->Get(list, area, box);
+    int count = ((ScriptEntityTree*)&gCollision->entities)->Get(list, area, box);
     for (int i = 0; i < count; i++) {
         CSimple* other = (CSimple*)Deref(&list[i]);
         if (IsType(other, kClass_Mover) && other->actorType == ACTOR_SHEEP) {

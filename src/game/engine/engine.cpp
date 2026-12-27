@@ -4,7 +4,7 @@
 #include "game/variables.h"
 
 // A bar of a timing display (descriptive name).
-struct TimingBar {
+struct MainTimingBar {
     const char* name;
     S32 color;                    // DebugColor
     S32 backColor;
@@ -22,7 +22,7 @@ CEngine gEngineStatic;
 CEngine* gEngine = &gEngineStatic;
 
 // The bars of a display that is not in the game any more.
-TimingBar gMainTimings[kNumMainTimings] = {
+MainTimingBar gMainTimings[kNumMainTimings] = {
     { "Main loop     ", kDebugMagenta, kDebugBlack, 0 },
     { "Input", kDebugMagenta, kDebugBlack, 1 },
     { "Sound", kDebugMagenta, kDebugBlack, 0 },
