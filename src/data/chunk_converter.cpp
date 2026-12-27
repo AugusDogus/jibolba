@@ -34,10 +34,10 @@ std::vector<Item> ReadTable(Writer& w)
 {
     U32 count = w.Half(0), flags = w.Half(2);
     std::vector<Item> items;
-    if (!count) return items;
     U32 kind = flags & (kTablePointers | kTableRecords);
     if (kind != kTablePointers && kind != kTableRecords) { w.Fault(2, "a table with the flags %#x", flags); return items; }
     if (flags & kTableRelocated) { w.Fault(2, "a table whose offsets are pointers already"); return items; }
+    if (!count) return items;
     U32 stride = w.Word(4), head = kind == kTablePointers ? 4 + 4 * count : flags & kTableAligned ? 16 : 8;
     if (!w.Has(0, kind == kTablePointers ? head : head + (U64)count * stride)) return items;
     items.resize(count);
@@ -120,6 +120,13 @@ void Below(Writer& w, U32 from, U32 count, U32 limit, U32 mask, const char* what
     }
 }
 
+// The number of a material: with a bit in the high byte it is one of the level.
+void UseMaterial(Writer& w, U32 at)
+{
+    U32 number = w.Word(at);
+    w.Use(number & 0xFF000000 ? kLevelMaterials : kChunkMaterials, number & 0xFFFFFF, at);
+}
+
 U32 Cloth(Writer& w, U32 from)
 {
     if (w.Half(from + 2) & kModelSkinned) w.Fault(from + 2, "a cloth with the flag of a skinned model");
@@ -149,6 +156,7 @@ U32 Cloth(Writer& w, U32 from)
     for (int i = 0; i < d.meshCount && w.Good(); i++) {
         U32 at = meshes + i * sizeof(ClothMesh);
         ClothMesh m = w.At<ClothMesh>(at);
+        UseMaterial(w, from + (U32)(PointerBits)d.meshes + i * FileLayout<ClothMesh>::kSize);
         U32 vertices = from + (U32)(PointerBits)m.vertices, ends = from + (U32)(PointerBits)m.stripEnds, indices = from + (U32)(PointerBits)m.indices;
         U32 count = 0;
         for (int k = 0; k < m.stripCount && w.Good(); k++) {
@@ -238,9 +246,9 @@ private:
     U32 colorSize, low = 0, high = 0;
 };
 
-// The numbers of the normals and of the colours are in members that tak2 has not named yet. That of the colours is a guess of the tool that made
-// the file, 256, in about every eighth model. Here it is always the number that the display lists use.
-enum { kNormalCount = 0x84, kColorCount = 0x94, kToNormalCount = offsetof(Model, unk_7C) + 8, kToColorCount = offsetof(Model, unk_94) };
+// The numbers of the normals and of the colours are in members that tak2 has not named yet. About every eighth model has 256 for its colours,
+// whether it has fewer or more. Here that becomes the number that its display lists use.
+enum { kManyColors = 256, kNormalCount = 0x84, kColorCount = 0x94, kToNormalCount = offsetof(Model, unk_7C) + 8, kToColorCount = offsetof(Model, unk_94) };
 
 void Bones(Writer& w, U32 from)
 {
@@ -293,6 +301,8 @@ U32 ConvertModel(Writer& w, Item item)
             w.Record<ModelBatch>(at, batch);
             w.Copy(at + 0x20, list, 1, bytes);
             lists.Scan(at + 0x20, bytes);
+            UseMaterial(w, at + 4);
+            if (w.Word(at + 8) != 0xFFFFFFFF) UseMaterial(w, at + 8);
             if (previous) w.At<ModelBatch>(previous).next = (ModelBatch*)(PointerBits)(batch - previous);
             else w.At<Model>(to).batches = (ModelBatch*)(PointerBits)(batch - to);
             previous = batch;
@@ -312,12 +322,13 @@ U32 ConvertModel(Writer& w, Item item)
         w.At<Model>(to).normals = (void*)(PointerBits)place;
     }
     w.Copy(from + kNormalCount, to + kToNormalCount, 4, 1);
-    U32 colorCount = 0;
+    U32 colorCount = w.Word(from + kColorCount);
+    if (colorCount == kManyColors) colorCount = lists.used[DisplayLists::kColors];
+    if (colorCount && !m.colorSetCount) w.Fault(from + kColorCount, "a model with %u colours, but no set of them", colorCount);
     if (m.colorSetCount && w.Has(from + sets, m.colorSetCount * (U64)4)) {
         U32 table = w.Room(m.colorSetCount * (U64)sizeof(void*), 8), size = m.flags & kModelColors32 ? 4 : 2;
         w.At<Model>(to).colorSets = (GP(void)*)(PointerBits)(table - to);
         w.Links(from + sets, table, m.colorSetCount);
-        colorCount = lists.used[DisplayLists::kColors];
         for (U32 i = 0; i < m.colorSetCount && w.Good(); i++) {
             U32 colors = w.Word(from + sets + 4 * i);
             if (!places.count(colors)) places[colors] = w.Array(from + colors, size, colorCount, 32) - to;
@@ -378,6 +389,9 @@ void Instances(Writer& w)
     for (U32 i = 0; i < items.size() && w.Good(); i++) {
         w.item = i;
         U32 to = sizeof(DatabaseTable) + i * sizeof(Instance), at = w.Word(items[i].from + 0x94);
+        if (w.Half(items[i].from + 2) & kInstanceLods) w.Fault(items[i].from + 2, "an instance with levels of detail, which the game has none of");
+        if (w.Word(items[i].from + 8) != 0xFFFFFFFF) w.Fault(items[i].from + 8, "colours for a second level of detail");
+        w.Use(kChunkModels22, w.Word(items[i].from + 0x78), items[i].from + 0x78);
         U32 info = w.Records<InstanceInfo>(items[i].from + at, 1);
         w.At<Instance>(to).info = (InstanceInfo*)(PointerBits)(info - to);
         long long linked = (PointerBits)w.At<InstanceInfo>(info).linked;
@@ -396,6 +410,7 @@ void Scene(Writer& w)
         if (places.count(from)) { w.Fault(from, "two links lead to the same node"); return; }
         bool group = (w.Word(from + 0x14) & kSceneNode_KindMask) == kSceneNode_Group;
         places[from] = group ? w.Records<SceneGroupNode>(from, 1) : w.Records<SceneNode>(from, 1);
+        if ((w.Word(from + 0x14) & kSceneNode_KindMask) == kSceneNode_Instance) w.Use(kChunkInstances, w.Word(from), from);
     };
     place(0);
     std::vector<Open> open(1, Open{ 0, 0 });
@@ -425,6 +440,7 @@ void Volumes(Writer& w)
     U32 volumes = w.Half(0);
     PointerTable(w, [&](Item item) {
         U32 count = w.Word(item.from + 0x90), to = WithTail<PartitionVolume, PartitionVolume::Neighbour>(w, item.from, count, offsetof(PartitionVolume, neighbours));
+        w.Use(kChunkSceneTree, w.Word(item.from + 0x88), item.from + 0x88);
         for (U32 i = 0; i < count && w.Good(); i++) {
             U32 at = item.from + FileLayout<PartitionVolume>::kSize + i * FileLayout<PartitionVolume::Neighbour>::kSize;
             if (w.Word(at) >= volumes) w.Fault(at, "its neighbour is volume %u of %u", w.Word(at), volumes);
@@ -446,7 +462,12 @@ void Points(Writer& w)
 
 void Paths(Writer& w)
 {
-    PointerTable(w, [&](Item item) { return WithTail<PathData, Vec3f>(w, item.from, w.Word(item.from + 0x40), offsetof(PathData, points)); });
+    enum { kFewestPoints = 2 };
+    PointerTable(w, [&](Item item) {
+        U32 count = w.Word(item.from + 0x40);
+        if (count < kFewestPoints) w.Fault(item.from + 0x40, "a path with %u points", count);
+        return WithTail<PathData, Vec3f>(w, item.from, count, offsetof(PathData, points));
+    });
 }
 
 void LevelEmitters(Writer& w)
@@ -466,7 +487,14 @@ void LevelEmitters(Writer& w)
 
 void Materials(Writer& w)
 {
-    PointerTable(w, [&](Item item) { return WithTail<Material, MaterialStage>(w, item.from, w.Byte(item.from + 4), offsetof(Material, stages)); });
+    PointerTable(w, [&](Item item) {
+        U32 count = w.Byte(item.from + 4);
+        for (U32 i = 0; i < count; i++) {
+            U32 stage = item.from + FileLayout<Material>::kSize + i * FileLayout<MaterialStage>::kSize;
+            if (!(w.Byte(stage + 7) & kMaterialStage_DefaultTexture)) w.Use(kChunkTextures, w.Half(stage), stage);
+        }
+        return WithTail<Material, MaterialStage>(w, item.from, count, offsetof(Material, stages));
+    });
 }
 
 // The pictures and palettes stay in the format of the graphics chip: all of them are copied in one piece, at the end of the block.
@@ -500,6 +528,7 @@ struct Pictures {
     void Finish()
     {
         first &= ~31;
+        if (first + 31 < read) w.Fault(first, "a picture or palette lies among the records, which end at %#x", read);
         // What the tools left behind the records. Nobody reads it.
         if (read < first) w.Bytes(read, first - read, 1);
         U32 to = w.Bytes(first, w.size - first, 32);
@@ -571,16 +600,37 @@ void AnimatedTexture(Writer& w)
     pictures.Finish();
 }
 
+// The first and the last picture of a particle or swoosh. The highest four numbers have a meaning of their own (ParticleDef__Fixup).
+void UsePictures(Writer& w, U32 at)
+{
+    enum { kFirstSpecial = 0xFFFC };
+    if (w.Half(at) >= kFirstSpecial) return;
+    w.Use(kChunkTextures, w.Half(at), at);
+    w.Use(kChunkTextures, w.Half(at + 2), at + 2);
+}
 void Particles(Writer& w)
 {
     PointerTable(w, [&](Item item) {
+        UsePictures(w, item.from + 0xC);
         return WithTail<ParticleDef, ParticleFollowUp>(w, item.from, w.Half(item.from + 0x152), offsetof(ParticleDef, followUps));
+    });
+}
+void Swooshes(Writer& w)
+{
+    PointerTable(w, [&](Item item) {
+        UsePictures(w, item.from + 6);
+        return w.Records<SwooshDef>(item.from, 1);
     });
 }
 void Effects(Writer& w)
 {
     PointerTable(w, [&](Item item) {
-        return WithTail<ParticleEffectDef, ParticleEffectDef::Item>(w, item.from, w.Word(item.from), offsetof(ParticleEffectDef, items));
+        U32 count = w.Word(item.from), to = WithTail<ParticleEffectDef, ParticleEffectDef::Item>(w, item.from, count, offsetof(ParticleEffectDef, items));
+        for (U32 i = 0; i < count && w.Good(); i++) {
+            U32 at = item.from + FileLayout<ParticleEffectDef>::kSize + i * FileLayout<ParticleEffectDef::Item>::kSize;
+            if (!(w.Byte(at + 0xD) & ParticleEffectDef::kItemUnused)) w.Use(kChunkParticles, w.Word(at), at);
+        }
+        return to;
     });
 }
 
@@ -610,7 +660,7 @@ void Animations(Writer& w)
     U32 count = w.Half(0), jointCount = w.Half(2);
     U32 toJoints = joints ? w.Records<AnimJoint>(joints, jointCount) : 0;
     if (joints) SetDistance<AnimJoint>(w, offsetof(AnimationTable, joints), toJoints);
-    if (jointCount && !joints) w.Fault(8, "the table has %u joints, but no link to them", jointCount);
+    if (!jointCount != !joints) w.Fault(8, "the table has %u joints and %s link to them", jointCount, joints ? "a" : "no");
     if (count && !list) w.Fault(4, "the table has %u animations, but no link to them", count);
     U32 toList = w.Room(count * sizeof(void*), 8);
     w.Links(list, toList, count);
@@ -623,10 +673,8 @@ void Animations(Writer& w)
         U32 anim = w.Records<Animation>(from, 1);
         SetDistance<Animation>(w, toList + i * sizeof(void*), anim);
         U32 trackCount = w.Half(from + 0x12), tracks = Target(w, from + 0x14);
-        if (!tracks) {
-            if (trackCount) w.Fault(from + 0x14, "it has %u tracks, but no link to them", trackCount);
-            continue;
-        }
+        if (!tracks != !trackCount) w.Fault(from + 0x14, "it has %u tracks and %s link to them", trackCount, tracks ? "a" : "no");
+        if (!tracks) continue;
         U32 toTracks = w.Records<AnimationTrack>(tracks, trackCount);
         SetDistance<AnimationTrack>(w, anim + offsetof(Animation, tracks), toTracks);
         for (U32 j = 0; j < trackCount && w.Good(); j++) {
@@ -634,17 +682,15 @@ void Animations(Writer& w)
             U32 joint = Target(w, track + 4), curves = Target(w, track + 8), mask = w.Half(track);
             if (mask & ~kTrackBits) w.Fault(track, "a track with the unknown curves %#x", mask);
             if (joint) SetDistance<AnimJoint>(w, toTrack + offsetof(AnimationTrack, joint), toJoints + RecordAt(w, track + 4, joint, joints, FileLayout<AnimJoint>::kSize, jointCount) * sizeof(AnimJoint));
-            if (!curves) {
-                if (mask) w.Fault(track + 8, "a track has curves, but no link to them");
-                continue;
-            }
+            if (!curves != !mask) w.Fault(track + 8, "a track has the curves %#x and %s link to them", mask, curves ? "a" : "no");
+            if (!curves) continue;
             U32 curveCount = __builtin_popcount(mask);
             U32 toCurves = w.Records<AnimCurve>(curves, curveCount);
             SetDistance<AnimCurve>(w, toTrack + offsetof(AnimationTrack, curves), toCurves);
             for (U32 k = 0; k < curveCount && w.Good(); k++) {
                 U32 curve = curves + k * FileLayout<AnimCurve>::kSize;
                 U32 first = Target(w, curve + 4), keyCount = w.Half(curve), current = w.Half(curve + 2);
-                if (keyCount ? !first || current >= keyCount : current) w.Fault(curve, "a curve with %u keys is at key %u%s", keyCount, current, first ? "" : ", and has no link to them");
+                if (keyCount ? !first || current >= keyCount : first || current) w.Fault(curve, "a curve with %u keys is at key %u and has %s link to them", keyCount, current, first ? "a" : "no");
                 if (!first) continue;
                 std::pair<U32, U32> run(first, keyCount);
                 U32 toKeys = keys.count(run) ? keys[run] : (keys[run] = w.Records<AnimKey>(first, keyCount));
@@ -697,9 +743,16 @@ void Bank(Writer& w)
     if (!w.Has(d.sampleBase, 0)) return;
     U32 base = w.Room(w.size - d.sampleBase, 32);
     w.At<SoundBankData>(bank).sampleBase = base;
+    std::map<U32, U32> taken;           // begin and end of the samples so far
     for (int i = 0; i < d.sampleCount && w.Good(); i++) {
         U32 offset = w.Word(samples + i * kSample), bytes = w.Word(samples + i * kSample + 4);
         if (bytes < kHead || !w.Has((U64)d.sampleBase + offset, bytes)) { w.Fault(samples + i * kSample, "sample %d has %u bytes at %#x", i, bytes, offset); break; }
+        // Two may be the same, but where they only overlap the head of one would be sound of the other.
+        std::map<U32, U32>::iterator next = taken.upper_bound(offset);
+        bool overlap = next != taken.end() && next->first < offset + bytes;
+        if (next != taken.begin()) { --next; overlap = overlap || (next->first != offset && next->second > offset); }
+        if (overlap) { w.Fault(samples + i * kSample, "sample %d overlaps another one", i); break; }
+        taken[offset] = std::max(taken[offset], offset + bytes);
         w.Record<DspAdpcmHeader>(d.sampleBase + offset, base + offset);
         w.Copy(d.sampleBase + offset + kHead, base + offset + kHead, 1, bytes - kHead);
         // Two digits of 4 bits for each byte of the sound
@@ -943,7 +996,7 @@ const Kind kKinds[] = {
     BIG(kChunkMaterials, Materials, "materials")
     BIG(kChunkSceneTree, Scene, "the scene tree")
     BIG(kChunkPartitionVolumes, Volumes, "partition volumes")
-    BIG(kChunkSwooshes, RecordTable<SwooshDef>, "swooshes")
+    BIG(kChunkSwooshes, Swooshes, "swooshes")
     BIG(kChunkSwooshGenerators, RecordTable<SwooshGeneratorDef>, "swoosh generators")
     BIG(kChunkTextures, Textures, "textures")
     BIG(kChunkTextures86, Textures, "textures")
@@ -993,21 +1046,95 @@ struct Block {
     char* data;
 };
 
-void Report(DatabaseFile* owner, DatabaseChunk* chunk, const std::string& fault)
+// How many items of a type the loader of `chunk` finds, as it looks for them (FindTable in game/files.h).
+U32 ItemsLoaded(int type, DatabaseChunk* chunk)
 {
-    const char* name = Chunk__TypeName(chunk->type);
-    DatabaseFile* inner = gDBFileMgr.currentFile;
-    char what[64];
-    snprintf(what, sizeof(what), "chunk type %#x", chunk->type);
-    std::string message = std::string("The game data in ") + owner->name;
-    if (inner && inner != owner) message += std::string(" (") + inner->name + ")";
-    message += std::string(" cannot be read: ") + (name ? std::string(name) + ", " : "") + what + ", " + fault + ".\n"
+    const char* name = Database__GetChunkName(chunk);
+    char* found = 0;
+    switch (type) {
+    case kChunkTextures: {
+        TextureSet* set = TextureMgr__GetCurrentSet();
+        return set ? set->count : 0;
+    }
+    case kLevelMaterials:
+        if (gDataPath.database) found = dblFindSection(kChunkMaterials, name, gDataPath.database, 0);
+        break;
+    case kChunkModels22:
+        found = Database__FindInCurrentFile(kChunkModels22, name, 0);
+        if (!found) found = Database__FindInCurrentFile(kChunkModels23, name, 0);
+        break;
+    case kChunkSceneTree: {
+        U32 children = 0;
+        SceneNode* root = (SceneNode*)Database__FindInCurrentFile(kChunkSceneTree, name, 0);
+        for (SceneNode* node = root ? root->child : 0; node; node = node->next) children++;
+        return children;
+    }
+    default:
+        found = Database__FindInCurrentFile(type, name, 0);
+    }
+    return found ? ((DatabaseTable*)found)->count : 0;
+}
+
+void Report(const std::string& what)
+{
+    std::string message = "The game data in " + what + ".\n"
         "The disc image is damaged, or it is of another version of the game. Saved games are not affected.\n"
         "Use a complete image of the USA version (G2FE78) that you made from your own disc.\n";
     if (gChunkFault) { gChunkFault(message.c_str()); return; }
     fputs(message.c_str(), stderr);
     _exit(1);
 }
+void Report(DatabaseFile* owner, DatabaseChunk* chunk, const std::string& fault)
+{
+    const char* name = Chunk__TypeName(chunk->type);
+    DatabaseFile* inner = gDBFileMgr.currentFile;
+    char type[32];
+    snprintf(type, sizeof(type), "chunk type %#x", chunk->type);
+    Report(owner->name + (inner && inner != owner ? std::string(" (") + inner->name + ")" : "") + " cannot be read: " + (name ? std::string(name) + ", " : "") + type + ", " + fault);
+}
+}
+
+std::string Database__FindFault(const char* data, U32 size)
+{
+    enum { kVersion = 0x100 };
+    DatabaseHeader head;
+    char text[160];
+    if (size < sizeof(head)) return "it has no head";
+    U32 at = strtoul(std::string(data, 8).c_str(), 0, 10);          // a text can be in front
+    if (at > size - sizeof(head)) return "its head would be behind its end";
+    memcpy(&head, data + at, sizeof(head));
+    if (memcmp(head.magic, "DB", 3) && memcmp(head.magic, "GCN", 4)) return "it is not a database";
+    bool swap = head.version != kVersion;
+    auto word = [&](U32 v) { return swap ? __builtin_bswap32(v) : v; };
+    auto half = [&](U16 v) { return swap ? __builtin_bswap16(v) : v; };
+    if (word(head.version) != kVersion) {
+        snprintf(text, sizeof(text), "it has the version %#x, the game reads %#x", head.version, kVersion);
+        return text;
+    }
+    at += sizeof(head);
+    U32 count = word(head.chunkCount);
+    for (U32 i = 0; i < count; i++) {
+        enum { kSmallest = 0xA };
+        DatabaseChunk chunk;
+        U32 left = size - at, bytes = 0;
+        if (left >= kSmallest) {
+            memcpy(&chunk, data + at, kSmallest);
+            int flags = half(chunk.flags);
+            bytes = flags & kChunkAligned ? (flags & kChunkNamed ? 0x40 : 0x20) : (flags & kChunkNamed ? 0x2A : kSmallest);
+        }
+        if (!bytes || bytes > left || word(chunk.size) > left - bytes) {
+            snprintf(text, sizeof(text), "it ends inside chunk %u of %u", i + 1, count);
+            return text;
+        }
+        at += bytes + word(chunk.size);
+    }
+    return "";
+}
+
+void Database__CheckFile(const char* name, const char* data, int size)
+{
+    std::string fault = Database__FindFault(data, size);
+    if (!fault.empty()) Report(std::string(name) + " cannot be read: " + fault);
 }
 
 const char* Chunk__TypeName(int type)
@@ -1030,6 +1157,7 @@ ConvertedChunk Chunk__Convert(int type, const char* data, U32 size)
     if (!w.Good()) return result;
     result.data.swap(w.out);
     result.runs.swap(w.runs);
+    result.uses.swap(w.uses);
     return result;
 }
 
@@ -1043,6 +1171,15 @@ char* Chunk__ToHost(DatabaseFile* owner, DatabaseChunk* chunk, const char* data)
         converted.fault = text;
     } else {
         converted = Chunk__Convert(chunk->type, data, chunk->size);
+        for (const ChunkUse& use : converted.uses) {
+            U32 count = ItemsLoaded(use.type, chunk);
+            if (use.number < count) continue;
+            char text[160];
+            const char* name = use.type == kChunkSceneTree ? "branches of the scene tree" : use.type == kLevelMaterials ? "materials of the level" : Chunk__TypeName(use.type);
+            snprintf(text, sizeof(text), "at %#x, in item %d: number %u is used, but there are %u %s", use.at, use.item, use.number, count, name);
+            converted.fault = text;
+            break;
+        }
     }
     if (!converted.fault.empty()) {
         Report(owner, chunk, converted.fault);

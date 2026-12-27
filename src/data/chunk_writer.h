@@ -2,7 +2,7 @@
 // Reads a chunk of the disc and builds the new block (chunk_converter.cpp). A place in the block is an offset from its start: the block grows while
 // it is written. Nothing here can leave the chunk or the block: a wrong place gives 0, or memory that nobody reads, and the first fault is kept.
 // So a converter needs to ask Good() only where it would go on for a long time.
-#include "port/chunk_converter.h"
+#include "data/chunk_converter.h"
 #include "port/file_layout.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -136,12 +136,24 @@ public:
         return to;
     }
 
+    // The word or half at `at` names item `number` of another chunk.
+    void Use(int type, U32 number, U32 at)
+    {
+        for (ChunkUse& use : uses) {
+            if (use.type != type) continue;
+            if (number > use.number) use = ChunkUse{ type, number, at, item };
+            return;
+        }
+        uses.push_back(ChunkUse{ type, number, at, item });
+    }
+
     const U8* in;
     U32 size;
     bool swap;
     int item = -1;                      // of the table, for the messages
     std::vector<U8> out;
     std::vector<ChunkRun> runs;
+    std::vector<ChunkUse> uses;
     std::string fault;
 
 private:
