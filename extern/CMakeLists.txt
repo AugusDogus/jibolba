@@ -47,7 +47,8 @@ if(APPLE)
 endif()
 
 # Optimized in every build, without the sanitizers: they are for the game. NDEBUG: Aurora's own debug checks stop at things the game may do.
-add_compile_options(-O2 -g1 -fno-caret-diagnostics -fdebug-compilation-dir=. -w)
+# -O3: it puts its small functions for the buffers of a picture into the loops that call them for each vertex, which is a third of the work of the thread that reads the commands.
+add_compile_options(-O3 -g1 -fno-caret-diagnostics -fdebug-compilation-dir=. -w)
 add_compile_definitions(NDEBUG)
 # src/sdk has OS, cache, ARAM and VI functions of its own, and the game must get those. Aurora keeps its versions for itself under another name.
 foreach(name OSInit OSGetTime OSGetTick OSGetSystemTime OSGetArenaLo OSGetArenaHi OSSetArenaLo OSSetArenaHi OSTicksToCalendarTime OSCalendarTimeToTicks OSInitAlloc OSCreateHeap

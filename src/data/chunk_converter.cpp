@@ -178,6 +178,57 @@ U32 Cloth(Writer& w, U32 from)
     return to;
 }
 
+// The display list of a batch for the host. The console's tools cut a model into strips of about ten vertices, 20,000 in a picture, and each costs the host's graphics
+// library as much as a long one. So here strips that follow each other become one, with vertices twice in between, whose triangles have no area. All others are the
+// same, in the same order. The largest model has 62,000 vertices then; Aurora counts those that it draws at once with 16 bits.
+class HostList {
+public:
+    // Commands other than primitives.
+    void Commands(const U8* from, U32 size)
+    {
+        bytes.insert(bytes.end(), from, from + size);
+        strip = {};
+    }
+    // vertices: behind the command and their number
+    void Primitive(U32 command, const U8* vertices, U32 count, U32 size)
+    {
+        bool isStrip = (command & 0xF8) == kStrip;
+        if (isStrip && count < 3) return;       // nothing is drawn
+        U32 stride = count ? size / count : 0;
+        if (!isStrip || strip.command != command || strip.stride != stride || strip.count + 3 + count > 0xFFFF) {
+            strip.command = isStrip ? command : 0;
+            strip.stride = stride;
+            strip.count = count;
+            strip.at = bytes.size();
+            bytes.insert(bytes.end(), vertices - 3, vertices + size);
+            return;
+        }
+        const std::vector<U8> last(bytes.end() - stride, bytes.end());
+        bytes.insert(bytes.end(), last.begin(), last.end());
+        // The next one has to begin at an even place, or its triangles would show their backs.
+        U32 again = strip.count % 2 ? 2 : 1;
+        for (U32 i = 0; i < again; i++) bytes.insert(bytes.end(), vertices, vertices + stride);
+        bytes.insert(bytes.end(), vertices, vertices + size);
+        strip.count += 1 + again + count;
+        bytes[strip.at + 1] = strip.count >> 8;
+        bytes[strip.at + 2] = strip.count;
+    }
+    // Puts the list into the block, for the batch at `batch`.
+    void Place(Writer& w, U32 batch)
+    {
+        U32 to = w.Room(bytes.size(), 32);
+        if (!w.Good()) return;
+        std::copy(bytes.begin(), bytes.end(), w.out.begin() + to);
+        w.At<ModelBatch>(batch).hostList = to - batch;
+        w.At<ModelBatch>(batch).hostListSize = bytes.size();
+    }
+
+private:
+    enum { kStrip = 0x98 };
+    std::vector<U8> bytes;
+    struct { U32 command, stride, count, at; } strip = {};      // the last one, if another can follow. at: of its command
+};
+
 // Goes through the display lists of a model: the commands have to be whole, and it finds how many elements of each array they use.
 class DisplayLists {
 public:
@@ -185,9 +236,10 @@ public:
     U32 used[kArrays] = {};
 
     DisplayLists(Writer& w, bool colors32) : w(w), colorSize(colors32 ? 4 : 2) {}
-    void Scan(U32 at, U32 bytes)
+    void Scan(U32 at, U32 bytes, HostList& host)
     {
         if (!w.Has(at, bytes)) return;
+        U32 commands = 0;           // where those begin that are not in `host` yet, 0 for none
         for (U32 end = at + bytes; at < end && w.Good();) {
             U32 start = at, command = w.Byte(at++), length;
             if (command == kNop) continue;
@@ -202,8 +254,17 @@ public:
                 if (w.Byte(at) == kVertexHigh) high = w.Word(at + 1);
             }
             at += length;
-            if (command >= kPrimitive) at = Vertices(at, w.Half(at - 2), end);
+            if (command < kPrimitive) {
+                if (!commands) commands = start;
+                continue;
+            }
+            if (commands) host.Commands(w.in + commands, start - commands);
+            commands = 0;
+            U32 vertices = at, count = w.Half(at - 2);
+            at = Vertices(at, count, end);
+            if (w.Good()) host.Primitive(command, w.in + vertices, count, at - vertices);
         }
+        if (commands && w.Good()) host.Commands(w.in + commands, at - commands);
     }
 
 private:
@@ -277,7 +338,7 @@ void Bones(Writer& w, U32 from)
 }
 
 // The vertex data are for the graphics chip only: positions, texture coordinates and colours of 16 bits are in the byte order of this
-// computer afterwards. The display lists are streams of commands and stay as they are.
+// computer afterwards. The display lists are streams of commands and stay as they are; the host draws another one (HostList).
 U32 ConvertModel(Writer& w, Item item)
 {
     U32 from = item.from, type = w.Byte(from);
@@ -299,7 +360,9 @@ U32 ConvertModel(Writer& w, Item item)
             U32 batch = list - kList;
             w.Record<ModelBatch>(at, batch);
             w.Copy(at + 0x20, list, 1, bytes);
-            lists.Scan(at + 0x20, bytes);
+            HostList host;
+            lists.Scan(at + 0x20, bytes, host);
+            if (w.Good()) host.Place(w, batch);
             UseMaterial(w, at + 4);
             if (w.Word(at + 8) != 0xFFFFFFFF) UseMaterial(w, at + 8);
             if (previous) w.At<ModelBatch>(previous).next = (ModelBatch*)(PointerBits)(batch - previous);

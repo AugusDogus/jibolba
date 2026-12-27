@@ -112,6 +112,12 @@ float View__Dropped1(View* self)
 // Called when the render settings are reset and at the shutdown; does nothing.
 void RenderSettings__OnReset() {}
 
+#if __GNUC__ >= 3
+#define CALL_BATCH_LIST(batch) Gx__CallList((const char*)(batch) + (batch)->hostList, (batch)->hostListSize)
+#else
+#define CALL_BATCH_LIST(batch) GXCallDisplayList((batch)->displayList, (batch)->size)
+#endif
+
 // Draws the batches of a model. A skinned model gets a position, normal and environment matrix for each bone of the
 // skeleton. While the shadows are projected onto the scene, only the batches that they fall on are drawn, and no skinned model.
 void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skeleton)
@@ -214,7 +220,7 @@ void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skelet
             unit = TexBind__Bind(stage->texture, unit, i);
         }
         gGfxContext->Load(batch->tev);
-        GXCallDisplayList(batch->displayList, batch->size);
+        CALL_BATCH_LIST(batch);
         CountTriangles(batch);
     }
     if (gSceneMgr.current) gSceneMgr.current->stats.batches += model->batchCount;
@@ -233,7 +239,7 @@ void Model__DrawShadowedBatches(Model* model, Mtx44* mtx)
     for (ModelBatch* batch = model->batches; batch; batch = batch->next) {
         if (batch->flags & kBatchReceivesShadow) {
             RenderState__Change(kRenderState_CullMode, batch->flags & kBatchTwoSided ? 2 : 1);
-            GXCallDisplayList(batch->displayList, batch->size);
+            CALL_BATCH_LIST(batch);
             CountTriangles(batch);
         }
     }

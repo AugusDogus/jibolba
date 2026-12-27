@@ -58,6 +58,7 @@ void GXClearVtxDesc() { NULL_CALL(); }
 void GXSetVtxAttrFmt(int format, int attr, int count, int type, int frac) { NULL_CALL(format, attr, count, type, frac); }
 void GXSetArray(int attr, void* data, unsigned char stride) { NULL_CALL(attr, data, stride); }
 void Gx__SetArray(int attr, const void* data, unsigned size, int stride) { NULL_CALL(attr, data, size, stride); }
+void Gx__CallList(const void* list, unsigned size) { NULL_CALL(list, size); }
 void Gx__Clear(int left, int top, int width, int height, int color, int depth, unsigned char r, unsigned char g, unsigned char b, unsigned char a)
 {
     NULL_CALL(left, top, width, height, color, depth, r, g, b, a);

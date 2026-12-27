@@ -161,6 +161,9 @@ struct ModelBatch {
     U8 unk_18;
     U8 flags;                       // 0x19
     char unk_1A[6];
+#if __GNUC__ >= 3
+    U32 hostList, hostListSize;     // the display list that the host draws, from the batch on (HostList in src/data/chunk_converter.cpp)
+#endif
     U8 displayList[1];              // 0x20
 };
 OFFSET_CHECK(ModelBatch, displayList, 0x20);
