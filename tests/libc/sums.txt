@@ -15,7 +15,7 @@ floorf/200000 f7d5edc548c53250
 ceilf/200000 22ab0516a7ddc662
 sqrtf/200000 c51a7ecb97f3c27c
 sprintf bd756ee4444d6baa
-sscanf 1620546b0b8e59f0
+sscanf 03e105528b8e59f0
 atof 478c85bf042916e5
 atoi 392de4e6c17101c7
 strcasecmp 269b35abb1410a65

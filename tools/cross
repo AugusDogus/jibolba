@@ -31,8 +31,6 @@ small() {   # TARGET: the tests that need no comparison
     local t=$1 p bad=0 o
     for p in "thread_test" "task_run $ISO" "heap_test" "libc_test tests/libc/sums.txt 200000" "sound_test" "voice_test"; do
         o=$O/$t.${p%% *}.txt; start "$t" $p > "$o" && continue
-        # 0 * infinity is a NaN with a minus sign on x86 and without one on ARM, as on the console; sums.txt has the bits of x86
-        if [[ $t = *arm64 && $p = libc_test* ]] && grep -q ' 0 other faults' "$o" && [ "$(grep -o '^[^ ]*: sum' "$o")" = "sscanf: sum" ]; then echo "$t: libc_test differs only in the sign of NaN from sscanf, which is known"; continue; fi
         bad=1; echo "BAD  ${p%% *}, all of it is in $o: $(tail -3 "$o" | cut -c1-200 | tr '\n' ' ')"
     done
     [ $bad = 0 ] && echo "$t: threads, tasks, heap, maths and the queue of the sound are good"

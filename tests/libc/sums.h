@@ -39,7 +39,7 @@ template <class F> void ForEachSum(int count, F&& give)
         for (int i = 0; i < kTextCount; i++) {
             uint32_t out[3] = {};
             scan.Add((uint32_t)Game__Sscanf(RandomScanText(r, c).c_str(), c.format, &out[0], &out[1], &out[2]));
-            for (uint32_t word : out) scan.Add(word);
+            for (uint32_t word : out) scan.Add(word == 0xFFC00000 ? 0x7FC00000 : word);     // 0 * infinity has a sign on x86 and none on ARM and the console
         }
     for (int i = 0; i < 10 * kTextCount; i++) {
         atofSum.Add((float)Game__Atof(RandomNumber(r).c_str()));
