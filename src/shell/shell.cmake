@@ -8,4 +8,10 @@ target_link_libraries(shell PUBLIC gx_main)
 
 jibolba_picture_program(jibolba src/shell/main.cpp ${shell_game_sources})
 set_target_properties(jibolba PROPERTIES WIN32_EXECUTABLE ON)      # no console window behind the game
-target_link_libraries(jibolba PRIVATE shell start gx_main ${AURORA_LIBRARIES} null_sdk)
+target_link_libraries(jibolba PRIVATE shell start movie_decoder gx_main ${AURORA_LIBRARIES} null_sdk)
+# Shared libraries may lie beside the program, on a Mac in the folder for them (extern/movies.cmake).
+if(APPLE)
+  set_target_properties(jibolba PROPERTIES BUILD_RPATH @executable_path/../Frameworks)
+elseif(NOT WIN32)
+  set_target_properties(jibolba PROPERTIES BUILD_RPATH $ORIGIN)
+endif()

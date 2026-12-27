@@ -5,6 +5,7 @@
 //   --sound-driver NAME     SDL's driver for the sound, also with --headless: dummy, or disk, which writes to $SDL_AUDIO_DISK_OUTPUT_FILE what the device gets
 //   --sound-file FILE       a .wav file of what the game plays
 //   --tape FILE             plays recorded input (sdk/input_tape.h) in place of the controllers
+//   --movies                the tape was recorded with movies; otherwise there are none while a tape plays
 //   --level LEVEL           starts in this level instead of with the title
 //   --goto LEVEL RETRACE    changes to a level at this retrace
 //   --state FILE            a line of state for each retrace, as tape_run writes it
@@ -20,6 +21,7 @@
 #include "player_options.h"
 #include "probe/unit_order.h"
 #include "sdk/ai.h"
+#include "sdk/bink.h"
 #include "sdk/dvd.h"
 #include "sdk/os_thread.h"
 #include "sdk/pad.h"
@@ -110,6 +112,16 @@ void Act(const std::string& what)
     }
 }
 
+// As the setting says, from the next movie on.
+void UseMovies()
+{
+    static const MovieDecoderMaker decoder = MovieDecoder__Find();
+    static bool listens;
+    Movies__Use(app::PlayerSettings().IsOn("movies") ? decoder : 0);
+    if (!listens) app::PlayerSettings().OnChange([](const std::string& key, const std::string&) { if (key == "movies") UseMovies(); });
+    listens = true;
+}
+
 void OnRetrace()
 {
     if (sState) StateLine__Write(sState);
@@ -140,6 +152,7 @@ int main(int argc, char** argv)
     if (!app::Start(platform::Arguments(argc, argv), &options, &exitCode)) app::End(exitCode);
     gx_main::Settings settings;
     settings.wait_for_pipelines = true;
+    bool movies = false;
     bool mute = false;
     const char* soundDriver = 0;
     for (size_t i = 0; i < options.size(); i++) {
@@ -154,6 +167,7 @@ int main(int argc, char** argv)
             if (!error.empty()) Fail(error);
             Pad__Play(&sTape);
         }
+        else if (a == "--movies") movies = true;
         else if (a == "--level") sStart = next();
         else if (a == "--goto") { sLevel = next(); sWarp = atoi(next()); }
         else if (a == "--until") sLast = atoi(next());
@@ -168,7 +182,8 @@ int main(int argc, char** argv)
     settings.height = height;
     settings.full_screen = app::PlayerSettings().IsOn("fullscreen");
     settings.folder = app::Folders().cache.c_str();
-    Disc__HideMovies();
+    if (!sTape.records.empty() && !movies) Disc__HideMovies();
+    else UseMovies();
     gChunkFault = OnDamage;
     if (!window::Open(settings)) {
         app::Tell("The game cannot start: no graphics card was found that it can use (Vulkan, Metal or Direct3D 12). A newer graphics driver may help.");
