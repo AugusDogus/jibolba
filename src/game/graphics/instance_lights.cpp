@@ -375,7 +375,7 @@ extern "C" {
 void LightMgr__AddDynamicLight(LightMgr* self, Light* light)
 {
     char name[0x20];
-    sprintf(name, "dynamic Light #%ld", self->dynamicSerial);
+    sprintf(name, "dynamic Light #%ld", (long)self->dynamicSerial);
     SetName(light, name);
     light->intensity = 1.0f;
     light->flags &= ~kLight_On;

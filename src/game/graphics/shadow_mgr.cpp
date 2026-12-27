@@ -23,11 +23,13 @@ struct MtxWords {
 #define kShadowFar 29.5f
 #define kMinShadowAngle 60.0f       // degrees, light that comes in flatter is turned up to it
 
+#if __GNUC__ < 3
 extern "C" {
 // Aliases with a result and a parameter that the real functions do not have: without them ShadowMgr__RenderShadowTextures uses other registers.
 int DrawModelBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skeleton) asm("Model__DrawBatches");
 void CopyFramebuffer(int) asm("TexBind__CopyFramebuffer");
 }
+#endif
 
 static Color4 shadowColor = { 0.81f, 0.81f, 0.81f, 0.5f };
 static Color clearColor = { 255, 255, 255, 255 };
@@ -183,7 +185,11 @@ extern "C" void ShadowMgr__RemoveLight(unsigned id, HwLight* light)
     ShadowMgr__ReleaseLightSlot(s, i);
     if (i < s->count - 1) {
         int next = i + 1;
+#if __GNUC__ >= 3
+        memmove(&s->lights[i], &s->lights[i + 1], (s->count - next) * sizeof(s->lights[0]));      // the two places overlap
+#else
         memcpy(&s->lights[i], &s->lights[i + 1], (s->count - next) * sizeof(s->lights[0]));
+#endif
     }
     s->count--;
 }
@@ -288,7 +294,12 @@ extern "C" void ShadowMgr__RenderShadowTextures(Shadow* s)
         Gfx__Clear(kClear_Color, &clearColor, rect);
         Gfx__SetViewport(1, 1, width - 2, height - 2);   // the border stays white
         RenderState__Change(kRenderState_CullWinding, !(gDrawnInstance->flags & kInstanceMirrored));
+#if __GNUC__ >= 3
+        Model__DrawBatches(model, &s->instance->mtx, s->instance->colors[lod], s->instance->skeleton);
+        TexBind__CopyFramebuffer();
+#else
         CopyFramebuffer(DrawModelBatches(model, &s->instance->mtx, s->instance->colors[lod], s->instance->skeleton));
+#endif
     }
     gShadowMgr.drawn = 1;
     gShadowMgr.drawing = 0;

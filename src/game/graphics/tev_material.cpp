@@ -336,7 +336,7 @@ static inline int ListUsed() { return __GDCurrentDL->ptr - __GDCurrentDL->start;
 static inline int BeginList(char** list)
 {
     char* at = __GDCurrentDL->ptr;
-    int start = (AddrBits)__GDCurrentDL->start;
+    AddrBits start = (AddrBits)__GDCurrentDL->start;
     *list = at;
     start = (AddrBits)at - start;
     return start;

@@ -530,7 +530,12 @@ extern "C" void EffectHandle__UpdateProfilerBars()
         if (!(load >= 0.005f)) load = 0.005f;
         if (!(load <= 1.0f)) load = 1.0f;
         Vec3f* pos;
+#if __GNUC__ >= 3
+        // No quad was free for this bar. The console then moves the bar before it.
+        if (!EffectHandle__GetInfo(gScreenQuads.profilerBars[i], 0, &pos, 0, 0)) continue;
+#else
         EffectHandle__GetInfo(gScreenQuads.profilerBars[i], 0, &pos, 0, 0);
+#endif
         float right = load * 0.8f + 0.13f;
         pos[1].x = right;
         pos[2].x = right;
