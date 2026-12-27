@@ -135,7 +135,7 @@ void Tour(int reading)
     case 9: CAvatar__SetUpdraft(tak, 1.0f, 0.5f, 6.0f, &tak->CActor::pos); break;
     case 10: CAvatar__SetUpdraft(tak, -1.0f, 0.0f, 0.0f, &tak->CActor::pos); break;
     case 11: AvatarInventory__AddItem(inv, AVATAR_ITEM_MANA_MANIA, 0, 3.0f); break;
-    case 12: CAvatar__Say(tak, (char*)"hit_grunt", 1.0f); PlayIdleVoiceOver(tak); break;
+    case 12: CAvatar__Say(tak, (char*)"hit_grunt", 1.0f); PlayIdleVoiceOver(tak, 0); break;
     case 13: tak->HandleEvent(EVENT_TO_AVATARS | 0x57, 0, 0); break;
     case 14: AvatarInventory__TurnWheel(inv, 1); tak->boardMode.board.adrenaline = 1.0f; break;
     case 15: if (Next() % 3 == 0) CAvatar__Kill(tak, 1); else AvatarModeRoam__DrawDebug(roam); break;
