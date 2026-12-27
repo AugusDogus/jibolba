@@ -40,6 +40,9 @@ static inline int IsTurning(CMover* mover)
 
 MoverNavigator::MoverNavigator(CMover* mover)
 {
+#if __GNUC__ >= 3
+    memset(this, 0, sizeof(MoverNavigator));    // Mover__IsPathClear and Mover__CheckForCliff use it before MoverNavigator__InitToPoint has run
+#endif
     owner = mover;
     target = 0;
     targetPoint = 0;

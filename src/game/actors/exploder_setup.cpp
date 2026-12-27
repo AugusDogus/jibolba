@@ -175,6 +175,13 @@ CExploder::CExploder() : CMover(*kClass_Exploder)
     hitsLeft = 0;
     respawnLeft = 0.0f;
     respawn = 0;
+#if __GNUC__ >= 3
+    // The console leaves these as the memory was, and the defaults of the types do not set them: a barrel shows its effect once or for each piece.
+    useAsPieceEffect = 0;
+    specialAttacks = 0;
+    specialAttackType = -1;
+    spawnFloaters = 0;
+#endif
 }
 
 CExploder::~CExploder()

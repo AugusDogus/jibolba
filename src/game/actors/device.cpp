@@ -76,7 +76,11 @@ int CDevice::Setup()
     switch (kind) {
     case DEVICE_ANIMAL_TOTEM: {
         S32 totemIds[4] = { 9, 10, 11, 12 };
+#if __GNUC__ >= 3
+        id = number < 4 ? totemIds[number] : 0;     // without settings the number is 0x7FFFFFFF; the console then reads what lies in front of the list
+#else
         id = totemIds[number];
+#endif
         extraInfo = Attr__ReadInt(&gAttrReader, "device_extraInfo", "extraInfo");
         enemiesLeft = 0;
         int level = gWorld->setup->level;

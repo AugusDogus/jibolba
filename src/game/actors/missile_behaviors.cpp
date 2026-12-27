@@ -395,13 +395,20 @@ extern "C" void CMissile__ThinkHoming(CMissile* self, F32*)
     if (self->startTime + 0.3f > gTime.time) return;
     if (!self->target) {
         if ((CActor*)ts_GetVarInt(self->owner->ts, TS_THREAD_AI, "controlActor") == gWorld->GetPlayer(0)) {
+#if __GNUC__ >= 3
+            CActor* found[64];
+#else
             CActor* found[2];   // not checked: a third one would be written behind it
+#endif
             int n = 0;
             for (ActorListNode* node = gActorMgr->nonProtagonists.head; node; node = gActorMgr->nonProtagonists.Next(node)) {
                 CActor* actor = node->actor;
                 if (IsType(actor, kClass_Fighter) &&
                     (((CFighter*)actor)->actorType == ACTOR_PINZ || ((CFighter*)actor)->actorType == ACTOR_NEEDLZ))
                     found[n++] = actor;
+#if __GNUC__ >= 3
+                if (n == 64) break;
+#endif
             }
             if (n > 0) self->target = found[Random__IntBelow(n)];
             else self->target = gWorld->GetPlayer(1);

@@ -37,7 +37,12 @@ struct MoverRecord {
 HOST_SIZE_CHECK(MoverRecord, 0x74);
 
 static inline void SetXYZ(Vec3f& v, float x, float y, float z) { v.SetX(x); v.SetY(y); v.SetZ(z); }
+#if __GNUC__ >= 3
+static inline float SquaredLength(const Vec3f& v) { Vec3f s = v * v; return s.X() + s.Y() + s.Z(); }
+#else
+// The product is gone when it is read. g++ 2.95 leaves it on the stack; other compilers may not.
 static inline float SquaredLength(const Vec3f& v) { const Vec3f& s = (v * v).Ref(); return s.X() + s.Y() + s.Z(); }
+#endif
 static inline int NormalizeXYZ(Vec3f& v)
 {
     float l = sqrtf(SquaredLength(v));
