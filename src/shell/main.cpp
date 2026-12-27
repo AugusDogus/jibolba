@@ -12,6 +12,7 @@
 #include "game/functions.h"
 #include "game/game_mgr.h"
 #include "game/world.h"
+#include "data/chunk_converter.h"
 #include "pace.h"
 #include "probe/unit_order.h"
 #include "sdk/ai.h"
@@ -64,6 +65,18 @@ void CloseAll()
 {
     CloseAll();
     app::End(0);
+}
+
+// The data of a level is damaged: the message is one for the player (src/data/chunk_converter.cpp).
+std::string sDamage;
+void OnDamage(const char* message)
+{
+    sDamage = message;
+    Threads__OnHostStack([] {
+        CloseAll();
+        app::Tell(sDamage);
+        app::End(1);
+    });
 }
 
 void OnRetrace()
@@ -121,6 +134,7 @@ int main(int argc, char** argv)
     settings.full_screen = app::PlayerSettings().IsOn("fullscreen");
     settings.folder = app::Folders().cache.c_str();
     Disc__HideMovies();
+    gChunkFault = OnDamage;
     if (!window::Open(settings)) {
         app::Tell("The game cannot start: no graphics card was found that it can use (Vulkan, Metal or Direct3D 12). A newer graphics driver may help.");
         app::End(1);
