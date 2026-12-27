@@ -9,7 +9,8 @@ void (*gScriptTrace)(ts_Actor* ts, int thread, int import);     // for the tests
 // Converts a slot that holds an integer.
 static inline void ToFloat(F32* slot) { *slot = (float)*(S32*)slot; }
 
-// Quotient and remainder as the console's divw leaves them: it does not stop at a divisor of 0, where other processors do.
+// Quotient and remainder of a script. The console does not stop at a divisor of 0, where x86 does. Its manual leaves the result open:
+// 0, or -1 for a negative number, is an assumption, not measured on a console.
 #if __GNUC__ >= 3
 static inline S32 Quotient(S32 a, S32 b) { return b == 0 || (b == -1 && a == (S32)0x80000000) ? (a < 0 ? -1 : 0) : a / b; }
 static inline S32 Remainder(S32 a, S32 b) { return a - Quotient(a, b) * b; }
