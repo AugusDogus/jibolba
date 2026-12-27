@@ -79,6 +79,12 @@ int ParticleMgr__Initialize(int particleCount, int emitterCount, int requestCoun
     for (i = 0; i < gParticleSystem.emitterCount; i++, emitter++) {
         emitter->flags = 0;
         emitter->id = 0;
+#if __GNUC__ >= 3
+        // Emitter__Update takes the distance of an emitter on a particle from pos before it sets it, and asks for inheritScale even without a
+        // velocity. The console's heap holds zeros when the game starts: so do all unused emitters of the reference. Used ones keep old values.
+        emitter->pos.Set(0.0f, 0.0f, 0.0f);
+        emitter->inheritScale = 0.0f;
+#endif
     }
     gParticleSystem.enabled = 1;
     gParticleSystem.suspended = 0;

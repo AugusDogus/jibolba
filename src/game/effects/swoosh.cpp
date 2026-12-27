@@ -552,6 +552,10 @@ extern "C" SwooshStreak* SwooshStreak__Create(SwooshDef* def, int library, float
     s->current = 0;
     int i;
     for (i = 0; i < n; i++) s->points[i].alpha = 1.0f;
+#if __GNUC__ >= 3
+    // The update takes the distance to the camera from the first point, which the caller may set only later. Without points nothing is drawn.
+    for (i = 0; i < n; i++) s->points[i].pos.Set(0.0f, 0.0f, 0.0f);
+#endif
     s->vertices = new WaterVertices;
     s->model = new ProcModel;
     U32 texCoordSizes[8] = { 0 };

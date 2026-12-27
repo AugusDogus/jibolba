@@ -70,4 +70,7 @@ CAvatar::CAvatar(AvatarInventory* items)
     useEvent = 0;
     CAvatar__ResetDoorTimer(this);
     magnetTime = 0.0f;
+#if __GNUC__ >= 3
+    nearbyKinds = 0;        // asked when the first mode begins, before CAvatar__UpdateNearby. The list `nearby` is still empty then
+#endif
 }

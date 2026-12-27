@@ -29,6 +29,9 @@ AvatarWeapons::AvatarWeapons(CAvatar* a) : inventory(0), hitActors(8)
     avatar = a;
     shotDirection.Zero();
     scale = 1.0f;
+#if __GNUC__ >= 3
+    hasTarget = 0;          // passed on in every frame; a weapon only looks at the target of a launch, which sets it
+#endif
     AvatarRegisterScriptMethod(avatar, onNewWeapon.Set(this, &AvatarWeapons::NewWeapon), "NewWeapon", 0);
     AvatarRegisterScriptMethod(avatar, onWeaponHide.Set(this, &AvatarWeapons::WeaponHide), "WeaponHide", 0);
     AvatarRegisterScriptMethod(avatar, onWeaponShow.Set(this, &AvatarWeapons::WeaponShow), "WeaponShow", 0);

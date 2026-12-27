@@ -287,6 +287,9 @@ CutscenePlayer::CutscenePlayer()
     uberFile = 0;
     fileData = 0;
     script = 0;
+#if __GNUC__ >= 3
+    scriptEnd = 0;          // nothing else sets it. It is copied into the commands, which never read it
+#endif
     databases[0] = 0;
     databases[1] = 0;
     databases[2] = 0;

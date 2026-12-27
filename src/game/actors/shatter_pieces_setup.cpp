@@ -15,6 +15,9 @@ CShatterPieces::CShatterPieces(ModelRef* model, const Vec3f& position, const Mtx
     selectShape = 0;
     category |= kLayer01000000;
     includeMask = kLayerWorld;
+#if __GNUC__ >= 3
+    scale.Set(1.0f, 1.0f, 1.0f);        // Place scales the matrix with it already. CreateInstance makes the matrix again
+#endif
     CActor__Place(this, &position, &rotation);
     vel = velocity;
     angVel = spin;

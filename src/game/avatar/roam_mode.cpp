@@ -146,6 +146,11 @@ AvatarModeRoam::AvatarModeRoam(CAvatar* avatar)
     groundNormal.Set(0.0f, 0.0f, 0.0f);
     smoothVerticalSpeed = 0.0f;
     doubleJumping = 0;
+    onGround = 0;           // a jump out of another mode, before this one has begun, asks for it and for doubleJumping
+    forwardSpeed = 0.0f;    // goes to the scripts as the speed of the step before the first
+    // Init looks the toes up only where the avatar walks, but scripts of the mini games measure them too. The reference has 0 in ST1RR2.
+    toesLeftBone = 0;
+    toesRightBone = 0;
 #endif
     ground = 0;
     sampleDirections = 0;

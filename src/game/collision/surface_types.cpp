@@ -441,6 +441,9 @@ SurfaceMap::SurfaceMap()
     newestPart = -1;
     last = -1;
     ordered = 1;
+#if __GNUC__ >= 3
+    currentPart = 0;        // as in the reference. No part is in the table yet, so any number gives defaultSurface
+#endif
     for (int i = 0; i < 64; i++) table[i] = -1;
 }
 

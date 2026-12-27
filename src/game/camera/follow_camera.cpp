@@ -233,6 +233,11 @@ FollowCamera::FollowCamera() : box(&boxRot, &boxCentre, 0)
     freeAngles.Zero();
     noCollide = -1;
     memset(gFollowCrumbs, 0, sizeof(gFollowCrumbs));
+#if __GNUC__ >= 3
+    // Compared with the first breadcrumb of a detour. The reference has old memory in crumb, which is no index, and 0 in crumbRaw.
+    crumb = -1;
+    crumbRaw.Zero();
+#endif
     boxRot.SetIdentity();
     boxHalf.Set(0.5f, 0.5f, 0.5f);
     bounds->lo = -boxHalf;

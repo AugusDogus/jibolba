@@ -14,6 +14,10 @@ PauseMenu::PauseMenu() {
     repeatRight = 0.0f;
     repeatLeft = 0.0f;
     inputLock = -1;
+#if __GNUC__ >= 3
+    // DinkyTemple::Update skips its first frame if this is set. The console has old memory there: 1 when a message was answered before.
+    messageAnswered = 0;
+#endif
 }
 
 PauseMenu::~PauseMenu() {

@@ -28,6 +28,11 @@ void MatrixStack__InitAll()
     }
     gMatrixStacks[kMatrixStack_Projection].projectionType = gMatrixStacks[kMatrixStack_Projection].projectionTypes =
         (S32*)MemAlloc(kMatrixStackSizes[kMatrixStack_Projection] * sizeof(S32), 8);
+#if __GNUC__ >= 3
+    // Uploaded before anything is loaded: Pop goes back to the first matrix and type. The console's heap holds zeros when the game starts.
+    memset(gMatrixStacks[0].base, 0, total * sizeof(Mtx44));
+    memset(gMatrixStacks[kMatrixStack_Projection].projectionTypes, 0, kMatrixStackSizes[kMatrixStack_Projection] * sizeof(S32));
+#endif
 }
 
 // Called by Gfx__Initialize; does nothing.

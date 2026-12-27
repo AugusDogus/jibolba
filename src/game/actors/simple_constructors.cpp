@@ -18,6 +18,13 @@ S32 gIgnoredActorEvents = 0;
 S32 gEventNumberMask = 0;
 }
 
+// AdjustInstanceMatrix asks for both before Setup. On the console they hold old memory, and then the scale is 1 and the offset 0.
+#if __GNUC__ >= 3
+#define CLEAR_MATRIX_CHANGES scaled = 0; shifted = 0;
+#else
+#define CLEAR_MATRIX_CHANGES
+#endif
+
 CSimple::CSimple() : CProtagonist(*kClass_Simple)
 {
     collisionLayers.Clear();
@@ -49,6 +56,7 @@ CSimple::CSimple() : CProtagonist(*kClass_Simple)
     phaseEnabled[2] = 1;
     visibilitySet = -2;
     alwaysOnStage = 0;
+    CLEAR_MATRIX_CHANGES
 }
 
 CSimple::CSimple(const TypeId& id) : CProtagonist(id)
@@ -82,4 +90,5 @@ CSimple::CSimple(const TypeId& id) : CProtagonist(id)
     phaseEnabled[2] = 1;
     visibilitySet = -2;
     alwaysOnStage = 0;
+    CLEAR_MATRIX_CHANGES
 }

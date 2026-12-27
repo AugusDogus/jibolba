@@ -12,6 +12,11 @@ AnimPose* AnimPose__Create(Skeleton* skeleton) {
     AnimPose* pose = (AnimPose*)MemAlloc(sizeof(AnimPose), 8);
     AnimPoseChannel* channels = (AnimPoseChannel*)MemAlloc(skeleton->groupCount * sizeof(AnimPoseChannel), 8);
     pose->channels = channels;
+#if __GNUC__ >= 3
+    // Apply also advances the state of a channel without a player, which nobody has set. Nothing follows from what it holds: the movements
+    // without a player only look at kAnimFirst, which Apply sets or clears before, and a player replaces the whole state.
+    for (unsigned i = 0; i < skeleton->groupCount; i++) memset(&channels[i].state, 0, sizeof(AnimPlayer));
+#endif
     pose->skeleton = skeleton;
     pose->channelCount = skeleton->groupCount;
     AnimPose__ResetAllChannels(pose);

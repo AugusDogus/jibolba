@@ -9,6 +9,14 @@
 
 #define NO_GROUND (-100000.0f)
 
+// PostSetup leaves the height unset for a mover that it finds on the ground, and the first PostUpdate asks whether the ground still has that
+// height. Old memory of the console is no such number, and this is none either; 0 would be the height of some floors.
+#if __GNUC__ >= 3
+#define CLEAR_GROUND groundY = NO_GROUND;
+#else
+#define CLEAR_GROUND
+#endif
+
 CMover::CMover() : CFloater(kClass_Mover[0]), defaultGravity(-9.8f), avoidedSurfaces(8) {
     riderBone = 0;
     rider = 0;
@@ -19,6 +27,7 @@ CMover::CMover() : CFloater(kClass_Mover[0]), defaultGravity(-9.8f), avoidedSurf
     navigator = 0;
     pushHint = 0;
     limitBallisticRange = 0;
+    CLEAR_GROUND
 }
 
 CMover::CMover(const TypeId& id) : CFloater(id), defaultGravity(-9.8f), avoidedSurfaces(8) {
@@ -31,6 +40,7 @@ CMover::CMover(const TypeId& id) : CFloater(id), defaultGravity(-9.8f), avoidedS
     navigator = 0;
     pushHint = 0;
     limitBallisticRange = 0;
+    CLEAR_GROUND
 }
 
 CMover::~CMover() {

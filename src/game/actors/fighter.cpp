@@ -30,11 +30,19 @@ static inline Weapon* SelectedWeapon(CFighter* self) { return (Weapon*)WeaponInv
 static inline U32 NumSlots() { return kWeaponNone; }
 static inline Weapon* WeaponInSlot(CFighter* self, U32 i) { return i >= kWeaponNone ? (Weapon*)0 : (Weapon*)self->weapons.slots[i]; }
 
+// The values of a shot are passed on in every frame, but a weapon only looks at them when CFighter__FireWeapon has set them.
+#if __GNUC__ >= 3
+#define CLEAR_SHOT firePower = 0.0f; fireLob = 0;
+#else
+#define CLEAR_SHOT
+#endif
+
 CFighter::CFighter() : CMover(kClass_Fighter[0]), weapons(0), hitActors(8, 8)
 {
     maxPiranhas = 3;
     numPiranhas = 0;
     emitter = 0;
+    CLEAR_SHOT
 }
 
 CFighter::CFighter(const TypeId& id) : CMover(id), weapons(0), hitActors(8, 8)
@@ -42,6 +50,7 @@ CFighter::CFighter(const TypeId& id) : CMover(id), weapons(0), hitActors(8, 8)
     maxPiranhas = 3;
     numPiranhas = 0;
     emitter = 0;
+    CLEAR_SHOT
 }
 
 // Its missiles that are still in flight are removed.

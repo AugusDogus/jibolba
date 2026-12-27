@@ -26,6 +26,9 @@ extern "C" SaveGame* SaveGame__ctor(SaveGame* self)
     self->slot = 0;
     self->record = 0;
     self->unpacked = 0;
+#if __GNUC__ >= 3
+    self->packed = 0;       // SaveGame__FreeUnpacked asks whether it is 0 only to set it to 0
+#endif
     self->unk_24 = 0;
     self->fileName = 0;
     self->numFileNames = 0;

@@ -90,6 +90,13 @@ AvatarModeRope::AvatarModeRope(CAvatar* avatar) : AvatarMode(avatar), state(avat
     launchSpeed = 4.0f;
     retrieved = 0;
     heading = 0.0f;
+#if __GNUC__ >= 3
+    // Read before the first rope; the console has old memory there. In its dumps swingState is not a RopeSwing (but for the first level after
+    // the start), so the first rope creaks. retrieveState counts down to nothing, as `retrieved` is 0. No segment has the number 0.
+    swingState = -1;
+    shownSegment = 0;
+    retrieveState = 0;
+#endif
     AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_RopeLaunch), "RopeLaunch", this, 0);
     AvatarRegisterScriptFunction(this->avatar, PORT_NATIVE(ScriptThunk_RopeSwingState), "RopeSwingState", this, 0);
 }

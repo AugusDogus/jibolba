@@ -13,6 +13,11 @@ AvatarRoamState::AvatarRoamState(CAvatar* avatar, AvatarModeRoam* mode)
     : AvatarState(avatar), mode(mode), onStick(this, &AvatarRoamState::OnStick)
 {
     unk_10C = 0.0f;
+#if __GNUC__ >= 3
+    // A state that takes over from another one gets the stick once before the end of a step sets this. The console has old memory there: if
+    // that is not 0, the avatar keeps fixedSpeed, old memory as well, for this one frame.
+    speedFixed = 0;
+#endif
 }
 
 void AvatarRoamState::Begin()
