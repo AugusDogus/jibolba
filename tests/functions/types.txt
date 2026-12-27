@@ -81,6 +81,7 @@ AvatarModeZipline
 AvatarZiplineState
 AvatarRoamForm
 AvatarAirTuning
+AvatarGoal
 AvatarRoamStandard
 AvatarRoamSheep
 AvatarRoamBoomDust
