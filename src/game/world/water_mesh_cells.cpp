@@ -78,7 +78,7 @@ inline void WaterMesh::GetTurbulenceCoord(WaterCell* cell, WaterMeshLayer* layer
 // Not in the game, see WaterMesh::Dropped1: perhaps the simple form of AddImpulseBilinear.
 inline void WaterMesh::Dropped4(const Vec3f* pos, float power)
 {
-    SetCellImpulse((int)(pos->x * invDx), (int)(pos->y * invDy), Clamp(power, 0.0f, 1.0f));
+    SetCellImpulse(ToS32(pos->x * invDx), ToS32(pos->y * invDy), Clamp(power, 0.0f, 1.0f));
 }
 
 // Pushes the four cells around a point of the mesh.
@@ -108,8 +108,8 @@ inline void WaterMesh::SplitGridCoord(S32* cell, S32* nextCell, F32* fraction, f
     float t = pos * cellsPerUnit;
     float whole = floorf(t);
     float one = 1.0f;
-    *cell = (int)whole;
-    *nextCell = (int)floorf(t + one);
+    *cell = ToS32(whole);
+    *nextCell = ToS32(floorf(t + one));
     *fraction = t - (float)*cell;
 }
 

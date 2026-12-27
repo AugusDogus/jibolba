@@ -202,7 +202,7 @@ int CutsceneCommand__UpdateActor(CutsceneCommand* self, float t)
     if (IsType(self->actor, kClass_Simple)) CSimple__SetAlpha((CSimple*)self->actor, self->alpha);
     if (IsType(self->actor, kClass_Avatar)) ((CAvatar*)self->actor)->yaw = Yaw(self->actor->ts->mtx.Fwd());
     if ((self->flags & (kCommandFlag_Animated | kCommandFlag_AnimationLoops)) == kCommandFlag_Animated) {
-        S16 frame = (S16)((t - self->animationStart) * 30.0f);
+        S16 frame = (S16)ToS32((t - self->animationStart) * 30.0f);
         if (frame < 0) frame = 0;
         if (frame > (U16)self->lastFrame) frame = self->lastFrame;
         AnimPlayer__SetFrame(&self->actor->ts->players[0], (U16)frame);

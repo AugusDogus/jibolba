@@ -225,8 +225,8 @@ int WaterPathMesh::CastSegment(const Segment* seg, void* result, Vec3f* flow)
     float endB = sidePathB->GetNearestDistance(high) * invLengthB;
     float start = Min(startA, startB);
     float end = Max(endA, endB);
-    int firstY = (int)((float)(yPoints - 1) * start);
-    int lastY = (int)((float)(yPoints - 1) * end);
+    int firstY = ToS32((float)(yPoints - 1) * start);
+    int lastY = ToS32((float)(yPoints - 1) * end);
     firstY = Max(0, firstY);
     lastY = Min(yPoints - 2, lastY);
     hit->mesh = 0;

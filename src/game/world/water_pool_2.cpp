@@ -27,7 +27,7 @@ void WaterPoolSurface__SplatPhysicsHeight(WaterPoolSurface* self, const Vec3f* p
     float cells = (float)self->grid.cells;
     float x = pos->x * cells;
     float z = pos->z * cells;
-    int x0 = (int)x, z0 = (int)z;
+    int x0 = ToS32(x), z0 = ToS32(z);
     int x1 = x0 + 1, z1 = z0 + 1;
     float fx = x - (float)x0;
     float fz = z - (float)z0;
@@ -42,7 +42,7 @@ void WaterPoolSurface__SplatPhysicsHeight(WaterPoolSurface* self, const Vec3f* p
 // Sets the point of the physics grid that is nearest to a place in cells.
 void WaterPoolSurface__Dropped13(WaterPoolSurface* self, float x, float z, float height)
 {
-    WaterPoolSurface__SetGridHeight(self, (int)(x + 0.5f), (int)(z + 0.5f), height);
+    WaterPoolSurface__SetGridHeight(self, ToS32(x + 0.5f), ToS32(z + 0.5f), height);
 }
 
 // Sets a point of the physics grid. The points on the edge do not move.
@@ -114,7 +114,7 @@ template <class T> void WaterPoolMap__Dropped(WaterPoolMap<T>* map, float u, flo
 {
     float x = u * (float)map->cells;
     float y = v * (float)map->cells;
-    int x0 = (int)x, y0 = (int)y;
+    int x0 = ToS32(x), y0 = ToS32(y);
     x -= (float)x0;
     y -= (float)y0;
     T* row = map->data + x0 + y0 * map->width;

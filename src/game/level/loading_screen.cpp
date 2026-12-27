@@ -674,8 +674,8 @@ void LoadingScreen__DrawFrame() {
             gLoadingNormalAnimation = normal;
         }
         gLoadingSlowMotion = slow;
-        S16 ticks = (S16)(dt * 300.0f + 0.5f);
-        if (slow) ticks = (S16)(dt * 75.0f + 0.5f);
+        S16 ticks = (S16)ToS32(dt * 300.0f + 0.5f);
+        if (slow) ticks = (S16)ToS32(dt * 75.0f + 0.5f);
         AnimMixer__Update(gLoadingTak.mixer, ticks, 1);
 
         // The ball lights him, and a second light comes from the opposite side.

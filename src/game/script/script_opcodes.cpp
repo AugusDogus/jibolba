@@ -47,9 +47,9 @@ void AnimScript__StartAnimation(ts_Actor* ts, int animation, int frame, unsigned
     player->next = (Animation*)AnimationTable__GetById(ts->animations, animation);
     if (frame == TS_FRAME_KEEP_POSITION) {
         float position = (float)(unsigned)player->frame / (float)(unsigned)Animation__GetLength(player->current);
-        frame = (int)((float)(unsigned)Animation__GetFrameCount(player->next) * position);
+        frame = ToS32((float)(unsigned)Animation__GetFrameCount(player->next) * position);
     }
-    player->frame = (int)((float)frame * 10.000001f);
+    player->frame = ToS32((float)frame * 10.000001f);
     if (frame == TS_FRAME_LAST) player->frame = (unsigned)Animation__GetLength(player->next) - 1;
     if (flags & TS_START_NO_BLEND_IF_SAME) {
         if (player->current == player->next) flags |= TS_START_NO_BLEND;
@@ -117,7 +117,7 @@ int AnimScript__OpWaitFrames(ts_Actor* ts, int thread, S32** pc) {
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
     unsigned frames = t->PopInt();
-    ts->threads[thread]->ticksLeft = (int)((float)frames * 10.000001f);
+    ts->threads[thread]->ticksLeft = ToS32((float)frames * 10.000001f);
     return 1;
 }
 

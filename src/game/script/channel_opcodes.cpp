@@ -10,7 +10,7 @@ int AnimScript__OpWaitSeconds(ts_Actor* ts, int thread, S32** pc)
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
     float ticks = t->PopFloat() * kScriptTicksPerSecond + 0.5f;
-    ts->threads[thread]->ticksLeft = (int)ticks;
+    ts->threads[thread]->ticksLeft = ToS32(ticks);
     return 1;
 }
 
@@ -61,7 +61,7 @@ int AnimScript__OpTestAnimFrameOnChannel(ts_Actor* ts, int thread, S32** pc)
     SkipDebugWord(t, pc);
     int channel = t->PopInt();
     unsigned frame = t->PopInt();
-    ts->threads[thread]->condition = (unsigned)((float)ts->players[channel].frame * 0.1f) >= frame;
+    ts->threads[thread]->condition = ToU32((float)ts->players[channel].frame * 0.1f) >= frame;
     return 0;
 }
 

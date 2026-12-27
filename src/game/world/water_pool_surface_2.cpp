@@ -112,7 +112,7 @@ int WaterPoolSurface__Dropped8(int x, int y, int size)
     float edge = 1.0f;
     edge -= (u * u + v * v) * 0.707f;
     if (edge < 0.0f) edge = 0.0f;
-    return (int)(edge * 64.0f + 0.5f);
+    return ToS32(edge * 64.0f + 0.5f);
 }
 
 // Not in the game, see above, like the next two: perhaps where a segment crosses the height of the water at rest.
@@ -170,7 +170,7 @@ void WaterPoolSurface__CastSegmentTriangle(const Segment* seg, const Vec3f* a, c
 static inline void ClampCell(int& i, float count)
 {
     if (i < 0) i = 0;
-    else if ((float)i >= count) i = (int)(count - 1.0f);
+    else if ((float)i >= count) i = ToS32(count - 1.0f);
 }
 static inline void Swap(int& a, int& b) { int t = a; a = b; b = t; }
 static inline void SetOnWater(WaterPoolSurface* self, Vec3f& p, float x, float z) { p.Set(x, WaterPoolSurface__GetHeight(self, x, z), z); }
@@ -185,10 +185,10 @@ int WaterPoolSurface__CastLocalSegment(WaterPoolSurface* self, const Segment* se
     float count = (float)(1 << (self->maxDepth + 1));
     F32 best = 1.0f;
     float size = 1.0f / count;
-    int x0 = (int)(seg->a.x * count);
-    int z0 = (int)(seg->a.z * count);
-    int x1 = (int)(seg->b.x * count);
-    int z1 = (int)(seg->b.z * count);
+    int x0 = ToS32(seg->a.x * count);
+    int z0 = ToS32(seg->a.z * count);
+    int x1 = ToS32(seg->b.x * count);
+    int z1 = ToS32(seg->b.z * count);
     ClampCell(x0, count);
     ClampCell(z0, count);
     ClampCell(x1, count);

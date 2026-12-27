@@ -286,7 +286,7 @@ int AnimScript__OpTestAnimFrameReached(ts_Actor* ts, int thread, S32** pc) {
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
     unsigned frame = t->PopInt();
-    ts->threads[thread]->condition = (unsigned)((unsigned)ts->players[0].frame * 0.1f) >= frame;
+    ts->threads[thread]->condition = ToU32((unsigned)ts->players[0].frame * 0.1f) >= frame;
     return 0;
 }
 
