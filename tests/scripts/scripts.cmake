@@ -24,7 +24,7 @@ target_compile_definitions(game_units_logged PRIVATE ${definitions})
 target_compile_options(game_units_logged PRIVATE ${options})
 
 # Linked like level_run, but for the units and for the threads.
-add_executable(script_run EXCLUDE_FROM_ALL tests/scripts/script_run.cpp tests/scripts/script_log.cpp tests/scripts/silent_voices.cpp
+add_executable(script_run EXCLUDE_FROM_ALL tests/scripts/script_run.cpp tests/scripts/script_log.cpp tests/scripts/silent_voices.cpp tests/scripts/call_counts.cpp
   ${SCRIPT_HOOKS}/sdk/os_thread.cpp "$<FILTER:$<TARGET_OBJECTS:port>,EXCLUDE,os_thread>")
 foreach(property INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
   get_target_property(value port ${property})

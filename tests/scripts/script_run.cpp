@@ -1,7 +1,8 @@
 // Plays a tape of the reference without a window and writes what the scripts of the game did, for a comparison with the reference (compare.py).
-//   script_run IMAGE REFERENCE TAPE OUT [--level] [--last RETRACE]
+//   script_run IMAGE REFERENCE TAPE OUT [--level] [--last RETRACE] [--count RETRACE]
 // REFERENCE is the folder of the reference ($REF of reference/README.md); OUT has to be there and gets script.tsv, state.tsv and events.tsv.
 // Without --level the game's own main runs from the first retrace on, with the warp of the reference.
+// --count writes how often each function was called in that retrace (counts.sh).
 // --level starts the last level of the tape directly. What the time before it has left behind is taken from the reference's memory images, twice: when
 // the archive of the level is in the memory, and at its first picture. It finds faults of a level even if the way to it is still different.
 #include "game/functions.h"
@@ -13,6 +14,7 @@
 #include "game/world.h"
 #include "libc/rand.h"
 #include "probe/unit_order.h"
+#include "call_counts.h"
 #include "script_log.h"
 #include "silent_voices.h"
 #include "sdk/dvd.h"
@@ -31,7 +33,7 @@
 extern "C" { extern S32 gSkipTitle; extern volatile U32 gRetracesThisFrame; int Game__Main(int argc, char** argv); }
 
 namespace {
-std::string sReference, sTape, sLevel;
+std::string sReference, sTape, sLevel, sOut;
 std::map<std::string, U32> sSymbols;
 InputTape sPads;
 long long sLast, sWarp = -1, sArchive;
@@ -113,6 +115,7 @@ void OnEvent(const std::string& what, const std::string& argument)
 [[noreturn]] void End()
 {
     ScriptLog__Stop();
+    if (gCountedRetrace >= 0 && !CallCounts__Write((sOut + "/calls").c_str())) Fail(sOut + "/calls cannot be written");
     NullFunctions__Report();
     printf("finished at retrace %lld\n", gRetraces);
     _exit(0);       // the game never destroys its global objects
@@ -153,15 +156,17 @@ void RunLevel()
 int main(int argc, char** argv)
 {
     UnitOrder__Check();
-    if (argc < 5) Fail("usage: script_run IMAGE REFERENCE TAPE OUT [--level] [--last RETRACE]");
+    if (argc < 5) Fail("usage: script_run IMAGE REFERENCE TAPE OUT [--level] [--last RETRACE] [--count RETRACE]");
     setvbuf(stdout, 0, _IONBF, 0);
     sReference = argv[2];
     sTape = argv[3];
+    sOut = argv[4];
     bool level = false;
     for (int i = 5; i < argc; i++) {
         std::string a = argv[i];
         if (a == "--level") level = true;
         else if (a == "--last" && i + 1 < argc) sLast = atoi(argv[++i]);
+        else if (a == "--count" && i + 1 < argc) gCountedRetrace = atoi(argv[++i]);
         else Fail("unknown option " + a);
     }
     std::string error = sPads.Load((sReference + "/tapes/" + sTape + ".t2rec").c_str());
@@ -169,9 +174,9 @@ int main(int argc, char** argv)
     if (!sLast && !sPads.records.empty()) sLast = sPads.records.back().retrace;
     Pad__Play(&sPads);
     Disc__Open(argv[1]);
-    ScriptLog__Start(argv[4]);
-    FILE* files = fopen((std::string(argv[4]) + "/files.tsv").c_str(), "w");
-    if (!files) Fail(std::string(argv[4]) + "/files.tsv cannot be written");
+    ScriptLog__Start(sOut);
+    FILE* files = fopen((sOut + "/files.tsv").c_str(), "w");
+    if (!files) Fail(sOut + "/files.tsv cannot be written");
     fputs(DISC_LOG_HEAD "\n", files);
     DiscLog__Open(files);
     Retrace__On(kRetraceTest, OnRetrace);
