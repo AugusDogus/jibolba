@@ -443,7 +443,7 @@ extern "C" void Bone__AddToGroups(Bone* bone, BoneGroup* groups)
 {
     unsigned id = bone->def->group;
     if (id <= 31) {
-        BoneGroup* group = (BoneGroup*)(id * sizeof(BoneGroup) + (long)groups);  // &groups[id] adds in the other order
+        BoneGroup* group = (BoneGroup*)(id * sizeof(BoneGroup) + (PointerBits)groups);  // &groups[id] adds in the other order
         Bone* last = group->first;
         if (!last) {
             group->first = bone;

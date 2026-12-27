@@ -9714,7 +9714,9 @@ int rand();
 void free(void*);
 char* strchr(const char*, int);
 #endif
+#ifndef _WIN32          // the C library of Windows has it, with a result
 void strlwr(char*);
+#endif
 #if __GNUC__ < 3
 int strncmp(const char*, const char*, unsigned);
 char* strrchr(const char*, int);
