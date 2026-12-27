@@ -369,7 +369,12 @@ public:
     void ComputeNoCollide();
 
     AvatarValueTable& Values() { return (AvatarValueTable&)isOnGround; }
+#if __GNUC__ >= 3
+    // From CAvatar__Kill to the next frame there is no mode. The console takes the word behind the array then and never uses it.
+    AvatarMode* CurrentMode() { return mode == AVATAR_MODE_NONE ? 0 : (AvatarMode*)modes[mode]; }
+#else
     AvatarMode* CurrentMode() { return modes[mode]; }
+#endif
 #ifdef UNIT_COPIES       // see game/unit.h
     // Retail has the constants of these members; its linker dropped the code, which is a guess here.
     static bool Dropped1(float f) { return __builtin_fabsf(f) >= 1e-7f; }

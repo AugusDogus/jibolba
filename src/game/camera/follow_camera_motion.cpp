@@ -14,13 +14,6 @@
 #include "game/world.h"
 #include "game/inline/helpers.h"
 
-#if __GNUC__ >= 3
-// From CAvatar__Kill to the next frame the avatar has no mode. The console takes the word behind the array then and never uses it.
-static inline AvatarMode* ModeOrNone(CAvatar* avatar) { return avatar->mode == AVATAR_MODE_NONE ? 0 : avatar->CurrentMode(); }
-#else
-#define ModeOrNone(avatar) (avatar)->CurrentMode()
-#endif
-
 // The heading in radians.
 extern "C" float FollowCamera__GetHeadingRadians(FollowCamera* self) { return Rad(self->heading); }
 
@@ -37,7 +30,7 @@ extern "C" void FollowCamera__ComputeFocus(FollowCamera* self, Vec3f* out, float
     centre = *self->target->GetPosition();
     vel = self->target->vel;
     Vec3f__ZeroSmallComponents(&vel);
-    AvatarMode* current = ModeOrNone(self->target);
+    AvatarMode* current = self->target->CurrentMode();
     int mode = self->target->mode;
     self->holding = 0;
     FollowCamera__CheckHolding(self, mode, (AvatarModeMount*)current, &self->holding);
@@ -349,7 +342,7 @@ extern "C" void Vec3f__ZeroSmallComponents(Vec3f* v)
 // Moves the camera towards the goal with its current speed, which grows up to maxSpeed; `goal` becomes the place it reaches in this step.
 extern "C" void FollowCamera__MoveToGoal(FollowCamera* self, Vec3f* goal, Vec3f*, float dt, float scale)
 {
-    AvatarMode* current = ModeOrNone(self->target);
+    AvatarMode* current = self->target->CurrentMode();
     int mode = self->target->mode;
     self->holding = 0;
     FollowCamera__CheckHolding(self, mode, (AvatarModeMount*)current, &self->holding);
@@ -362,7 +355,7 @@ extern "C" void FollowCamera__MoveToGoal(FollowCamera* self, Vec3f* goal, Vec3f*
     float dist = d.Length();
     int onTrampoline = 0;
     if (self->grounded && mode == AVATAR_MODE_ROAM) {
-        CSimple* ground = (CSimple*)(CActor*)((AvatarModeRoam*)ModeOrNone(self->target))->ground;
+        CSimple* ground = (CSimple*)(CActor*)((AvatarModeRoam*)self->target->CurrentMode())->ground;
         if (ground && IsType(ground, kClass_Simple)) onTrampoline = ground->actorType == ACTOR_TRAMPOLINE;
     }
     if (dist < Abs(self->farDistance) && speed < 0.5f
@@ -653,7 +646,7 @@ extern "C" int FollowCamera__IgnoresHit(FollowCamera* self, CActor* actor, RayHi
         }
     } else {
         CAvatar* target = self->target;
-        AvatarMode* current = ModeOrNone(target);
+        AvatarMode* current = target->CurrentMode();
         if (target->mode == AVATAR_MODE_MOUNT && AvatarModeMount__IsCatapult((AvatarModeMount*)current) != 0) return 1;
     }
     return 0;
