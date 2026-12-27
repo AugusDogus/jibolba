@@ -149,6 +149,9 @@ static inline void ReadInt(CutsceneCommand* self, S32& value)
 {
     int a = *self->scriptInts;
     self->scriptInts++;
+#if __GNUC__ >= 3
+    value = a;
+#else
     int b;
     U8* s = (U8*)&a;
     U8* d = (U8*)&b;
@@ -157,11 +160,15 @@ static inline void ReadInt(CutsceneCommand* self, S32& value)
     d[2] = s[1];
     d[3] = s[0];
     value = b;
+#endif
 }
 static inline void ReadFloat(CutsceneCommand* self, F32& value)
 {
     float a = *self->scriptFloats;
     self->scriptFloats++;
+#if __GNUC__ >= 3
+    value = a;
+#else
     float b;
     U8* s = (U8*)&a;
     U8* d = (U8*)&b;
@@ -170,6 +177,7 @@ static inline void ReadFloat(CutsceneCommand* self, F32& value)
     d[2] = s[1];
     d[3] = s[0];
     value = b;
+#endif
 }
 
 // Reads the next token and its value; a string is padded to 4 bytes. 0 for an unknown token.
@@ -592,7 +600,7 @@ extern "C" void CutscenePlayer__StartCameras(CutscenePlayer* self)
 static inline void SetCameraMode(CutscenePlayer* self, int type)
 {
     CCameraMgr* camera = (CCameraMgr*)(self->view * sizeof(CCameraMgr));      // &gCameraMgr[view] adds in another order
-    camera = (CCameraMgr*)((char*)camera + (int)(MemberBits)gCameraMgr);
+    camera = (CCameraMgr*)((char*)camera + (MemberBits)gCameraMgr);
     camera->SetMode(type);
 }
 

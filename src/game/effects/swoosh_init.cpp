@@ -3,7 +3,7 @@
 #include "game/effect.h"
 #include "game/pool.h"
 
-enum { kSwooshNext = 0x4 };         // offset of SwooshStreak::next
+#define kSwooshNext OFFSET_IN(SwooshStreak, next)
 
 SwooshMgr gSwooshMgr;
 

@@ -15,6 +15,10 @@ void OSEnableScheduler();
 }
 
 // The files are little-endian.
+#if __GNUC__ >= 3
+template <class T> static inline void SwapBytes(T&) {}      // done by port/chunk_converter.h
+#define SWAP_WORD(x)
+#else
 static inline char* Bytes(S16& v) { return (char*)&v; }
 static inline void SwapBytes(U16& x)
 {
@@ -61,6 +65,7 @@ static inline void SwapBytes(F32& x)
     x = r;
 }
 #define SWAP_WORD(x) SwapBytes(*(S32*)&(x))
+#endif
 // A stored pointer is the distance from its own address, less 1; 0 for none.
 #define RELOCATE(T, x) if (x) x = (T*)((int)(FileBits)PORT_ADDR(x) + (AddrBits)PORT_ADDR(&x) + 1)
 

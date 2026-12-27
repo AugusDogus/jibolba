@@ -5,7 +5,7 @@
 // Converts a slot that holds an integer.
 static inline void ToFloat(F32* slot) { *slot = (float)*(S32*)slot; }
 
-static inline void JumpTo(ts_Actor* ts, int thread, S32** pc, int offset) { *pc = (S32*)ts->CodeAddress(thread, offset); }
+static inline void JumpTo(ts_Actor* ts, int thread, S32** pc, int offset) { *pc = PORT_PTR(S32, ts->CodeAddress(thread, offset)); }
 static inline void PushReturn(ts_Thread* t, S32** pc)
 {
     t->callSp++;
@@ -453,8 +453,8 @@ int AnimScript__OpCallNative(ts_Actor* ts, int thread, S32** pc)
     S32* operand = *pc;
     int index = *operand;
     *pc = operand + 1;
-    ts_NativeFn native = (ts_NativeFn)t->natives[index];
-    if (native) native(ts, thread, t->nativeArgs[index]);
+    ts_NativeFn native = PORT_FN(ts_NativeFn, t->natives[index]);
+    if (native) native(ts, thread, (ArgValue)PORT_PTR(void, t->nativeArgs[index]));
     return 0;
 }
 
@@ -464,7 +464,7 @@ int AnimScript__OpCall(ts_Actor* ts, int thread, S32** pc)
     SkipDebugWord(t, pc);
     int target = t->PopInt();
     PushReturn(t, pc);
-    *pc = (S32*)((S32)(ScriptBits)PORT_ADDR(t->script->code) + target);
+    *pc = PORT_PTR(S32, (S32)(ScriptBits)PORT_ADDR(t->script->code) + target);
     return 0;
 }
 

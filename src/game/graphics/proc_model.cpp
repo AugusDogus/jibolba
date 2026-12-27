@@ -136,7 +136,7 @@ struct MatrixWords {
 };
 
 // The stride of the vertex arrays, as the hardware takes it. It is equal to arrayStride.
-static inline U8 GetStride(const VertexBuffer* v) { return ((const U8*)&v->arrayStride)[3]; }
+static inline U8 GetStride(const VertexBuffer* v) { return LOW_BYTE(v->arrayStride); }
 
 // Draws all strips once for each textured layer. texture is a matrix per layer. The indices of the strips count from firstVertex, always 0.
 // The original tests self->vertices only after it has used it.

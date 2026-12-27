@@ -81,15 +81,12 @@ struct Bone {
     union {
         U32 flags;                  // 0xDC
         struct {
-            U8 scale;               // 0xDC: in 1/32, 0 hides the bone
-            U8 state;               // 0xDD: the kBone bits
-            U8 id;                  // 0xDE
-            S8 moveScale;           // 0xDF: scales the movement of the animation, in 1/128; 0 for no scaling
+            // 0xDC scale: in 1/32, 0 hides the bone. 0xDD state: the kBone bits. 0xDF moveScale: scales the movement of the
+            // animation, in 1/128; 0 for no scaling
+            FOUR_BYTES(U8, scale, U8, state, U8, id, S8, moveScale)
         } b;
         struct {
-            U32 : 10;
-            U32 noRest : 1;         // kBoneNoRest
-            U32 : 21;
+            BITS3(U32 : 10, U32 noRest : 1, U32 : 21)       // kBoneNoRest
         } bits;
         U8 bytes[4];
     };
@@ -354,6 +351,12 @@ struct Instance {
     void UpdateBounds(float scale); // game/lodbounds.h
 };
 SIZE_CHECK(Instance, 0xB0);
+// The first word of an instance, whose low half are the flags.
+#if __GNUC__ >= 3
+#define INSTANCE_WORD(instance) ((instance)->flags)
+#else
+#define INSTANCE_WORD(instance) (*(U32*)(instance))
+#endif
 OFFSET_CHECK(Instance, box, 0x60);
 OFFSET_CHECK(Instance, model, 0x78);
 OFFSET_CHECK(Instance, alpha, 0x8C);
@@ -512,8 +515,7 @@ struct Attacher {
     union {
         U32 id;                     // 0 when free
         struct {
-            U16 index;              // in AttacherMgr::records
-            U16 serial;
+            HANDLE_HALVES(U16, index, serial)              // in AttacherMgr::records
         } idParts;
     };
     GP(Attacher) next;

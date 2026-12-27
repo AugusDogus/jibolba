@@ -1,3 +1,6 @@
+#if __GNUC__ >= 3
+// The PC has a heap of its own: src/port/heap.cpp.
+#else
 // The heaps behind MemAlloc, MemFree and the operators new and delete: up to four regions of memory, each with a list of
 // free blocks in address order. Block sizes are multiples of 4 and at least 0x3C.
 #include "game/functions.h"
@@ -674,3 +677,4 @@ inline unsigned MemBlock__GetAlignment(const MemBlock* block) {
     return 1u << (block->hdr >> 27);
 }
 }
+#endif

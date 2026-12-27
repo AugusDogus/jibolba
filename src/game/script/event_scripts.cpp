@@ -106,8 +106,8 @@ void TriggerEventData(ts_Actor* ts, int thread) {
         DebugPrintf("%s (%08x) sends event %08x (%d) to everybody", ts->actorInfo.name, ts, event, event & 0xFFFF);
         DebugPrintf(", pData = %08x (unknown type)", data);
     }
-    CEventDispatcher__Send(&gEvents, event, (void*)data, ts->actorInfo.actor, 0);
-    if (owned && data) delete[] (char*)data;
+    CEventDispatcher__Send(&gEvents, event, PORT_PTR(void, data), ts->actorInfo.actor, 0);
+    if (owned && data) delete[] PORT_PTR(char, data);
 }
 
 // Sends an event with any data to one actor, the last argument.
@@ -123,8 +123,8 @@ void TriggerEventDataToActor(ts_Actor* ts, int thread) {
                     to->actorInfo.name, to);
         DebugPrintf(", pData = %08x (unknown type)", data);
     }
-    CEventDispatcher__SendTo(&gEvents, event, (void*)data, ts->actorInfo.actor, receiver);
-    if (owned && data) delete[] (char*)data;
+    CEventDispatcher__SendTo(&gEvents, event, PORT_PTR(void, data), ts->actorInfo.actor, receiver);
+    if (owned && data) delete[] PORT_PTR(char, data);
 }
 
 // Sends an event with any data to every handler, registered or not.
@@ -133,8 +133,8 @@ void TriggerEventToAll(ts_Actor* ts, int thread) {
     int data = 0;
     int owned = 0;
     POP_EVENT_DATA(ts, thread, data, owned)
-    CEventDispatcher__SendToAll(&gEvents, event, (void*)data, ts->actorInfo.actor);
-    if (owned && data) delete[] (char*)data;
+    CEventDispatcher__SendToAll(&gEvents, event, PORT_PTR(void, data), ts->actorInfo.actor);
+    if (owned && data) delete[] PORT_PTR(char, data);
 }
 
 // Makes the actor of the script receive the events to actors. The argument is the entry point of its AI script for them.

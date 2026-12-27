@@ -244,9 +244,7 @@ public:
     union {                       // 0x4C
         U32 flags;                // CutsceneFlag
         struct {
-            unsigned high : 20;
-            unsigned running : 1; // CUTSCENE_RUNNING
-            unsigned low : 11;
+            BITS3(unsigned high : 20, unsigned running : 1, unsigned low : 11)      // CUTSCENE_RUNNING
         } bits;
     };
     GP(void) bottomBar;           // 0x50, screen quads of the letterbox

@@ -48,7 +48,7 @@ struct LoadingQuads {
 // What the scene draws: one instance.
 struct LoadingSceneRoot {
     GP(ts_Actor) instance;
-    char unk_04[0x10];
+    GP(void) unk_04[4];                 // the links of a SceneNode
     U32 flags;                          // 0x14, 0x40000000: hidden
 
     LoadingSceneRoot() {}
@@ -299,7 +299,8 @@ int LoadingScreen__EndFrameHook() {
 // used from then on, and names are changed as kArchivePathRemap says.
 extern "C" void* LoadingScreen__LoadLevelArchive(LoadingScreen*, const char* name) {
     char path[0x68];
-    int size, data;
+    PointerBits size;           // holds the address of the data
+    int data;                   // and this their size
     int result[2];
     sprintf(path, "DBUS/%s.dbu", name);
     void* file = UberFile__OpenAsync(path, (GP(void)*)&size, &data);

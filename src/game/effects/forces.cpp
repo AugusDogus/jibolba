@@ -5,7 +5,6 @@
 #include "game/particle.h"
 
 enum {
-    kForceNextOffset = 0x84,        // of ForceEntry::next
     kForceDefaultFlags = 0x31       // masks of the things that a new force moves
 };
 
@@ -79,9 +78,9 @@ extern "C" int WindMgr__Initialize(int count)
     if (count == 0) return 1;
     gWindMgr.count = count;
     gWindMgr.entries = (ForceEntry*)MemAlloc(count * sizeof(ForceEntry), 8);
-    SList__Init(&gWindMgr.free, kForceNextOffset);
+    SList__Init(&gWindMgr.free, OFFSET_IN(ForceEntry, next));
     SList__LinkArray(&gWindMgr.free, gWindMgr.entries, gWindMgr.count, sizeof(ForceEntry));
-    SList__Init(&gWindMgr.used, kForceNextOffset);
+    SList__Init(&gWindMgr.used, OFFSET_IN(ForceEntry, next));
     gWindMgr.active = (ForceEntry**)MemAlloc(gWindMgr.count * sizeof(ForceEntry*), 8);
     ForceEntry* force = gWindMgr.entries;
     for (int i = 0; i < gWindMgr.count; i++, force++) {

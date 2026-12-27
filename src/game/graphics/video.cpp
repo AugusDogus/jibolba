@@ -28,7 +28,12 @@ struct HardwareRegisters {
     char unk_0000[0x8000];
     GxPipe pipe;
 };
+#if __GNUC__ >= 3
+extern "C" volatile GxPipe GXWGFifo[];
+#define GX_PIPE GXWGFifo[0]
+#else
 #define GX_PIPE (((volatile HardwareRegisters*)0xCC000000)->pipe)
+#endif
 
 extern "C" {
 extern _GXRenderModeObj GXNtsc480IntDf, GXPal528IntDf, GXMpal480IntDf;

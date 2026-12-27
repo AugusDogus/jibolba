@@ -122,7 +122,7 @@ int AnimScript__CallActorLabelWithResult(ts_Actor* ts, int label, int arg, int j
 // Pops an actor; the script passes -1 for its own. maybeNull says that the script may pass 0, the result is the same without it.
 CActor* ts_PopActor(ts_Actor* ts, int thread, int maybeNull)
 {
-    CActor* actor = (CActor*)ts_PopInt(ts, thread);
+    CActor* actor = PORT_PTR(CActor, ts_PopInt(ts, thread));
     if (maybeNull && actor == 0) return 0;
     if (actor == (CActor*)-1) actor = (CActor*)ts_GetActor(ts);
     return actor;

@@ -178,7 +178,7 @@ int AnimScript__OpJumpIfLessEqual(ts_Actor* ts, int thread, S32** pc) {
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
     int target = t->PopInt();
-    if (ts->threads[thread]->condition <= 0) *pc = (S32*)ts->CodeAddress(thread, target);
+    if (ts->threads[thread]->condition <= 0) *pc = PORT_PTR(S32, ts->CodeAddress(thread, target));
     return 0;
 }
 
@@ -186,7 +186,7 @@ int AnimScript__OpJumpIfLess(ts_Actor* ts, int thread, S32** pc) {
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
     int target = t->PopInt();
-    if (ts->threads[thread]->condition < 0) *pc = (S32*)ts->CodeAddress(thread, target);
+    if (ts->threads[thread]->condition < 0) *pc = PORT_PTR(S32, ts->CodeAddress(thread, target));
     return 0;
 }
 
@@ -194,7 +194,7 @@ int AnimScript__OpJumpIfNotEqual(ts_Actor* ts, int thread, S32** pc) {
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
     int target = t->PopInt();
-    if (ts->threads[thread]->condition != 0) *pc = (S32*)ts->CodeAddress(thread, target);
+    if (ts->threads[thread]->condition != 0) *pc = PORT_PTR(S32, ts->CodeAddress(thread, target));
     return 0;
 }
 
@@ -202,7 +202,7 @@ int AnimScript__OpJumpIfGreaterEqual(ts_Actor* ts, int thread, S32** pc) {
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
     int target = t->PopInt();
-    if (ts->threads[thread]->condition >= 0) *pc = (S32*)ts->CodeAddress(thread, target);
+    if (ts->threads[thread]->condition >= 0) *pc = PORT_PTR(S32, ts->CodeAddress(thread, target));
     return 0;
 }
 
@@ -210,7 +210,7 @@ int AnimScript__OpJumpIfGreater(ts_Actor* ts, int thread, S32** pc) {
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
     int target = t->PopInt();
-    if (ts->threads[thread]->condition > 0) *pc = (S32*)ts->CodeAddress(thread, target);
+    if (ts->threads[thread]->condition > 0) *pc = PORT_PTR(S32, ts->CodeAddress(thread, target));
     return 0;
 }
 
@@ -308,7 +308,7 @@ int AnimScript__OpSwitch(ts_Actor* ts, int thread, S32** pc) {
     int entry = count - 1;
     int value = t->condition;
     if (value >= 0 && value < count) entry = value;
-    *pc = (S32*)ts->CodeAddress(thread, (*pc)[entry]);
+    *pc = PORT_PTR(S32, ts->CodeAddress(thread, (*pc)[entry]));
     return 0;
 }
 

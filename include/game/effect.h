@@ -65,7 +65,7 @@ struct EffectHandle {
     U16 unk_16;
     union {
         S32 id;                     // 0x18
-        struct { U16 index; U16 serial; };
+        struct { HANDLE_HALVES(U16, index, serial) };
     };
     U8 alpha;                       // 0x1C
     char unk_1D[3];
@@ -168,7 +168,7 @@ enum {
 struct SwooshStreak {
     union {
         U32 id;                     // 0x00
-        struct { U16 index; U16 serial; };
+        struct { HANDLE_HALVES(U16, index, serial) };
     };
     GP(SwooshStreak) next;          // 0x04
     U16 flags;                      // 0x08

@@ -539,7 +539,7 @@ struct Reflection {
     S32 width, height;           // 0x98, size of the texture
     union {
         U32 id;                  // handle: index in the high half
-        struct { U16 index, serial; } part;
+        struct { HANDLE_HALVES(U16, index, serial) } part;
     } handle;                    // 0xA0
 };
 SIZE_CHECK(Reflection, 0xA4);

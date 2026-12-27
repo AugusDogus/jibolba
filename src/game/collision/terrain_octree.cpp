@@ -264,8 +264,9 @@ void LineToTerrain__CollectCell(LineToTerrain* walk, OctreeBranch* cell)
 }
 
 // Converts a stored cell and the cells below it: swaps the bytes and adds base to the offsets.
-void OctreeNode__Load(OctreeNode* node, unsigned base)
+void OctreeNode__Load(OctreeNode* node, AddrBits base)
 {
+#if __GNUC__ < 3
     {
         U16 in, out;
         char* i = (char*)&in;
@@ -280,7 +281,8 @@ void OctreeNode__Load(OctreeNode* node, unsigned base)
         o[1] = i[0];
         node->children = out;
     }
-    U32* triangles = (U32*)node->data;
+#endif
+    AddrBits* triangles = (AddrBits*)node->data;
     for (int i = 0; i < node->count; i++) triangles[i] = base + Swapped(triangles[i]);
     unsigned bits = node->children;
     int count = 0;
@@ -288,7 +290,7 @@ void OctreeNode__Load(OctreeNode* node, unsigned base)
         if (bits & 1) count++;
         bits >>= 1;
     }
-    U32* offsets = (U32*)ChildLinks(node);
+    AddrBits* offsets = (AddrBits*)ChildLinks(node);
     for (int i = 0; i < count; i++) offsets[i] = base + Swapped(offsets[i]);
     OctreeNode* children[8];
     GetChildren(node, children);

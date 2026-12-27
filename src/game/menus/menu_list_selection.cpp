@@ -99,7 +99,7 @@ void MenuList::SelectLast()
 void MenuList::SetCallback(void (*f)(int id, void* arg), int arg)
 {
     callback = f;
-    callbackArg = (void*)arg;
+    callbackArg = PORT_PTR(void, arg);
 }
 
 // Selects nothing if no entry has the id.

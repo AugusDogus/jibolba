@@ -169,8 +169,8 @@ static inline void SetVelocity(AvatarModeUpdraft* mode, const Vec3f& velocity)
 static inline CCameraMgr* PlayerCamera_ArenaUpdraftState(int player)
 {
     // A sum of integers: with an index the compiler makes other code.
-    int address = player * sizeof(CCameraMgr);
-    address += (int)(MemberBits)(CCameraMgr*)gCameraMgr;
+    MemberBits address = player * sizeof(CCameraMgr);
+    address += (MemberBits)(CCameraMgr*)gCameraMgr;
     return (CCameraMgr*)address;
 }
 static inline int CanPay_ArenaUpdraftState(AvatarInventory* inventory, float cost) { return AvatarInventory__GetAmount(inventory, AVATAR_ITEM_JUJU) >= cost; }

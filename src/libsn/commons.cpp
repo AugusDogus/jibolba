@@ -13,6 +13,8 @@ class WheelParticleRecord;
 class AvatarSurfaceTable;
 class AvatarSurfaceRecord;
 
+enum { kWordsPerPointer = sizeof(void*) / 4 };    // the types of these are not known here
+
 // .bss
 
 // effects/tire_tracks.cpp
@@ -20,11 +22,11 @@ U16 gTireTrackIndices[32];
 F32 gTireTrackPairV[16];
 
 // level/loading_screen.cpp
-S32 gLoadingQuads[4];                   // LoadingQuads
-S32 gLoadingThread[0x318 / 4];          // OSThread
-S32 gLoadingStartQueue[8];              // OSMessageQueue, as the next two
-S32 gLoadingStopQueue[8];
-S32 gLoadingStoppedQueue[8];
+S32 gLoadingQuads[4 * kWordsPerPointer];                   // LoadingQuads
+S32 gLoadingThread[0x318 / 4 * kWordsPerPointer];          // OSThread
+S32 gLoadingStartQueue[8 * kWordsPerPointer];              // OSMessageQueue, as the next two
+S32 gLoadingStopQueue[8 * kWordsPerPointer];
+S32 gLoadingStoppedQueue[8 * kWordsPerPointer];
 
 DatabaseTable* gKeyCurveTables[10];     // level/cutscene_player.cpp
 
@@ -63,9 +65,9 @@ F32 gLoadingTakNormalSpeed;
 F32 gSparksT;
 S32 gSparksOn;
 S32 gUnusedSparks;
-S32 gLoadingStartMessages[2];           // buffers of the queues
-S32 gLoadingStopMessages[2];
-S32 gLoadingStoppedMessages[2];         // no code uses it: the name is a guess
+S32 gLoadingStartMessages[2 * kWordsPerPointer];           // buffers of the queues
+S32 gLoadingStopMessages[2 * kWordsPerPointer];
+S32 gLoadingStoppedMessages[2 * kWordsPerPointer];         // no code uses it: the name is a guess
 S32 gDiscMessageDelay;
 void* gDiscMessage;                     // DiscMessage
 

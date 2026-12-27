@@ -33,12 +33,48 @@ typedef __UINTPTR_TYPE__ AddrBits;     // arithmetic with an address: keeps its 
 typedef int PointerBits;
 typedef unsigned AddrBits;
 #endif
+#if __GNUC__ < 3
 typedef PointerBits ScriptBits;        // a value of the script machine, whose cells have 32 bits
+typedef int ScriptValue;               // such a value as it comes from the stack
+#endif
 typedef PointerBits FileBits;          // a pointer member that holds an offset or an index as it was read from the disc
 typedef PointerBits IdBits;            // a pointer member that holds an id: its type is wrong
-typedef PointerBits ArgBits;           // a pointer handed over as int: the parameter or the member needs a pointer type
+typedef PointerBits ArgValue;          // an argument that is handed on to a callback, often a pointer
+#if __GNUC__ < 3
+typedef PointerBits ArgBits;           // a pointer that is kept as an int: the handle of a sound, of a particle library, of a texture set
+#else
+#define ArgBits ScriptBits              // the PC keeps it as a cell; PORT_PTR gives the pointer back
+#endif
 typedef PointerBits MemberBits;        // the offset of a member, computed with a null pointer or a pointer to member
 typedef __SIZE_TYPE__ USize;              // what sizeof gives: unsigned int on the console
+// Bit fields over a word that is also used as a number: the console starts at the high bit, the PC at the low one.
+#if __GNUC__ >= 3
+#define BITS2(a, b) b; a;
+#define BITS3(a, b, c) c; b; a;
+#define BITS4(a, b, c, d) d; c; b; a;
+#define BITS5(a, b, c, d, e) e; d; c; b; a;
+#else
+#define BITS2(a, b) a; b;
+#define BITS3(a, b, c) a; b; c;
+#define BITS4(a, b, c, d) a; b; c; d;
+#define BITS5(a, b, c, d, e) a; b; c; d; e;
+#endif
+// The low halves of a word, and a word seen by its bytes from the high one down.
+#if __GNUC__ >= 3
+#define LOW_HALF(v) ((U16)(v))
+#define LOW_BYTE(v) ((U8)(v))
+#define FOUR_BYTES(A, a, B, b, C, c, D, d) D d; C c; B b; A a;
+#else
+#define LOW_HALF(v) (((U16*)&(v))[1])
+#define LOW_BYTE(v) (((U8*)&(v))[3])
+#define FOUR_BYTES(A, a, B, b, C, c, D, d) A a; B b; C c; D d;
+#endif
+// Stops the voice of a sound handle that is kept as an int.
+#if __GNUC__ < 3
+#define STOP_HANDLE(player, handle) SfxPlayer__StopVoice(player, (VoiceHandle**)&(handle))
+#else
+#define STOP_HANDLE(player, handle) do { VoiceHandle* voice_ = PORT_PTR(VoiceHandle, handle); SfxPlayer__StopVoice(player, &voice_); } while (0)
+#endif
 // "named return value" of g++ 2.95: T f() NAMED_RESULT(T, r) ... } with r.member set in the body and no return at its end
 #if __GNUC__ >= 3
 #define ILLEGAL_INSTRUCTION() __builtin_trap()
@@ -49,6 +85,24 @@ typedef __SIZE_TYPE__ USize;              // what sizeof gives: unsigned int on 
 #define NAMED_RESULT(T, r) return r; {
 #define NAMED_RESULT_END(r)
 #endif
+// The offset of a member, for lists whose links are given by number. The console compiler folds it to the same constant.
+#if __GNUC__ >= 3
+#define OFFSET_IN(T, member) ((int)__builtin_offsetof(T, member))
+#else
+#define OFFSET_IN(T, member) ((int)&((T*)0)->member)
+#endif
+// The halves of a handle, a word with the index in its high half.
+#if __GNUC__ >= 3
+#define HANDLE_HALVES(T, index, serial) U16 serial; T index;
+#else
+#define HANDLE_HALVES(T, index, serial) T index; U16 serial;
+#endif
+// The place of an array of pointers behind one of smaller elements.
+#if __GNUC__ >= 3
+#define ALIGN_FOR_POINTERS(p) (((AddrBits)(p) + 7) & ~(AddrBits)7)
+#else
+#define ALIGN_FOR_POINTERS(p) (p)
+#endif
 #define GP(T) T*                         // a pointer in memory
 #define PORT_F(T, p, off) (*(T*)((char*)(void*)(p) + (off)))   // typed view of the field at byte offset `off` of the object at p (T: a scalar or a pointer type)
 // a function pointer stored at byte offset `off` of the object at p, callable: PORT_FNAT(void, (void*, int), vt, 0xc)(obj, 2)
@@ -58,7 +112,16 @@ typedef __SIZE_TYPE__ USize;              // what sizeof gives: unsigned int on 
 #define PORT_NEW_ARR(T, n) ((T*)operator new[]((n) * sizeof(T)))
 #define PORT_DELETE(p) operator delete(p)
 #define PORT_ADDR(p) (p)                         // the address in pointer p, as an integer: (int)PORT_ADDR(p)
-#define PORT_PTR(T, v) ((T*)(v))               // an integer holding an address, as a pointer: (Zone*)PORT_PTR(char, fn_802AB650(a, b))
+#if __GNUC__ < 3
+#define PORT_PTR(T, v) ((T*)(v))               // the pointer that a value of a script stands for
+#define PORT_CELL(T, c) (*(T**)&(c))           // the pointer in a 32-bit cell of a script
+#define PORT_SET_CELL(T, c, p) (*(T**)&(c) = (p))
+#define PORT_BITS(p) (*(float*)&(p))           // a pointer as the value of such a cell
+#define PORT_FN(F, v) ((F)(v))                 // a function from its value in the table of the natives
+#define PORT_FN_ADDR(f) (f)
+#else
+#include "port/script_cell.h"
+#endif
 // an optimisation barrier on a float (keeps g++ from fusing or reordering around it)
 #if __GNUC__ >= 3
 static inline float port_opaque(float x) { return x; }

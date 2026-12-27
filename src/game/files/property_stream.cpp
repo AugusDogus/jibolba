@@ -5,6 +5,20 @@
 #include "game/files.h"
 #include "game/simple.h"
 
+// The stream has no types, so the PC converts each value when it is read.
+#if __GNUC__ >= 3
+#define FROM_STREAM(p) ReadBigEndian(p)
+static inline S32 ReadBigEndian(const S32* p) { return __builtin_bswap32(*p); }
+static inline F32 ReadBigEndian(const F32* p)
+{
+    union { S32 bits; F32 value; } u;
+    u.bits = ReadBigEndian((const S32*)p);
+    return u.value;
+}
+#else
+#define FROM_STREAM(p) (*(p))
+#endif
+
 PropertyStream::PropertyStream() {
     cursor = 0;
     start = 0;
@@ -71,7 +85,7 @@ void AttribReader_BeginSection(PropertyStream* self, const char* section) {}
 int Attr__ReadInt(PropertyStream* self, const char* key, const char* otherKey) {
     S32* p = (S32*)self->cursor;
     if (p) {
-        int value = *p;
+        int value = FROM_STREAM(p);
         self->cursor = (char*)(p + 1);
         return value;
     }
@@ -81,7 +95,7 @@ int Attr__ReadInt(PropertyStream* self, const char* key, const char* otherKey) {
 float Attr__ReadFloat(PropertyStream* self, const char* key, const char* otherKey) {
     F32* p = (F32*)self->cursor;
     if (p) {
-        float value = *p;
+        float value = FROM_STREAM(p);
         self->cursor = (char*)(p + 1);
         return value;
     }
@@ -116,6 +130,11 @@ Vec3f* PropertyStream__ReadVector(PropertyStream* self, const char* key, const c
     Vec3f* p = (Vec3f*)self->cursor;
     if (p) {
         self->cursor = (char*)(p + 1);
+#if __GNUC__ >= 3
+        static Vec3f value;         // the one caller copies it at once
+        value.Set(ReadBigEndian(&p->x), ReadBigEndian(&p->y), ReadBigEndian(&p->z));
+        return &value;
+#endif
         return p;
     }
     return &noVector;

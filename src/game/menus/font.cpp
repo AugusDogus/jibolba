@@ -10,6 +10,9 @@ const float kFixedToFloat = 1.0f / 65536.0f;    // the metrics of a .fnt file ar
 static inline char* Bytes(S16& v) { return (char*)&v; }
 
 // The .fnt files are little-endian.
+#if __GNUC__ >= 3
+template <class T> static inline void SwapBytes(T&) {}      // the file is little-endian, like all computers of the port
+#else
 static inline void SwapBytes(S16& x) {
     S16 from = x;
     S16 to;
@@ -31,6 +34,7 @@ static inline void SwapBytes(S32& x) {
     d[3] = s[0];
     x = to;
 }
+#endif
 
 Font::Font() { textures = 0; }
 

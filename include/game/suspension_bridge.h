@@ -85,10 +85,8 @@ public:
     union {
         U32 flags;                  // 0x768, BridgeFlags
         struct {
-            U32 moving : 1;
-            U32 windy : 1;
-            U32 loadOnCable0 : 1;   // the load is on the side of cable 0, which `side` points away from
-            U32 unk_768 : 29;
+            // loadOnCable0: the load is on the side of cable 0, which `side` points away from
+            BITS4(U32 moving : 1, U32 windy : 1, U32 loadOnCable0 : 1, U32 unk_768 : 29)
         };
     };
 

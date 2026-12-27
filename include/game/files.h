@@ -320,7 +320,7 @@ struct DatabaseTable {
     U16 flags;                      // 0x02, DatabaseTableFlags
     union {
         S32 stride;                 // 0x04, size of a record
-        S32 offsets[1];             // from the start of the table, before Database__FixupPointerArray
+        PointerBits offsets[1];     // from the start of the table, before Database__FixupPointerArray
         GP(void) items[1];
     };
 };
@@ -338,6 +338,9 @@ struct DatabaseFile {
     unsigned unk_010_2 : 1;
     unsigned unk_010_3 : 5;
     char name[0x100];               // 0x11
+#if __GNUC__ >= 3
+    void* blocks;                   // the converted chunks (port/chunk_converter.h)
+#endif
 };
 SIZE_CHECK(DatabaseFile, 0x114);
 
@@ -487,6 +490,31 @@ struct NamedPoint {
     char name[0x20];                // 0x0C
 };
 SIZE_CHECK(NamedPoint, 0x2C);
+
+// Row of kChunkLevelEmitters: a particle emitter that belongs to the level.
+struct LevelEmitter {
+    Vec3f pos;
+    char unk_0C[0xC];
+    U16 disabled;                       // 0x18
+    char unk_1A[2];
+    F32 nearDist;                       // 0x1C
+    F32 farDist;                        // 0x20
+    char effect[1];                     // 0x24, then the name of a path for its particles, which may be empty
+};
+OFFSET_CHECK(LevelEmitter, effect, 0x24);
+
+// Record of kChunkWaterSurfaces: a water pool.
+struct WaterPoolRecord {
+    char name[0x20];
+    char settings[0x20];             // name of the .var file
+    F32 textureSize;                 // 0x40, the texture wraps of the settings are for a pool of this size
+    Vec3f position;                  // 0x44
+    F32 sizeX;                       // 0x50
+    F32 unk_54;
+    F32 sizeZ;                       // 0x58
+    F32 angle;                       // 0x5C
+};
+SIZE_CHECK(WaterPoolRecord, 0x60);
 
 // PartitionVolume::flags
 enum PartitionVolumeFlags {

@@ -133,7 +133,7 @@ void BoneChainSet__RegisterSkeletonCallback(BoneChainSet* self, ts_Actor* ts, in
         }
         AnimMixer* mixer = ts->mixer;
         self->mixer = mixer;
-        AnimMixer__AddAnimation(mixer, (AnimGroupFunc)BoneChainSet__AnimGroupCallback, (int)(ArgBits)self, kChainPriority, groups, 0,
+        AnimMixer__AddAnimation(mixer, (AnimGroupFunc)BoneChainSet__AnimGroupCallback, (ArgValue)self, kChainPriority, groups, 0,
             callback);
     }
 }

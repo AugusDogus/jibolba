@@ -336,11 +336,7 @@ SIZE_CHECK(ChickenRecord, 0x3C);
 
 // AvatarRoamChicken::flags as bits.
 struct ChickenFlags {
-    U32 gliding : 1;
-    U32 cameraMoved : 1;
-    U32 onGround : 1;
-    U32 eggFalling : 1;
-    U32 rest : 28;
+    BITS5(U32 gliding : 1, U32 cameraMoved : 1, U32 onGround : 1, U32 eggFalling : 1, U32 rest : 28)
 };
 
 // Four bytes more than the record has.

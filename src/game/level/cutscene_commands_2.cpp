@@ -999,8 +999,8 @@ CActor* CutsceneCommand__AcquireActor(CutsceneCommand* self)
 // &gCameraMgr[player] adds the address up in another order.
 static inline void SetCameraMode(int player, int type)
 {
-    int mgr = player * sizeof(CCameraMgr);
-    mgr += (int)(MemberBits)gCameraMgr;
+    MemberBits mgr = player * sizeof(CCameraMgr);
+    mgr += (MemberBits)gCameraMgr;
     ((CCameraMgr*)mgr)->SetMode(type);
 }
 

@@ -23,6 +23,9 @@ GP(Vec3f) gPartColors[256] = { 0 };
 // Swapped of game/byte_order.h for a material, in the form that TerrainMeshPart::Init needs.
 static inline U16 SwapMaterial(U16 in)
 {
+#if __GNUC__ >= 3
+    return in;
+#endif
     U16 out;
     char* i = (char*)&in + 1;
     char* o = Bytes(out);
@@ -81,8 +84,8 @@ void TerrainMeshPart::Init(int layer, TerrainPartHeader* header)
     for (unsigned i = 0; i < this->header->colorCount; i++) Swap(colors[i]);
     slot = TerrainMesh__RegisterPart(corners, colors);
     for (int i = 0; i < this->header->triangleCount; i++) Load(triangles[i], slot);
-    root = (OctreeNode*)(triangles + this->header->triangleCount);
-    OctreeNode__Load(root, (unsigned)(FileBits)header);
+    root = (OctreeNode*)ALIGN_FOR_POINTERS(triangles + this->header->triangleCount);
+    OctreeNode__Load(root, (AddrBits)header);
     stamp.Set(triangles, this->header->triangleCount);
     all.Set(triangles, this->header->triangleCount);
 }

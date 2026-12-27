@@ -2,6 +2,9 @@
 #include "game/functions.h"
 #include "game/files.h"
 #include "game/model.h"
+#if __GNUC__ >= 3
+#include "game/byte_order.h"
+#endif
 
 S32 gLevelLoading = 1;          // 1 while a level or a cutscene is loaded or removed, never read
 
@@ -24,6 +27,17 @@ int File__Register(File* file, const char* name) { Database__RegisterRecordByPat
 File* File__FindRegistered(const char* name) { return (File*)Database__FindRecordByPath(kObjectFile, name); }
 
 void CompressedBlock__Register(CompressedBlock* block, const char* name) {
+#if __GNUC__ >= 3
+    // The built-in blocks have the byte order of the console.
+    int size = OFFSET_IN(CompressedBlock, data) + __builtin_bswap32(block->packedSize);
+    CompressedBlock* copy = (CompressedBlock*)MemAlloc(size, 8);
+    memcpy(copy, block, size);
+    SwapHeader(copy->size);
+    SwapHeader(copy->packedSize);
+    SwapHeader(copy->checksum);
+    SwapHeader(copy->packedChecksum);
+    block = copy;
+#endif
     Database__RegisterRecordByPath(block, kObjectCompressedBlock, name);
 }
 

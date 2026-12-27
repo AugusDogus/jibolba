@@ -195,11 +195,11 @@ CCatapult::~CCatapult()
     }
     if (shadow && gShadows) GroundShadowMgr__DeleteShadow(gShadows, (GroundShadow**)&shadow);
     if (rollSound) {
-        SfxPlayer__StopVoice(soundPlayer, (VoiceHandle**)&rollSound);
+        STOP_HANDLE(soundPlayer, rollSound);
         rollSound = 0;
     }
     if (tensionSound) {
-        SfxPlayer__StopVoice(soundPlayer, (VoiceHandle**)&tensionSound);
+        STOP_HANDLE(soundPlayer, tensionSound);
         tensionSound = 0;
     }
     while (pieces) {

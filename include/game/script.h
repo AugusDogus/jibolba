@@ -69,7 +69,7 @@ enum {
 
 enum { TS_NO_ANIMATION = 0xFFFF };      // the opcodes start nothing
 
-typedef void (*ts_NativeFn)(ts_Actor* ts, int thread, int arg);
+typedef void (*ts_NativeFn)(ts_Actor* ts, int thread, ArgValue arg);
 
 // Reference from a script to a native function, resolved by name hash when a thread is created.
 struct ts_Import {

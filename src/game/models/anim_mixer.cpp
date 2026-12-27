@@ -102,7 +102,7 @@ AnimMixerEntry* AnimMixer__TakeNextEntry(AnimMixer* mixer, unsigned pass, int fi
 
 // Registers a movement for a mask of bone groups; player may be 0. The animation starts at normal speed and, without kAnimNoBlend,
 // with a blend of 2 frames. Returns 0 when the mixer is full.
-int AnimMixer__AddAnimation(AnimMixer* mixer, AnimGroupFunc func, int arg, int priority, int groupMask, AnimPlayer* player,
+int AnimMixer__AddAnimation(AnimMixer* mixer, AnimGroupFunc func, ArgValue arg, int priority, int groupMask, AnimPlayer* player,
                             GP(AnimMixerEntry)* handle) {
     if (mixer) {
         for (unsigned i = 0; i < mixer->count; i++) {

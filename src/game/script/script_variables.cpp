@@ -53,11 +53,11 @@ void ScriptPushPointer(ts_Actor* ts, int thread, const char* text, int temporary
     if (temporary) t->PushType(TS_TEMP_STRING);
     else if (heap) t->PushType(TS_HEAP_STRING);
     else t->PushType(TS_STRING);
-    t->stack[t->sp] = *(float*)&text;
+    t->stack[t->sp] = PORT_BITS(text);
 }
 
 // Converts a float. Any other type is returned as it is, so this also pops pointers.
-int ts_PopInt(ts_Actor* ts, int thread) {
+ScriptValue ts_PopInt(ts_Actor* ts, int thread) {
     ts_Thread* t = ts->threads[thread];
     float value = t->stack[t->sp];
     int result;
@@ -79,7 +79,7 @@ float ts_PopFloat(ts_Actor* ts, int thread) {
 char* ts_PopString(ts_Actor* ts, int thread, int* owned) {
     ts_Thread* t = ts->threads[thread];
     *owned = t->stackTypes[t->sp] == TS_TEMP_STRING;
-    return (char*)t->PopInt();
+    return PORT_PTR(char, t->PopInt());
 }
 
 // A name that the script does not have leaves the value on the stack.
@@ -139,7 +139,7 @@ void ts_SetVarFloatByIndex(ts_Actor* ts, int thread, int index, float value) {
 }
 
 // The getters by name do not test the name: if it is unknown they pop whatever is on top of the stack.
-int ts_GetVarInt(ts_Actor* ts, int thread, const char* name) {
+ScriptValue ts_GetVarInt(ts_Actor* ts, int thread, const char* name) {
     Script__PushVariable(ts, thread, name);
     return ts_PopInt(ts, thread);
 }
@@ -154,7 +154,7 @@ char* ScriptGetVariableString(ts_Actor* ts, int thread, const char* name, int* o
     return ts_PopString(ts, thread, owned);
 }
 
-int ts_GetVarIntByIndex(ts_Actor* ts, int thread, int index) {
+ScriptValue ts_GetVarIntByIndex(ts_Actor* ts, int thread, int index) {
     Script__PushVariableByIndex(ts, thread, index);
     return ts_PopInt(ts, thread);
 }
@@ -208,7 +208,7 @@ void Script__PrepareVariableForPop(ts_Thread* t, int index) {
         int text = *(S32*)&t->vars[index];
         if (t->stackTypes[t->sp] == TS_HEAP_STRING && *(S32*)&t->stack[t->sp] == text) release = 0;
         if (release) {
-            MemFree((void*)text);
+            MemFree(PORT_PTR(void, text));
             t->vars[index] = 0.0f;
         }
     }

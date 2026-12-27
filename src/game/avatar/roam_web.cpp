@@ -7,8 +7,7 @@
 
 // AvatarRoamWeb::flags, also the first word of the saved state.
 struct WebFlags {
-    U32 jumpHeld : 1;
-    U32 rest : 31;
+    BITS2(U32 jumpHeld : 1, U32 rest : 31)
 };
 enum { WEB_JUMP_HELD = 0x80000000 };
 

@@ -328,8 +328,8 @@ OFFSET_CHECK(SoundBankData, samples, 0x14);
 struct SoundBankFile {
     S32 magic;                  // 'SMOD'
     S32 version;                // 0x1004
-    char unk_08[0x18];
-    S32 tableSize;              // 0x20
+    char unk_08[OFFSET_IN(SoundBankData, sampleBase) - 8];
+    S32 tableSize;              // 0x20, the same word as sampleBase
 };
 SIZE_CHECK(SoundBankFile, 0x24);
 

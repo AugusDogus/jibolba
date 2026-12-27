@@ -14,19 +14,6 @@ enum {
     kSectionWaterPools = 0x610
 };
 
-// Pool in the level database.
-struct WaterPoolRecord {
-    char name[0x20];
-    char settings[0x20];             // name of the .var file
-    F32 textureSize;                 // 0x40, the texture wraps of the settings are for a pool of this size
-    Vec3f position;                  // 0x44
-    F32 sizeX;                       // 0x50
-    F32 unk_54;
-    F32 sizeZ;                       // 0x58
-    F32 angle;                       // 0x5C
-};
-SIZE_CHECK(WaterPoolRecord, 0x60);
-
 CSplashMgr* gSplashes;
 
 // Names of the values of CSplashMgr::flags; nothing uses them.

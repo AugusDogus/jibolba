@@ -5,7 +5,7 @@
 #include "game/script.h"
 #include "game/variables.h"
 
-static inline ArrayS32* PopList(ts_Actor* ts, int thread) { return (ArrayS32*)ts_PopInt(ts, thread); }
+static inline ArrayS32* PopList(ts_Actor* ts, int thread) { return PORT_PTR(ArrayS32, ts_PopInt(ts, thread)); }
 
 // Removes n elements from element i on, which must exist.
 static inline void RemoveElements(ArrayS32& list, int i, int n = 1) {

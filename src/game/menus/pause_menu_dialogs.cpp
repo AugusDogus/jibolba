@@ -757,7 +757,7 @@ extern "C" void PauseMenu__OpenWarpDialog(PauseMenu* menu, CActor* shrine) {
         if (e != menu->warpHere && (e->value & WARP_SHRINE)) menu->warpCount++;
     }
     if (menu->warpCount) {
-        menu->warps = (PersistentEntry**)MemAlloc(menu->warpCount * 4, 8);
+        menu->warps = (PersistentEntry**)MemAlloc(menu->warpCount * sizeof(menu->warps[0]), 8);
         if (!menu->warps) return;
         menu->warpCount = 0;
         menu->warpIndex = 0;

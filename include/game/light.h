@@ -166,7 +166,7 @@ struct SceneLight {
     HwLight light;               // 0x04
     union {
         U32 id;                  // handle: index in the high half
-        struct { S16 index; U16 serial; } part;
+        struct { HANDLE_HALVES(S16, index, serial) } part;
     } handle;                    // 0x38
     PooledFrustum* frustum;      // 0x3C, a projected light looks at the scene like a camera
     PooledMatrix* projection;    // 0x40
@@ -258,7 +258,7 @@ struct Shadow {
     S32 enabled;                 // 0x8C
     union {
         U32 id;                  // handle: index in the high half
-        struct { S16 index; U16 serial; } part;
+        struct { HANDLE_HALVES(S16, index, serial) } part;
     } handle;                    // 0x90
     S32 followsLight;            // 0x94, ShadowMgr__AddLightToAll adds its light
 };

@@ -4,6 +4,18 @@
 #include "port/types.h"
 #include "math/vec.h"
 
+#if __GNUC__ >= 3
+// The PC converts every chunk to its own byte order before a loader sees it (port/chunk_converter.h): the swaps of the loaders do nothing there.
+// Only the heads of the files and chunks are read as they are.
+template <class T> static inline T Swapped(T v) { return v; }
+template <class T> static inline void Swap(T&) {}
+static inline char* Bytes(U16& v) { return (char*)&v; }
+static inline int SwappedHeader(int v) { return __builtin_bswap32(v); }
+static inline void SwapHeader(int& x) { x = __builtin_bswap32(x); }
+static inline void SwapHeader(U16& x) { x = __builtin_bswap16(x); }
+#else
+#define SwappedHeader Swapped
+#define SwapHeader Swap
 static inline U32 Swapped(U32 v)
 {
     U32 r;
@@ -67,5 +79,6 @@ static inline void Swap(Vec3f& v)
     v.y = Swapped(v.y);
     v.z = Swapped(v.z);
 }
+#endif
 
 #endif

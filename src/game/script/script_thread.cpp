@@ -219,7 +219,7 @@ extern "C" void AnimScript__DestroyThread(ts_Actor* ts, int thread)
     ts_Thread* t = ts->threads[thread];
     if (t->vars) {
         for (unsigned i = 0; i < t->script->varCount; i++) {
-            if (t->varTypes[i] == TS_HEAP_STRING) MemFree(*(GP(char)*)&t->vars[i]);
+            if (t->varTypes[i] == TS_HEAP_STRING) MemFree(PORT_CELL(char, t->vars[i]));
         }
     }
     if (t) {
@@ -268,7 +268,7 @@ extern "C" void AnimScript__SetLabelAddress(ts_Actor* ts, int thread, int entry)
 {
     int code = ts->threads[thread] ? (int)(ScriptBits)ts->threads[thread]->script->code : 0;
     S32* entries = ts->threads[thread] ? ts->threads[thread]->script->code : 0;
-    ts->threads[thread]->pc = (S32*)(code + entries[entry]);
+    ts->threads[thread]->pc = PORT_PTR(S32, code + entries[entry]);
     ts->threads[thread]->ticksLeft = 0;
 }
 
@@ -333,7 +333,7 @@ extern "C" int AnimScript__GetThreadSaveSize(ts_Actor* ts, int thread)
     int size = t->stateSize + kSavedThreadHeader;
     if (t->vars) {
         for (unsigned i = 0; i < t->script->varCount; i++) {
-            if (t->varTypes[i] == TS_HEAP_STRING) strings = AddString(strings, *(GP(char)*)&t->vars[i]);
+            if (t->varTypes[i] == TS_HEAP_STRING) strings = AddString(strings, PORT_CELL(char, t->vars[i]));
         }
     }
     size += strings;

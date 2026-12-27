@@ -56,7 +56,7 @@ void Game__WarpToEntryPoint(ts_Actor* ts, int thread) {
     int owned;
     char* level = ts_PopString(ts, thread, &owned);
     char entry[32];
-    sprintf(entry, "EntryPoint%d", ts_PopInt(ts, thread));
+    sprintf(entry, "EntryPoint%d", (int)ts_PopInt(ts, thread));
     CGameMgr* game = gGame;
     PersistentData__WarpToEntryPoint(&game->persistentData, CGameMgr__FindLevel(game, level), entry);
     if (owned && level) delete[] level;

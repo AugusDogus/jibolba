@@ -25,9 +25,9 @@ extern "C" void EffectHandle__InitializeSystem(int count)
     gScreenQuads.library = 0;
     gScreenQuads.count = count;
     gScreenQuads.entries = (EffectHandle*)MemAlloc(count * sizeof(EffectHandle), 8);
-    IntrusiveList__Init(&gScreenQuads.free, 0, 4);
+    IntrusiveList__Init(&gScreenQuads.free, 0, OFFSET_IN(EffectHandle, prev));
     IntrusiveList__LinkArray(&gScreenQuads.free, gScreenQuads.entries, gScreenQuads.count, sizeof(EffectHandle));
-    IntrusiveList__Init(&gScreenQuads.used, 0, 4);
+    IntrusiveList__Init(&gScreenQuads.used, 0, OFFSET_IN(EffectHandle, prev));
     for (EffectHandle* q = (EffectHandle*)gScreenQuads.free.head; q; q = q->next) q->id = 0;
     // Two buffers of four vertices for each quad
     gScreenQuads.vertexPos = (Vec3f*)MemAlloc(gScreenQuads.count * (2 * 4 * sizeof(Vec3f)), 8);
@@ -207,8 +207,8 @@ extern "C" void EffectHandle__DrawAll()
 
 static inline TextureSet* FindTextureSet(int library)
 {
-    char* set = dblFindSection(kChunkTextures, "1000", (DatabaseFile*)library, 0);
-    if (!set) set = dblFindSection(kChunkTextures86, "1000", (DatabaseFile*)library, 0);
+    char* set = dblFindSection(kChunkTextures, "1000", PORT_PTR(DatabaseFile, library), 0);
+    if (!set) set = dblFindSection(kChunkTextures86, "1000", PORT_PTR(DatabaseFile, library), 0);
     return (TextureSet*)set;
 }
 

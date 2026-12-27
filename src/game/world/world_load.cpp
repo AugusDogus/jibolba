@@ -294,7 +294,7 @@ int CWorld::Init() {
     Gfx__SetClearColorEnabled(gLevels[setup->level].clearColorEnabled);
     ControllerMap__ResetAll();
     CEventDispatcher__Init(&gEvents, 0xFFFF0000, (EventHandler* (*)(CActor*))CAvatar__AsEventHandler);
-    CEventDispatcher__Register(&gEvents, (EventHandler*)((char*)this + 4), EVENT_TO_GAME);
+    CEventDispatcher__Register(&gEvents, static_cast<EventHandler*>(this), EVENT_TO_GAME);
     EventNameRegistry__Initialize(&gEventNames, -0x101, -2, -1);
     for (int i = 0; gDefaultEventNames[i].name; i++) EventAddName(&gEventNames, gDefaultEventNames[i].name, gDefaultEventNames[i].id);
     LoadIdleCallback();

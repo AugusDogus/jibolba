@@ -59,7 +59,7 @@ void AnimScript__ConvertVariableReferences(ts_Actor* ts, int thread, int toIds) 
         if (toIds) {
             int type = t->varTypes[i];
             if (type == TS_INT) {
-                CActor* actor = *(CActor**)&t->vars[i];
+                CActor* actor = PORT_CELL(CActor, t->vars[i]);
                 if (CActorMgr__ContainsActor(actor)) {
                     t->varTypes[i] = TS_SAVED_ACTOR;
                     S32 key = actor->saveKey;
@@ -80,12 +80,12 @@ void AnimScript__ConvertVariableReferences(ts_Actor* ts, int thread, int toIds) 
             F32* vars = t->vars;
             int key = *(S32*)&vars[i];
             t->varTypes[i] = TS_INT;
-            *(CActor**)&vars[i] = CActorMgr__FindBySaveKey(key);
+            PORT_SET_CELL(CActor, vars[i], CActorMgr__FindBySaveKey(key));
         } else if (t->varTypes[i] == TS_SAVED_OBJECT) {
             F32* vars = t->vars;
             int value = *(S32*)&vars[i];
             t->varTypes[i] = TS_INT;
-            *(Instance**)&vars[i] = Database__FindInstanceById(value);
+            PORT_SET_CELL(Instance, vars[i], Database__FindInstanceById(value));
         }
     }
 }
@@ -146,7 +146,7 @@ unsigned AnimScript__SaveState(ts_Actor* ts, SavedThread* out) {
                 char* p = (char*)out + (t->stateSize + kSavedThreadHeader);
                 for (unsigned v = 0; v < t->script->varCount; v++) {
                     if (t->varTypes[v] == TS_HEAP_STRING) {
-                        char* text = *(char**)&t->vars[v];
+                        char* text = PORT_CELL(char, t->vars[v]);
                         unsigned size = strlen(text) + 1;
                         for (unsigned c = 0; c < size; c++) *p++ = *text++;
                     }
@@ -166,7 +166,7 @@ unsigned AnimScript__SaveState(ts_Actor* ts, SavedThread* out) {
 void AnimScript__FreeStringVars(ts_Thread* t) {
     if (!t->script->varCount) return;
     for (unsigned i = 0; i < t->script->varCount; i++) {
-        if (t->varTypes[i] == TS_HEAP_STRING) MemFree(*(void**)&t->vars[i]);
+        if (t->varTypes[i] == TS_HEAP_STRING) MemFree(PORT_CELL(void, t->vars[i]));
     }
 }
 
@@ -180,7 +180,7 @@ void AnimScript__RestoreStringVars(ts_Thread* t, SavedThread* saved) {
                 char* text = (char*)MemAlloc(size, 8);
                 strcpy(text, p);
                 p += size;
-                t->vars[i] = *(F32*)&text;
+                t->vars[i] = PORT_BITS(text);
             }
         }
     }
@@ -199,7 +199,7 @@ int AnimScript__RestoreState(ts_Actor* ts, SavedThread* saved, unsigned mask) {
             t->stringSize = saved->stringSize;
             t->preRestoreEntry = saved->preRestoreEntry;
             t->postRestoreEntry = saved->postRestoreEntry;
-            if (t->pc) t->pc = (S32*)(code + saved->pcOffset);
+            if (t->pc) t->pc = PORT_PTR(S32, code + saved->pcOffset);
             t->ticksLeft = saved->ticksLeft;
             t->condition = saved->condition;
             t->label = saved->label;

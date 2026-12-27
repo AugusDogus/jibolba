@@ -73,7 +73,7 @@ static inline int ScaleTicks(AnimPlayer* player, int ticks) {
 }
 
 // Gives the channels of a group mask to a movement, except those that one with a lower priority value has claimed.
-void AnimPose__SetChannels(AnimPose* pose, unsigned groupMask, AnimGroupFunc func, int arg, AnimPlayer* player, unsigned priority,
+void AnimPose__SetChannels(AnimPose* pose, unsigned groupMask, AnimGroupFunc func, ArgValue arg, AnimPlayer* player, unsigned priority,
                  int ticks, int apply) {
     AnimPoseChannel* channels = pose->channels;
     ticks = ScaleTicks(player, ticks);
@@ -127,7 +127,7 @@ unsigned Skeleton__MirrorGroupMask(unsigned groupMask, U32* mirrorGroups) {
 }
 
 // AnimGroupFunc that plays the animation of an AnimPlayer.
-void AnimPlayer__Apply(int arg, Skeleton* skeleton, int group, AnimPlayer* player, int ticks) {
+void AnimPlayer__Apply(ArgValue arg, Skeleton* skeleton, int group, AnimPlayer* player, int ticks) {
     int flags = player->flags;
     if (!(flags & kAnimPaused)) {
         if (flags & kAnimBlending)

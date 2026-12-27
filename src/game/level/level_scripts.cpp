@@ -118,7 +118,7 @@ void Level__GetEnvActorByBaseNameAndID(ts_Actor* ts, int thread) {
     int owned;
     char* name = ts_PopString(ts, thread, &owned);
     char number[16];
-    sprintf(number, "%d", ts_PopInt(ts, thread));
+    sprintf(number, "%d", (int)ts_PopInt(ts, thread));
     int length = strlen(name);
     length += strlen(number);
     char* full = (char*)MemAlloc(length + 1, 8);
@@ -281,7 +281,7 @@ void Planetarium__TowerHideAllGunk(ts_Actor* ts, int thread) {
 }
 }
 
-static inline CSimple* SpawnMana(Vec3f pos) { return (CSimple*)CPickup__ctorFromKind(::operator new(0x648), 0xD, &pos, -2); }
+static inline CSimple* SpawnMana(Vec3f pos) { return (CSimple*)CPickup__ctorFromKind(::operator new(sizeof(CPickup)), 0xD, &pos, -2); }
 
 extern "C" {
 // Spawns mana at every point of the level whose name starts with this one.

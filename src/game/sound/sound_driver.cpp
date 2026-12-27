@@ -42,7 +42,7 @@ void SoundDriver::Update()
 SoundBank* SoundDriver::LoadBank(const char* name)
 {
     char path[0x80];
-    int data;
+    PointerBits data;           // holds the address
     int size;
     int done;
     Dba__BuildPath(name, GetBankDirectory(), path);

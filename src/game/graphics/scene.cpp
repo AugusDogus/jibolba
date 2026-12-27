@@ -83,7 +83,7 @@ extern "C" void SceneMgr__AddNodeToBucket(SceneNode* node, Instance* instance, i
         Vec3f pos = instance->mtx.Pos();
         Vec3f d = gSceneMgr.current->pos - pos;
         float dist = d.Length();
-        if (*(U32*)instance & (kInstanceBillboardY | kInstanceBillboard)) dist += 1.0f;
+        if (INSTANCE_WORD(instance) & (kInstanceBillboardY | kInstanceBillboard)) dist += 1.0f;
         dist /= gSceneMgr.current->sliceDepth[bucket];
         int slice = (int)dist;
         if (slice >= gSceneMgr.current->sliceCount[bucket]) slice = gSceneMgr.current->sliceCount[bucket] - 1;

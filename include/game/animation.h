@@ -120,7 +120,7 @@ SIZE_CHECK(AnimPlayer, 0x14);
 OFFSET_CHECK(AnimPlayer, flags, 0x8);
 
 // Applies an animation, or a procedural movement, to one bone group of a skeleton.
-typedef void (*AnimGroupFunc)(int arg, Skeleton* skeleton, int group, AnimPlayer* player, int ticks);
+typedef void (*AnimGroupFunc)(ArgValue arg, Skeleton* skeleton, int group, AnimPlayer* player, int ticks);
 
 // AnimPoseChannel::flags
 enum {
@@ -131,8 +131,8 @@ enum {
 
 // What moves one bone group in the current frame.
 struct AnimPoseChannel {
-    GFN(void, func, (int arg, Skeleton* skeleton, int group, AnimPlayer* player, int ticks)); // an AnimGroupFunc
-    S32 arg;
+    GFN(void, func, (ArgValue arg, Skeleton* skeleton, int group, AnimPlayer* player, int ticks)); // an AnimGroupFunc
+    ArgValue arg;
     GP(AnimPlayer) player;
     AnimPlayer state;               // 0x0C
     U16 flags;                      // 0x20: kChannel bits
@@ -160,8 +160,8 @@ enum { kRemoveBlendTicks = 20 };    // what every caller of AnimMixer__RemoveAni
 struct AnimMixerEntry {
     U32 priority;                   // the lowest value comes first and keeps the bone groups it takes
     U32 pass;                       // pass in which it was applied last
-    GFN(void, func, (int arg, Skeleton* skeleton, int group, AnimPlayer* player, int ticks)); // an AnimGroupFunc, 0 when free
-    S32 arg;
+    GFN(void, func, (ArgValue arg, Skeleton* skeleton, int group, AnimPlayer* player, int ticks)); // an AnimGroupFunc, 0 when free
+    ArgValue arg;
     U32 groupMask;                  // 0x10
     GP(AnimPlayer) player;
     GP(GP(AnimMixerEntry)) handle;  // cleared when the entry is removed

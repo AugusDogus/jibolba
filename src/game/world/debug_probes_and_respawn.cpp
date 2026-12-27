@@ -174,7 +174,7 @@ static inline int IsSplitScreen(int level) {
 // &gCameraMgr[i], summed as integers with the offset first: the code needs this order.
 static inline CCameraMgr* PlayerCamera_DebugProbesAndRespawn(int i) {
     char* offset = (char*)(i * sizeof(CCameraMgr));
-    offset += (int)(MemberBits)(CCameraMgr*)gCameraMgr;
+    offset += (MemberBits)(CCameraMgr*)gCameraMgr;
     return (CCameraMgr*)offset;
 }
 // Whether the player comes from a warp.

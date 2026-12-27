@@ -72,9 +72,9 @@ int AttacherMgr__Initialize(int count)
     AttacherMgr* mgr = &gAttacherMgr;
     mgr->count = count;
     SetRecords(gAttacherMgr, (Attacher*)MemAlloc(count * sizeof(Attacher), 8));
-    SList__Init(&mgr->free, 4);
+    SList__Init(&mgr->free, OFFSET_IN(Attacher, next));
     SList__LinkArray(&mgr->free, mgr->records, mgr->count, sizeof(Attacher));
-    SList__Init(&mgr->used, 4);
+    SList__Init(&mgr->used, OFFSET_IN(Attacher, next));
     Attacher* a = gAttacherMgr.records;
     for (int i = 0; i < gAttacherMgr.count; i++, a++) {
         a->id = 0;

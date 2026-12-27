@@ -3,7 +3,7 @@
 // Members of the octree cells that read a stored cell, and the constructors that clear them.
 #include "game/collision_shapes.h"
 
-static inline OctreeNode** ChildLinks(const OctreeNode* node) { return (OctreeNode**)((char*)node + (node->count * 4 + 4)); }
+static inline OctreeNode** ChildLinks(const OctreeNode* node) { return (OctreeNode**)((char*)node + (node->count * sizeof(GP(void)) + sizeof(GP(void)))); }
 // The children of a stored cell, 0 where there is none.
 static inline void GetChildren(const OctreeNode* node, GP(OctreeNode)* to)
 {
@@ -18,14 +18,14 @@ static inline void GetChildren(const OctreeNode* node, GP(OctreeNode)* to)
 inline void OctreeBranch::Load(const OctreeNode* node)
 {
     SetCount(node->count);
-    SetTriangles((char*)node + 4);
+    SetTriangles((char*)node + sizeof(GP(void)));
     GetChildren(node, children);
 }
 inline void OctreeBranch::Unpack(const OctreeNode* node)
 {
     if (node) {
         SetCount(node->count);
-        SetTriangles((char*)node + 4);
+        SetTriangles((char*)node + sizeof(GP(void)));
         unsigned bits = node->children;
         OctreeNode** from = ChildLinks(node);
         GP(OctreeNode)* to = children;

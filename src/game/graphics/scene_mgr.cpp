@@ -516,8 +516,7 @@ int SceneMgr__IsLoadedAt(Vec3f* point) {
 // The start of a Scene with the two halves of its handle.
 struct SceneHead {
     GP(Scene) next;
-    S16 index;
-    U16 serial;
+    HANDLE_HALVES(S16, index, serial)
 };
 
 // Takes a scene from the free list and gives it a new handle, never 0.

@@ -434,7 +434,7 @@ void AvatarModeRoam::Appear()
             Sfx__Play2D("tak_respawn", 1.0f, &sound, 0.0f);
         }
         Sound__SetHandleEffectSend(sound, 1.0f, 1.0f);
-        if (sound) VoiceHandle__Destroy((VoiceHandle*)sound, 3);
+        if (sound) VoiceHandle__Destroy(PORT_PTR(VoiceHandle, sound), 3);
         PlayRespawnVoiceOver(avatar);
     }
     avatar->timesAppeared++;

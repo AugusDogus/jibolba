@@ -101,7 +101,7 @@ void Animal__CheckForActor(ts_Actor* ts, int thread)
     float period = ts_PopFloat(ts, thread);
     int current = ts_PopInt(ts, thread);
     CActor* exclude = (CActor*)ts_PopInt(ts, thread);
-    CActor* target = (CActor*)current;
+    CActor* target = PORT_PTR(CActor, current);
     float maxDistSq = ts_PopFloat(ts, thread);
     float maxHeight = ts_PopFloat(ts, thread);
     float nearDistSq = ts_PopFloat(ts, thread);
@@ -214,7 +214,7 @@ void Animal__InitHeadControl(ts_Actor* ts, int thread)
 {
     CSimple* self = Self(ts);
     int handle = 0;
-    AnimMixer__AddAnimation(self->ts->mixer, (AnimGroupFunc)Animal__UpdateHeadControl, (int)(ArgBits)self, 3, 8, 0, (GP(AnimMixerEntry)*)&handle);
+    AnimMixer__AddAnimation(self->ts->mixer, (AnimGroupFunc)Animal__UpdateHeadControl, (ArgValue)self, 3, 8, 0, (GP(AnimMixerEntry)*)&handle);
     self->ts->scriptFlags &= ~kHeadControl;
     switch (self->actorType) {
     case ACTOR_FROG:

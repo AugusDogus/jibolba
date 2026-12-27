@@ -37,7 +37,7 @@ int AnimScript__OpPopCondition(ts_Actor* ts, int thread, S32** pc) {
 int AnimScript__OpLoadIndirectInt(ts_Actor* ts, int thread, S32** pc) {
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
-    const F32* address = *(F32**)&t->stack[t->sp];
+    const F32* address = PORT_CELL(F32, t->stack[t->sp]);
     t->SetType(TS_INT);
     t->stack[t->sp] = *address;
     return 0;
@@ -46,7 +46,7 @@ int AnimScript__OpLoadIndirectInt(ts_Actor* ts, int thread, S32** pc) {
 int AnimScript__OpLoadIndirectInt2(ts_Actor* ts, int thread, S32** pc) {
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
-    const F32* address = *(F32**)&t->stack[t->sp];
+    const F32* address = PORT_CELL(F32, t->stack[t->sp]);
     t->SetType(TS_INT);
     t->stack[t->sp] = *address;
     return 0;
@@ -55,7 +55,7 @@ int AnimScript__OpLoadIndirectInt2(ts_Actor* ts, int thread, S32** pc) {
 int AnimScript__OpLoadIndirectFloat(ts_Actor* ts, int thread, S32** pc) {
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
-    const F32* address = *(F32**)&t->stack[t->sp];
+    const F32* address = PORT_CELL(F32, t->stack[t->sp]);
     t->SetType(TS_FLOAT);
     t->stack[t->sp] = *address;
     return 0;
@@ -103,7 +103,7 @@ int AnimScript__OpDrop(ts_Actor* ts, int thread, S32** pc) {
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
     if (t->stackTypes[t->sp] == TS_TEMP_STRING) {
-        char* text = *(char**)&t->stack[t->sp];
+        char* text = PORT_CELL(char, t->stack[t->sp]);
         if (text) delete[] text;
     }
     t->stack[t->sp--] = 0.0f;

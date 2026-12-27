@@ -183,7 +183,7 @@ extern "C" void ShadowMgr__RemoveLight(unsigned id, HwLight* light)
     ShadowMgr__ReleaseLightSlot(s, i);
     if (i < s->count - 1) {
         int next = i + 1;
-        memcpy(&s->lights[i], &s->lights[i + 1], (s->count - next) * 4);
+        memcpy(&s->lights[i], &s->lights[i + 1], (s->count - next) * sizeof(s->lights[0]));
     }
     s->count--;
 }

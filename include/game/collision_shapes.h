@@ -446,7 +446,7 @@ SIZE_CHECK(OctreeCube, 0x10);
 struct OctreeNode {
     U16 children;
     U16 count;
-    S32 data[1];
+    PointerBits data[1];        // offsets from the head of the part until OctreeNode__Load: the triangles, then the children
 };
 
 // Octree cell with a slot for each child, 0 where there is none. The methods are in game/inline/octree.h.

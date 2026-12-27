@@ -10,7 +10,11 @@ struct OSBootInfo {
     char unk_00[0xF8];
     U32 busClock;                   // 0xF8, in Hz
 };
+#if __GNUC__ >= 3
+#define OS_TIMER_CLOCK 40500000u      // a quarter of the bus clock
+#else
 #define OS_TIMER_CLOCK (((OSBootInfo*)0x80000000)->busClock / 4)    // ticks of OSGetTime per second
+#endif
 
 enum {
     kTimedFrames = 15,              // length of gFrameStartTimes and of ProfilerSection::ticks

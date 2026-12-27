@@ -240,9 +240,9 @@ int VarInt16::SetFromString(const char* text)
 {
     if (flags & VAR_NO_WRITE) return 0;
     int value = VarInt__Parse(this, text);
-    if (isUnsigned) *target = ((U16*)&value)[1];
+    if (isUnsigned) *target = LOW_HALF(value);
     else if (value < 0) *target = (unsigned)-(-value & 0x7FFF) >> 16;
-    else *target = ((U16*)&value)[1] & 0x7FFF;
+    else *target = LOW_HALF(value) & 0x7FFF;
     return 1;
 }
 
@@ -264,9 +264,9 @@ int VarInt8::SetFromString(const char* text)
 {
     if (flags & VAR_NO_WRITE) return 0;
     int value = VarInt__Parse(this, text);
-    if (isUnsigned) *target = ((U8*)&value)[3];
+    if (isUnsigned) *target = LOW_BYTE(value);
     else if (value < 0) *target = (unsigned)-(-value & 0x7F) >> 24;
-    else *target = ((U8*)&value)[3] & 0x7F;
+    else *target = LOW_BYTE(value) & 0x7F;
     return 1;
 }
 

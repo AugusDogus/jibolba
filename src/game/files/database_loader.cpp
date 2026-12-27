@@ -10,6 +10,9 @@
 #include "game/path.h"
 #include "game/sound.h"
 #include "game/variables.h"
+#if __GNUC__ >= 3
+#include "port/chunk_converter.h"
+#endif
 
 // Arguments of Database__AsyncLoadTask, at the start of its stack.
 struct AsyncLoad {
@@ -448,6 +451,9 @@ DatabaseFile* Database__ParseFile(const char* name, int keepBuffer, DatabaseChun
     gDBFileMgr.currentFile = 0;
     int discard = 0;
     if ((gDBFileMgr.header.flags & 1) || gDBFileMgr.cur == gDBFileMgr.data) discard = 1;
+#if __GNUC__ >= 3
+    discard = 1;                    // all chunks were converted into blocks of their own
+#endif
     file = gDBFileMgr.firstFile;
     file->dataSize = gDBFileMgr.cur - file->data;
     if (discard || keepBuffer) {
@@ -469,6 +475,9 @@ DatabaseFile* DatabaseFile__Create(const char* name, char* data) {
     file->persistent = 0;
     file->isLevelFile = 0;
     file->unk_010_2 = 0;
+#if __GNUC__ >= 3
+    file->blocks = 0;
+#endif
     strncpy(file->name, name, sizeof(file->name));
     file->name[sizeof(file->name) - 1] = 0;
     for (char* s = strchr(file->name, '/'); s; s = strchr(s, '/')) *s = '\\';
@@ -491,6 +500,9 @@ int Database__UnloadFile(DatabaseFile* file, int force) {
         file->data = 0;
     }
     Database__UnregisterObject(file);
+#if __GNUC__ >= 3
+    Chunk__FreeBlocks(file);
+#endif
     MemFree(file);
     return 1;
 }
@@ -710,10 +722,10 @@ int Database__ReadFileHeader() {
     }
     DBFileMgr* mgr = &gDBFileMgr;
     if (mgr->header.version != kDatabaseVersion) {
-        mgr->header.version = Swapped(mgr->header.version);
-        mgr->header.flags = Swapped(mgr->header.flags);
-        mgr->header.chunkCount = Swapped(mgr->header.chunkCount);
-        mgr->header.unk_01C = Swapped(mgr->header.unk_01C);
+        mgr->header.version = SwappedHeader(mgr->header.version);
+        mgr->header.flags = SwappedHeader(mgr->header.flags);
+        mgr->header.chunkCount = SwappedHeader(mgr->header.chunkCount);
+        mgr->header.unk_01C = SwappedHeader(mgr->header.unk_01C);
         if (mgr->header.version != kDatabaseVersion) {
             mgr->error = 3;
             return 0;

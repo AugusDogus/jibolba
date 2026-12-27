@@ -239,7 +239,7 @@ enum {
 struct Particle {
     union {
         U32 id;                     // 0x00
-        struct { S16 index; U16 serial; };
+        struct { HANDLE_HALVES(S16, index, serial) };
     };
     U32 flags;                      // 0x04
     S32 library;                    // 0x08
@@ -273,7 +273,7 @@ struct Particle {
     F32 textureTime, textureInterval; // 0xAC
     union {                         // 0xB4, handle of the emitter that follows it
         U32 child;
-        struct { U16 childIndex; U16 childSerial; };
+        struct { HANDLE_HALVES(U16, childIndex, childSerial) };
     };
     GFN(void, onFree, (void*, unsigned)); // 0xB8
     GP(void) onFreeArg;             // 0xBC
@@ -331,7 +331,7 @@ enum {
 struct Emitter {
     union {
         U32 id;                     // 0x000
-        struct { S16 index; U16 serial; };
+        struct { HANDLE_HALVES(S16, index, serial) };
     };
     U32 flags;                      // 0x004
     S32 library;                    // 0x008
@@ -575,7 +575,7 @@ struct Force {
     U16 flags;                      // 0x02
     union {
         U32 id;                     // 0x04
-        struct { S16 index; U16 serial; };
+        struct { HANDLE_HALVES(S16, index, serial) };
     };
     U16 group;                      // 0x08
     char unk_0A[2];

@@ -36,9 +36,9 @@ int MatrixPool__Initialize(int count)
     if (!count) return 1;
     gMatrixPool.count = count;
     gMatrixPool.records = (PooledMatrix*)MemAlloc(count * sizeof(PooledMatrix), 8);
-    SList__Init(&gMatrixPool.free, 4);
+    SList__Init(&gMatrixPool.free, OFFSET_IN(PooledMatrix, next));
     SList__LinkArray(&gMatrixPool.free, gMatrixPool.records, gMatrixPool.count, sizeof(PooledMatrix));
-    SList__Init(&gMatrixPool.used, 4);
+    SList__Init(&gMatrixPool.used, OFFSET_IN(PooledMatrix, next));
     PooledMatrix* matrix = gMatrixPool.records;
     for (int i = 0; i < gMatrixPool.count; i++) {
         matrix->recordType = 7;

@@ -152,7 +152,7 @@ int AnimScript__OpJump(ts_Actor* ts, int thread, S32** pc) {
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
     int target = t->PopInt();
-    *pc = (S32*)ts->CodeAddress(thread, target);
+    *pc = PORT_PTR(S32, ts->CodeAddress(thread, target));
     return 0;
 }
 
@@ -161,12 +161,12 @@ int AnimScript__OpGotoEntry(ts_Actor* ts, int thread, S32** pc) {
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
     unsigned script = t->PopInt();
-    unsigned entry = *(U32*)ts->CodeAddress(thread, ((script >> 8) & 0xFF) * 4);
+    unsigned entry = *PORT_PTR(U32, ts->CodeAddress(thread, ((script >> 8) & 0xFF) * 4));
     ts_Thread* self = ts->threads[thread];
     unsigned address;
     if (self) address = (U32)(ScriptBits)self->script->code + entry;
     else address = entry;
-    self->pc = (S32*)address;
+    self->pc = PORT_PTR(S32, address);
     ts->threads[thread]->ticksLeft = 0;
     ts->threads[thread]->label = script;
     return 0;
@@ -179,7 +179,7 @@ int AnimScript__OpJumpIfTrue(ts_Actor* ts, int thread, S32** pc) {
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
     int target = t->PopInt();
-    if (ts->threads[thread]->condition) *pc = (S32*)ts->CodeAddress(thread, target);
+    if (ts->threads[thread]->condition) *pc = PORT_PTR(S32, ts->CodeAddress(thread, target));
     return 0;
 }
 
@@ -188,7 +188,7 @@ int AnimScript__OpJumpIfFalse(ts_Actor* ts, int thread, S32** pc) {
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
     int target = t->PopInt();
-    if (!ts->threads[thread]->condition) *pc = (S32*)ts->CodeAddress(thread, target);
+    if (!ts->threads[thread]->condition) *pc = PORT_PTR(S32, ts->CodeAddress(thread, target));
     return 0;
 }
 
@@ -197,7 +197,7 @@ int AnimScript__OpJumpIfFalse2(ts_Actor* ts, int thread, S32** pc) {
     ts_Thread* t = ts->threads[thread];
     SkipDebugWord(t, pc);
     int target = t->PopInt();
-    if (!ts->threads[thread]->condition) *pc = (S32*)ts->CodeAddress(thread, target);
+    if (!ts->threads[thread]->condition) *pc = PORT_PTR(S32, ts->CodeAddress(thread, target));
     return 0;
 }
 

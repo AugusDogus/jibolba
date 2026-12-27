@@ -216,9 +216,9 @@ extern "C" void Model__Fixup(Model* model, DatabaseTable* materials, DatabaseTab
 extern "C" BoneDef* Model__GetBoneDefs(Model* model)
 {
     char* end = (char*)model->texCoords + model->texCoordCount * sizeof(Vec2f);
-    unsigned bones = (unsigned)(FileBits)end;
-    if (model->type == kObjectRenderModel) bones = (bones + 3) & ~3u;
-    else bones = (bones + 0xf) & ~0xfu;
+    AddrBits bones = (AddrBits)end;
+    if (model->type == kObjectRenderModel) bones = (bones + 3) & ~(AddrBits)3;
+    else bones = (bones + 0xf) & ~(AddrBits)0xf;
     return (BoneDef*)bones;
 }
 

@@ -94,7 +94,7 @@ Weapon::Weapon(WeaponDef* d)
     model = ts;
     memset(ts, 0, sizeof(ts_Actor));
     ModelRef ref;
-    ref.model = (Model*)def->modelId;
+    ref.model = PORT_PTR(Model, def->modelId);
     ref.lods = 0;
     if (ref.model) {
         Instance__Initialize(Ts(this), 0, 3);

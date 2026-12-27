@@ -643,9 +643,9 @@ void CPickup__OnTaken(CPickup* self, CActor* taker)
 {
     if (self->info->flags & (kPickupSendEvent | kPickupSendEventToScript)) {
         if (self->info->flags & kPickupSendEvent)
-            CEventDispatcher__Send(&gEvents, self->info->event, (void*)self->info->eventData, self, 0);
+            CEventDispatcher__Send(&gEvents, self->info->event, PORT_PTR(void, self->info->eventData), self, 0);
         if (self->info->flags & kPickupSendEventToScript)
-            self->CSimple::HandleEvent(self->info->event, (void*)self->info->eventData, taker);
+            self->CSimple::HandleEvent(self->info->event, PORT_PTR(void, self->info->eventData), taker);
     }
     if (self->info->flags & kPickupRemove) CActor__MarkForDeath(self, 0.0f);
     if (self->emitter) {

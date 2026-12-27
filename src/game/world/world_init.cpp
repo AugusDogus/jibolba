@@ -19,18 +19,6 @@
 #include "game/water.h"
 #include "game/world.h"
 
-// Row of kChunkLevelEmitters: a particle emitter that belongs to the level.
-struct LevelEmitter {
-    Vec3f pos;
-    char unk_0C[0xC];
-    U16 disabled;                       // 0x18
-    char unk_1A[2];
-    F32 nearDist;                       // 0x1C
-    F32 farDist;                        // 0x20
-    char effect[1];                     // 0x24, then the name of a path for its particles, which may be empty
-};
-OFFSET_CHECK(LevelEmitter, effect, 0x24);
-
 enum { kChunk91 = 0x91 };               // its loader only keeps the data, no code reads them
 
 extern "C" {
@@ -44,7 +32,7 @@ static inline bool HasSplitScreen(int level) {
 // &gCameraMgr[i], summed as integers with the offset first: the code needs this order.
 static inline CCameraMgr* PlayerCamera(int i) {
     char* camera = (char*)(i * sizeof(CCameraMgr));
-    camera += (int)(MemberBits)gCameraMgr;
+    camera += (MemberBits)gCameraMgr;
     return (CCameraMgr*)camera;
 }
 

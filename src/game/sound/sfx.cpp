@@ -192,7 +192,7 @@ int Sound__IsHandlePlaying(S32 handle)
 {
     SfxPlayer* player = Sound__GetHandlePlayer(handle);
     if (!player) return 0;
-    return SfxPlayer__HasVoice(player, (VoiceHandle*)handle);
+    return SfxPlayer__HasVoice(player, PORT_PTR(VoiceHandle, handle));
 }
 
 // Sets the volume of a sound, 0 to 1. Returns 0 if the sound has ended.
@@ -200,7 +200,7 @@ int Sound__SetHandleVolume(S32 handle, float volume)
 {
     SfxPlayer* player = Sound__GetHandlePlayer(handle);
     if (!player) return 0;
-    SfxPlayer__SetVoiceVolume(player, (VoiceHandle*)handle, volume);
+    SfxPlayer__SetVoiceVolume(player, PORT_PTR(VoiceHandle, handle), volume);
     return 1;
 }
 
@@ -209,7 +209,7 @@ int Sound__SetHandlePitch(S32 handle, float pitch)
 {
     SfxPlayer* player = Sound__GetHandlePlayer(handle);
     if (!player) return 0;
-    SfxPlayer__SetVoicePitch(player, (VoiceHandle*)handle, pitch);
+    SfxPlayer__SetVoicePitch(player, PORT_PTR(VoiceHandle, handle), pitch);
     return 1;
 }
 
@@ -218,7 +218,7 @@ int Sound__SetHandleEffectSend(S32 handle, float reverb, float dry)
 {
     SfxPlayer* player = Sound__GetHandlePlayer(handle);
     if (!player) return 0;
-    SfxPlayer__SetVoiceEffectSend(player, (VoiceHandle*)handle, reverb, dry);
+    SfxPlayer__SetVoiceEffectSend(player, PORT_PTR(VoiceHandle, handle), reverb, dry);
     return 1;
 }
 
@@ -227,8 +227,8 @@ void Sound__StopHandle(S32* handle)
 {
     if (*handle) {
         SfxPlayer* player = Sound__GetHandlePlayer(*handle);
-        if (player) SfxPlayer__StopVoice(player, (VoiceHandle**)handle);
-        else delete (VoiceHandle*)*handle;
+        if (player) STOP_HANDLE(player, *handle);
+        else delete PORT_PTR(VoiceHandle, *handle);
         *handle = 0;
     }
 }
@@ -236,7 +236,7 @@ void Sound__StopHandle(S32* handle)
 // Releases the handle; the sound plays on.
 void Sound__ReleaseHandle(S32* handle)
 {
-    delete (VoiceHandle*)*handle;
+    delete PORT_PTR(VoiceHandle, *handle);
     *handle = 0;
 }
 
@@ -246,7 +246,7 @@ SfxEnvPlayer* Sound__GetEnvPlayer() { return gSfxEnvPlayer; }
 SfxPlayer* Sound__GetHandlePlayer(S32 handle)
 {
     if (!handle) return 0;
-    Voice* voice = VoiceHandle__GetVoice((VoiceHandle*)handle);
+    Voice* voice = VoiceHandle__GetVoice(PORT_PTR(VoiceHandle, handle));
     if (!voice) return 0;
     return Voice__GetPlayer(voice);
 }
