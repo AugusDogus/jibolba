@@ -90,4 +90,4 @@ What is left between the port and the unfused runs is the order of sums and prod
 
 ## Not there
 
-Records of single draws and of single voices, two players on the tape, a memory card (`--card` of the app works with a window only), movies, other levels. The mixer of the reference is simpler than the console's (head of `runtime/src/ax_dsp.h` of the app), and the disc needs no time.
+Records of single draws and of single voices, two players on the tape, a memory card (`--card` of the app works with a window only; `tests/saves/reference.sh make` plays tapes with one in a headless compositor), movies, other levels. The mixer of the reference is simpler than the console's (head of `runtime/src/ax_dsp.h` of the app), and the disc needs no time.

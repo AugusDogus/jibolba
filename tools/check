@@ -20,7 +20,9 @@
 #   functions about 1,200 single functions of the game against the console's program, and searches in levels if the reference's memory images are there
 #   menus     every menu and display opened and moved through in three levels, under the sanitizers
 #   creatures enemies, trigger boxes, plants and catapults in all levels: their records in a saved game and other ways that no level goes by itself
-#   saves     all actors of each level but avatars and missiles saved and restored after 200 pictures, under the sanitizers
+#   saves     the memory card by itself: damaged, full, write errors, killed while it saves (tests/saves/card_test.cpp); all actors of each level but avatars and missiles saved
+#             and restored after 200 pictures; each level in which the game saves: played, saved on a card, loaded, saved again and played on, under the sanitizers;
+#             and, if cards of the reference are there (tests/saves/reference.sh), saves of the console's program loaded, and ours compared with its own
 #   scripts   the calls that scripts make on nine tapes, against the reference: as far as tests/scripts/reached.txt says, and at least the first 2,000 of six levels
 #   stubs     the declarations of the console's libraries in the units of the game are those of src/sdk
 #   state     the memory of six levels against the reference, member by member, with no difference that has no name
@@ -223,9 +225,24 @@ one_save() {    # LEVEL
     echo "BAD  $1: $(grep -m3 -hE 'ERROR: Add|runtime error:|^level_run:' "$o" | clean | cut -c1-200 | tr '\n' ';')"
 }
 export -f one_save
+one_card() {    # LEVEL
+    local o=$L/card/$1 card
+    rm -f "$o".raw*; timeout 600 build/native/san/save_run "$ISO" "$1" "$o.raw" 9000 --input walk "${INPUT:-7}" --save 1 500 --load 1 700 --again 2 > "$o.txt" 2>&1 && grep -q '^finished$' "$o.txt" && ! grep -q 'runtime error:' "$o.txt" ||
+        { echo "BAD  card $1: $(grep -m3 -hE 'ERROR: Add|runtime error:|^save_run:' "$o.txt" | clean | cut -c1-200 | tr '\n' ';')"; return; }
+    grep -q 'does not save' "$o.txt" && { echo "none $1"; return; }
+    card=$(python3 tests/saves/card_dump.py "$o.raw") && [ "$(grep -c '^G2FE78 Tak2[ab]' <<< "$card")" = 2 ] && echo "good card $1" || echo "BAD  card $1: $(grep -m3 BAD <<< "$card" | tr '\n' ';')"
+}
+export -f one_card
 saves() {
-    iso || return 1; xargs -P "$J" -I{} bash -c 'one_save {}' < tests/levels/levels.txt > "$L/saves.result"
-    grep BAD "$L/saves.result" | sort | head -20; echo "saves: $(grep -c ^good "$L/saves.result") of $(wc -l < tests/levels/levels.txt) levels good"; ! grep -q BAD "$L/saves.result"
+    iso || return 1; local d a=0; mkdir -p "$L/card"; d=$(mktemp -d "$L/card/test.XXXXXX")
+    timeout 600 build/native/san/card_test "$d" > "$L/card_test.txt" 2>&1 || { a=1; grep -E 'BAD|ERROR: Add' "$L/card_test.txt" | cut -c1-200 | head; }
+    tail -1 "$L/card_test.txt"; rm -r "$d"
+    { sed 's/^/save /' tests/levels/levels.txt; sed 's/^/card /' tests/levels/levels.txt; } | xargs -P "$J" -L1 bash -c 'one_$1 "$2"' _ > "$L/saves.result"
+    grep BAD "$L/saves.result" | sort | head -20; echo "saves: $(grep -c '^good [^ ]*$' "$L/saves.result") of $(wc -l < tests/levels/levels.txt) levels good, $(grep -c '^good card' "$L/saves.result") with a card, the game does not save in $(grep -c ^none "$L/saves.result")"
+    ! grep -q BAD "$L/saves.result" || a=1
+    if ls -d "${CARDS:-$HOME/.cache/jibolba/cards}"/save_*/ > /dev/null 2>&1; then TAK2_ISO=$ISO JOBS=$J tests/saves/reference.sh check || a=1
+    else echo "no cards of the reference: tests/saves/reference.sh make"; fi
+    return $a
 }
 reference() { [ -d "$REF/unfused/runs" ] || { echo "no reference: make it with reference/build.sh, reference/run.sh and reference/unfused.sh, and set REF"; return 1; }; }
 scripts() { iso && reference && TAK2_ISO=$ISO JOBS=$J tests/scripts/run.sh; }

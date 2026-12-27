@@ -185,6 +185,8 @@ jibolba_program(task_run tests/threads/task_run.cpp)
 jibolba_program(menu_run tests/menus/menu_run.cpp)
 target_compile_options(menu_run PRIVATE -fno-sized-deallocation)    # it deletes objects of the game, whose heap has the plain delete only
 jibolba_program(creatures_test tests/creatures/creatures_test.cpp)
+jibolba_program(card_test tests/saves/card_test.cpp)
+jibolba_program(save_run tests/saves/save_run.cpp tests/levels/input.cpp tests/levels/state.cpp)
 jibolba_program(chunk_damage tests/data/chunk_damage.cpp tests/data/disc_chunks.cpp)
 if(JIBOLBA_AURORA)
   jibolba_program(start_test tests/start/start_test.cpp)
