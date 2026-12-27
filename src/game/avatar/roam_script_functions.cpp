@@ -64,6 +64,9 @@ void TestFootprint(AvatarModeRoam* self)
         return;
     }
     int length = Animation__GetFrameCount(ts->players[0].current);
+#if __GNUC__ >= 3
+    int end = length ? (first + 3) % length : first + 3;    // the console does not stop at a division by 0
+#else
     int end = (first + 3) % length;
     if (end < first ? ((frame >= 0 && frame < end) || (frame >= first && frame < length)) : (frame >= first && frame < end)) {
         self->lastFootprintFoot = foot;

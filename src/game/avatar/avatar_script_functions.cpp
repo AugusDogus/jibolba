@@ -180,7 +180,14 @@ void AvatarStopLoopSfx(CAvatar* self, int thread) { Sound__StopHandle(&self->scr
 void AvatarAdjustHealth(CAvatar* self, int thread) { CAvatar__AdjustHealth(self, ts_PopFloat(self->ts, thread)); }
 }
 
-static inline int Surface(CAvatar* self) { return ((AvatarModeRoam*)self->CurrentMode())->surface; }
+// Surface under the feet. The console does not ask for the mode: in another one it reads some other member, which is no surface.
+static inline int Surface(CAvatar* self)
+{
+#if __GNUC__ >= 3
+    if (self->mode != AVATAR_MODE_ROAM) return -1;
+#endif
+    return ((AvatarModeRoam*)self->CurrentMode())->surface;
+}
 
 extern "C" {
 // Tests whether the avatar stands on a surface: 0 hot, 1 ice, 2 mud. The hot surface does not count in napalm of kind 1,

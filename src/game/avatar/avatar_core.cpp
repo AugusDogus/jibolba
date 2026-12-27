@@ -57,6 +57,13 @@ static AlchemyIngredient gAlchemyIngredients[30] = {
     { "ALCMY_V_red_pinecone", PICKUP_ALCHEMY_VEGETABLE, 50.0f },
 };
 
+// Bit of a scroll. The console gives 0 for the numbers 32 to 63 and for negative ones, other processors repeat the first 32 bits.
+#if __GNUC__ >= 3
+static inline U32 ScrollBit(int i) { return i & 32 ? 0 : 1u << (i & 31); }
+#else
+#define ScrollBit(i) (1 << (i))
+#endif
+
 static inline void SetFrame_AvatarCore(ObbShape& box, Mtx33* rot, Vec3f* pos)
 {
     box.rot = rot;
@@ -492,8 +499,8 @@ void CAvatar__TakePickup(CAvatar* self, PickupTouch* touch, CActor* sender)
             return;
         case PICKUP_ALCHEMY_SCROLL:
             done = 1;
-            if (pickup->id <= 31) AvatarInventory__AddItem(self->inventory, AVATAR_ITEM_SCROLLS_A, 1 << pickup->id, 1.0f);
-            else AvatarInventory__AddItem(self->inventory, AVATAR_ITEM_SCROLLS_B, 1 << (pickup->id - 32), 1.0f);
+            if (pickup->id <= 31) AvatarInventory__AddItem(self->inventory, AVATAR_ITEM_SCROLLS_A, ScrollBit(pickup->id), 1.0f);
+            else AvatarInventory__AddItem(self->inventory, AVATAR_ITEM_SCROLLS_B, ScrollBit(pickup->id - 32), 1.0f);
             return;
         case PICKUP_RIFT_PIECE:
             PersistentData__AddValue(&gGame->persistentData, "riftPieces", "", Level(), 1);
@@ -572,6 +579,13 @@ static inline void SetRay(Vec3f& start, Vec3f& dir, const Vec3f& p)
     start.z = p.z;
 }
 
+// Calls Hit of the current mode. After Kill there is none until the next frame: the console then takes the avatar itself for a mode.
+#if __GNUC__ >= 3
+#define HIT_MODE if (mode != AVATAR_MODE_NONE) CurrentMode()->Hit
+#else
+#define HIT_MODE CurrentMode()->Hit
+#endif
+
 // Direction from the avatar to an actor, a fixed one if they are at the same place.
 #define DIRECTION_TO(actor)                         \
     Vec3f dir = (actor)->Pos() - *box.pos;          \
@@ -624,7 +638,7 @@ void CAvatar::HandleEvent(int id, void* data, CActor* sender)
             if (!blast->knockUp) up = 0.0f;
             Vec3f dir = blast->pos - *box.pos;
             if (!Normalize(dir)) dir = kUpVector;
-            CurrentMode()->Hit(blast->pos, dir, up, power, 0x44, -1, 0);
+            HIT_MODE(blast->pos, dir, up, power, 0x44, -1, 0);
         }
         break;
     }
@@ -646,7 +660,7 @@ void CAvatar::HandleEvent(int id, void* data, CActor* sender)
     }
     case 0xC1: {
         DIRECTION_TO(sender);
-        CurrentMode()->Hit(sender->pos, dir, 0.0f, 0.1f, -1, -1, 0);
+        HIT_MODE(sender->pos, dir, 0.0f, 0.1f, -1, -1, 0);
         break;
     }
     case 0xCF: {                        // the direction is not used
@@ -817,7 +831,7 @@ void CAvatar::HandleEvent(int id, void* data, CActor* sender)
         DIRECTION_TO(sender);
         float amount = *(F32*)data;
         CAvatar__AdjustHealth(this, amount);
-        CurrentMode()->Hit(sender->pos, dir, 0.0f, amount, -1, -1, 0);
+        HIT_MODE(sender->pos, dir, 0.0f, amount, -1, -1, 0);
         break;
     }
     case 0xF9:
