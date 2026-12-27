@@ -39,49 +39,50 @@ Flags kLayer0A000000 = kLayerAvatars.Plus(kLayer02000000);
 
 // The headers declare the ids as arrays, but the constructor of an array element takes the addresses in another order: the original
 // had plain variables, constructed directly, and inline functions that return them, for which TypeId::Ref stands.
+// The host makes arrays: for clang on macOS two names of one symbol are two variables, and it would read a class before it has written it.
 #if __GNUC__ >= 3
-#define CLASS_ID(name) extern TypeId name##_ GAME_SYMBOL(#name); TypeId name##_
+#define CLASS_ID(name, arguments) TypeId name[1] = { TypeId arguments }
 #else
-#define CLASS_ID(name) extern TypeId name##_ asm(#name); TypeId name##_
+#define CLASS_ID(name, arguments) extern TypeId name##_ asm(#name); TypeId name##_ arguments
 #endif
 
-CLASS_ID(kClass_Root)(4);
-CLASS_ID(kClass_Terrain)(kClass_Root->Ref(), 1);
-CLASS_ID(kClass_Static)(kClass_Root->Ref(), 2);
-CLASS_ID(kClass_Query)(kClass_Root->Ref(), 3, 6);
-CLASS_ID(kClass_Actor)(kClass_Root->Ref(), 4, 1);
-CLASS_ID(kClass_QueryLine)(kClass_Query->Ref(), 1);
-CLASS_ID(kClass_QueryXZ)(kClass_Query->Ref(), 2);
-CLASS_ID(kClass_QueryAabb)(kClass_Query->Ref(), 3);
-CLASS_ID(kClass_QueryObb)(kClass_Query->Ref(), 4);
-CLASS_ID(kClass_Query5)(kClass_Query->Ref(), 5);
-CLASS_ID(kClass_QuerySphere)(kClass_Query->Ref(), 6);
-CLASS_ID(kClass_Protagonist)(kClass_Actor->Ref(), 1, 3);
-CLASS_ID(kClass_RigidBody)(kClass_Protagonist->Ref(), 1, 3);
-CLASS_ID(kClass_Simple)(kClass_Protagonist->Ref(), 2, 8);
-CLASS_ID(kClass_Floater)(kClass_Simple->Ref(), 1, 5);
-CLASS_ID(kClass_Rope)(kClass_Simple->Ref(), 2);
-CLASS_ID(kClass_Mover)(kClass_Floater->Ref(), 1, 5);
-CLASS_ID(kClass_Avatar)(kClass_Protagonist->Ref(), 3);
-CLASS_ID(kClass_ShatterPieces)(kClass_RigidBody->Ref(), 1);
-CLASS_ID(kClass_Weapon)(kClass_RigidBody->Ref(), 2, 1);
-CLASS_ID(kClass_Catapult)(kClass_RigidBody->Ref(), 3);
-CLASS_ID(kClass_Missile)(kClass_Weapon->Ref(), 1);
-CLASS_ID(kClass_Plant)(kClass_Simple->Ref(), 3);
-CLASS_ID(kClass_SuspensionBridge)(kClass_Simple->Ref(), 4);
-CLASS_ID(kClass_Trampoline)(kClass_Simple->Ref(), 5);
-CLASS_ID(kClass_VolTrigger)(kClass_Simple->Ref(), 6);
-CLASS_ID(kClass_Zipline)(kClass_Simple->Ref(), 8);
-CLASS_ID(kClass_Device)(kClass_Floater->Ref(), 2);
-CLASS_ID(kClass_Teeter)(kClass_Floater->Ref(), 3);
-CLASS_ID(kClass_TriggerBox)(kClass_Floater->Ref(), 4);
-CLASS_ID(kClass_Floater5)(kClass_Floater->Ref(), 5);
-CLASS_ID(kClass_Fighter)(kClass_Mover->Ref(), 1, 2);
-CLASS_ID(kClass_Nutcracker)(kClass_Mover->Ref(), 2);
-CLASS_ID(kClass_Pickup)(kClass_Mover->Ref(), 3);
-CLASS_ID(kClass_Mover4)(kClass_Mover->Ref(), 4);
-CLASS_ID(kClass_Exploder)(kClass_Mover->Ref(), 5);
-CLASS_ID(kClass_Enemy)(kClass_Fighter->Ref(), 1);
-CLASS_ID(kClass_PowerCannon)(kClass_Fighter->Ref(), 2);
+CLASS_ID(kClass_Root, (4));
+CLASS_ID(kClass_Terrain, (kClass_Root->Ref(), 1));
+CLASS_ID(kClass_Static, (kClass_Root->Ref(), 2));
+CLASS_ID(kClass_Query, (kClass_Root->Ref(), 3, 6));
+CLASS_ID(kClass_Actor, (kClass_Root->Ref(), 4, 1));
+CLASS_ID(kClass_QueryLine, (kClass_Query->Ref(), 1));
+CLASS_ID(kClass_QueryXZ, (kClass_Query->Ref(), 2));
+CLASS_ID(kClass_QueryAabb, (kClass_Query->Ref(), 3));
+CLASS_ID(kClass_QueryObb, (kClass_Query->Ref(), 4));
+CLASS_ID(kClass_Query5, (kClass_Query->Ref(), 5));
+CLASS_ID(kClass_QuerySphere, (kClass_Query->Ref(), 6));
+CLASS_ID(kClass_Protagonist, (kClass_Actor->Ref(), 1, 3));
+CLASS_ID(kClass_RigidBody, (kClass_Protagonist->Ref(), 1, 3));
+CLASS_ID(kClass_Simple, (kClass_Protagonist->Ref(), 2, 8));
+CLASS_ID(kClass_Floater, (kClass_Simple->Ref(), 1, 5));
+CLASS_ID(kClass_Rope, (kClass_Simple->Ref(), 2));
+CLASS_ID(kClass_Mover, (kClass_Floater->Ref(), 1, 5));
+CLASS_ID(kClass_Avatar, (kClass_Protagonist->Ref(), 3));
+CLASS_ID(kClass_ShatterPieces, (kClass_RigidBody->Ref(), 1));
+CLASS_ID(kClass_Weapon, (kClass_RigidBody->Ref(), 2, 1));
+CLASS_ID(kClass_Catapult, (kClass_RigidBody->Ref(), 3));
+CLASS_ID(kClass_Missile, (kClass_Weapon->Ref(), 1));
+CLASS_ID(kClass_Plant, (kClass_Simple->Ref(), 3));
+CLASS_ID(kClass_SuspensionBridge, (kClass_Simple->Ref(), 4));
+CLASS_ID(kClass_Trampoline, (kClass_Simple->Ref(), 5));
+CLASS_ID(kClass_VolTrigger, (kClass_Simple->Ref(), 6));
+CLASS_ID(kClass_Zipline, (kClass_Simple->Ref(), 8));
+CLASS_ID(kClass_Device, (kClass_Floater->Ref(), 2));
+CLASS_ID(kClass_Teeter, (kClass_Floater->Ref(), 3));
+CLASS_ID(kClass_TriggerBox, (kClass_Floater->Ref(), 4));
+CLASS_ID(kClass_Floater5, (kClass_Floater->Ref(), 5));
+CLASS_ID(kClass_Fighter, (kClass_Mover->Ref(), 1, 2));
+CLASS_ID(kClass_Nutcracker, (kClass_Mover->Ref(), 2));
+CLASS_ID(kClass_Pickup, (kClass_Mover->Ref(), 3));
+CLASS_ID(kClass_Mover4, (kClass_Mover->Ref(), 4));
+CLASS_ID(kClass_Exploder, (kClass_Mover->Ref(), 5));
+CLASS_ID(kClass_Enemy, (kClass_Fighter->Ref(), 1));
+CLASS_ID(kClass_PowerCannon, (kClass_Fighter->Ref(), 2));
 
 #undef CLASS_ID
