@@ -1,6 +1,8 @@
 // The ports of input.h behind the game's PADRead.
 #include "input.h"
+#include "options/options.h"
 #include "sdk/pad.h"
+#include <stdlib.h>
 
 namespace {
 // input::Control counts the buttons in the order of the bits in PadState::button, which leaves out bit 7.
@@ -31,4 +33,5 @@ void input::Connect()
         }
     };
     gPadMotors = SetMotors;
+    options::Provide("keyboard", [](const char* player) { SetKeyboardPort(atoi(player) - 1); });
 }

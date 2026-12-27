@@ -13,6 +13,7 @@
 #include "sdk/pad.h"
 #include "sdk/vi.h"
 #include "probe/unit_order.h"
+#include "options/options.h"
 #include "shell/input.h"
 #include "tests/tape/state_line.h"
 #include <SDL3/SDL.h>
@@ -236,10 +237,10 @@ static void TestKeyboard()
     Key(SDL_SCANCODE_RETURN, true, SDL_KMOD_LALT); Next(); EXPECT(p[0].buttons == 0);          // full screen
     Key(SDL_SCANCODE_RETURN, false); Next();
 
-    SetKeyboardPort(3); Next(); EXPECT(Connected() == 8);
+    Connect(); options::Set("keyboard", "4"); Next(); EXPECT(Connected() == 8);
     Key(SDL_SCANCODE_SPACE, true); Next(); EXPECT(p[3].buttons == 1u << kStart && p[0].buttons == 0); Key(SDL_SCANCODE_SPACE, false); Wait();
     // with a controller in the same port
-    SetKeyboardPort(0);
+    options::Set("keyboard", "1");
     Virtual v;
     v.Plug(0x045e, 0x02ea, "Xbox One Controller"); Next(); EXPECT(Connected() == 1);
     v.Button(SDL_GAMEPAD_BUTTON_SOUTH, true); v.Axis(SDL_GAMEPAD_AXIS_LEFTX, 0.3f); Key(SDL_SCANCODE_Q, true); Next();
@@ -387,13 +388,13 @@ void Play(char** a)
     sRun.device = a[5];
     const int count = sRun.device == "third" ? 3 : sRun.device == "two" ? 2 : sRun.device == "controller" ? 1 : 0;
     for (int i = 0; i < count; i++) sRun.pads[i].Plug(i == 1 ? 0x054c : 0x045e, i == 1 ? 0x0ce6 : 0x02ea, "Controller");
+    Start();
+    Connect();
     if (sRun.device == "touch") {
         SetKeyboardPort(-1);
         SetTouchScreen({ 1334, 750, 0, 0, 0, 0, 326 });
         ShowTouch(true);
     }
-    Start();
-    Connect();
     Pad__Record(&sRun.got);
     sRun.state = fopen((sRun.out + "/state.tsv").c_str(), "w");
     if (!sRun.state) { printf("%s/state.tsv cannot be written. The folder has to be there.\n", a[4]); _exit(2); }
