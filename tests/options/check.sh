@@ -10,5 +10,5 @@ play() {    # SCRIPT [options]
     grep -m5 -E '^wrong|options_run:|ERROR: Add|runtime error:' "$out/$1.txt" | cut -c1-200; echo "$1: exit code $rc, all of it is in $out/$1.txt"; return 1
 }
 play pages || a=1
-play few --without fullscreen,aspect,resolution,framerate,msaa,anisotropy,show_fps,keyboard,movies,quit || a=1
+play few --only lighting,specular,occlusion,bloom,colour,sharpening || a=1
 exit $a

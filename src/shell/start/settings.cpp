@@ -2,6 +2,7 @@
 #include "platform.h"
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
+#include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_stdinc.h>
 #include <stdio.h>
@@ -58,6 +59,9 @@ bool Colour(const std::string& v)
     return v == "off" || (at != std::string::npos && OneOf(v.substr(0, at), "natural|vivid|warm") && Between(v.substr(at + 1), 0.01, 1));
 }
 
+// A key of the keyboard. The arrows, Escape, F9 and F11 keep their use, so that nobody can lock himself out of the menus.
+bool KeyName(const std::string& v) { return !OneOf(v, "Up|Down|Left|Right|Escape|F9|F11") && SDL_GetScancodeFromName(v.c_str()) != SDL_SCANCODE_UNKNOWN; }
+
 struct Row { const char* key; const char* standard; bool (*allowed)(const std::string&); const char* note; };
 const Row kRows[] = {
     { "disc", "", [](const std::string&) { return true; }, "the disc image that you have picked; empty: the app looks beside itself, then asks" },
@@ -68,7 +72,6 @@ const Row kRows[] = {
     { "msaa", "4", [](const std::string& v) { return OneOf(v, "1|4"); }, "1, 4: smooth edges" },
     { "anisotropy", "16", [](const std::string& v) { return OneOf(v, "0|2|4|8|16"); }, "0 (original), 2, 4, 8, 16: sharp textures at flat angles" },
     { "framerate", "60", [](const std::string& v) { return OneOf(v, "30|60"); }, "30 (original), 60: a picture in between is computed for every picture of the game" },
-    { "style", "enhanced", [](const std::string& v) { return OneOf(v, "original|enhanced|own"); }, "what the Look page shows: original, enhanced, own; the six values below decide" },
     { "lighting", "pixel", [](const std::string& v) { return OneOf(v, "original|pixel"); }, "original, pixel" },
     { "specular", "off", OnOff, "on, off: highlights (only with lighting = pixel)" },
     { "occlusion", "0.6", Strength, "off, 0.1 to 1.0: darker corners" },
@@ -78,6 +81,23 @@ const Row kRows[] = {
     { "movies", "on", OnOff, "on, off" },
     { "sound", "stereo", [](const std::string& v) { return OneOf(v, "stereo|mono"); }, "stereo, mono" },
     { "keyboard", "1", [](const std::string& v) { return OneOf(v, "1|2|3|4"); }, "the player on the keyboard, together with that player's gamepad" },
+    { "rumble", "0.5", Strength, "off, 0.1 to 1.0: how hard the controllers shake; the game's options have a switch for each player" },
+    { "key_a", "Return", KeyName, "jump. These are the keys on a US keyboard, by their names in SDL" },
+    { "key_b", "Backspace", KeyName, "use the weapon" },
+    { "key_y", "C", KeyName, "throw" },
+    { "key_x", "X", KeyName, "use" },
+    { "key_l", "Q", KeyName, "juju" },
+    { "key_r", "E", KeyName, "select a weapon" },
+    { "key_z", "V", KeyName, "ready Jibolba" },
+    { "key_start", "Space", KeyName, "pause" },
+    { "key_walk_up", "W", KeyName, "the control stick" },
+    { "key_walk_down", "S", KeyName, "" },
+    { "key_walk_left", "A", KeyName, "" },
+    { "key_walk_right", "D", KeyName, "" },
+    { "key_look_up", "I", KeyName, "the C stick" },
+    { "key_look_down", "K", KeyName, "" },
+    { "key_look_left", "J", KeyName, "" },
+    { "key_look_right", "L", KeyName, "" },
     { "show_fps", "off", OnOff, "on, off" },
 };
 const Row* Find(const std::string& key)
@@ -129,6 +149,7 @@ bool ReadLines(const std::string& path, std::vector<std::string>* lines)
 }
 std::string Column(const std::string& text, const std::string& comment)
 {
+    if (comment.empty()) return text;
     std::string line = text;
     line.resize(line.size() + 1 > 24 ? line.size() + 1 : 24, ' ');
     return line + "# " + comment;

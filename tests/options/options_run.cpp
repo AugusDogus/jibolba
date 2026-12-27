@@ -1,6 +1,6 @@
 // Plays a script of button presses through the Options menu, draws without a window, and compares the settings with what the script expects.
-//   options_run IMAGE SCRIPT OUT [--size WIDTH HEIGHT] [--cache FOLDER] [--without KEY,KEY,...]
-// Every setting is provided by this program, but those behind --without: it notes what it is told to carry out and to keep. OUT must exist and gets NAME.ppm for
+//   options_run IMAGE SCRIPT OUT [--size WIDTH HEIGHT] [--cache FOLDER] [--only KEY,KEY,...]
+// This program provides every setting, or those behind --only: it notes what it is told to carry out and to keep. OUT must exist and gets NAME.ppm for
 // each picture and tape.t2rec, the buttons as a tape. Exit code 0: everything was as expected.
 //
 // The script has a command in each line, # begins a comment:
@@ -162,9 +162,9 @@ void OnEndPicture()
 
 // One function for each setting, as an Apply has no argument to tell them apart.
 template <int N> void Carry(const char* value) { sApplied[options::At(N).key] = value; }
-template <int... N> void ProvideAll(const std::string& without, std::integer_sequence<int, N...>)
+template <int... N> void ProvideAll(const std::string& only, std::integer_sequence<int, N...>)
 {
-    ([&] { if (N < options::Count() && without.find("," + std::string(options::At(N).key) + ",") == std::string::npos) options::Provide(options::At(N).key, Carry<N>); }(), ...);
+    ([&] { if (N < options::Count() && (only.empty() || only.find("," + std::string(options::At(N).key) + ",") != std::string::npos)) options::Provide(options::At(N).key, Carry<N>); }(), ...);
 }
 }
 
@@ -172,10 +172,10 @@ int main(int argc, char** argv)
 {
     UnitOrder__Check();
     setvbuf(stdout, 0, _IOLBF, 0);
-    if (argc < 4) Fail("usage: options_run IMAGE SCRIPT OUT [--size WIDTH HEIGHT] [--cache FOLDER] [--without KEY,KEY,...]");
+    if (argc < 4) Fail("usage: options_run IMAGE SCRIPT OUT [--size WIDTH HEIGHT] [--cache FOLDER] [--only KEY,KEY,...]");
     ReadScript(argv[2]);
     sOut = argv[3];
-    std::string without = ",";
+    std::string only;
     gx_main::Settings settings;
     settings.headless = settings.wait_for_pipelines = true;
     for (int i = 4; i < argc; i++) {
@@ -183,11 +183,11 @@ int main(int argc, char** argv)
         auto next = [&] { if (++i == argc) Fail("a value is missing behind " + a); return argv[i]; };
         if (a == "--size") { settings.width = atoi(next()); settings.height = atoi(next()); }
         else if (a == "--cache") settings.folder = next();
-        else if (a == "--without") without += std::string(next()) + ",";
+        else if (a == "--only") only = "," + std::string(next()) + ",";
         else Fail("unknown option " + a);
     }
     options::OnKeep([](const char* key, const char* value) { sKept[key] = value; });
-    ProvideAll(without, std::make_integer_sequence<int, 40>());
+    ProvideAll(only, std::make_integer_sequence<int, 64>());
     options::ProvideKeys([](bool on) { sListens = on; });
     options::ShowPages();
     gPadSource = ReadPads;
