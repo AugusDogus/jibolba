@@ -52,8 +52,16 @@ S32 gProfilerDepth;                 // entries of gProfilerStack
 S32 gProfilerStack[16];
 static S32 sUnusedAfterProfilerDepth;   // no code uses it; its owner is a guess, the next unit is debug_draw
 
+// A word whose bytes in memory are red, green, blue and alpha: the drawing code reads it as a Color.
+#if __GNUC__ >= 3 && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+#define COLOR_WORD(rgba) __builtin_bswap32(rgba)
+#else
+#define COLOR_WORD(rgba) rgba
+#endif
 // Colours of the bars, RGBA, and their names.
-U32 kProfilerColors[kSectionColors] = { 0xFF00FF80, 0xFF000080, 0x00FF0080, 0x0000FF80, 0xFFFF0080, 0x00FFFF80 };
+U32 kProfilerColors[kSectionColors] = {
+    COLOR_WORD(0xFF00FF80), COLOR_WORD(0xFF000080), COLOR_WORD(0x00FF0080), COLOR_WORD(0x0000FF80), COLOR_WORD(0xFFFF0080), COLOR_WORD(0x00FFFF80)
+};
 const char* kProfilerColorNames[kSectionColors] = { "purple  ", "red     ", "green   ", "blue    ", "yellow  ", "lt. blue" };
 
 S32 gTimerNeverStarted = 1;         // the timer has never been started
