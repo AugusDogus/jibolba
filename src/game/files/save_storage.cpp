@@ -47,7 +47,11 @@ extern "C" void SaveGame__RemovePackedRecord(SaveGame* self, int levelKey)
     U32 used = self->dataUsed -= size;
     if (used > offset) {
         char* to = self->data + offset;
+#if __GNUC__ >= 3
+        memmove(to, to + size, used - offset);      // the places overlap
+#else
         memcpy(to, to + size, used - offset);
+#endif
     }
 }
 
