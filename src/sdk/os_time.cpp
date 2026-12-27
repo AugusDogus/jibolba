@@ -21,5 +21,5 @@ long long OSGetTime()
     if (now < gRetraces * 675675) now = gRetraces * 675675;
     return now;
 }
-void OSReport(const char* format, ...) { va_list a; va_start(a, format); vprintf(format, a); va_end(a); }
+int OSReport(const char* format, ...) { va_list a; va_start(a, format); int n = vprintf(format, a); va_end(a); return n; }
 }

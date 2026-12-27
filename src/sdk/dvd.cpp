@@ -74,7 +74,7 @@ int DVDFastOpen(int entry, void* to)
     info->length = sFiles[entry].size;
     return 1;
 }
-int DVDOpen(const char* path, DvdFileInfo* info) { int e = DVDConvertPathToEntrynum(path); return e != -1 && DVDFastOpen(e, info); }
+int DVDOpen(const char* path, void* info) { int e = DVDConvertPathToEntrynum(path); return e != -1 && DVDFastOpen(e, info); }
 int DVDClose(void*) { return 1; }
 // The data is there at once, but the callback comes with a later question of the game for the state of the drive or for the time.
 struct Pending { void (*callback)(int, DvdFileInfo*); int result; DvdFileInfo* info; };
@@ -93,13 +93,14 @@ void Dvd__RunCallbacks()
     running = 0;
 }
 extern "C" {
-int DVDReadAsyncPrio(DvdFileInfo* info, void* buffer, int size, int offset, void (*callback)(int, DvdFileInfo*), int)
+int DVDReadAsyncPrio(void* file, void* buffer, unsigned size, unsigned offset, void (*callback)(int, DvdFileInfo*), int)
 {
+    DvdFileInfo* info = (DvdFileInfo*)file;
     gDiscReads++;
     gDiscBytes += size;
     fseek(sDisc, info->start + offset, SEEK_SET);
     size_t got = fread(buffer, 1, size, sDisc);
-    Pending p = { callback, got == (size_t)size ? size : -1, info };
+    Pending p = { callback, got == size ? (int)size : -1, info };
     sPending[sPendingCount++] = p;
     return 1;
 }

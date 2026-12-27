@@ -55,7 +55,8 @@ set(TAK2_DEFINES BUILD_VERSION=0 VERSION_G2FE78)
 
 # Flags of everything that is written in the C++ of the game.
 set(GAME_FLAGS -std=gnu++98 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fwritable-strings -fno-exceptions -fno-rtti -fno-threadsafe-statics
-  "SHELL:-include ${TAK2_DIR}/include/port/game_new.h" -Wno-everything -Werror=class-varargs -Werror=int-conversion)
+  "SHELL:-include ${TAK2_DIR}/include/port/game_new.h" -Wno-everything -Werror=class-varargs -Werror=int-conversion
+  -Werror=int-to-pointer-cast -Werror=int-to-void-pointer-cast)
 
 # ---- The units of the game, in the console's order ----
 # The console runs their constructors from the last unit of units.tsv to the first. ELF and Mach-O run them in link order, MinGW in the reverse.

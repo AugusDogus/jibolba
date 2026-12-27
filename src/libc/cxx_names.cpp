@@ -20,9 +20,9 @@ WaterVertices::~WaterVertices() { VertexBufferRef__dtor(this, 0); }
 struct ClothBuffer : VertexBufferRef { ClothBuffer(); ~ClothBuffer(); };     // as in cloth.cpp
 ClothBuffer::ClothBuffer() { VertexBufferRef__ctor(this); }
 ClothBuffer::~ClothBuffer() { VertexBufferRef__dtor(this, 0); }
-void AvatarModeRoam::Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, int b)
+void AvatarModeRoam::Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, S32* result)
 {
-    AvatarModeRoam__Hit(this, &pos, &dir, speed, damage, kind, a, b);
+    AvatarModeRoam__Hit(this, &pos, &dir, speed, damage, kind, a, result);
 }
 void Functor::Call() {}
 void StickFunctor::Call(F32, F32) {}
