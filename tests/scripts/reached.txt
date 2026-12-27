@@ -1,0 +1,16 @@
+# TAPE, whole or level, and how many calls of native functions were equal before the first difference. Made by ACCEPT=1 tests/scripts/run.sh [-l]; a number may only grow.
+DRMFORT level 3207
+ST1D1 level 2321
+ST1N1 level 2865
+ST1RR2 level 838
+ST2MJINT level 537
+ST2RAA level 1784
+boot whole 2468
+DRMFORT whole 6611
+menu whole 5955
+newgame whole 4180
+ST1D1 whole 3584
+ST1N1 whole 6269
+ST1RR2 whole 4242
+ST2MJINT whole 3941
+ST2RAA whole 5085
