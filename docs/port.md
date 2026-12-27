@@ -9,6 +9,7 @@ The game itself is in `src/game` and `include/game`. What the host needs there s
 | `include/port` | what the game's source uses of the port: types, casts, script cells, declarations of the console's libraries |
 | `src/data` | conversion of the disc's data, script cells, the game's heap and stacks |
 | `src/sdk` | the console's libraries, one file for each; `gx_*.cpp` lead to Aurora, which draws, and are the only ones with its headers; `null_*.cpp` are stubs for what is still missing (`null_functions.h` says how they work) |
+| `src/shell/start` | the start of the player's program (`app.h`): folders, log, one instance, settings file, disc image, messages. `platform_*.cpp` is all that differs from system to system |
 | `src/clib` | names that C and C++ parts of the game share; the console's maths, printing, reading and sorting, with its results to the last bit |
 | `src/probe` | check of the order in which the game's units start |
 | `tests` | programs and data of the checks |
@@ -37,6 +38,16 @@ The data of the disc is converted while a file loads, chunk by chunk (`src/data/
 Threads and tasks of the game have stacks of their own in the arena and take turns on one thread of the host (`src/sdk/os_thread.h`). A program starts the game with `Threads__Run`. Time is counted, not measured, until `Time__UseHostClock` (`src/sdk/os_time.h`): every run is then the same. `tape_run` has `--real` for the clock of the host, `--retrace-every N` to let threads change in the middle of things, and `--gaps MS` to find stretches in which they cannot.
 
 The sound comes in ticks of 5 ms with the retraces (`src/sdk/ai.h`): music, voices and movies add their samples up, and a sound device or a file gets the sum. The game never waits for the device: about 60 ms of sound lie in between (`src/shell/sound_queue.h`), and they are played up to 1.5 % faster or slower, so that the two clocks stay together. `tape_run` with `--sound FILE` writes all that is played. `tools/check sound` compares the music with the reference; it is the same in every sample.
+
+The player's program looks for the disc image in this order: the one in its settings, one beside the app (any name; `.iso`, `.rvz`, `.ciso`, `.gcz` and others), the one that the player picks in the system's file dialog, which it then remembers. Each is checked before the game begins: the right game, region and revision, not cut short, the data in its `main.dol` as they should be. Nothing else of the disc is needed. The settings file is `settings.conf`; `src/shell/start/settings.cpp` has the table of its keys, which are those of the older app. The first start takes the older app's values over.
+
+| | settings | memory card | log (and that of the run before) | compiled pipelines |
+|---|---|---|---|---|
+| Linux | `~/.config/jibolba` | `~/.local/share/jibolba` | with the card | `~/.cache/jibolba` |
+| macOS | `~/Library/Application Support/Jibolba` | the same | `~/Library/Logs/Jibolba` | `~/Library/Caches/Jibolba` |
+| Windows | `%APPDATA%\Jibolba` | the same | `%LOCALAPPDATA%\Jibolba` | `%LOCALAPPDATA%\Jibolba\cache` |
+
+`--folder FOLDER` puts all of them into one folder; use it for every test, so that no test touches a player's saves. If the program dies, it writes the place into the log and starts itself once more only to tell the player.
 
 The build needs clang and nothing from the disc: the program reads the image when it starts.
 

@@ -32,6 +32,7 @@ licenses; the GPL-3.0 is compatible with each license named here.
 | [emoose/re4](https://github.com/emoose/re4), `src/game/vfprintf.c` | `FormatFloat` in `src/clib/console_text.cpp`, rewritten after it | CC0 1.0 |
 | [minicoro](https://github.com/edubart/minicoro), commit 02dad0f8 | `src/third_party/minicoro.h`, unchanged | public domain / MIT No Attribution (Eduardo Bart) |
 | [Aurora](https://github.com/encounter/aurora) | downloaded by CMake (`extern/CMakeLists.txt` names the commit); `patches/aurora-head/` changes it and quotes lines of it | MIT (Luke Street) |
+| [nod](https://github.com/encounter/nod) v2.0.0-alpha.12, with the Rust libraries in it | built by its author, downloaded by CMake (`src/shell/start/start.cmake`); linked into the player's program, reads packed disc images | MIT or Apache License 2.0 (Luke Street) |
 | [Dawn](https://dawn.googlesource.com/dawn) (WebGPU) | downloaded by Aurora's CMake | BSD 3-Clause (The Dawn & Tint Authors) |
 | [Abseil](https://github.com/abseil/abseil-cpp) | the same | Apache License 2.0 (Google Inc.) |
 | [{fmt}](https://github.com/fmtlib/fmt) | the same | MIT (Victor Zverovich and contributors) |

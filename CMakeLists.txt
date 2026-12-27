@@ -59,6 +59,9 @@ endif()
 set(GAME_INCLUDES ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)
 # Z_PREFIX: the game brings zlib 1.1.4, whose functions must not take the place of those that other libraries of the program call.
 set(GAME_DEFINES BUILD_VERSION=0 VERSION_G2FE78 Z_PREFIX)
+foreach(name zlibVersion zError z_errmsg _length_code _dist_code inflate_mask)     # those that Z_PREFIX forgets
+  list(APPEND GAME_DEFINES ${name}=Game__${name})
+endforeach()
 
 # Flags of everything that is written in the C++ of the game.
 set(GAME_FLAGS -std=gnu++98 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fwritable-strings -fno-exceptions -fno-rtti -fno-threadsafe-statics
@@ -148,6 +151,9 @@ function(jibolba_program name)
 endfunction()
 
 include(extern/pictures.cmake)
+if(JIBOLBA_AURORA)
+  include(src/shell/start/start.cmake)
+endif()
 include(tests/functions/functions.cmake)
 
 jibolba_program(level_run tests/levels/level_run.cpp tests/levels/input.cpp tests/levels/state.cpp tests/levels/report_once.cpp tests/levels/probes.cpp tests/data/disc_chunks.cpp)
@@ -168,3 +174,7 @@ jibolba_program(menu_run tests/menus/menu_run.cpp)
 target_compile_options(menu_run PRIVATE -fno-sized-deallocation)    # it deletes objects of the game, whose heap has the plain delete only
 jibolba_program(creatures_test tests/creatures/creatures_test.cpp)
 jibolba_program(chunk_damage tests/data/chunk_damage.cpp tests/data/disc_chunks.cpp)
+if(JIBOLBA_AURORA)
+  jibolba_program(start_test tests/start/start_test.cpp)
+  target_link_libraries(start_test PRIVATE start)
+endif()

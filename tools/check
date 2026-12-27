@@ -5,6 +5,8 @@
 #   build     both variants: build/native/san (sanitizers) and build/native/opt; no name of a class stands for two
 #   libc      the console's maths, printing and reading give the recorded results, 5 million calls each; no unit of the game uses the host's
 #   disc      the drive, its callbacks and the auxiliary memory, against the reference if it is there; every chunk of the disc converted, put back into the console's layout and compared; spoiled chunks
+#   start     the start of the player's program: settings file, folders, lock, and every way to the disc image with a player who answers from a list; with
+#             PACKED (an .rvz, .ciso or .gcz of the disc) also that all its files are the same, and 200 damaged copies of it
 #   heap      the game's heap, its stacks and the table of script cells: random calls, and faults that have to be found
 #   levels    44 levels from the game's own main with 5 kinds of input and their cutscenes, 3,000 retraces each: under the sanitizers, and the same
 #             run in every build and on Windows (Wine)
@@ -30,8 +32,8 @@
 #   sound     not in m1, needs the reference: the music of nine tapes, sample by sample (tests/sound/music.sh); and what waits between the game and
 #             the sound device, with clocks, delays and speeds that differ
 #   m1        all of the above but pictures and sound: what milestone 1 of the port has to reach. The same without a part
-#   quick     source, stubs, build of san, names of classes, libc with 200,000 calls, 20 calls of each of the single functions, disc, heap, the queue of the sound device and 300 pictures of each level with random input
-# Environment: TAK2_ISO (default orig/G2FE78/game.iso), JOBS (default 6), INPUT (seed, default 7),
+#   quick     source, stubs, build of san, names of classes, start, libc with 200,000 calls, 20 calls of each of the single functions, disc, heap, the queue of the sound device and 300 pictures of each level with random input
+# Environment: TAK2_ISO (default orig/G2FE78/game.iso), PACKED (see start), JOBS (default 6), INPUT (seed, default 7),
 #   LEVELS (default all), WINDOWS=0 (levels without Wine). Output of the runs: build/native/levels. REF (default ~/.cache/jibolba/reference, if it is there): what reference/README.md makes.
 set -u
 R=$(cd "$(dirname "$0")/.." && pwd); cd "$R" || exit 1
@@ -93,6 +95,14 @@ disc() {
     build/native/san/level_run "$ISO" --disc > "$L/disc.txt" 2>&1; local rc=$?; tail -1 "$L/disc.txt" | cut -c1-240; [ $drive = 0 ] && [ $rc = 0 ] || return 1
     tests/data/chunks.sh "$ISO" || return 1
     [ ! -d "$REF/runs" ] || TAK2_ISO=$ISO tests/disc/reference.sh levels
+}
+
+start() {
+    iso || return 1
+    [ -x build/native/san/start_test ] || { echo "start_test is not built: it needs Aurora's SDL (JIBOLBA_AURORA)"; return 1; }
+    local o=$L/start.txt d rc; d=$(mktemp -d "$L/start.XXXXXX")
+    env -u DISPLAY -u WAYLAND_DISPLAY build/native/san/start_test "$(realpath "$ISO")" "$d" ${PACKED:+"$(realpath "$PACKED")"} > "$o" 2>&1; rc=$?
+    rm -r "$d"; grep -E '^BAD|runtime error|ERROR: Add' "$o" | clean | cut -c1-240 | head -10; tail -1 "$o" | cut -c1-240; [ $rc = 0 ] && ! grep -q 'runtime error' "$o"
 }
 
 heap() {        # [VARIANT...]
@@ -229,10 +239,11 @@ single_functions() {    # a short run of "functions", for quick
 quick() {
     source_ && stubs && build_one san && names && libc san && iso && function_run san && single_functions || return 1
     heap san && sound_queue san || return 1
+    start || return 1
     disc & local d=$!; run_levels quick 300 --input "${INPUT:-7}"; local a=$?; wait $d && [ $a = 0 ]
 }
 
-PARTS="console source stubs build libc disc heap levels memory strict tape threads functions menus creatures saves scripts state systems"
+PARTS="console source stubs build libc disc start heap levels memory strict tape threads functions menus creatures saves scripts state systems"
 [ $# -gt 0 ] && [ "$*" != m1 ] || set -- $PARTS
 fail=0 table=
 for part in "$@"; do
