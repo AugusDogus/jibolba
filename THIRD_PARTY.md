@@ -9,6 +9,7 @@ licenses; the GPL-3.0 is compatible with each license named here.
 |---|---|---|
 | [tak2](https://github.com/AugusDogus/tak2), the matching decompilation of the game, of which this repository is a fork | repository, with its history | GNU GPL 3.0 (`LICENSE`) |
 | [liam02k/tak2](https://github.com/liam02k/tak2), on whose code the present source was started in December 2026 (the project itself began in March 2026) | repository | GNU GPL 3.0 (`LICENSE`) |
+| Banner of the README, `assets/banner.jpg` | assets/ | **not under this project's licence**: the picture is from the game's intro movie, lettering and font are from the game. They belong to its rights holders |
 | decomp-toolkit project template (`configure.py`, `tools/project.py`, `tools/download_tool.py`, `tools/decompctx.py`, `tools/changes_fmt.py`, `tools/transform_dep.py`, `docs/{dependencies,symbols,splits}.md`) | repository | CC0 1.0 (https://github.com/encounter/dtk-template) |
 | `tools/ninja_syntax.py` | tools/ | Apache License 2.0 (Google Inc., from the Ninja project) |
 | zlib 1.1.4 sources | `src/zlib/` | zlib license (Jean-loup Gailly and Mark Adler), see the headers |

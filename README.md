@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/banner.jpg" alt="Jibolba: a native port of Tak 2: The Staff of Dreams"></p>
+
 # Jibolba
 
 [![Check]][actions] [![Matching]](docs/contributing.md) [![License]](LICENSE)
