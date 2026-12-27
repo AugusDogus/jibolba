@@ -6,6 +6,7 @@
 //   --again SLOT            when the loaded level is there, and before anything moves in it, saves it into this slot: the two files should have the same records
 //   --actors                prints all actors at the end
 //   --real                  the clock of the host: the saves then have its date
+//   --date                  only the date of the host, as in the player's program
 #include "game/functions.h"
 #include "game/engine.h"
 #include "game/game_mgr.h"
@@ -107,7 +108,7 @@ int Slot(const char* text)
 int main(int argc, char** argv)
 {
     UnitOrder__Check();
-    if (argc < 5) Fail("usage: save_run IMAGE LEVEL CARD LONGEST [--input KIND SEED] [--save SLOT RETRACE]... [--load SLOT RETRACE] [--again SLOT] [--actors] [--real]");
+    if (argc < 5) Fail("usage: save_run IMAGE LEVEL CARD LONGEST [--input KIND SEED] [--save SLOT RETRACE]... [--load SLOT RETRACE] [--again SLOT] [--actors] [--real] [--date]");
     setvbuf(stdout, 0, _IOLBF, 0);
     sLast = atoi(argv[4]);
     for (int i = 5; i < argc; i++) {
@@ -118,6 +119,7 @@ int main(int argc, char** argv)
         else if (a == "--again") sAgain = Slot(next());
         else if (a == "--actors") sActors = true;
         else if (a == "--real") Time__UseHostClock();
+        else if (a == "--date") Time__UseHostDate();
         else Fail("unknown option " + a);
     }
     Disc__Open(argv[1]);

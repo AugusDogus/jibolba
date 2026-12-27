@@ -237,6 +237,9 @@ saves() {
     iso || return 1; local d a=0; mkdir -p "$L/card"; d=$(mktemp -d "$L/card/test.XXXXXX")
     timeout 600 build/native/san/card_test "$d" > "$L/card_test.txt" 2>&1 || { a=1; grep -E 'BAD|ERROR: Add' "$L/card_test.txt" | cut -c1-200 | head; }
     tail -1 "$L/card_test.txt"; rm -r "$d"
+    build/native/san/save_run "$ISO" ST1RR2 "$L/card/date.raw" 9000 --date --save 1 100 > "$L/card/date.txt" 2>&1; python3 tests/saves/card_dump.py "$L/card/date.raw" --records | grep -q "$(date "+'date': (%Y, %-m, %-d, ")" ||
+        { a=1; echo "BAD  the date of a save is not that of the computer: $L/card/date.txt"; }
+    rm -f "$L/card/date.raw"
     { sed 's/^/save /' tests/levels/levels.txt; sed 's/^/card /' tests/levels/levels.txt; } | xargs -P "$J" -L1 bash -c 'one_$1 "$2"' _ > "$L/saves.result"
     grep BAD "$L/saves.result" | sort | head -20; echo "saves: $(grep -c '^good [^ ]*$' "$L/saves.result") of $(wc -l < tests/levels/levels.txt) levels good, $(grep -c '^good card' "$L/saves.result") with a card, the game does not save in $(grep -c ^none "$L/saves.result")"
     ! grep -q BAD "$L/saves.result" || a=1
