@@ -71,6 +71,7 @@ const Row kRows[] = {
     { "resolution", "window", Resolution, "window: as many pixels as the window has; 1 to 8: that many times 640x480" },
     { "msaa", "4", [](const std::string& v) { return OneOf(v, "1|4"); }, "1, 4: smooth edges" },
     { "anisotropy", "16", [](const std::string& v) { return OneOf(v, "0|2|4|8|16"); }, "0 (original), 2, 4, 8, 16: sharp textures at flat angles" },
+    { "graphics", "auto", [](const std::string& v) { return OneOf(v, "auto|d3d12|d3d11|vulkan|metal|opengles"); }, "auto; if there is trouble: d3d12, vulkan or d3d11 on Windows, vulkan or opengles on Linux" },
     { "framerate", "60", [](const std::string& v) { return OneOf(v, "30|60"); }, "30 (original), 60: a picture in between is computed for every picture of the game" },
     { "lighting", "pixel", [](const std::string& v) { return OneOf(v, "original|pixel"); }, "original, pixel" },
     { "specular", "off", OnOff, "on, off: highlights (only with lighting = pixel)" },

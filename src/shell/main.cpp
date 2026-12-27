@@ -177,6 +177,8 @@ int main(int argc, char** argv)
     settings.height = height;
     settings.full_screen = app::PlayerSettings().IsOn("fullscreen");
     settings.folder = app::Folders().cache.c_str();
+    const std::string graphics = app::PlayerSettings().Get("graphics");
+    settings.graphics = graphics.c_str();
     if (!sTape.records.empty() && !movies) Disc__HideMovies();
     else UseMovies();
     if (sTape.records.empty()) Time__UseHostDate();
@@ -189,9 +191,10 @@ int main(int argc, char** argv)
     settings.look.anisotropy = (unsigned)app::PlayerSettings().Number("anisotropy");
     gChunkFault = OnDamage;
     if (!window::Open(settings)) {
-        app::Tell("The game cannot start: no graphics card was found that it can use (Vulkan, Metal or Direct3D 12). A newer graphics driver may help.");
+        app::Tell("The game cannot start: no graphics card was found that it can use (Vulkan, Metal or Direct3D). A newer graphics driver may help.");
         app::End(1);
     }
+    printf("Graphics: %s, %s\n", gx_main::Backend(), gx_main::Card().c_str());
     PictureOptions__Start();
     window::OnQuit(Quit);
     if (!settings.headless && sTape.records.empty()) {

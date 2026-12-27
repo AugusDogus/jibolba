@@ -4,6 +4,7 @@
 // No header of Aurora is included here: its GX types have the names of the game's.
 #include <stddef.h>
 #include <stdint.h>
+#include <string>
 #include <vector>
 
 namespace gx_main {
@@ -31,6 +32,8 @@ struct Settings {
     bool full_screen = false;
     bool headless = false;              // no window, no picture on a screen, no controllers; pictures are read with EndPictureAndRead
     unsigned width = 640, height = 480; // of the window, or of the headless picture
+    const char* graphics = "auto";      // the first interface of the system's graphics driver to try: "d3d12", "d3d11", "vulkan", "metal", "opengles". If it fails, or with
+                                        // "auto", all of them in Aurora's order
     bool wait_for_pipelines = false;    // draw everything even if a pipeline must be compiled first. Otherwise its draws are left out until it is ready
     bool screen_copies = false;         // GXCopyDisp copies to a picture that is kept, and clears, as on the console. false: Aurora leaves it out, the clearing too, and
                                         // shows what is drawn. The game clears with Gx__Clear, so only commands recorded from the console's program need the copies
@@ -56,6 +59,7 @@ struct Counters {                       // of the last picture that was finished
 bool Start(const Settings& settings);   // false: no usable graphics card; the reason is on stderr
 void Stop();
 const char* Backend();                  // "Vulkan", "Metal", "D3D12", ...
+std::string Card();                     // the name of the graphics card and the version of its driver
 
 bool BeginPicture();                    // false: Aurora takes no picture now (the window is hidden); send nothing and try again at the next retrace
 void EndPicture();                      // hands the picture to the thread that draws

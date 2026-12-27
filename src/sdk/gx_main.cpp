@@ -73,6 +73,14 @@ void WaitForDueTime(const aurora::gfx::EncoderTaskCompletionContext&, const void
     sShown.push_back(times);
 }
 
+AuroraBackend Interface(const char* name)
+{
+    const struct { const char* name; AuroraBackend backend; } all[] = { { "d3d12", BACKEND_D3D12 }, { "d3d11", BACKEND_D3D11 }, { "vulkan", BACKEND_VULKAN }, { "metal", BACKEND_METAL },
+        { "opengles", BACKEND_OPENGLES } };
+    for (auto& known : all) if (!strcmp(name, known.name)) return known.backend;
+    return BACKEND_AUTO;
+}
+
 void Log(AuroraLogLevel level, const char* module, const char* message, unsigned int length)
 {
     if (sStopping && level <= LOG_WARNING) return;      // that the graphics card is gone
@@ -91,6 +99,7 @@ bool Start(const Settings& s)
     AuroraConfig config = {};
     config.appName = s.title;
     config.userPath = config.cachePath = s.folder;
+    config.desiredBackend = Interface(s.graphics);
     config.vsync = !s.headless;
     config.allowCpuAdapter = s.headless;        // for tests a picture may be drawn without a graphics card, slowly; a player is told that he has none
     config.emulateXfb = s.screen_copies;
@@ -139,6 +148,13 @@ void Stop()
     sStopping = true;
     aurora_shutdown();
     sRunning = sStopping = false;
+}
+
+std::string Card()
+{
+    wgpu::AdapterInfo info;
+    if (aurora::gfx::device().GetAdapter().GetInfo(&info) != wgpu::Status::Success) return "a graphics card without a name";
+    return std::string(std::string_view(info.device)) + ", " + std::string(std::string_view(info.description));
 }
 
 const char* Backend()
