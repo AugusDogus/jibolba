@@ -6,7 +6,7 @@
 # The recorder is recorder.patch; it is linked from the finished objects of the reference, which stays as it is. Everything in OUT is data of the game: keep it out of repositories.
 # Environment: REFERENCE (its folder, with port/, tools/, tapes/ and bin/), WORK (the patched program, default build/recorder).
 set -euo pipefail
-H=$(cd "$(dirname "$0")" && pwd); T=${REFERENCE:-$HOME/.cache/jibolba/reference}; W=${WORK:-$H/../../build/recorder}
+H=$(cd "$(dirname "$0")" && pwd); T=$(realpath "${REFERENCE:-$HOME/.cache/jibolba/reference}"); W=${WORK:-$H/../../build/recorder}
 [ $# = 4 ] || { sed -n 2,7p "$0"; exit 2; }
 L=$1 F=$2 C=$3; mkdir -p "$4" "$W/bin"; O=$(cd "$4" && pwd); W=$(cd "$W" && pwd); B=$T/port/build/port/rt S=$T/port/runtime/src
 if [ ! -x "$W/bin/tak2" ] || [ "$H/recorder.patch" -nt "$W/bin/tak2" ] || [ "$T/bin/tak2" -nt "$W/bin/tak2" ]; then
