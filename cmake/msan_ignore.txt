@@ -1,3 +1,3 @@
 # The C++ library of the host is compiled without MemorySanitizer, which therefore does not see what it writes.
-src:/usr/include/c++/*
+src:*/include/c++/*
 fun:*_Rb_tree*

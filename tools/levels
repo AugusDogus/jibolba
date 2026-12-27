@@ -1,10 +1,11 @@
 #!/bin/bash
 # tools/levels [options] [LEVEL...]: plays the levels of the game (default: all of tests/levels/levels.txt) and prints one table. Exit code 0: all is good.
-#   --runs "san late opt windows"    programs that play, each from build/native/NAME, which is brought up to date first:
+#   --runs "san late opt filled windows"    programs that play, each from build/native/NAME, which is brought up to date first:
 #             opt       the program as it is played; the others have to be the same run: Tak's place, all actors, random numbers and clock every 30 retraces
 #             san       AddressSanitizer and UndefinedBehaviorSanitizer; anything that is not in tests/levels/known_faults.txt is a fault
 #             late      opt, but freed memory waits before it is used again. AddressSanitizer needs that, so san has to be the same run as late.
 #                       late and opt may part: scripts compare the addresses of deleted actors with those of new ones, on the console too
+#             filled    opt, but new memory holds 205 in each byte and not 0: what the game does may not depend on it
 #             windows   built by tools/cross windows-x86_64, plays under Wine
 #             arm64     built by tools/cross linux-arm64, plays under QEMU, about 20 times slower than opt
 #             memory    MemorySanitizer: reads of memory that nobody has written; known places are in tests/levels/known_unwritten.txt
@@ -19,7 +20,7 @@ set -u
 R=$(cd "$(dirname "$0")/.." && pwd); cd "$R" || exit 1
 T=${TAK2_DIR:-}; [ -n "$T" ] || { [ -d extern/tak2/src/game ] && T=$R/extern/tak2 || T=$(cd .. && pwd)/tak2; }
 ISO=${TAK2_ISO:-$T/orig/G2FE78/game.iso}; J=${JOBS:-6}; O=$R/build/native/levels
-runs="san late opt windows" inputs="idle random walk mash tour scenes" N=3000 SEED=7 build=1 accept= where=()
+runs="san late opt filled windows" inputs="idle random walk mash tour scenes" N=3000 SEED=7 build=1 accept= where=()
 die() { echo "levels: $*" >&2; exit 2; }
 while [ $# -gt 0 ]; do
     case $1 in
@@ -29,15 +30,15 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ $# -gt 0 ] && levels="$*" || levels=$(cat tests/levels/levels.txt)
-for r in $runs; do case $r in san|late|opt|windows|arm64|memory|strict) ;; *) die "no run $r (san, late, opt, windows, arm64, memory, strict)";; esac; done
+for r in $runs; do case $r in san|late|opt|filled|windows|arm64|memory|strict) ;; *) die "no run $r (san, late, opt, filled, windows, arm64, memory, strict)";; esac; done
 for i in $inputs; do case $i in idle|random|walk|mash|tour|scenes) ;; *) die "no input $i (idle, random, walk, mash, tour, scenes)";; esac; done
 [ -r "$ISO" ] || die "no disc image at $ISO: set TAK2_ISO to your own image"
 ISO=$(realpath "$ISO"); T=$(realpath "$T"); mkdir -p "$O"; result=$(mktemp "$O/result.XXXXXX")
 
-program() { case $1 in windows) echo build/native/windows-x86_64/level_run.exe;; arm64) echo build/native/linux-arm64/level_run;; late) echo build/native/opt/level_run;; *) echo "build/native/$1/level_run";; esac; }
+program() { case $1 in windows) echo build/native/windows-x86_64/level_run.exe;; arm64) echo build/native/linux-arm64/level_run;; late|filled) echo build/native/opt/level_run;; *) echo "build/native/$1/level_run";; esac; }
 base() { [ "$1" = san ] && echo late || echo opt; }     # the run that RUN has to equal
 make_one() {
-    [ "$1" != late ] || set -- opt
+    case $1 in late|filled) set -- opt;; esac
     local s=$1 log=$O/build_$1.txt
     case $1 in
         windows|arm64) [ $1 = windows ] && s=windows-x86_64 || s=linux-arm64; TAK2_DIR=$T TAK2_ISO=$ISO JOBS=$J tools/cross $s > "$log" 2>&1 && return; tail -8 "$log" | cut -c1-300; return 1;;
@@ -47,7 +48,7 @@ make_one() {
 }
 
 play() {    # RUN INPUT LEVEL [options of level_run]: the output of the program, then "exit CODE"
-    local p; p=$(program "$1"); [ "$1" != late ] || set -- "$@" --heap-wait
+    local p; p=$(program "$1"); case $1 in late) set -- "$@" --heap-wait;; filled) set -- "$@" --heap-fill 205;; esac
     case $1 in
         windows) timeout 600 wine "$p" "Z:$ISO" "$3" "$N" --input "$2" "$SEED" "${@:4}" 2>&1 | tr -d '\r'; echo "exit ${PIPESTATUS[0]}";;
         arm64) timeout 1200 "${QEMU:-qemu-aarch64}" "$p" "$ISO" "$3" "$N" --input "$2" "$SEED" "${@:4}" 2>&1; echo "exit $?";;
@@ -75,8 +76,8 @@ state() { grep -aE '^(frame|state|lost) ' "$1"; }
 export -f one play found clean program; export O N SEED ISO T R ACCEPT=$accept
 export UBSAN_OPTIONS=print_stacktrace=0:print_summary=0 ASAN_OPTIONS=detect_leaks=0:check_initialization_order=0 MSAN_OPTIONS=halt_on_error=0:exitcode=0 WINEDEBUG=-all
 unset DISPLAY WAYLAND_DISPLAY       # no window
-export WINEPREFIX=$R/build/native/cross/wine
-trap 'rm -f "$result" "$result.list"; case " $runs ${where[*]} " in *" windows "*) wineserver -k 2>/dev/null;; esac' EXIT
+export WINEPREFIX=$O/wine
+trap 'rm -f "$result" "$result.list"' EXIT        # the server of Wine ends by itself, a few seconds after the last program
 
 if [ ${#where[@]} -gt 0 ]; then
     r=${where[0]} i=${where[1]} l=${where[2]}; b=$(base "$r"); play "$b" "$i" "$l" > "$O/where.$b"; play "$r" "$i" "$l" > "$O/where.$r"

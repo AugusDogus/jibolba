@@ -17,7 +17,7 @@ if(failed)      # everything else can be built
 endif()
 
 add_library(game_units_logged OBJECT EXCLUDE_FROM_ALL ${sources})
-target_include_directories(game_units_logged PRIVATE ${SCRIPT_HOOKS} ${CMAKE_SOURCE_DIR} ${TAK2_INCLUDES})
+target_include_directories(game_units_logged PRIVATE ${SCRIPT_HOOKS} src/libc/instead ${CMAKE_SOURCE_DIR} ${TAK2_INCLUDES})
 get_target_property(definitions game_units COMPILE_DEFINITIONS)
 get_target_property(options game_units COMPILE_OPTIONS)
 target_compile_definitions(game_units_logged PRIVATE ${definitions})
