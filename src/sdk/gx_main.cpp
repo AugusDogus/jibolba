@@ -16,6 +16,7 @@
 namespace {
 bool sRunning, sStopping;
 AuroraReadbackStream sPictures;
+GXRenderModeObj* sNextMode;
 uint64_t sPicture;      // the number of the last picture that was asked for; a stream still has the one before until the new one is there
 
 long long Now() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -44,6 +45,8 @@ void Log(AuroraLogLevel level, const char* module, const char* message, unsigned
     if (level == LOG_FATAL) { fflush(stderr); abort(); }
 }
 }
+
+extern "C" void Aurora__VIConfigure(const GXRenderModeObj* mode);        // extern/CMakeLists.txt gives it this name, because src/sdk has a VIConfigure
 
 namespace gx_main {
 
@@ -109,7 +112,12 @@ const char* Backend()
     }
 }
 
-bool BeginPicture() { return aurora_begin_frame(); }
+bool BeginPicture()
+{
+    if (sNextMode) Aurora__VIConfigure(sNextMode);      // here, because Aurora places the commands of a picture until it ends
+    sNextMode = nullptr;
+    return aurora_begin_frame();
+}
 void EndPicture() { aurora_end_frame(); }
 void EndPictureAt(long long due)
 {
@@ -166,6 +174,8 @@ Counters LastPicture()
         s->lastVertSize, s->lastIndexSize, s->lastUniformSize, s->lastStorageSize, s->lastTextureUploadSize };
 }
 }
+
+extern "C" void Gx__SetNextMode(GXRenderModeObj* mode) { sNextMode = mode; }
 
 // SET_ARRAY of the game (port/types.h). Vertex data is in the order of the host everywhere.
 extern "C" void Gx__SetArray(int attr, const void* data, unsigned size, int stride)

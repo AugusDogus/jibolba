@@ -83,6 +83,19 @@ static inline unsigned ScaleColor(unsigned c, unsigned alpha)
 #define VERTEX_COLOR (gScreenQuads.vertexColor)
 #define OWN_COLOR(q, i) ((q)->ownColors.rgba[i])
 
+#if __GNUC__ >= 3
+// In a wider picture the 4:3 screen of the quads lies in the middle. A plain one that reaches an edge of that screen is a fade, a band or a background: it goes
+// on to the edge of the picture.
+static void PlaceInPicture(Vec3f* corners, int plain)
+{
+    for (int i = 0; i < 4; i++) {
+        float& x = corners[i].x;
+        if (plain && (x <= 0.0f || x >= 1.0f)) continue;
+        x = (x - 0.5f) / WIDENING + 0.5f;
+    }
+}
+#endif
+
 // Draws the visible quads in the order of their priority. Quads that share texture and blend mode are drawn together,
 // up to the first one that differs in these and in the priority.
 extern "C" void EffectHandle__DrawAll()
@@ -152,6 +165,9 @@ extern "C" void EffectHandle__DrawAll()
                     if (q->texture == texture && (int)(q->flags & kQuadAdditive) == additive) {
                         q->flags |= kQuadSkip;
                         *(QuadPos*)&VERTEX_POS[n] = *q->pos;
+#if __GNUC__ >= 3
+                        if (WIDENING != 1.0f) PlaceInPicture(&VERTEX_POS[n], !q->texture);
+#endif
                         BETWEEN(Quad((const void*)(AddrBits)q->id, &VERTEX_POS[n].x, 0));
                         if (q->texture) *(QuadTexCoord*)&VERTEX_TEXCOORD[n] = *q->texCoord;
                         if (q->flags & kQuadOneColor) {

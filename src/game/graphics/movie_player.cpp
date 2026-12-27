@@ -345,7 +345,12 @@ extern "C" void MoviePlayer__SetupRendering()
     MatrixStack__Select(kMatrixStack_Projection);
     MatrixStack__Push();
     MatrixStack__LoadIdentity();
+#if __GNUC__ >= 3
+    const float side = (WIDENING - 1.0f) * 0.5f;        // of a wider picture, left empty
+    MatrixStack__Ortho(-side, 1.0f + side, 0.0f, 1.0f, -1.0f, 1.0f);
+#else
     MatrixStack__Ortho(0.0f, 1.0f, 0.0f, 1.0f, -1.0f, 1.0f);
+#endif
     MatrixStack__Select(kMatrixStack_Model);
     MatrixStack__Push();
     MatrixStack__LoadIdentity();

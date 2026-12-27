@@ -29,6 +29,11 @@ DebugLine gDebugLines[32];
 #include "port/sdk.h"
 #endif
 
+#if __GNUC__ >= 3
+bool View::IsWide() const { return useViewport && WIDENING != 1.0f; }        // one that is drawn into a texture (View__SetPixelSize) keeps its shape
+float View::PictureAspect() const { return IsWide() ? aspect * WIDENING : aspect; }
+#endif
+
 struct GXMtx { F32 m[3][4]; };
 struct GXNormalMtx { F32 m[3][3]; };
 
@@ -465,6 +470,10 @@ void View__UpdateFrustum(View* self)
 {
     self->frustumDirty = 0;
     Frustum__Setup(&self->frustum, self->nearClip, self->farClip, self->fogOn, self->fogStart, self->fogEnd, self->fov, self->aspect);
+#if __GNUC__ >= 3
+    if (self->IsWide())
+        Frustum__Setup(&self->wideFrustum, self->nearClip, self->farClip, self->fogOn, self->fogStart, self->fogEnd, self->fov, self->PictureAspect());
+#endif
 }
 
 // Turns the fog of the culling tests off, or back to what the view was applied with.
@@ -477,6 +486,10 @@ void View__ApplyFogEnable(View* self, int on)
         self->frustum.fogCulls = on;
         self->frustum.fogOn = on;
     }
+#if __GNUC__ >= 3
+    self->wideFrustum.fogCulls = self->frustum.fogCulls;
+    self->wideFrustum.fogOn = self->frustum.fogOn;
+#endif
 }
 
 // Chooses whether View__Clear clears the colours. The depth is always cleared.
@@ -517,7 +530,7 @@ Mtx44* View__ApplyProjection(View* self)
         MatrixStack__Select(kMatrixStack_Projection);
         MatrixStack__Push();
         MatrixStack__LoadIdentity();
-        MatrixStack__Perspective(self->fov, self->aspect, self->nearClip, self->farClip);
+        MatrixStack__Perspective(self->fov, self->PictureAspect(), self->nearClip, self->farClip);
         self->projection = *MatrixStack__GetTop(kMatrixStack_Projection);
         MatrixStack__Pop();
         self->projectionDirty = 0;

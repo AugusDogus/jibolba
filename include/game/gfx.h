@@ -725,6 +725,21 @@ public:
 };
 SIZE_CHECK(FmvQueue, 0x14);
 
+#if __GNUC__ >= 3
+// The shape of the picture on the host. The game itself knows 4:3 only: gDisplay.width and the menus stay at 640. A wider picture shows more of the level to
+// the left and right, and what lies on the screen stays in the middle (Gfx__SetPictureShape in video.cpp).
+struct PictureShape {
+    F32 widening;                // its width as a multiple of that of a 4:3 picture, 1 or more
+    S32 width;                   // in the pixels of the console, 640 or more
+    S32 wanted;                  // the width from the next picture on
+};
+extern PictureShape gPictureShape;
+#define PICTURE_WIDTH gPictureShape.width
+#define WIDENING gPictureShape.widening
+#else
+#define PICTURE_WIDTH gDisplay.width
+#endif
+
 extern "C" {
 extern CGfxContext* gGfxContext;
 extern DisplayInfo gDisplay;

@@ -6,6 +6,7 @@
 //   --goto LEVEL RETRACE    changes to a level at this retrace, as the reference does
 //   --60                    with the pictures in between (sdk/gx_between.h): of a wanted picture also f01234b.ppm, the one before it
 //   --size WIDTH HEIGHT     of the pictures, default 640 480
+//   --aspect 16:9            of what the game draws, default 4:3
 //   --cache FOLDER          for compiled pipelines; must exist
 //   --movies HOW            decoded, blank or skipped (tests/movies/show_movies.h); without it there are none
 // place_run is the same with the logged units of the game (tests/scripts), for comparisons with the reference (places.py): state.tsv has all random numbers, and
@@ -40,6 +41,7 @@
 
 extern "C" int Game__Main(int argc, char** argv);
 extern "C" S32 gSkipTitle;
+extern "C" void Gfx__SetPictureShape(float aspect);
 
 namespace {
 const char* sStart;
@@ -193,7 +195,7 @@ int main(int argc, char** argv)
 {
     UnitOrder__Check();
     setvbuf(stdout, 0, _IOLBF, 0);
-    if (argc < 5) Fail("usage: picture_run IMAGE TAPE LAST_RETRACE OUT [--shots R,R-R] [--level LEVEL] [--goto LEVEL RETRACE] [--size WIDTH HEIGHT] [--cache FOLDER]");
+    if (argc < 5) Fail("usage: picture_run IMAGE TAPE LAST_RETRACE OUT [--shots R,R-R] [--level LEVEL] [--goto LEVEL RETRACE] [--size WIDTH HEIGHT] [--aspect A:B] [--cache FOLDER]");
     sLast = atoi(argv[3]);
     sOut = argv[4];
     gx_main::Settings settings;
@@ -205,6 +207,11 @@ int main(int argc, char** argv)
         else if (a == "--goto") { sLevel = next(); sWarp = atoi(next()); }
         else if (a == "--size") { settings.width = atoi(next()); settings.height = atoi(next()); }
         else if (a == "--60") sSixty = true;
+        else if (a == "--aspect") {
+            float across, down;
+            if (sscanf(next(), "%f:%f", &across, &down) != 2 || !(across > 0) || !(down > 0)) Fail("--aspect wants two numbers, as in 16:9");
+            Gfx__SetPictureShape(across / down);
+        }
         else if (a == "--cache") settings.folder = next();
         else if (a == "--movies") { std::string how = next(); if (!ShowMovies__Set(how)) Fail("--movies wants decoded, blank or skipped, not " + how); }
         else if (a == "--shots") AddShots(next());

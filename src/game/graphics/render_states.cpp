@@ -101,7 +101,7 @@ extern "C" void RenderState__SetFogRange(int on)
     }
     MatrixStack__Select(kMatrixStack_Projection);
     MatrixStack__LoadIdentity();
-    MatrixStack__Perspective(view->fov, view->aspect, scene->view.nearClip, farZ);
+    MatrixStack__Perspective(view->fov, view->PictureAspect(), scene->view.nearClip, farZ);
     MatrixStack__Select(kMatrixStack_Model);
     RenderState__Store(kRenderState_FogRange, on);
     RenderState__ApplyFog();

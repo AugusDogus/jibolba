@@ -136,7 +136,12 @@ static inline bool Project(const Vec3f& p, const Mtx44& viewProjection, Vec2f& s
 {
     Vec4f c;
     c = TransformFull(p, viewProjection);
+#if __GNUC__ >= 3
+    const float right = c.w * WIDENING;     // places left and right of the 4:3 picture are below 0 and above 1
+    if (c.z < 0.0f || c.z > c.w || c.x < -right || c.x > right || c.y < -c.w || !(c.y <= c.w)) return false;
+#else
     if (c.z < 0.0f || c.z > c.w || c.x < -c.w || c.x > c.w || c.y < -c.w || !(c.y <= c.w)) return false;
+#endif
     float inv = 1.0f / c.w;
     screen.x = c.x * inv * 0.5f + 0.5f;
     screen.y = c.y * inv * -0.5f + 0.5f;

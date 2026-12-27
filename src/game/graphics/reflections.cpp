@@ -91,7 +91,7 @@ extern "C" void ReflectionMgr__RenderAll(Scene* scene)
 {
     ReflectionMgr* mgr = &gReflectionMgr;
     if (mgr->enabled && mgr->used.head) {
-        Frustum__TransformToWorld(&scene->view.frustum, &scene->cameraToWorld);
+        Frustum__TransformToWorld(PICTURE_FRUSTUM(scene->view), &scene->cameraToWorld);
         for (Reflection* r = mgr->used.head; r; r = r->next) ReflectionMgr__RenderEntry(r, scene);
     }
 }
@@ -101,7 +101,7 @@ extern "C" void ReflectionMgr__RenderAll(Scene* scene)
 extern "C" void ReflectionMgr__RenderEntry(Reflection* r, Scene* scene)
 {
     View* view = &scene->view;
-    if (!Frustum__TestSphereAndAABBIn(&scene->view.frustum, (const Sphere*)&r->instance->center, &r->instance->box, 0, 0, 0)) return;
+    if (!Frustum__TestSphereAndAABBIn(PICTURE_FRUSTUM(scene->view), (const Sphere*)&r->instance->center, &r->instance->box, 0, 0, 0)) return;
     if (!(Dot(r->normal, scene->pos) + r->dist > 0.0f)) return;
     static Scene saved;
     saved = *scene;

@@ -314,6 +314,9 @@ short TextureMgr__CaptureScreenTexture(int, int, float)
     void* image = TexBind__GetImageData(id);
     if (!image) return 0;
     if ((mgr->screenFormat & (kFormat_KindMask | kFormat_SizeMask)) == (kFormat_IntensityAlpha | 2)) gxFormat = GX_TF_IA8;
+#if __GNUC__ >= 3
+    width = PICTURE_WIDTH;      // the graphics library keeps the copy itself, with as many pixels as the picture has
+#endif
     GXSetTexCopySrc(0, 0, width, height);
     GXSetTexCopyDst(width, height, gxFormat, 0);
     GXCopyTex(image, 0);
@@ -339,6 +342,9 @@ short TextureMgr__CaptureFramebufferTexture()
         mgr->framebufferCaptured = PORT_IS_SET(image);
         return 0;
     }
+#if __GNUC__ >= 3
+    width = PICTURE_WIDTH;
+#endif
     GXSetTexCopySrc(0, 0, width, height);
     GXSetTexCopyDst(width, height, GX_TF_RGB565, 0);
     GXCopyTex(TexBind__GetImageData(id), 0);

@@ -1005,6 +1005,17 @@ struct View {
     void SetFogStart(float v) { if (fogStart != v) { fogStart = v; frustumDirty = 1; } }
     void SetFogEnd(float v) { if (fogEnd != v) { fogEnd = v; frustumDirty = 1; } }
     void SetFogOn(int v) { if (fogOn != v) { fogOn = v; frustumDirty = 1; } }
+#if __GNUC__ >= 3
+    Frustum wideFrustum;                  // of a wider picture; `frustum` stays that of 4:3, because particles live by it (effects/side_particles.cpp)
+
+    bool IsWide() const;                  // it is on the screen and the picture is wider than 4:3 (graphics/view.cpp)
+    float PictureAspect() const;
+    Frustum* PictureFrustum() { return IsWide() ? &wideFrustum : &frustum; }     // for what is drawn
+#define PICTURE_FRUSTUM(view) (view).PictureFrustum()
+#else
+#define PictureAspect() aspect
+#define PICTURE_FRUSTUM(view) &(view).frustum
+#endif
 };
 SIZE_CHECK(View, 0x278);
 OFFSET_CHECK(View, projectionDirty, 0x68);

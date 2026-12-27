@@ -4,6 +4,10 @@
 #include "game/engine.h"
 #include "game/gfx.h"
 #include "game/gx.h"
+#if __GNUC__ >= 3
+#include "game/scene.h"
+#include "game/texture.h"
+#endif
 #include "math/color.h"
 #include "port/between.h"
 
@@ -78,6 +82,10 @@ DisplayInfo gDisplay = {
     { 0, 0, 0, 0 }, kClear_Color | kClear_Depth,
     0, 1, 0xA0000                             // frame, unk_40, fifoSize
 };
+#if __GNUC__ >= 3
+PictureShape gPictureShape = { 1.0f, 640, 640 };
+static _GXRenderModeObj hostMode;              // the mode of the TV format with the width of the picture
+#endif
 GfxState gGfxState = { kGfxStopped, 0, 0, { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f } };
 
 Mtx44 gEnvironmentMatrix;                      // from -1..1 to texture coordinates, for environment maps
@@ -121,6 +129,10 @@ extern "C" int gfxInitVideo()
 #endif
     }
     gDisplay.mode = mode;
+#if __GNUC__ >= 3
+    hostMode = *mode;
+    gDisplay.mode = &hostMode;
+#endif
     gDisplay.width = mode->fbWidth;
     gDisplay.height = mode->xfbHeight;
     int xfbSize = ((mode->fbWidth + 15) & 0xFFF0) * mode->xfbHeight * 2;
@@ -249,6 +261,28 @@ static inline void CopyToFrameBuffer(_GXRenderModeObj* mode, int buffer)
     GXFlush();
 }
 
+#if __GNUC__ >= 3
+// Between two pictures: gives the next ones their width, and all views another projection.
+static void ChangePictureShape()
+{
+    gPictureShape.width = gPictureShape.wanted;
+    gPictureShape.widening = (float)gPictureShape.width / (float)gDisplay.width;
+    hostMode.fbWidth = gPictureShape.width;
+    Gx__SetNextMode(&hostMode);
+    for (Scene* scene = gSceneMgr.used.head; scene; scene = scene->next) scene->view.projectionDirty = scene->view.frustumDirty = 1;
+    TextureMgr__SetFramebufferCaptured(0);     // the last picture has the old shape
+}
+
+// Width divided by height of the pictures from the next one on. 4:3 is the least; the most is what the scissor rectangle of GX can hold.
+extern "C" void Gfx__SetPictureShape(float aspect)
+{
+    float half = 240.0f * aspect;
+    if (!(half > 320.0f)) half = 320.0f;
+    if (half > 832.0f) half = 832.0f;
+    gPictureShape.wanted = 2 * ToS32(half + 0.5f);
+}
+#endif
+
 // Ends a frame: copies it to the external frame buffer, waits until the GPU has drawn the frame before it, frees that
 // frame's memory and waits for the retraces the settings ask for. If the GPU hangs, its state is reported and the game stops.
 // waitForThis: waits for this frame instead, and copies it after that.
@@ -327,6 +361,7 @@ extern "C" int Gfx__EndFrame(int waitForThis)
     gFrameToken = token;
     if (!waitForThis) GXEnableBreakPt(writePtr);
 #if __GNUC__ >= 3
+    if (gPictureShape.wanted != gPictureShape.width) ChangePictureShape();
     Gx__EndPicture();
 #endif
     return 1;
@@ -426,8 +461,14 @@ extern "C" void Gfx__Clear(int flags, const Color* color, const float* rect)
     if (!rect) {
         GXSetDispCopySrc(0, 0, mode->fbWidth, mode->efbHeight);
     } else {
+#if __GNUC__ >= 3
+        // A width of 128 pixels comes as 128.0f / fbWidth, which gives 127.99999 for some widths of the picture.
+        GXSetDispCopySrc((U16)ToS32(mode->fbWidth * rect[0] + 0.5f), (U16)ToS32(mode->efbHeight * rect[1]), (U16)ToS32(mode->fbWidth * rect[2] + 0.5f),
+                         (U16)ToS32(mode->efbHeight * rect[3]));
+#else
         GXSetDispCopySrc((U16)ToS32(mode->fbWidth * rect[0]), (U16)ToS32(mode->efbHeight * rect[1]), (U16)ToS32(mode->fbWidth * rect[2]),
                          (U16)ToS32(mode->efbHeight * rect[3]));
+#endif
     }
     GXSetDispCopyDst(0, 0);
     Color clear;

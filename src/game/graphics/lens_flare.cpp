@@ -181,6 +181,9 @@ static inline bool Project(const Vec3f& p, const Mtx44& m, const Vec2f& margin, 
     if (clip.w < 0.0f) return false;
     Vec2f limit;
     limit = margin * clip.w;
+#if __GNUC__ >= 3
+    limit.x *= WIDENING;
+#endif
     const Vec2f& l = limit;
     if (clip.x < -limit.x || clip.x > limit.x || clip.y < -l.y || clip.y > l.y) return false;
     float inv = 1.0f / clip.w;

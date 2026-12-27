@@ -109,7 +109,7 @@ extern "C" void MatrixStack__Ortho(float left, float right, float bottom, float 
 // Viewport and scissor from x, y, width and height as shares of the screen.
 extern "C" void Gfx__SetViewportShares(const Vec4f* rect)
 {
-    float width = (float)gDisplay.width;
+    float width = (float)PICTURE_WIDTH;
     float height = (float)gDisplay.height;
     GXSetViewport(rect->x * width, rect->y * height, rect->z * width, rect->w * height, 0.0f, 1.0f);
     GXSetScissor(ToU32(rect->x * width), ToU32(rect->y * height), ToU32(rect->z * width), ToU32(rect->w * height));
@@ -118,7 +118,7 @@ extern "C" void Gfx__SetViewportShares(const Vec4f* rect)
 // Viewport and scissor of the whole screen.
 extern "C" void Gfx__SetFullViewport()
 {
-    Gfx__SetViewport(0, 0, gDisplay.width, gDisplay.height);
+    Gfx__SetViewport(0, 0, PICTURE_WIDTH, gDisplay.height);
 }
 
 // Viewport and scissor in pixels. The arguments are unsigned: a negative position becomes a huge one.

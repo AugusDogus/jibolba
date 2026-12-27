@@ -68,6 +68,8 @@ void Gx__ForgetCopy(const void* image);
 int Bink__IsReady();
 // graphics/texture_binds.cpp: the image of this texture was written over.
 void TexBind__ImageChanged(int id);
+// The mode for the pictures from the next one on. The structure is read when that one begins.
+void Gx__SetNextMode(const _GXRenderModeObj* mode);
 // The game has drawn a picture to its end, and its retraces have passed.
 void Gx__EndPicture();
 // Nothing more is drawn for this picture, but its retraces have still to come. Not called where they come before the last command.
