@@ -4,4 +4,3 @@ src/game/devices/rope.cpp: member access within null pointer of type 'NamedPoint
 src/game/dinky/hud_elements.cpp: N is outside the range of representable values of type 'unsigned int'
 src/game/effects/particle_manager.cpp: member access within null pointer of type 'ParticleMgr'
 src/game/graphics/video.cpp: N is outside the range of representable values of type 'unsigned short'
-src/game/script/script_variables.cpp: N is outside the range of representable values of type 'int'
