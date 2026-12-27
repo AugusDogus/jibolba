@@ -113,19 +113,19 @@ DinkyCountDown::~DinkyCountDown()
 void DinkyCountDown::Update()
 {
     if (gDinkyStartUpMenuShown) return;
-    if ((int)time < -1) {
+    if (ToS32(time) < -1) {
         finished = 1;
         return;
     }
     if (gWorld->paused && !modal) return;
-    if ((int)time == 3) digit->SetImage(0x19, 0, 1, 1);
-    if ((int)time == 2) digit->SetImage(0x18, 0, 1, 1);
-    if ((int)time == 1) digit->SetImage(0x17, 0, 1, 1);
-    if ((int)time == 0) digit->SetImage(0x16, 0, 1, 1);
+    if (ToS32(time) == 3) digit->SetImage(0x19, 0, 1, 1);
+    if (ToS32(time) == 2) digit->SetImage(0x18, 0, 1, 1);
+    if (ToS32(time) == 1) digit->SetImage(0x17, 0, 1, 1);
+    if (ToS32(time) == 0) digit->SetImage(0x16, 0, 1, 1);
     digit->Show();
     digit->Draw();
     if (running) time -= (float)gTime.delta * 0.001f;
-    if ((int)time < 0) time = -2.0f;
+    if (ToS32(time) < 0) time = -2.0f;
 }
 
 DinkyStartUpMenu::DinkyStartUpMenu(int menuId, int isModal)
@@ -192,9 +192,9 @@ void DinkyTimeLimit::Update()
 {
     char buf[0x40];
     float rest = time;
-    int minutes = (int)(rest * (1.0f / 60.0f));
+    int minutes = ToS32(rest * (1.0f / 60.0f));
     rest -= (float)(minutes * 60);
-    int seconds = (int)rest;
+    int seconds = ToS32(rest);
     if (!(time >= nextTick) && !(time <= 1.5)) {
         Sfx__Play2D("Timer", 1.0f, 0, 0.0f);
         nextTick -= 1.0f;
@@ -249,8 +249,8 @@ void DinkyTime::Update()
 {
     char buf[0x40];
     float t = time;
-    int minutes = (int)(t * (1.0f / 60.0f));
-    int seconds = (int)(t - (float)(minutes * 60));
+    int minutes = ToS32(t * (1.0f / 60.0f));
+    int seconds = ToS32(t - (float)(minutes * 60));
     sprintf(buf, "%s %02d:%02d", "Time:", minutes, seconds);
     text->SetText(buf);
     text->Show();
@@ -292,7 +292,7 @@ void DinkyMessage::Update()
 DinkyScoreWithIcon::DinkyScoreWithIcon(int playerIndex, int left, int top, float textScale, U32 textColor)
 {
     char buf[0x20];
-    sprintf(buf, "%d", (int)gDinkyScores[playerIndex]);
+    sprintf(buf, "%d", ToS32(gDinkyScores[playerIndex]));
     modal = 0;
     text = new TextItem;
     text->SetShadow(1, 0xff, 2, 2);
@@ -346,12 +346,12 @@ void DinkyScoreWithIcon::Update()
         pulseTime = 0.5f;
         value = gDinkyScores[player];
     }
-    sprintf(buf, "%d", (int)gDinkyScores[player]);
+    sprintf(buf, "%d", ToS32(gDinkyScores[player]));
     if (!(pulseTime <= 0.0f)) {
         pulseTime -= gTime.dt;
         float pulse = pulseTime * 2.0f;
         float height = scale + pulse;
-        U32 white = (U32)(pulse * 255.0f);
+        U32 white = ToU32(pulse * 255.0f);
         U32 r = (color >> 24) + white >> 1;
         U32 g = (color >> 16 & 0xff) + white >> 1;
         U32 b = (color >> 8) + white >> 1;
@@ -368,8 +368,8 @@ void DinkyScoreWithIcon::Update()
 DinkyScore::DinkyScore(int playerIndex, int x, int y, float textScale, U32 textColor, int goalScore)
 {
     char buf[0x20];
-    if ((int)gWorld->setup->numPlayers > 1) sprintf(buf, "Score: %d", (int)gDinkyScores[playerIndex]);
-    else sprintf(buf, "Score: %d / %d", (int)gDinkyScores[playerIndex], goalScore);
+    if ((int)gWorld->setup->numPlayers > 1) sprintf(buf, "Score: %d", ToS32(gDinkyScores[playerIndex]));
+    else sprintf(buf, "Score: %d / %d", ToS32(gDinkyScores[playerIndex]), goalScore);
     modal = 0;
     text = new TextItem;
     text->SetShadow(1, 0xff, 2, 2);
@@ -398,13 +398,13 @@ void DinkyScore::Update()
         pulseTime = 0.5f;
         value = gDinkyScores[player];
     }
-    if ((int)gWorld->setup->numPlayers > 1) sprintf(buf, "Score: %d", (int)gDinkyScores[player]);
-    else sprintf(buf, "Score: %d / %d", (int)gDinkyScores[player], goal);
+    if ((int)gWorld->setup->numPlayers > 1) sprintf(buf, "Score: %d", ToS32(gDinkyScores[player]));
+    else sprintf(buf, "Score: %d / %d", ToS32(gDinkyScores[player]), goal);
     if (!(pulseTime <= 0.0f)) {
         pulseTime -= gTime.dt;
         float pulse = pulseTime * 2.0f;
         float height = scale + pulse;
-        U32 white = (U32)(pulse * 255.0f);
+        U32 white = ToU32(pulse * 255.0f);
         U32 r = (color >> 24) + white >> 1;
         U32 g = (color >> 16 & 0xff) + white >> 1;
         U32 b = (color >> 8) + white >> 1;

@@ -17,7 +17,7 @@ struct TestMenuTarget {
 void UiShortAnimator::Apply() {
     UiAnimator::Apply();
     S16* target = shortTarget;
-    if (target) *target = (int)value;
+    if (target) *target = ToS32(value);
 }
 
 void UiUIntAnimator::SetUIntTarget(U32* p) { uintTarget = p; }
@@ -25,7 +25,7 @@ void UiUIntAnimator::SetUIntTarget(U32* p) { uintTarget = p; }
 void UiUIntAnimator::Apply() {
     UiAnimator::Apply();
     U32* target = uintTarget;
-    if (target) *target = (unsigned)value;
+    if (target) *target = ToU32(value);
 }
 
 void TestMenuTarget::Execute() {}

@@ -34,9 +34,9 @@ static inline int CountPlayers() {
 }
 
 // Lit steps of a volume bar.
-static inline int VolumeSteps(float volume) { return (int)(volume * 10.0f + 0.5f); }
+static inline int VolumeSteps(float volume) { return ToS32(volume * 10.0f + 0.5f); }
 // A volume rounded to a step of its bar.
-#define ROUND_VOLUME(volume) ((float)(int)((volume) * 10.0f + 0.5f) * 0.1f)
+#define ROUND_VOLUME(volume) ((float)ToS32((volume) * 10.0f + 0.5f) * 0.1f)
 
 // Builds the screen from the current settings and opens it.
 void AudioOptionsMenu::Setup() {

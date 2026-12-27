@@ -330,7 +330,7 @@ void UiAnimator::Apply()
         else value = base;
     }
     if (target) *target = value;
-    if (intTarget) *intTarget = (int)value;
+    if (intTarget) *intTarget = ToS32(value);
 }
 
 void UiByteAnimator::SetByteTarget(U8* p) { byteTarget = p; }
@@ -339,7 +339,7 @@ void UiByteAnimator::Apply()
 {
     UiAnimator::Apply();
     U8* p = byteTarget;
-    if (p) *p = (int)value;
+    if (p) *p = ToS32(value);
 }
 
 void UiShortAnimator::SetShortTarget(S16* p) { shortTarget = p; }

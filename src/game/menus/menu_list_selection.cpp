@@ -262,7 +262,7 @@ void MenuList::UpdateSprites()
             listHeight = rowHeight * (float)count;
             if (listHeight > height) listHeight = height;
         }
-        int visible = (int)(listHeight / rowHeight);
+        int visible = ToS32(listHeight / rowHeight);
         listHeight = (float)visible * rowHeight;
         int index = selected->GetIndex();
         int first = firstVisible;
