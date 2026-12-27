@@ -19,7 +19,7 @@ void OSSetArenaLo(void* start);
 }
 
 // Stops the program. The word is not a valid instruction.
-#define TRAP() asm volatile (".long 1")
+#define TRAP() ILLEGAL_INSTRUCTION()
 // The do { } while (0) blocks here and below come from macros; without them the code differs.
 #define ASSERT(c) do { if (!(c)) TRAP(); } while (0)
 

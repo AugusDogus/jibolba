@@ -233,7 +233,9 @@ union GxFifo {
 };
 // The write-gather pipe of the GPU. A pointer constant would be loaded in another way than a symbol.
 extern "C" volatile GxFifo GXWGFifo[];
+#if __GNUC__ < 3
 __asm__(".set GXWGFifo,0xCC008000");
+#endif
 static inline void PositionIndex(U16 i) { GXWGFifo[0].u16 = i; }
 static inline void ColorIndex(U16 i) { GXWGFifo[0].u16 = i; }
 static inline void TexCoordIndex(U8 i) { GXWGFifo[0].u8 = i; }

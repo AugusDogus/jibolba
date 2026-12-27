@@ -41,9 +41,11 @@ typedef PointerBits MemberBits;        // the offset of a member, computed with 
 typedef __SIZE_TYPE__ USize;              // what sizeof gives: unsigned int on the console
 // "named return value" of g++ 2.95: T f() NAMED_RESULT(T, r) ... } with r.member set in the body and no return at its end
 #if __GNUC__ >= 3
+#define ILLEGAL_INSTRUCTION() __builtin_trap()
 #define NAMED_RESULT(T, r) { T r;
 #define NAMED_RESULT_END(r) return r;
 #else
+#define ILLEGAL_INSTRUCTION() asm volatile (".long 1")
 #define NAMED_RESULT(T, r) return r; {
 #define NAMED_RESULT_END(r)
 #endif

@@ -273,7 +273,7 @@ extern "C" int Gfx__EndFrame(int waitForThis)
             OSReport("  OverHi = %d, Underlow = %d, ReadIdle = %d, CmdIdle = %d, Brkpt = %d\n", overHigh, underLow, readIdle,
                      commandIdle, breakpoint);
             Gfx__ReportGpHang();
-            asm volatile (".long 1");    // an illegal instruction: stop here
+            ILLEGAL_INSTRUCTION();    // an illegal instruction: stop here
         }
     }
     if (++gOverflowCheckFrames > 30) {

@@ -296,7 +296,7 @@ extern "C" void TevMaterial__InitDefaults(TevMaterial* self)
 // Called when a display list does not fit: stops with an invalid instruction.
 extern "C" void TevMaterial__OnListOverflow()
 {
-    asm volatile(".long 1");
+    ILLEGAL_INSTRUCTION();
 }
 
 // Writes the display list that loads the setup.

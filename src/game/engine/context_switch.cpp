@@ -6,6 +6,7 @@
 // Bug: r14 is stored over the lower half of f31, which therefore comes back changed.
 // void Task__LoadContext(TaskContext* to)
 // The second half: loads a context without saving the present one, for Task__Exit.
+#if __GNUC__ < 3
 asm(".section \".text\"\n\
 \t.align 2\n\
 \t.globl Task__SwitchContext\n\
@@ -100,3 +101,4 @@ Task__LoadContext:\n\
 	blr\n\
 \t.size Task__SwitchContext,.-Task__SwitchContext\n\
 \t.previous\n");
+#endif

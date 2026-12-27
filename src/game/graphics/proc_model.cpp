@@ -190,7 +190,7 @@ extern "C" void ProcModel__SetLayerCount(ProcModel* self, int count) { self->lay
 // Called when a display list does not fit: stops with an invalid instruction.
 extern "C" void ProcModel__OnListOverflow()
 {
-    asm volatile(".long 1");
+    ILLEGAL_INSTRUCTION();
 }
 
 // Writing to the current display list.

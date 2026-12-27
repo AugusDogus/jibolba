@@ -6,7 +6,7 @@
 #include "game/string.h"
 
 // Illegal instruction: stops the game.
-#define TRAP() asm volatile(".long 1")
+#define TRAP() ILLEGAL_INSTRUCTION()
 
 // Member by member: an assignment of the struct copies words.
 #define COPY_QUERY(to, from) \

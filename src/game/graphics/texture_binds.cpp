@@ -578,7 +578,7 @@ void TexBind__FreeLists(TexBind* bind)
 // Overflow callback of the display lists: stops the game with an illegal instruction.
 void TexBind__ListOverflow()
 {
-    asm volatile(".long 1");
+    ILLEGAL_INSTRUCTION();
 }
 
 // Builds the display list that loads a texture into a unit, and its second image or palette into the next one.

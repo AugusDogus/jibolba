@@ -92,7 +92,7 @@ Vec3f gMovieCorners[4] = { Vec3f(0.0f, 0.0f, 0.0f), Vec3f(1.0f, 0.0f, 0.0f), Vec
 Vec2f gMovieTexCoords[4] = { Vec2f(0.0f, 0.0f), Vec2f(1.0f, 0.0f), Vec2f(1.0f, 1.0f), Vec2f(0.0f, 1.0f) };
 
 // Stops the program. The word is not a valid instruction.
-#define TRAP() asm volatile (".long 1")
+#define TRAP() ILLEGAL_INSTRUCTION()
 
 // Memory functions of the Bink library.
 extern "C" void* MoviePlayer__BinkAlloc(int size) { return MemAlloc(size, 32); }

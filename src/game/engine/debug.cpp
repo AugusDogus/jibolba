@@ -42,7 +42,9 @@ void TaskContext__Init(TaskContext* context, void (*entry)(), char* stack, int s
     context->stackTop = top;
     context->frame = frame;
     volatile int conditionRegister;
+#if __GNUC__ < 3
     asm volatile ("mfcr %0" : "=r" (conditionRegister));
+#endif
     frame[kFrameReturnAddress] = (AddrBits)entry;
     frame[kFrameConditionRegister] = conditionRegister;
 }

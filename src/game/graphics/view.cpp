@@ -227,7 +227,9 @@ void Model__DrawShadowedBatches(Model* model, Mtx44* mtx)
 
 // The write-gather pipe as a symbol, not as a constant pointer: the address is loaded in another way.
 extern "C" volatile GxPipe GXWGFifo[];
+#if __GNUC__ < 3
 __asm__(".set GXWGFifo,0xCC008000");
+#endif
 static inline void SendPosition(F32 x, F32 y, F32 z) { GXWGFifo[0].f32 = x; GXWGFifo[0].f32 = y; GXWGFifo[0].f32 = z; }
 static inline void SendColor(U8 r, U8 g, U8 b, U8 a) { GXWGFifo[0].u8 = r; GXWGFifo[0].u8 = g; GXWGFifo[0].u8 = b; GXWGFifo[0].u8 = a; }
 
