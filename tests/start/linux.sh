@@ -29,8 +29,8 @@ if grep -q '^Graphics: ' "$log"; then
     for p in /proc/[0-9]*; do case $(readlink "$p/exe") in */jibolba) kill -KILL "${p#/proc/}";; esac; done; wait $game 2> /dev/null
     if [ -e /test/state ]; then run --tape /test/tape --state /tmp/state $OPTIONS; is $? 0 "a tape"; is "$(sha1sum < /tmp/state)" "$(sha1sum < /test/state)" "gives the same run as elsewhere"; fi
 else is $code 1 "without a graphics card it ends"; has "no graphics card was found" "$log" "and says so"; fi
-# The mounted files stay for a moment, for a second start; whoever looks into them prolongs that.
-for _ in $(seq 60); do grep -q ' /tmp/\.mount_' /proc/mounts || break; sleep 1; done; sleep 2
+# The files stay for a moment, for a second start. Whoever looks into mounted ones prolongs that, so only names are read here.
+for _ in $(seq 60); do grep -q ' /tmp/\.mount_' /proc/mounts || ls -A /tmp | grep '^appimage_extracted' | grep -qv '\.lock$' || break; sleep 1; done; sleep 2
 is "$(find /tmp -mindepth 1 -maxdepth 1 -type d)" "" "no files are left in /tmp"
 exit $bad
 END
