@@ -10,6 +10,7 @@
 //   --cache FOLDER          for compiled pipelines; must exist
 //   --movies HOW            decoded, blank or skipped (tests/movies/show_movies.h); without it there are none
 //   --card FILE             this memory card is in the slot (sdk/card.h)
+//   --measure R-R           prints what a picture costs from the first retrace to the second (measure.h, speed.sh)
 // place_run is the same with the logged units of the game (tests/scripts), for comparisons with the reference (places.py): state.tsv has all random numbers, and
 //   --old-memory N,N,...    these enemies (CActor::serial) do not begin, because on the console old memory was in their state (tests/state/state_run.cpp); N=P: it was P in their phase
 #include "game/functions.h"
@@ -27,6 +28,7 @@
 #include "sdk/os_thread.h"
 #include "sdk/pad.h"
 #include "sdk/vi.h"
+#include "tests/aurora/measure.h"
 #include "tests/movies/show_movies.h"
 #ifdef WITH_SCRIPT_LOG
 #include "tests/scripts/script_log.h"
@@ -54,6 +56,7 @@ struct Shots { int first, last; bool all; };
 std::vector<Shots> sShots;
 InputTape sTape;
 int sPictures, sBetween;
+Measure sMeasure;
 bool sSixty;
 
 [[noreturn]] void Fail(const std::string& why) { fprintf(stderr, "picture_run: %s\n", why.c_str()); _exit(2); }
@@ -125,6 +128,7 @@ int Wanted()
 
 void OnEndPicture()
 {
+    sMeasure.Picture(gRetraces);
     int number = Wanted();
     static bool keeps;                      // not yet in the first picture
     if (keeps) {
@@ -178,6 +182,7 @@ void OnRetrace()
     }
     if (gRetraces == sLast) {
         NullFunctions__Report();
+        sMeasure.Report();
         printf("finished after %d pictures, %d in between\n", sPictures, sBetween);
         fflush(stdout);
         EndState();
@@ -220,6 +225,7 @@ int main(int argc, char** argv)
         else if (a == "--movies") { std::string how = next(); if (!ShowMovies__Set(how)) Fail("--movies wants decoded, blank or skipped, not " + how); }
         else if (a == "--card") card = next();
         else if (a == "--shots") AddShots(next());
+        else if (a == "--measure") { if (!sMeasure.Set(next())) Fail("--measure wants two retraces with a - between them"); }
 #ifdef WITH_SCRIPT_LOG
         else if (a == "--old-memory") { 
             for (char* p = next(); *p; ) {
