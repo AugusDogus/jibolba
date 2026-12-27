@@ -33,7 +33,7 @@ extern "C" float EnvZone__GetReverbGain(EnvZone* self, const Vec3f* pos)
 {
     if (!self->hasFalloff) return self->reverbGain;
     Vec3f d = *pos - self->box.Pos();
-    float t = Clamp((d.Length() - self->innerRadius) * self->falloffScale, 0.0f, 1.0f);
+    float t = ClampN((d.Length() - self->innerRadius) * self->falloffScale, 0.0f, 1.0f);
     return (1.0f - t) * self->reverbGain;
 }
 

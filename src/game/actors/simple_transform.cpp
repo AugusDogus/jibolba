@@ -394,9 +394,9 @@ void CSimple__SetSourceScale(CSimple* self, const Vec3f* sourceScale)
     Vec3f v;
     Vec3f& factor = v;
     SetQuotient(factor, self->scale, self->sourceScale);
-    if (Abs(factor.x - 1.0f) < 1e-7f) factor.x = 1.0f;
-    if (Abs(factor.y - 1.0f) < 1e-7f) factor.y = 1.0f;
-    if (Abs(factor.z - 1.0f) < 1e-7f) factor.z = 1.0f;
+    if (!(Abs(factor.x - 1.0f) >= 1e-7f)) factor.x = 1.0f;
+    if (!(Abs(factor.y - 1.0f) >= 1e-7f)) factor.y = 1.0f;
+    if (!(Abs(factor.z - 1.0f) >= 1e-7f)) factor.z = 1.0f;
     self->sourceScale = *sourceScale;
     CSimple__SetScale(self, &v);
 }

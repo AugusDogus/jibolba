@@ -200,7 +200,7 @@ void AvatarBoardState__ApproachRail(AvatarBoardState* s, float dt)
         if (!Sound__IsHandlePlaying(s->sounds[BOARD_LOOP_RAIL])) Sfx__Play3D("wood_grind", s->avatar, 1.0f, 0.0f, &s->sounds[BOARD_LOOP_RAIL]);
         s->railPosition = t;
         front = s->avatar->rot.Right();
-        if (Dot(go, dir) < 0.0f) front = -front;
+        if (!(Dot(go, dir) >= 0.0f)) front = -front;       // also without any speed, when go is no number
         Self(front).y = 0.0f;
         NormFast(front);
         flat = dir;
@@ -326,7 +326,7 @@ void AvatarBoardState__SetOrientation(AvatarBoardState* s, Vec3f dir, Vec3f up)
     NormFast(flat);
     axis.Set(1.0f, 0.0f, 0.0f);
     s->avatar->yaw = ACos(Dot(flat, axis));
-    if (Self(flat).z >= 0.0f) s->avatar->yaw = -s->avatar->yaw;
+    if (!(Self(flat).z < 0.0f)) s->avatar->yaw = -s->avatar->yaw;
     s->avatar->rot.SetRow(0, dir);
     side = Unit(Cross(dir, up));
     s->avatar->rot.SetRow(1, Unit(Cross(side, dir)));

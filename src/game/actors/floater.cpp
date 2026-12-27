@@ -263,7 +263,7 @@ void CFloater__UpdateMovement(CFloater* self, float dt) {
         if (dt != 0.0f) self->vel *= 1.0f / dt;
     } else if (self->oldMovingToPos) {
         self->move->time = self->move->oldTime + dt;
-        float t = Clamp(self->move->time / self->move->duration, 0.0f, 1.0f);
+        float t = ClampN(self->move->time / self->move->duration, 0.0f, 1.0f);
         if (self->move->smooth == 0) {
             if (self->move->axes & MOVE_AXIS_X) self->CActor::pos.x = self->move->from.x + (self->move->to.x - self->move->from.x) * t;
             if (self->move->axes & MOVE_AXIS_Y) self->CActor::pos.y = self->move->from.y + (self->move->to.y - self->move->from.y) * t;

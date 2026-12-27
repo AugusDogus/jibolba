@@ -275,7 +275,7 @@ void AvatarRoamBear__FindPushTarget(AvatarRoamBear* self)
         Vec3f d = self->tree->Pos() - self->avatar->Pos();
         SetY(d, 0.0f);
         NormFast(d);
-        if (Dot(d, forward) > cosf(Rad(22.0f))) {
+        if (!(Dot(d, forward) <= cosf(Rad(22.0f)))) {
             hint = HINT_PUSH_TREE_OVER;
             self->inputs.handlers[AVATAR_INPUT_X][AVATAR_INPUT_PRESSED] = &self->onPushTreeOver;
         }

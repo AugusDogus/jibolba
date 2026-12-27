@@ -410,8 +410,8 @@ void AvatarInteractState::End()
 void AvatarInteractState::Think() {}
 
 // Min and Max of math/geom.h with the test the other way round, which gives other code.
-static inline float MinB(float a, float b) { if (a > b) a = b; return a; }
-static inline float MaxB(float a, float b) { if (a < b) a = b; return a; }
+static inline float MinB(float a, float b) { if (!(a <= b)) a = b; return a; }
+static inline float MaxB(float a, float b) { if (!(a >= b)) a = b; return a; }
 
 static inline int IsPlaying(StreamQueue& queue) { return queue.stream != 0; }
 

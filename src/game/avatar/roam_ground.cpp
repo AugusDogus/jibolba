@@ -279,7 +279,7 @@ void AvatarModeRoam__SetGroundPlane(AvatarModeRoam* self, RayHit* hit)
     Vec3f* normal = &self->groundNormal;
     Vec3f offset = self->groundPos - hit->pos;
     self->heightAboveGround = Dot(*normal, offset) / normal->y;
-    if (self->heightAboveGround < 0.0f) self->heightAboveGround = 0.0f;
+    if (!(self->heightAboveGround >= 0.0f)) self->heightAboveGround = 0.0f;
     if (normal->y > self->slickSlopeCos) SetSurface(self, 0, hit->surface);
     else SetSurface(self, 1, self->tuning.slickSurfaceId);
 }

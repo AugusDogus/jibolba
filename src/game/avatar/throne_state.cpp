@@ -111,7 +111,7 @@ void AvatarThroneState::GetOff()
         Vec3f side;
         side = avatar->rot.Right();
         float along = Dot(side, Unit(Throne(this)->vel));
-        if (along < 0.0f) side *= -1.0f;
+        if (!(along >= 0.0f)) side *= -1.0f;
         SetY(side, 0.0f);
         side *= 7.0f;
         avatar->vel = Throne(this)->vel * -0.7f + side;

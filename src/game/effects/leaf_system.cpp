@@ -511,7 +511,7 @@ extern "C" void LeafSystem__UpdateLeaf(LeafSystem* self, LeafMover* mover, float
                 Leaf__AddSpin(leaf, &v);
             }
             float force = power * mover->strength;
-            if (ahead > 0.0f) {
+            if (!(ahead <= 0.0f)) {
                 // In front of the mover: away from it, and up the more it is straight ahead.
                 SetY(dir, 0.0f);
                 v = dir * ((1.0f - ahead) * 0.5f);

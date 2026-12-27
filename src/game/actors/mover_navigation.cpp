@@ -455,7 +455,7 @@ extern "C" float CMover__UpdateBuoyancy(CMover* self)
         if (CastQuery(&q)) self->percentSubmerged = 0.0f;
     }
     float lift = 0.0f;
-    if (self->percentSubmerged > 0.0f) lift = -self->gravity * self->percentSubmerged / self->density;
+    if (!(self->percentSubmerged <= 0.0f)) lift = -self->gravity * self->percentSubmerged / self->density;
     return lift;
 }
 

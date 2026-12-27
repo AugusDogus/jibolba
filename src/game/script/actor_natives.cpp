@@ -465,7 +465,7 @@ void Actor__MarkActorForDeathDelay(ts_Actor* ts, int thread)
         if (!IsDying(actor)) {
             CActor__MarkForDeath(actor, delay);
         } else if (mode == 0) {
-            if (delay < actor->deathDelay) actor->deathDelay = delay;
+            if (!(delay >= actor->deathDelay)) actor->deathDelay = delay;
         } else if (mode == 1) {
             actor->deathDelay = delay;
         }

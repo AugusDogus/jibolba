@@ -243,7 +243,7 @@ float WaterPoolSurface__DistToSwellSegment(WaterPoolSurface* self, WaterPoolSwel
     float length = dir.Length();
     NormFast(dir);
     float t = Dot(dir, toPoint);
-    if (t < 0.0f) nearest = a;
+    if (!(t >= 0.0f)) nearest = a;      // also if both ends are the same point
     else if (t > length) nearest = b;
     else nearest = a + dir * t;
     return LenXZ(p - nearest);

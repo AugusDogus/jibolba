@@ -82,7 +82,7 @@ void Instance__Dropped3(Instance* instance, const char* name) {
 void Instance__SetAlphaOther(ts_Actor* ts, int thread) {
     Instance* instance = (Instance*)ts_PopInt(ts, thread);
     float alpha = ts_PopFloat(ts, thread);
-    if (alpha < 0.0f) alpha = 0.0f;
+    if (!(alpha >= 0.0f)) alpha = 0.0f;
     if (alpha > 1.0f) alpha = 1.0f;
     instance->alpha = alpha;
 }

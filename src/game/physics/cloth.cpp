@@ -605,7 +605,7 @@ static inline void PushEdge(float& a1, float& a2, float& b1, float& b2, float& c
 #define TAKE_LEAST(factor) \
     k++; \
     t = depth[k] * depth[k] * factor; \
-    if (t < least) { least = t; best = k; }
+    if (!(t >= least)) { least = t; best = k; }
 
 // Pushes a triangle of the cloth out of a box that is widened by the radius of the triangle. It overlaps the box if it
 // does so along all 13 axes: the 3 of the box, the normal of the triangle and the products of its edges with the box
@@ -678,7 +678,7 @@ extern "C" void SecondaryModel__CollideTriangle(SecondaryModel* self, ObbShape* 
     float along = depth[6];
     depth[6] = along / Dot(n, n);
     along *= depth[6];
-    if (along < least) { least = along; best = 6; }
+    if (!(along >= least)) { least = along; best = 6; }
     Vec3f scale[3];
     k = 6;
     for (i = 0; i < 3; i++) {
@@ -800,13 +800,13 @@ extern "C" void SecondaryModel__CollideEdge(SecondaryModel* self, ObbShape* box,
         float least = depth[best] * depth[best];
         push[0] = depth[3] / (e.y * e.y + e.z * e.z);
         float t = depth[3] * push[0];
-        if (t < least) { least = t; best = 3; }
+        if (!(t >= least)) { least = t; best = 3; }
         push[1] = depth[4] / (e.x * e.x + e.z * e.z);
         t = depth[4] * push[1];
-        if (t < least) { least = t; best = 4; }
+        if (!(t >= least)) { least = t; best = 4; }
         push[2] = depth[5] / (e.x * e.x + e.y * e.y);
         t = depth[5] * push[2];
-        if (t < least) { least = t; best = 5; }
+        if (!(t >= least)) { least = t; best = 5; }
         float a0, b0, a1, b1;
         switch (best) {
         case 0:

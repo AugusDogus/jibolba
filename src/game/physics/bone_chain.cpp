@@ -262,7 +262,7 @@ extern "C" void BoneChain__GetLinkRotation(BoneChain* self, int i, const Mat33* 
     if (!Normalize(z)) {
         z.Set(0.0f, 0.0f, 1.0f);
         y.Set(0.0f, 1.0f, 0.0f);
-    } else if (z.x > 0.99999f) {
+    } else if (!(z.x <= 0.99999f)) {
         z.Set(1.0f, 0.0f, 0.0f);
         y.Set(0.0f, 1.0f, 0.0f);
     } else if (z.x < -0.99999f) {

@@ -154,7 +154,7 @@ void CNutcracker::PreUpdate() {
         CNutcracker__UpdateRotation(this);
         if (ridePad && !released) {
             Approach(leanBack, ClampVar(ridePad->stickY * -0.5f + 0.5f, 0.1f, 1.0f), gTime.dt * 2.0f);
-            Approach(lean, Clamp(Dot(side, Unit(vel)) * 30.0f, -1.0f, 1.0f) * 0.5f + 0.5f, gTime.dt * 1.4f);
+            Approach(lean, ClampN(Dot(side, Unit(vel)) * 30.0f, -1.0f, 1.0f) * 0.5f + 0.5f, gTime.dt * 1.4f);
             speedChange = ridePad->stickY;
             if (speedChange < 0.0f) speedChange *= brakeGain;
             else if (speedChange > 0.0f) speedChange *= accelerationGain;

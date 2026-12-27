@@ -245,7 +245,7 @@ void LensFlare::Draw(const Mtx44& view)
         pulse = 1.0f;
     else {
         float speed = (camera - lastCamera).Length() / (gTime.time - lastTime) / flickerSpeed;
-        if (speed > 1.0f) speed = 1.0f;
+        if (!(speed <= 1.0f)) speed = 1.0f;     // also while the clock stands: 0 / 0
         pulse = Abs(PerlinNoise__Noise1(&gLensFlareNoise, gTime.time * flickerRate)) * flickerAmount + (1.0f - speed);
         if (pulse > 1.0f) pulse = 1.0f;
     }

@@ -168,7 +168,7 @@ void WaterPool__UpdateFloaters(WaterPool* self)
         {
             Vec3f vel = floater->GetVel();
             vel.y *= 3.0f;
-            float speed = Clamp(Len(vel) / floater->topSpeed, 0.0f, 1.0f) * floater->weight;
+            float speed = ClampN(Len(vel) / floater->topSpeed, 0.0f, 1.0f) * floater->weight;
             pos -= vel * self->physicsTrailAffector;
             float force = speed * self->physicsForce;
             if (!IsSmall(force, 1e-7f)) {

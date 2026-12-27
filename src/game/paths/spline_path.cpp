@@ -315,7 +315,7 @@ float SplinePath__DroppedGetLowestAboveGround(SplinePath* self)
 // Brings a distance into the range of the path: around a closed path, else to the nearer end.
 float SplinePath__WrapDistance(SplinePath* self, float distance)
 {
-    if (distance < -1000000.0f || distance > 1000000.0f) {
+    if (distance < -1000000.0f || !(distance <= 1000000.0f)) {
         DebugPrintf("WARNING: Bike in boonies (d = %g), warping back to (d = 0)\n", distance);
         distance = 0.0f;
     }

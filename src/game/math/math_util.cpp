@@ -249,10 +249,10 @@ int MathUtil__StartBallisticPathWithSpeed(BallisticPath* path, const Vec3f* from
     run[1] = (-b - root) / (2.0f * a);
     float bestTime = 1000.0f, bestRun;
     for (int i = 0; i < 2; i++) {
-        if (run[i] >= 0.0f) {
+        if (!(run[i] < 0.0f)) {
             run[i] = sqrtf(run[i]);
             float t = range / run[i];
-            if (t < bestTime) {
+            if (!(t >= bestTime)) {
                 bestTime = t;
                 bestRun = run[i];
             }
@@ -263,7 +263,7 @@ int MathUtil__StartBallisticPathWithSpeed(BallisticPath* path, const Vec3f* from
         return 0;
     }
     float cosine = bestRun / speed;
-    if (cosine > 1.0f) cosine = 1.0f;
+    if (!(cosine <= 1.0f)) cosine = 1.0f;
     float up = speed * sqrtf(1.0f - cosine * cosine);
     float down = -up;
     // Up or down: whichever ends nearer to the height of the target.
@@ -273,7 +273,7 @@ int MathUtil__StartBallisticPathWithSpeed(BallisticPath* path, const Vec3f* from
     vel->y = down;
     y = down * bestTime + from->y + gravity * bestTime * bestTime * 0.5f;
     float errorDown = Abs(y - to->y);
-    if (errorDown > errorUp) vel->y = up;
+    if (!(errorDown <= errorUp)) vel->y = up;
     if (onlyRise) {
         vel->x = 0.0f;
         vel->z = 0.0f;
@@ -300,14 +300,14 @@ void MathUtil__AdvanceBallisticPath(BallisticPath* path, Vec3f* pos, Vec3f* vel,
     else pos->z = Z(path->vel) * t + Z(path->from);
     vel->y = path->gravity * t + Y(path->vel);
     pos->y = path->gravity * t * t * 0.5f + (Y(path->from) + Y(path->vel) * t);
-    if (path->hasTarget && t >= path->duration) *pos = path->to;
+    if (path->hasTarget && !(t < path->duration)) *pos = path->to;
 }
 
 void MathUtil__AdvanceBallisticPathTime(BallisticPath* path, float dt)
 {
     if (path->paused) return;
     path->time += dt;
-    if (path->hasTarget && path->time >= path->duration) path->active = 0;
+    if (path->hasTarget && !(path->time < path->duration)) path->active = 0;
 }
 
 // Position on the path at the time t. The result is overwritten by the next call.
@@ -368,7 +368,7 @@ int MathUtil__FactorSymmetricMatrix(F32* matrix, int size, float epsilon)
             sum += matrix[row + k] * matrix[row + j] * matrix[row + j];
         }
         matrix[at] = matrix[at] - sum;
-        if (Abs(matrix[at]) < epsilon) return 0;
+        if (!(Abs(matrix[at]) >= epsilon)) return 0;
         float inverse = 1.0f / matrix[at];
         at++;
         for (i = j + 1; i < size; i++) {
@@ -447,7 +447,7 @@ int MathUtil__FactorMatrix(F32* a, S32* order, S32* swaps, F32* rowMax, int size
         rowMax[i] = Abs(a[k]);
         for (k++; k < m; k++) {
             float value = Abs(a[k]);
-            if (value > rowMax[i]) rowMax[i] = value;
+            if (!(value <= rowMax[i])) rowMax[i] = value;
         }
     }
     *swaps = 0;
@@ -459,12 +459,12 @@ int MathUtil__FactorMatrix(F32* a, S32* order, S32* swaps, F32* rowMax, int size
         for (j = i + 1; j < size; j++) {
             int row = order[j];
             float value = Abs(a[row * size + i] / rowMax[row]);
-            if (value > best) {
+            if (!(value <= best)) {
                 best = value;
                 m = j;
             }
         }
-        if (best < epsilon) return 0;
+        if (!(best >= epsilon)) return 0;
         if (m != i) {
             int old = order[i];
             pivot = order[m];
@@ -567,8 +567,8 @@ int MathUtil__FindRootSecant(RootFunction* f, F32* x, float step, float toleranc
         step = step * (y1 / (y0 - y1));
         *x = *x + step;
         // The error is relative for values above 1.
-        if (Abs(*x) > 1.0f) {
-            if (Abs(step / *x) < tolerance) return 1;
+        if (!(Abs(*x) <= 1.0f)) {
+            if (!(Abs(step / *x) >= tolerance)) return 1;
         } else {
             if (Abs(step) < tolerance) return 1;
         }

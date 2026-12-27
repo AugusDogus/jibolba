@@ -175,13 +175,13 @@ extern "C" int MoverNavigator__Update(MoverNavigator* nav)
             // A point inside the turning circle cannot be reached: stop and turn on the spot.
             float turnRadius = OWNER(nav)->moveSpeed / nav->turnSpeed;
             Vec3f d = nav->owner->CActor::pos - nav->waypoint;
-            if (LenSqXZ(d) < (turnRadius * 4.0f) * turnRadius) {
+            if (!(LenSqXZ(d) >= (turnRadius * 4.0f) * turnRadius)) {
                 float side = nav->owner->angles.y;
                 if (nav->owner->angVel.y > 0.0f) side += kHalfPI;
                 else side -= kHalfPI;
                 d = nav->owner->CActor::pos;
                 d += Vec3f(sinf(side) * turnRadius, 0.0f, cosf(side) * turnRadius);
-                if (LenSqXZ(d - nav->waypoint) < turnRadius * turnRadius) {
+                if (!(LenSqXZ(d - nav->waypoint) >= turnRadius * turnRadius)) {
                     nav->owner->vel = kZeroVector;
                     nav->state = NAVIGATE_TURN;
                     nav->moveWhileTurning = 0;

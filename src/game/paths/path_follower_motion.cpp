@@ -95,7 +95,7 @@ void PathFollower::AdvanceDistance(F32 step)
 {
     atEndPoint = 0;
     distance += step;
-    if (distance < 0.0f || distance > CPath__GetLength(path)) {
+    if (distance < 0.0f || !(distance <= CPath__GetLength(path))) {
         atEndPoint = 1;
         if (Path__IsClosed(path)) {
             PathFollower__WrapDistance(this);
@@ -103,7 +103,7 @@ void PathFollower::AdvanceDistance(F32 step)
             speed = -speed;
             targetSpeed = -cruiseSpeed;
         } else {
-            if (distance < 0.0f) distance = 0.0f;
+            if (!(distance >= 0.0f)) distance = 0.0f;
             else distance = CPath__GetLength(path);
             speed = 0.0f;
         }

@@ -69,6 +69,6 @@ float Rail__GetRideDirection(const Vec3f* velocity, const Vec3f* direction, cons
     if (!SameSign(velocity->y, direction->y)) SetY(v, 0.0f);
     if (LenSq(v) == 0.0f) v = *velocity;
     NormFast(v);
-    return Dot(v, *direction) < limit ? -1.0f : 1.0f;
+    return !(Dot(v, *direction) >= limit) ? -1.0f : 1.0f;     // -1 also without any speed
 }
 }

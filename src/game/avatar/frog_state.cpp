@@ -246,7 +246,7 @@ void AvatarRoamFrog::AfterSteps()
         if (LenSq(d) < 1.0f) tonguePhase = TONGUE_RELEASE;
         NormFast(d);
         avatar->vel = d * 7.5f;
-        if (Y(d) > 0.0f) mode->onGround = 0;
+        if (!(Y(d) <= 0.0f)) mode->onGround = 0;
         break;
     }
     case TONGUE_SWING: {
@@ -257,7 +257,7 @@ void AvatarRoamFrog::AfterSteps()
         float dt = gTime.dt;
         // Fastest at the bottom.
         float rate = cosf(angle / (startAngle * 2.0f) * kPi - kHalfPi);
-        if (rate < 0.0f) rate = 0.0f;
+        if (!(rate >= 0.0f)) rate = 0.0f;       // also if the swing starts straight below: 0 / 0
         float half = dt * 0.5f;
         float least = swingSide * 0.5f;
         angle += half * kPi * swingSide * rate + dt * least;

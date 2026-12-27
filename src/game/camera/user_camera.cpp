@@ -335,7 +335,7 @@ void UserCamera__UpdateSwing(UserCamera* self)
             self->swingFlags |= kSwingSlowed;
             self->swingStep *= 0.5f;
         }
-        if (Abs(self->swingLeft) < Abs(self->swingStep)) {
+        if (!(Abs(self->swingLeft) >= Abs(self->swingStep))) {
             self->swingLeft = 0.0f;
             self->player->ts->scriptFlags &= ~kScriptCameraSwing;
         } else {

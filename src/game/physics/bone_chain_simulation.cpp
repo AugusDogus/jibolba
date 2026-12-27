@@ -178,7 +178,7 @@ extern "C" void DynamicBoneChain__Integrate(DynamicBoneChain* chain, float dt, C
             if (i > 0 && i < chain->skeletonLinks) {
                 z = linkFrame * (chain->nodes[i].pos - chain->nodes[i - 1].pos);
                 if (!Normalize(z)) z.Set(0.0f, 0.0f, 1.0f);
-                if (z.x > 0.99999f) {
+                if (!(z.x <= 0.99999f)) {
                     z.Set(1.0f, 0.0f, 0.0f);
                     y.Set(0.0f, 1.0f, 0.0f);
                 } else if (z.x < -0.99999f) {
@@ -375,26 +375,27 @@ extern "C" int DynamicBoneChain__TestSegmentBox(DynamicBoneChain* chain, ObbShap
     if (overlap[4] < 0.0f) return kContactNone;
     cross[2] = Y(*center) * X(*half) - X(*center) * Y(*half);
     overlap[5] = X(*ext) * Y(a) + Y(*ext) * X(a) - Abs(cross[2]);
-    if (overlap[5] < 0.0f) return kContactNone;
+    if (!(overlap[5] >= 0.0f)) return kContactNone;
 
     float sq;
     int axis = overlap[0] < overlap[1] ? (overlap[0] < overlap[2] ? 0 : 2) : (overlap[1] < overlap[2] ? 1 : 2);
     *depthSq = overlap[axis] * overlap[axis];
+    // For a segment along an axis of the box this is 0 / 0 if they only just touch. The console takes that for the smallest.
     scale[0] = overlap[3] / (Y(*half) * Y(*half) + Z(*half) * Z(*half));
     sq = overlap[3] * scale[0];
-    if (sq < *depthSq) {
+    if (!(sq >= *depthSq)) {
         *depthSq = sq;
         axis = 3;
     }
     scale[1] = overlap[4] / (X(*half) * X(*half) + Z(*half) * Z(*half));
     sq = overlap[4] * scale[1];
-    if (sq < *depthSq) {
+    if (!(sq >= *depthSq)) {
         *depthSq = sq;
         axis = 4;
     }
     scale[2] = overlap[5] / (X(*half) * X(*half) + Y(*half) * Y(*half));
     sq = overlap[5] * scale[2];
-    if (sq < *depthSq) {
+    if (!(sq >= *depthSq)) {
         *depthSq = sq;
         axis = 5;
     }
@@ -616,16 +617,16 @@ extern "C" int DynamicBoneChain__BendLinkToPoint(DynamicBoneChain* chain, Vec3f*
         toB = *p - chain->links[i].pos;
         segB = chain->links[i + 1].pos - chain->links[i].pos;
         tb = Dot(toB, segB) / Dot(segB, segB) - 0.5f;
-        if (i == 0 && tb < -0.5f) return 0;
+        if (i == 0 && !(tb >= -0.5f)) return 0;
     }
     float da = Abs(ta);
     float db = Abs(tb);
-    if (da > 0.5f && db > 0.5f) {
+    if (!(da <= 0.5f) && !(db <= 0.5f)) {     // also for a segment without a length: 0 / 0
         chain->links[i].pos = *p;
     } else {
         Vec3f d;
         float k;
-        if (da < db) {
+        if (!(da >= db)) {
             k = ta - 0.5f;
             d = toA * (ta * 2.0f) - segA * (k * 2.0f * (ta + 1.0f));
             i--;

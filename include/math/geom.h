@@ -26,34 +26,38 @@ float acosf(float);
 #define kSqrt2 kSqrt2
 
 // Scalars
+// The console's compiler had -ffast-math: a test that skips what depends on it does not skip it for a NaN. So most clamps there turn a NaN into
+// one of their limits. Where a value can be 0 / 0 or come from a script as a NaN, the source says !(a >= b) instead of a < b, which is the
+// same code on the console, and true for a NaN on every system.
 inline float Abs(float f) { return __builtin_fabsf(f); }
 inline bool Near(float a, float b, float e) { return Abs(a - b) < e; }
-inline float Min(float a, float b) { if (a < b) return a; return b; }
-inline float Max(float a, float b) { if (a > b) return a; return b; }
+inline float Min(float a, float b) { if (!(a >= b)) return a; return b; }
+inline float Max(float a, float b) { if (!(a <= b)) return a; return b; }
 inline float Max(float a, float b, float c) { return Max(a, Max(b, c)); }
 inline float MinN(float a, float b) { if (!(a >= b)) return a; return b; }
 inline float MaxN(float a, float b) { if (!(a <= b)) return a; return b; }
 inline int Min(int a, int b) { if (a < b) return a; return b; }
 inline int Max(int a, int b) { if (a > b) return a; return b; }
-inline float Clamp(float v, float lo, float hi) { if (v < lo) return lo; if (v > hi) return hi; return v; }
+// A NaN becomes hi in Clamp and lo in ClampN.
+inline float Clamp(float v, float lo, float hi) { if (v < lo) return lo; if (!(v <= hi)) return hi; return v; }
 inline float ClampN(float v, float lo, float hi) { if (!(v >= lo)) return lo; if (!(v <= hi)) return hi; return v; }
 inline float Rad(float deg) { return deg * kRadPerDeg; }
 // Moves v towards the goal by at most d.
 inline void Approach(F32& v, float goal, float d)
 {
-    if (v > goal) {
+    if (!(v <= goal)) {
         v -= d;
-        if (v < goal) v = goal;
+        if (!(v >= goal)) v = goal;
     } else if (v < goal) {
         v += d;
-        if (v > goal) v = goal;
+        if (!(v <= goal)) v = goal;
     }
 }
 
 // Angles in radians. WrapPi gives -pi..pi; a value that is far out of range becomes 0.
 inline float WrapPi(float a)
 {
-    if (a > 1000.0f || a < -1000.0f) a = 0.0f;
+    if (a > 1000.0f || !(a >= -1000.0f)) a = 0.0f;
     while (a < -kPi) a += kTwoPi;
     while (a > kPi) a -= kTwoPi;
     return a;
@@ -208,8 +212,8 @@ struct RectXZ {
     }
     float Width() const { return maxX - minX; }
     float Depth() const { return maxZ - minZ; }
-    bool Overlaps(const RectXZ* r) const { return maxX >= r->minX && minX <= r->maxX && minZ <= r->maxZ && maxZ >= r->minZ; }
-    bool Contains(const RectXZ& r) const { return r.minX >= minX && r.maxX <= maxX && r.minZ >= minZ && r.maxZ <= maxZ; }
+    bool Overlaps(const RectXZ* r) const { return !(maxX < r->minX) && !(minX > r->maxX) && !(minZ > r->maxZ) && maxZ >= r->minZ; }
+    bool Contains(const RectXZ& r) const { return !(r.minX < minX) && !(r.maxX > maxX) && !(r.minZ < minZ) && r.maxZ <= maxZ; }
 };
 HOST_SIZE_CHECK(RectXZ, 0x10);
 

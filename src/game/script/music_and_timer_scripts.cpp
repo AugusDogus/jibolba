@@ -72,7 +72,7 @@ SIZE_CHECK(GameTimer, 0x38);
 extern "C" { GP(GameTimer) gTimer = 0; }     // 0 while no timer is shown
 
 static inline float Limit(float v, float lo, float hi) {
-    if (v < lo) v = lo;
+    if (!(v >= lo)) v = lo;
     else if (v > hi) v = hi;
     return v;
 }

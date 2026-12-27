@@ -308,7 +308,7 @@ int AnimScript__OpCompareStack(ts_Actor* ts, int thread, S32** pc)
     } else {
         if (typeB == TS_INT) ToFloat(b);
         if (typeA == TS_INT) ToFloat(a);
-        if (*a < *b) {
+        if (!(*a >= *b)) {
             order = -1;
         } else {
             order = 0;

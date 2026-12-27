@@ -277,10 +277,10 @@ extern "C" void TakBanjoCamera__SwingBehindTarget(TakBanjoCamera* self)
     SetY(right, 0.0f);
     float c = Dot(d, fwd);
     float side = Dot(d, right);
-    if (c > 1.0f) c = 1.0f;
+    if (!(c <= 1.0f)) c = 1.0f;       // also if the eye is straight above the target, and d no number
     if (c < -1.0f) c = -1.0f;
     float angle = kPI - ACos(c);
-    if (side < 0.0f) angle = -angle;
+    if (!(side >= 0.0f)) angle = -angle;
     TakBanjoCamera__Spin(self, angle, 1.0f);
     self->swungBehind = 1;
 }

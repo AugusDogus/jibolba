@@ -166,7 +166,7 @@ static inline int IsIdentity(const Mtx44& a) {
 // Bone 0 only turns back to its rest pose.
 void Instance__BlendAnimation(Animation* animation, Skeleton* skeleton, int time, int num, int den, unsigned flags, int group) {
     float t = (float)num / (float)den;
-    if (t <= 0.0f) t = 0.0f;
+    if (!(t > 0.0f)) t = 0.0f;      // also for 0 / 0
     if (t > 1.0f) t = 1.0f;
     float rest = 1.0f - t;
     Instance__BindAnimationTracks(animation, skeleton, group, flags);
