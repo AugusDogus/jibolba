@@ -147,7 +147,7 @@ void OptionsMenu::Show(Page p, int select)
     if (page != kQuitPage) list.AddItem("Done", kDone);
 
     const int entries = list.entries.GetChildCount();
-    const float around = kTitleHeight + kHelpHeight + kHintHeight;
+    const float around = kTitleHeight + (page == kMenuPage ? 0.0f : kHelpHeight) + kHintHeight;        // the first page has no help
     const float width = isList ? kNarrow : kWide, height = FittingHeight(around + 32.0f * entries);
     float rowHeight = 32.0f;
     if (rowHeight * entries > height - around) rowHeight = (height - around) / entries;

@@ -74,6 +74,7 @@ is framerate 30
 press DOWN
 press RIGHT
 is msaa 1
+shot next_start
 press DOWN
 press LEFT
 is anisotropy 8

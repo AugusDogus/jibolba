@@ -34,6 +34,7 @@
 #include <sstream>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <string>
 #include <unistd.h>
 #include <vector>
@@ -172,11 +173,11 @@ void OnEndPicture()
     if (!gx_main::BeginPicture()) Fail("a picture was not begun");
 }
 
-// One function for each setting, as an Apply has no argument to tell them apart.
+// One function for each setting, as an Apply has no argument to tell them apart. Smooth edges stand for what shows only after a new start.
 template <int N> void Carry(const char* value) { sApplied[options::At(N).key] = value; }
 template <int... N> void ProvideAll(const std::string& only, std::integer_sequence<int, N...>)
 {
-    ([&] { if (N < options::Count() && (only.empty() || only.find("," + std::string(options::At(N).key) + ",") != std::string::npos)) options::Provide(options::At(N).key, Carry<N>); }(), ...);
+    ([&] { if (N < options::Count() && (only.empty() || only.find("," + std::string(options::At(N).key) + ",") != std::string::npos)) options::Provide(options::At(N).key, Carry<N>, !strcmp(options::At(N).key, "msaa") ? options::kAtNextStart : options::kAtOnce); }(), ...);
 }
 }
 

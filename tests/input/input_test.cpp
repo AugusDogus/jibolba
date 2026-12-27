@@ -14,7 +14,9 @@
 #include "sdk/vi.h"
 #include "probe/unit_order.h"
 #include "options/options.h"
+#include "options/options.h"
 #include "shell/input.h"
+#include "shell/shortcuts.h"
 #include "tests/tape/state_line.h"
 #include <SDL3/SDL.h>
 #include <math.h>
@@ -276,6 +278,23 @@ static void TestKeyboard()
     Key(SDL_SCANCODE_W, false); Wait();
 }
 
+// F9 changes between the original look and what the player had.
+static void TestShortcut()
+{
+    static std::string light;
+    options::Provide("lighting", [](const char* value) { light = value; });
+    options::Provide("bloom", [](const char*) {});
+    SDL_Event e = {};
+    e.type = SDL_EVENT_KEY_DOWN;
+    e.key.scancode = SDL_SCANCODE_F9;
+    e.key.down = true;
+    Shortcuts__OnEvent(e); EXPECT(light == "original" && !strcmp(options::Get("bloom"), "off"));
+    Shortcuts__OnEvent(e); EXPECT(light == "pixel" && !strcmp(options::Get("style"), "enhanced"));
+    options::Set("bloom", "0.9");
+    Shortcuts__OnEvent(e); EXPECT(!strcmp(options::Get("style"), "original"));
+    Shortcuts__OnEvent(e); EXPECT(!strcmp(options::Get("style"), "own") && !strcmp(options::Get("bloom"), "0.9"));
+}
+
 static const touch::Shape* ShapeOf(const std::vector<touch::Shape>& all, const char* label)
 {
     for (const touch::Shape& s : all) if (!strcmp(s.label, label)) return &s;
@@ -444,6 +463,7 @@ int main(int argc, char** argv)
     if (argc == 6) Play(argv);
     TestControllers();
     TestKeyboard();
+    TestShortcut();
     TestTouch();
     printf(sBad ? "input: %d things are not so\n" : "input: good\n", sBad);
     fflush(stdout);
