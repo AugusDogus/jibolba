@@ -2,14 +2,12 @@
 #include "game/functions.h"
 #include "game/actor.h"
 #include "game/animation.h"
-#include "game/avatar.h"
 #include "game/chain.h"
 #include "game/events.h"
 #include "game/files.h"
 #include "game/model.h"
 #include "game/script.h"
 #include "game/sound.h"
-#include "game/world.h"
 #include "game/inline/actor.h"
 
 enum { kMixerEntries = 7 };
@@ -22,6 +20,8 @@ S32 gEventActorRemoved = 0;
 CActor::CActor(const TypeId& id) : CStageEntity(id) { CActor__Construct(this); }
 
 #if __GNUC__ >= 3
+#include "game/avatar.h"
+#include "game/world.h"
 extern "C" void Audio__ClearSourcesIn(CSoundMgr* self, const void* from, const void* to);
 extern "C" int Cast__Has(CActorMgr* self, const CActor* actor);
 
