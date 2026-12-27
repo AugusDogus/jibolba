@@ -57,7 +57,7 @@ clean() { sed -E "s#(\.\./)+(include|src|tests)/#\2/#g; s#$R/##g"; }
 
 console() {
     local log=$L/console.txt sum bad=0 n=0 o ref=build/reference_units
-    [ -f build.ninja ] || { echo "There is no build.ninja: run configure.py (docs/getting_started.md)"; return 1; }
+    [ -f build.ninja ] || { echo "There is no build.ninja. docs/building.md says how to make the console's program"; return 1; }
     ninja -j "$J" > "$log" 2>&1; local rc=$?
     [ $rc = 0 ] || { grep -m5 -A12 -E 'FAILED|error' "$log" | cut -c1-240; echo "ninja stopped with $rc, all of it is in $log"; }
     sum=$(sha1sum build/G2FE78/main.dol | cut -d' ' -f1)
