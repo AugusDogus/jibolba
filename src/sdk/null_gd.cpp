@@ -2,11 +2,12 @@
 #include "null_call.h"
 #include "game/gx.h"
 
-extern "C" {
-__attribute__((weak)) GDLObj* __GDCurrentDL;
-}
-
 NULL_FUNCTIONS_BEGIN
+GDLObj** Gd__CurrentList()
+{
+    static GDLObj* list;
+    return &list;
+}
 // This one is needed: the game goes on writing at `ptr`.
 void GDInitGDLObj(void* to, void* start, int length)
 {

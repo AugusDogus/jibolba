@@ -81,7 +81,12 @@ struct GDLObj {
 SIZE_CHECK(GDLObj, 0x10);
 
 extern "C" {
+#if __GNUC__ >= 3
+GDLObj** Gd__CurrentList();     // the graphics library keeps the variable; all threads of the game run on one thread of the host
+#define __GDCurrentDL (*Gd__CurrentList())
+#else
 extern GDLObj* __GDCurrentDL;
+#endif
 void DCFlushRange(void* data, unsigned size);
 void DCFlushRangeNoSync(void* data, unsigned size);
 }

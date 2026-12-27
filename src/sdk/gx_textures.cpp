@@ -5,6 +5,8 @@
 #include "gx_main.h"
 
 extern "C" {
+GDLObj** Gd__CurrentList() { return &__GDCurrentDL; }
+
 void Gd__LoadTexture(int unit, const void* image, int width, int height, int format, int palette, int mipmaps, unsigned content)
 {
     GDWrite_u8(GX_AURORA);
