@@ -15,10 +15,10 @@ ts_OpcodeFn kOpcodeHandlers[140] = {
     AnimScript__OpNop2, AnimScript__OpTestAnimFinished, AnimScript__OpWaitAnimFrame, AnimScript__OpWaitAnimFinished, AnimScript__OpSetActorFlags,
     AnimScript__OpClearActorFlags, AnimScript__Op22Unused, AnimScript__Op23Unused, AnimScript__Op24Unused, AnimScript__Op25Unused,
     AnimScript__Op26Unused, AnimScript__Op27Unused, AnimScript__Op28Unused, AnimScript__Op29Unused, AnimScript__Op30Unused, AnimScript__Op31Unused,
-    AnimScript__Op32Unused, AnimScript__Op33Unused, AnimScript__Op34Unused, AnimScript__Op35Unused, (ts_OpcodeFn)AnimScript__OpNop36,
-    (ts_OpcodeFn)AnimScript__Op37Unused, (ts_OpcodeFn)AnimScript__Op38Unused, (ts_OpcodeFn)AnimScript__Op39Unused, AnimScript__OpWaitBlendFinished,
+    AnimScript__Op32Unused, AnimScript__Op33Unused, AnimScript__Op34Unused, AnimScript__Op35Unused, AnimScript__OpNop36,
+    AnimScript__Op37Unused, AnimScript__Op38Unused, AnimScript__Op39Unused, AnimScript__OpWaitBlendFinished,
     AnimScript__Op41Unused, AnimScript__Op42Unused, AnimScript__Op43Unused, AnimScript__Op44Unused, AnimScript__OpPauseAnimation,
-    AnimScript__OpResumeAnimation, (ts_OpcodeFn)AnimScript__Op47Unused, AnimScript__OpJumpIfLessEqual, AnimScript__OpJumpIfLess,
+    AnimScript__OpResumeAnimation, AnimScript__Op47Unused, AnimScript__OpJumpIfLessEqual, AnimScript__OpJumpIfLess,
     AnimScript__OpJumpIfNotEqual, AnimScript__OpJumpIfGreaterEqual, AnimScript__OpJumpIfGreater, AnimScript__OpRandomInt, AnimScript__OpGetAnimFrame,
     AnimScript__OpLoadLabel, AnimScript__OpCompare, AnimScript__OpTestActorFlags, AnimScript__OpTestLabelGroup, AnimScript__OpTestAnimFinished2,
     AnimScript__OpRandomChance, AnimScript__OpTestAnimFrameReached, AnimScript__OpTestBlendFinished, AnimScript__OpSwitch, AnimScript__Op64Unused,
@@ -37,8 +37,8 @@ ts_OpcodeFn kOpcodeHandlers[140] = {
     AnimScript__OpCallIfGreaterEqual, AnimScript__OpPushCondition, AnimScript__OpPopCondition, AnimScript__OpLoadIndirectInt,
     AnimScript__OpLoadIndirectInt2, AnimScript__OpLoadIndirectFloat, AnimScript__OpDropReturn, AnimScript__OpPushReturn, Script__SaveVariableToStack,
     Script__RestoreVariableFromStack, AnimScript__OpSetAnimRate, AnimScript__OpSetSecondaryAnimRate, AnimScript__OpSetLabelLow,
-    AnimScript__OpPushLabelLow, AnimScript__OpSetLabelHigh, AnimScript__OpPushLabelHigh, (ts_OpcodeFn)AnimScript__OpNop137,
-    (ts_OpcodeFn)AnimScript__OpNop138, (ts_OpcodeFn)AnimScript__OpNop139
+    AnimScript__OpPushLabelLow, AnimScript__OpSetLabelHigh, AnimScript__OpPushLabelHigh, AnimScript__OpNop137,
+    AnimScript__OpNop138, AnimScript__OpNop139
 };
 ts_MemoryStats gScriptMemory = { 0, 0, 0, 0, 0, 0, 0 };
 }

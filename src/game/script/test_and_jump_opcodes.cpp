@@ -124,10 +124,10 @@ int AnimScript__Op35Unused(ts_Actor* ts, int thread, S32** pc) {
     return 0;
 }
 
-int AnimScript__Op37Unused() { return 0; }
-int AnimScript__Op47Unused() { return 0; }
-int AnimScript__Op38Unused() { return 0; }
-int AnimScript__Op39Unused() { return 0; }
+int AnimScript__Op37Unused(ts_Actor*, int, S32**) { return 0; }
+int AnimScript__Op47Unused(ts_Actor*, int, S32**) { return 0; }
+int AnimScript__Op38Unused(ts_Actor*, int, S32**) { return 0; }
+int AnimScript__Op39Unused(ts_Actor*, int, S32**) { return 0; }
 
 // Waits until the first player has finished blending to its next animation: the opcode is run again each tick.
 int AnimScript__OpWaitBlendFinished(ts_Actor* ts, int thread, S32** pc) {

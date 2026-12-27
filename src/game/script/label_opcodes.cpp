@@ -96,9 +96,9 @@ int AnimScript__OpPushLabelHigh(ts_Actor* ts, int thread, S32** pc) {
 }
 
 // Opcodes 137, 138, 139 and 36: no effect.
-int AnimScript__OpNop137() { return 0; }
-int AnimScript__OpNop138() { return 0; }
-int AnimScript__OpNop139() { return 0; }
-int AnimScript__OpNop36() { return 0; }
+int AnimScript__OpNop137(ts_Actor*, int, S32**) { return 0; }
+int AnimScript__OpNop138(ts_Actor*, int, S32**) { return 0; }
+int AnimScript__OpNop139(ts_Actor*, int, S32**) { return 0; }
+int AnimScript__OpNop36(ts_Actor*, int, S32**) { return 0; }
 
 }

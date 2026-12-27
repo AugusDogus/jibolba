@@ -152,7 +152,7 @@ extern "C" int gfxInitVideo()
     gFrameBufferIndex = 0;
     gNextFrameBuffer = gFrameBuffers[0];
     VISetBlack(0);
-    VISetPreRetraceCallback((void*)Gfx__RetraceCallback);
+    VISetPreRetraceCallback(Gfx__RetraceCallback);
     VIWaitForRetrace();
     GXCallDisplayList(gGfxContext->matrixList, gGfxContext->matrixListSize);
     MatrixStack__InitAll();
@@ -206,7 +206,7 @@ extern "C" int gfxInitVideo()
     gEnvironmentMatrix.PostScale(0.5f, -0.5f, 1.0f);
 
     DEMOSetGPHangMetric(1);
-    GXSetDrawSyncCallback((void*)Gfx__DrawSyncCallback);
+    GXSetDrawSyncCallback(Gfx__DrawSyncCallback);
     gFrameToken = 0x8000;
     GXSetDrawSync(gFrameToken);
     GXFlush();

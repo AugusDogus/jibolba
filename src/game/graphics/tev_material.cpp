@@ -306,7 +306,7 @@ extern "C" void TevMaterial__BuildDisplayList(TevMaterial* self)
     GDLObj list;
     GDInitGDLObj(&list, self->list, kTevListSize);
     __GDCurrentDL = &list;
-    GDSetOverflowCallback((void*)TevMaterial__OnListOverflow);
+    GDSetOverflowCallback(TevMaterial__OnListOverflow);
     // Two stages share a register for the order and for the constants.
     TevStage* s = self->stages;
     TevStage* next = self->stages + 1;
@@ -396,7 +396,7 @@ extern "C" CGfxContext* CGfxContext__ctor(CGfxContext* self)
     GDLObj list;
     GDInitGDLObj(&list, self->matrixList, kTevListSize);
     __GDCurrentDL = &list;
-    GDSetOverflowCallback((void*)TevMaterial__OnListOverflow);
+    GDSetOverflowCallback(TevMaterial__OnListOverflow);
     int start = ListUsed();
     GDSetCurrentMtx(GX_PNMTX0, GX_TEXMTX0, GX_IDENTITY, GX_IDENTITY, GX_IDENTITY, GX_IDENTITY, GX_IDENTITY, GX_IDENTITY, GX_IDENTITY);
     GDPadCurr32();

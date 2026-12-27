@@ -594,7 +594,7 @@ void TexBind__BuildList(TexBind* bind, int unit, int coord)
     GDLObj writer;
     GDInitGDLObj(&writer, list, size);
     __GDCurrentDL = &writer;
-    GDSetOverflowCallback((void*)TexBind__ListOverflow);
+    GDSetOverflowCallback(TexBind__ListOverflow);
     S32 even, evenSize, odd, oddSize;
     GDSetTexLookupMode(unit, bind->gxWrapS, bind->gxWrapT, bind->minFilter, bind->magFilter, 0.0f, (float)bind->levels, 0.0f,
                        0, bind->edgeLod, bind->anisotropy);

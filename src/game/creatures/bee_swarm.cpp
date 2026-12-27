@@ -34,8 +34,9 @@ extern "C" Vec3f CBeeSwarm__RandomPointNear(CBeeSwarm* self, Vec3f center)
 }
 
 // Called by the particle system when the particle of a bee is freed.
-extern "C" void CBeeSwarm__OnParticleFreed(CBeeSwarm* self, unsigned particle)
+extern "C" void CBeeSwarm__OnParticleFreed(void* swarm, unsigned particle)
 {
+    CBeeSwarm* self = (CBeeSwarm*)swarm;
     if (self) CBeeSwarm__ForgetParticle(self, particle);
 }
 
@@ -68,7 +69,7 @@ extern "C" int CBeeSwarm__AddBee(CBeeSwarm* self, int index)
     else self->bees[index].velocity = way;
     self->bees[index].speed = 0.0f;
     self->bees[index].particle = Particle__SpawnOwned("BeeSwarm", &self->bees[index].position, &self->bees[index].velocity,
-                                              &self->bees[index].speed, 0, (void (*)(void*, unsigned))CBeeSwarm__OnParticleFreed, self, 1.0f, 1.0f);
+                                              &self->bees[index].speed, 0, CBeeSwarm__OnParticleFreed, self, 1.0f, 1.0f);
     if ((index & 1) == 0) {
         float orbitSpeed = Particle__GetOwnedOrbitSpeed(self->bees[index].particle);
         Particle__SetOwnedOrbitSpeed(self->bees[index].particle, -orbitSpeed);

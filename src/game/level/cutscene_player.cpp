@@ -715,7 +715,7 @@ extern "C" void CutscenePlayer__Update(CutscenePlayer* self)
         self->flags &= ~CUTSCENE_START_SOUND;
         if (self->sound[0]) {       // name of the sound
             StreamQueue__Kill(&gSound->dialog);
-            if (DialogStreamQueue__QueueWithCallbacks(&gSound->dialog, (const char*)self->sound, (StreamCallback)CutscenePlayer__OnSoundStart, 0, self, 0, 0.0f, 0.0f)) {
+            if (DialogStreamQueue__QueueWithCallbacks(&gSound->dialog, (const char*)self->sound, CutscenePlayer__OnSoundStart, 0, self, 0, 0.0f, 0.0f)) {
                 self->flags |= CUTSCENE_WAITS_FOR_SOUND;
                 self->soundTimeout = Timer__GetMilliseconds() + 3000;
             }
@@ -761,7 +761,7 @@ extern "C" void CutscenePlayer__Update(CutscenePlayer* self)
 }
 
 // Callback: the sound has started.
-extern "C" void CutscenePlayer__OnSoundStart(CutscenePlayer* self, int) { self->flags &= ~CUTSCENE_WAITS_FOR_SOUND; }
+extern "C" void CutscenePlayer__OnSoundStart(void* player, Stream*) { ((CutscenePlayer*)player)->flags &= ~CUTSCENE_WAITS_FOR_SOUND; }
 
 // Fades the screen out: 0 with the first standard fade, 1 to white in half a second.
 extern "C" void CutscenePlayer__FadeOut(CutscenePlayer* self)

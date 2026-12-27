@@ -894,7 +894,7 @@ void CAvatar::HandleEvent(int id, void* data, CActor* sender)
                 int owned;
                 char* name = ScriptGetVariableString(sender->ts, 3, "TargetNamedPoint", &owned);
                 if (name && *name) {
-                    Vec3f* point = &NamedPoint__FindByName(&gDataPath, name, 0)->pos;
+                    Vec3f* point = (Vec3f*)NamedPoint__FindByName(&gDataPath, name, 0);    // its first member
                     if (point) {
                         CAvatar__JumpToAboveGoal(this, *point, 1.5f);
                         CEventDispatcher__Send(&gEvents, EVENT_TO_ACTORS | 0x12C, 0, this, 0);

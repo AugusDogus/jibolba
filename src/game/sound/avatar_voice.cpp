@@ -57,7 +57,8 @@ int AvatarVoice__Stop(AvatarVoice* self) {
 float AvatarVoice__ScaleVolume(float volume) { return volume * Audio__GetMasterSfxVolume(gSound); }
 
 // The dialog queue starts the stream of this voice.
-void AvatarVoice__BeginStream(AvatarVoice* self) {
+void AvatarVoice__BeginStream(void* voice, Stream*) {
+    AvatarVoice* self = (AvatarVoice*)voice;
     if (self) {
         StreamQueue* dialog = &gSound->dialog;
         self->streaming = 1;
@@ -67,7 +68,8 @@ void AvatarVoice__BeginStream(AvatarVoice* self) {
 }
 
 // The dialog queue has stopped the stream of this voice.
-void AvatarVoice__EndStream(AvatarVoice* self) {
+void AvatarVoice__EndStream(void* voice, Stream*) {
+    AvatarVoice* self = (AvatarVoice*)voice;
     if (self) {
         float volume = self->savedVolume;
         self->streaming = 0;
@@ -118,5 +120,5 @@ VoiceHandle* AvatarVoice::PlaySound(const char* name, CActor* actor, float volum
 int AvatarVoice::PlayStream(const char* name, float volume, float reverb) {
     DialogStreamQueue* dialog = &gSound->dialog;
     streamVolume = volume;
-    return DialogStreamQueue__QueueWithCallbacks(dialog, name, (StreamCallback)AvatarVoice__BeginStream, (StreamCallback)AvatarVoice__EndStream, this, 0, 0.0f, reverb);
+    return DialogStreamQueue__QueueWithCallbacks(dialog, name, AvatarVoice__BeginStream, AvatarVoice__EndStream, this, 0, 0.0f, reverb);
 }

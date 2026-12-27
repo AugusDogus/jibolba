@@ -549,7 +549,7 @@ int CCatapult__OnLaunchWeapon(CCatapult* self)
     return 0;
 }
 
-int CCatapult__EmptyCallback() { return 0; }
+int CCatapult__EmptyCallback(CCatapult*) { return 0; }
 
 int CCatapult__OnRelax(CCatapult* self)
 {
@@ -561,7 +561,7 @@ int CCatapult__OnRelax(CCatapult* self)
 typedef int (*CatapultCallback)(CCatapult*);
 extern CatapultCallback gCatapultCallbacks[5];
 CatapultCallback gCatapultCallbacks[5] = {
-    CCatapult__OnShowWeapon, CCatapult__OnLaunchWeapon, (CatapultCallback)CCatapult__EmptyCallback, CCatapult__OnRelax, 0
+    CCatapult__OnShowWeapon, CCatapult__OnLaunchWeapon, CCatapult__EmptyCallback, CCatapult__OnRelax, 0
 };
 
 // Makes it stand still and shoot at the avatar by itself.

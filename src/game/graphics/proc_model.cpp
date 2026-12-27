@@ -239,7 +239,7 @@ extern "C" void ProcGeometry__BuildDisplayList(ProcGeometry* geometry, VertexBuf
     PORT_TEMP0(GDLObj, list);
     GDInitGDLObj(&list, geometry->displayList, size);
     __GDCurrentDL = &list;
-    GDSetOverflowCallback((void*)ProcModel__OnListOverflow);
+    GDSetOverflowCallback(ProcModel__OnListOverflow);
     desc.Add(GX_VA_POS, GX_INDEX16);
     if (vertices->mask & kVertex_Normal) desc.Add(GX_VA_NRM, GX_INDEX16);
     if (vertices->mask & kVertex_Color) desc.Add(GX_VA_CLR0, GX_INDEX16);

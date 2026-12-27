@@ -531,7 +531,7 @@ int CEnemy::HitByWeapon(CActor* by, Weapon* weapon, Vec3f* point, Vec3f* normal,
 #else
 // Attr__ReadString gives 0 for an empty name, which this compares with "" all the same.
 #define READ_POINT(name, member) \
-    { char* v = Attr__ReadString(&gAttrReader, name, "named_point_1"); if (strcmp(v, "")) member = &NamedPoint__FindByName(&gDataPath, v, 0)->pos; }
+    { char* v = Attr__ReadString(&gAttrReader, name, "named_point_1"); if (strcmp(v, "")) member = (Vec3f*)NamedPoint__FindByName(&gDataPath, v, 0); }
 #endif
 
 extern "C" {

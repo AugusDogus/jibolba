@@ -143,7 +143,7 @@ extern "C" int MoviePlayer__MovieExists(const char* name)
 extern "C" int MoviePlayer__Open(void* self, DiscErrorText errorText, float volume)
 {
     BinkSoundMemory memory = { MoviePlayer__AllocAram, MoviePlayer__FreeAram };
-    RADSetMemory((void*)MoviePlayer__BinkAlloc, (void*)MoviePlayer__BinkFree);
+    RADSetMemory(MoviePlayer__BinkAlloc, MoviePlayer__BinkFree);
     gMovieVolume = volume;
     gMovieAramNext = -1;
     gMovie = 0;
