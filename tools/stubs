@@ -1,0 +1,40 @@
+#!/bin/bash
+# tools/stubs [PROGRAM]: the stubs of the console's libraries (src/sdk/null_*.cpp) that a program still uses, and those that can be deleted.
+#   PROGRAM   default build/native/opt/level_run; it must be linked with null_sdk
+# tools/stubs --prototypes: compares the declarations in the units of the game with the functions of src/sdk, as the calling convention sees them:
+#   the names have C linkage, so the linker says nothing when they differ. Exit code 1 for a difference. Takes about 10 s. TAK2_DIR as in tools/check.
+# Which stubs a run calls: level_run prints it at its end; with JIBOLBA_PRINT_STUBS=1 in the environment the first call of each is printed, too.
+set -u; export LC_ALL=C
+R=$(cd "$(dirname "$0")/.." && pwd); cd "$R" || exit 1
+if [ "${1:-}" != --prototypes ]; then
+    p=${1:-build/native/opt/level_run}; a=$(dirname "$p")/libnull_sdk.a
+    [ -f "$p" ] && [ -f "$a" ] || { echo "stubs: $p or $a is missing. Build it first (tools/check build)."; exit 2; }
+    stubs=$(nm "$a" 2>/dev/null | awk '$2 == "W" && $3 !~ /^_Z/ {print $3}' | sort -u)
+    nm "$p" | awk 'NF == 3 {print $3, $2}' | sort | join <(echo "$stubs") - | awk '$2 == "W" {used = used " " $1; n++; next} {gone = gone " " $1; m++}
+        END {print n + 0 " stubs in use:" used; print m + 0 " that a real function replaces, delete them:" gone}'
+    exit 0
+fi
+T=${TAK2_DIR:-}; [ -n "$T" ] || { [ -d extern/tak2/src/game ] && T=$R/extern/tak2 || T=$(cd .. && pwd)/tak2; }
+D=$(mktemp -d); trap 'rm -r "$D"' EXIT
+FLAGS=(-S -emit-llvm -O0 -w -fsigned-char -fno-exceptions -fno-rtti -I "$T/include" -I "$T/src" -I "$T/build/G2FE78/include" -DBUILD_VERSION=0 -DVERSION_G2FE78)
+export T D; mkdir "$D/sdk" "$D/units"
+ls src/sdk/*.cpp | xargs -P "${JOBS:-6}" -I{} bash -c 'clang++ -std=gnu++20 "$@" -I src {} -o "$D/sdk/$(basename {} .cpp)"' _ "${FLAGS[@]}" || exit 2
+ls "$T"/src/game/units/*.cpp | xargs -P "${JOBS:-6}" -I{} bash -c 'clang++ -std=gnu++98 -include "$T/include/port/game_new.h" -Dmain=Game__Main "$@" {} -o "$D/units/$(basename {} .cpp)"' _ "${FLAGS[@]}" || exit 2
+python3 - "$D" <<'P'
+import glob, os, re, sys
+def functions(folder, start):
+    for f in sorted(glob.glob(folder + '/*')):
+        for line in open(f):
+            m = re.match(start + r' (.*?)@(\w+)\((.*)\)[^()]*$', line)
+            if m:
+                text = m[1].replace('dso_local ', '').replace('weak ', '') + '(' + m[3] + ')'
+                yield os.path.basename(f), m[2], re.sub(r'\s+', ' ', re.sub(r' (noundef|%[\w.]+|align \d+|#\d+)|\bnoundef ', '', text)).strip()
+stubs = {name: text for f, name, text in functions(sys.argv[1] + '/sdk', 'define') if not name.startswith(('_Z', '__cxx_'))}
+seen, bad = set(), 0
+for unit, name, text in functions(sys.argv[1] + '/units', 'declare'):
+    if name not in stubs: continue
+    seen.add(name)
+    if text != stubs[name]: bad += 1; print(f'{name}: {unit} has {text}, src/sdk {stubs[name]}')
+print(f'{len(seen)} functions compared, {bad} differences; not used by a unit:', ' '.join(sorted(set(stubs) - seen)))
+sys.exit(bad > 0)
+P
