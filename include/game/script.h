@@ -232,7 +232,11 @@ struct ts_NativeEntry {
 };
 struct ts_NativeTable {
     S32 count;
+#if __GNUC__ >= 3
+    ts_NativeEntry entries[4096];   // room for functions of the port and of mods: the game itself fills all but one of the console's
+#else
     ts_NativeEntry entries[1100];
+#endif
 };
 SIZE_CHECK(ts_NativeTable, 0x3394);
 
