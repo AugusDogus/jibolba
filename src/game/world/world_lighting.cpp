@@ -62,9 +62,9 @@ static inline Color ToColor(const Vec3f& v)
 {
     Color c;
     *(U32*)&c = 0;
-    c.r = (int)v.x;
-    c.g = (int)v.y;
-    c.b = (int)v.z;
+    c.r = ToS32(v.x);
+    c.g = ToS32(v.y);
+    c.b = ToS32(v.z);
     return c;
 }
 
@@ -119,7 +119,8 @@ void WorldLighting__SetLight(WorldLighting* self, unsigned index, int on, int in
     }
 }
 
-// Registers the variables of one light: "1on", "1infinite" and so on for index 0. Nothing is returned.
+// Registers the variables of one light: "1on", "1infinite" and so on for index 0. Nobody reads the result: the console
+// leaves the one of the last CConsole__BindFloat.
 int WorldLighting__RegisterLightVariables(WorldLighting* self, const char* section, unsigned index, WorldLight* light)
 {
     char name[0x100];
@@ -138,6 +139,9 @@ int WorldLighting__RegisterLightVariables(WorldLighting* self, const char* secti
         sprintf(name, "%d%s", number, "falloff");
         CConsole__BindFloat(1.0f, gConsole, section, name, &light->falloff, 0, 0, -1, 0);
     }
+#if __GNUC__ >= 3
+    return 0;
+#endif
 }
 
 // Converts a light of the settings.

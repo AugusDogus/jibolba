@@ -289,7 +289,7 @@ extern "C" void ts_Advance(ts_Actor* ts, int thread, int ticks)
         if (actor && IsType(actor, kClass_Simple)) name = ((CSimple*)actor)->name;
         if (!name) name = ts->Name();
         char text[200];
-        sprintf(text, "Processing script %s: address 0x%08x", name, ts->threads[thread]->pc);
+        sprintf(text, "Processing script %s: address 0x%08x", name, (int)(ScriptBits)PORT_ADDR(ts->threads[thread]->pc));
         CmdCon__PrintNotify(gConsole, text);
     }
     int stop;
@@ -302,7 +302,7 @@ extern "C" void ts_Advance(ts_Actor* ts, int thread, int ticks)
     Profiler__Stop(PROFILE_SCRIPT_PROCESSING);
 }
 
-// Copies the values of the variables that both scripts declare.
+// Copies the values of the variables that both scripts declare. Nobody reads the result: the console leaves the address of the script of `to`.
 extern "C" int AnimScript__CopyVariablesByName(ts_Actor* to, int toThread, ts_Actor* from, int fromThread)
 {
     ts_Thread* d = to->threads[toThread];
@@ -315,6 +315,9 @@ extern "C" int AnimScript__CopyVariablesByName(ts_Actor* to, int toThread, ts_Ac
             }
         }
     }
+#if __GNUC__ >= 3
+    return 0;
+#endif
 }
 
 static inline U32 AddString(U32 size, const char* s)

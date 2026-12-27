@@ -115,7 +115,8 @@ extern "C" int CutsceneCommand__ReadColor(CutsceneCommand* self)
     return 1;
 }
 
-// Hides or shows what the command controls, and its children. Hiding an ActorLink detaches the actor.
+// Hides or shows what the command controls, and its children. Hiding an ActorLink detaches the actor. Nobody reads the result: the
+// console leaves the one of the last call inside.
 extern "C" int CutsceneCommand__SetHidden(CutsceneCommand* self, int hide)
 {
     switch (self->type) {
@@ -142,6 +143,9 @@ extern "C" int CutsceneCommand__SetHidden(CutsceneCommand* self, int hide)
     else self->flags |= kCommandFlag_Shown;
     for (CutsceneCommand* c = self->player->commands; c; c = c->next)
         if (c->parent == self) CutsceneCommand__SetHidden(c, hide);
+#if __GNUC__ >= 3
+    return 0;
+#endif
 }
 
 // The words of a script are little-endian.
@@ -149,7 +153,7 @@ static inline void ReadInt(CutsceneCommand* self, S32& value)
 {
     int a = *self->scriptInts;
     self->scriptInts++;
-#if __GNUC__ >= 3
+#if __GNUC__ >= 3 && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
     value = a;
 #else
     int b;
@@ -166,7 +170,7 @@ static inline void ReadFloat(CutsceneCommand* self, F32& value)
 {
     float a = *self->scriptFloats;
     self->scriptFloats++;
-#if __GNUC__ >= 3
+#if __GNUC__ >= 3 && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
     value = a;
 #else
     float b;

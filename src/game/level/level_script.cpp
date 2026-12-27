@@ -63,7 +63,7 @@ LevelScript::~LevelScript()
 // Runs the script for the time of one frame.
 extern "C" void LevelScript__Update(LevelScript* self)
 {
-    ts_Advance(&self->script, TS_THREAD_AI, (U16)(int)(gTime.dt * kScriptTicksPerSecond));
+    ts_Advance(&self->script, TS_THREAD_AI, (U16)ToS32(gTime.dt * kScriptTicksPerSecond));
 }
 
 // Called once when the game starts, does nothing.
@@ -183,4 +183,7 @@ extern "C" int Game__GetNewRandomIntListImpl(S32* list, int count, int lo, int h
     } while (found && tries < 20);
     for (i = count - 1; i > 0; i--) list[i] = list[i - 1];
     list[0] = number;
+#if __GNUC__ >= 3
+    return number;
+#endif
 }
