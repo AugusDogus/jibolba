@@ -40,12 +40,16 @@ std::vector<CActor*> Actors()
     return list;
 }
 
+// A word of a record, which has the console's order.
 template <class T> T At(const std::vector<U32>& record, int offset)
 {
+    static_assert(sizeof(T) == 4);
+    U32 word = CARD_WORD(record[offset / 4]);
     T v;
-    memcpy(&v, (const char*)record.data() + offset, sizeof(v));
+    memcpy(&v, &word, sizeof(v));
     return v;
 }
+U32 KeyInRecord(const CActor* actor) { return 0x80000000 | (actor->saveKey & SAVE_GAME_NUMBER_MASK); }
 
 // Loading also takes the part of CActor back, which another test looks at: these five stay as they are.
 struct KeepActor {
@@ -90,10 +94,10 @@ void Enemy(CEnemy* e, CActor* other)
     Check(At<S32>(a, 0x04) == e->kind && At<F32>(a, 0x10) == 0.75f, "kind and health", name);
     Check(At<F32>(a, 0x70) == 12.0f && At<S32>(a, 0x78) == e->phasingState, "respawnTime and phasingState", name);
     Check(!strcmp((const char*)a.data() + 0x88, "a path") && At<F32>(a, 0xE0) == 11.0f, "patrolPath and swingRollRate", name);
-    Check(At<S32>(a, 0xE8) == ENEMY_STATE_ATTACK_ACTOR && At<F32>(a, 0x108) == 7.0f && At<U32>(a, 0x10C) == other->saveKey, "state and partner", name);
+    Check(At<S32>(a, 0xE8) == ENEMY_STATE_ATTACK_ACTOR && At<F32>(a, 0x108) == 7.0f && At<U32>(a, 0x10C) == KeyInRecord(other), "state and partner", name);
     Check(At<F32>(a, 0x128) == 8.0f && At<U32>(a, 0x134) == 0x55, "busyUntil and stateFlags", name);
     Check(At<F32>(a, 0x14C) == 9.0f && At<F32>(a, 0x164) == 10.0f, "aimDistSq and turnTime", name);
-    Check(At<U32>(a, 0x168) == other->saveKey && At<F32>(a, 0x1A4) == 3.0f, "hit", name);
+    Check(At<U32>(a, 0x168) == KeyInRecord(other) && At<F32>(a, 0x1A4) == 3.0f, "hit", name);
     e->health = 0.0f;
     e->partner = 0;
     e->hit.by = 0;
@@ -109,7 +113,7 @@ void Enemy(CEnemy* e, CActor* other)
     e->SaveRestore(b.data(), 1);
     Check(!memcmp(a.data(), b.data(), 0x1D8), "saved again gives the same", name);
     // As in a file of the console, whose word for the partner is an address there.
-    U32 address = 0x80401234;
+    U32 address = CARD_WORD(0x80417500u);          // the lowest one of an object there
     memcpy((char*)a.data() + 0x10C, &address, 4);
     e->SaveRestore(a.data(), 0);
     Check(!e->partner && e->state == ENEMY_STATE_IDLE, "without its partner an enemy is idle", name);

@@ -6,6 +6,7 @@
 #include "game/save.h"
 #include "game/simple.h"
 #include "game/world.h"
+#include "port/save_order.h"
 
 enum { MATCH_ENTRY = MATCH_NAME | MATCH_KEY | MATCH_LEVEL };
 
@@ -191,6 +192,13 @@ int PersistentData__CalcSaveSize(PersistentData* self)
 
 int PersistentData::GetSaveSize() { return PersistentData__CalcSaveSize(this); }
 
+#if __GNUC__ >= 3
+static void TurnEntries(void* entries, int count)
+{
+    for (int i = 0; i < count; i++) SaveOrder__Turn((PersistentEntry*)entries + i, SaveLayout<PersistentEntry>::kRuns);
+}
+#endif
+
 // The saved data is the number of entries and the entries.
 void PersistentData::SaveState(void* data, int save)
 {
@@ -198,11 +206,23 @@ void PersistentData::SaveState(void* data, int save)
     if (save) {
         p[0] = count;
         memcpy(p + 1, entries, count * sizeof(PersistentEntry));
+#if __GNUC__ >= 3
+        TurnEntries(p + 1, count);
+        SaveOrder__TurnWords(p, 1);
+    } else {
+        int n = CARD_WORD(p[0]);
+        if (n < 0 || n > kMaxEntries) n = 0;
+        count = n;
+        memcpy(entries, p + 1, n * sizeof(PersistentEntry));
+        TurnEntries(entries, n);
+    }
+#else
     } else {
         int n = p[0];
         count = n;
         memcpy(entries, p + 1, n * sizeof(PersistentEntry));
     }
+#endif
     PersistentData::GetSaveSize();
 }
 

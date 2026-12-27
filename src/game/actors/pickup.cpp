@@ -16,6 +16,7 @@
 #include "game/weapons.h"
 #include "game/world.h"
 #include "game/inline/helpers.h"
+#include "port/save_order.h"
 
 enum {
     kPickupTypes = 54,                  // rows of the table, with "none"
@@ -1002,6 +1003,7 @@ int CPickup::GetSaveSize() { return CPickup__GetRecordSize(this) + CMover::GetSa
 int CPickup::SaveRestore(void* data, int save)
 {
     PickupRecord* record = (PickupRecord*)data;
+    SAVE_ORDER(PickupRecord, data);
     if (save) {
         record->home = home;
         record->bobTime = bobTime;

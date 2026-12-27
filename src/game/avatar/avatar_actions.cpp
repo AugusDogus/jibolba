@@ -13,6 +13,7 @@
 #include "game/world.h"
 #include "game/inline/helpers.h"
 #include "game/inline/avatar_helpers.h"
+#include "port/save_order.h"
 
 // Data of event 0x60, which asks an actor for the point that the avatar goes for, if that is not its position.
 struct GripPointEvent {
@@ -30,6 +31,38 @@ struct GripPointEvent {
     }
     Vec3f Offset() const { return Vec3f(offsetX, offsetY, offsetZ); }
 };
+
+// The ground in a saved game. Nobody reads it back, so the host leaves the addresses out.
+#if __GNUC__ >= 3
+struct SavedRayHit {
+    U32 entity;
+    U32 actor;                          // 0x04
+    Vec3f pos;                          // 0x08
+    Vec3f normal;                       // 0x14
+    U16 material;                       // 0x20
+    U8 surface;                         // 0x22
+    F32 t;                              // 0x24
+    U32 pair;                           // 0x28
+    U32 contact;                        // 0x2C
+    S32 hasColor;                       // 0x30
+    F32 shade;                          // 0x34
+    Vec3f color;                        // 0x38
+
+    void Set(const RayHit& hit)
+    {
+        pos = hit.pos;
+        normal = hit.normal;
+        material = hit.material;
+        surface = hit.surface;
+        t = hit.t;
+        hasColor = hit.hasColor;
+        shade = hit.shade;
+        color = hit.color;
+    }
+};
+#else
+typedef RayHit SavedRayHit;
+#endif
 
 // Part of the avatar in a saved game. The record of the inventory follows it. GetSaveSize also leaves room for those of the base class
 // and the current mode, which are not written.
@@ -69,14 +102,14 @@ struct AvatarRecord {
     F32 floorHeight;                    // 0x2A4
     F32 ceilingHeight;                  // 0x2A8
     F32 waterHeight;                    // 0x2AC
-    RayHit groundHit;                   // 0x2B0
+    SavedRayHit groundHit;              // 0x2B0
     AvatarUpdraft updraft;              // 0x2F4
     AvatarGoal goal;                    // 0x30C
     S32 mount;                          // 0x324, save key
     S32 noCollide;                      // 0x328, save key
     S32 unk_32C;
 };
-SIZE_CHECK(AvatarRecord, 0x330);
+HOST_SIZE_CHECK(AvatarRecord, 0x330);
 
 // A rectangle, a segment or a box on the ground plane, for a search in the tree of the entities.
 struct SearchArea {
@@ -444,6 +477,7 @@ int CAvatar::GetSaveSize()
 int CAvatar::SaveRestore(void* data, int save)
 {
     AvatarRecord* record = (AvatarRecord*)data;
+    SAVE_ORDER(AvatarRecord, data);
     float savedHealth;
     if (save) {
         record->camTarget = camTarget;
@@ -495,7 +529,13 @@ int CAvatar::SaveRestore(void* data, int save)
         Values().Get(AVATAR_VALUE_FLOOR, &record->floorHeight);
         Values().Get(AVATAR_VALUE_CEILING, &record->ceilingHeight);
         Values().Get(AVATAR_VALUE_WATER, &record->waterHeight);
+#if __GNUC__ >= 3
+        RayHit hit;
+        Values().Get(AVATAR_VALUE_GROUND_HIT, &hit);
+        record->groundHit.Set(hit);
+#else
         Values().Get(AVATAR_VALUE_GROUND_HIT, &record->groundHit);
+#endif
         Values().Get(AVATAR_VALUE_UPDRAFT, &record->updraft);
         Values().Get(AVATAR_VALUE_GOAL, &record->goal);
         CActor* actor;

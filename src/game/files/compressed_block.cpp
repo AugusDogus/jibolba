@@ -1,6 +1,7 @@
-// Blocks of data packed with zlib, with a header that has the sizes and checksums.
+// Blocks of data packed with zlib, with a header that has the sizes and checksums, on every host in the byte order of the console.
 #include "game/functions.h"
 #include "game/files.h"
+#include "port/save_order.h"
 #include "zlib/zlib.h"
 
 enum { kHeaderSize = 0x14 };        // of a CompressedBlock
@@ -32,10 +33,10 @@ int Compress__PackBlock(void* source, int size, char* out, int capacity) {
     unsigned packedSize = Compress__DeflateBuffer(source, out, size, capacity);
     memset(block, 0, kHeaderSize);
     *(S32*)block->magic = *(S32*)"CMP1";
-    block->size = size;
-    block->checksum = Hash__Buffer32(source, size, 0);
-    block->packedSize = packedSize;
-    block->packedChecksum = Hash__Buffer32(out, packedSize, 0);
+    block->size = CARD_WORD(size);
+    block->checksum = CARD_WORD(Hash__Buffer32(source, size, 0));
+    block->packedSize = CARD_WORD(packedSize);
+    block->packedChecksum = CARD_WORD(Hash__Buffer32(out, packedSize, 0));
     return packedSize + kHeaderSize;
 }
 
@@ -43,15 +44,15 @@ int Compress__PackBlock(void* source, int size, char* out, int capacity) {
 void* Compress__UnpackBlock(CompressedBlock* block, void* dest) {
     char* data = block->data;
     if (memcmp(block, (void*)"CMP1", 4)) return 0;
-    if (Hash__Buffer32(data, block->packedSize, 0) != block->packedChecksum) return 0;
-    int size = Compress__InflateBuffer(data, dest, block->packedSize, block->size);
-    if (size != block->size) {
+    if (Hash__Buffer32(data, CARD_WORD(block->packedSize), 0) != CARD_WORD(block->packedChecksum)) return 0;
+    int size = Compress__InflateBuffer(data, dest, CARD_WORD(block->packedSize), CARD_WORD(block->size));
+    if (size != CARD_WORD(block->size)) {
         Compress__Free(dest);
         return 0;
     }
     static int count;           // goes up by 2 with each unpacked block, never read elsewhere
     if (++count) ++count;
-    if (Hash__Buffer32(dest, size, 0) != block->checksum) {
+    if (Hash__Buffer32(dest, size, 0) != CARD_WORD(block->checksum)) {
         Compress__Free(dest);
         return 0;
     }
@@ -62,6 +63,6 @@ void* Compress__UnpackBlock(CompressedBlock* block, void* dest) {
 int Compress__GetUnpackedSize(CompressedBlock* block) {
     if (!block) return 0;
     if (memcmp(block, (void*)"CMP1", 4)) return 0;
-    return block->size;
+    return CARD_WORD(block->size);
 }
 }

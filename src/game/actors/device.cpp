@@ -6,6 +6,7 @@
 #include "game/scene.h"
 #include "game/script.h"
 #include "game/world.h"
+#include "port/save_order.h"
 
 // Values of an entry "warp" of the persistent data.
 enum {
@@ -238,6 +239,7 @@ int CDevice::GetSaveSize() { return CDevice__GetOwnSaveSize(this) + CFloater::Ge
 
 int CDevice::SaveRestore(void* record, int save)
 {
+    SAVE_ORDER_WORD(record);
     if (save) *(S32*)record = used;
     else used = *(S32*)record;
     CFloater::SaveRestore((char*)record + CDevice__GetOwnSaveSize(this), save);

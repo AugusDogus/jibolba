@@ -5,6 +5,7 @@
 #include "game/query.h"
 #include "game/save.h"
 #include "game/inline/collision_pairs.h"
+#include "port/save_order.h"
 
 extern "C" {
 extern char CStageEntity__vtable[], CQuery__vtable[], CQueryXZ__vtable[];   // the last one is of CQueryXZ
@@ -285,6 +286,7 @@ int CMover::GetSaveSize() { return CMover__OwnSaveSize(this) + CFloater::GetSave
 int CMover::SaveRestore(void* data, int save)
 {
     MoverRecord* record = (MoverRecord*)data;
+    SAVE_ORDER(MoverRecord, data);
     int size = sizeof(MoverRecord);
     if (save) {
         record->magic = kMoverRecordMagic;

@@ -10,6 +10,7 @@
 #include "game/world.h"
 #include "game/inline/avatar_helpers.h"
 #include "game/inline/helpers.h"
+#include "port/save_order.h"
 
 enum { ANIM_CARRY = 0x3E8001A, ANIM_SQUIRREL = 0x3E8001D };
 
@@ -746,6 +747,7 @@ int AvatarInventory::GetSaveSize() { return AvatarInventory__SaveSize(); }
 void AvatarInventory::Save(void* data, int save)
 {
     AvatarInventorySave* record = (AvatarInventorySave*)data;
+    SAVE_ORDER(AvatarInventorySave, data);
     int i;
     if (save) {
         int item = handItem;

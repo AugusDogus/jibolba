@@ -2,6 +2,7 @@
 #include "game/functions.h"
 #include "game/floater.h"
 #include "game/query.h"
+#include "port/save_order.h"
 
 extern "C" {
 extern Vec3f kZeroVector;              // zero
@@ -477,6 +478,7 @@ HOST_SIZE_CHECK(NavigatorRecord, 0xA4);
 extern "C" int MoverNavigator__Serialize(MoverNavigator* nav, MoverNavigator* data, int save)
 {
     NavigatorRecord* record = (NavigatorRecord*)(void*)data;
+    SAVE_ORDER(NavigatorRecord, data);
     if (save) {
         memset(record, 0, sizeof(NavigatorRecord));
         record->owner = nav->owner->saveKey;

@@ -12,6 +12,7 @@
 #include "game/world.h"
 #include "game/inline/helpers.h"
 #include "game/inline/aligned_new.h"
+#include "port/save_order.h"
 
 // The shots of the Thwark.
 enum {
@@ -49,6 +50,7 @@ int CMissile::GetSaveSize() { return CMissile__GetRecordSize(this) + CWeapon__Ge
 int CMissile::SaveRestore(void* data, int save)
 {
     data = (char*)data + CWeapon::SaveRestore(data, save);
+    SAVE_ORDER(MissileRecord, data);
     if (save) {
         RECORD->endTime = endTime;
         RECORD->startTime = startTime;

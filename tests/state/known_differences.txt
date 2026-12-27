@@ -151,3 +151,4 @@ TriangleCells.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr:
 RayHit.pair	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool): what lies there now
 TerrainTriangle[].stamp	*	ST2RAA/f3000	the number of the last search that met the triangle: the count of searches is another one by then
 Particle.color	bytes	ST1RR2/f2000	rounding: red is one step of 255 apart
+count in Compress__UnpackBlock	*	*	counts unpacked blocks and is read by nobody; the host unpacks the records of a save in SaveGame's own way (UnpackInto in save_game.cpp)

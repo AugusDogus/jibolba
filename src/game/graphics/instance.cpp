@@ -11,6 +11,7 @@
 #include "math/geom.h"
 #include "math/mtx.h"
 #include "port/between.h"
+#include "port/save_order.h"
 
 // Keywords of chunk 0x209
 enum InstanceKeyword {
@@ -50,11 +51,21 @@ void Database__CopyInstanceStates(S32* data, int save)
 {
     DatabaseTable* table = (DatabaseTable*)dblFindSection(kChunkInstances, "1000", gDataPath.database, 0);
     S32* to = data;
+#if __GNUC__ >= 3
+    SaveRun words[] = { { 4, (U16)(table ? table->count : 0) }, { 0, 0 } };
+    SaveOrder saveOrder(data, words);
+#endif
     if (table) {
         for (unsigned i = 0; i < table->count; i++) {
+#if __GNUC__ >= 3
+            Instance* instance = (Instance*)dblGetItem(table, i);
+            if (save) *to++ = GetInstanceHead(instance);
+            else SetInstanceHead(instance, *data++);
+#else
             S32* word = (S32*)dblGetItem(table, i);
             if (save) *to++ = *word;
             else *word = *data++;
+#endif
         }
     }
     Database__GetInstanceStateSize();

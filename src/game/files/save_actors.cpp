@@ -10,6 +10,8 @@
 #include "game/simple.h"
 #include "game/variables.h"
 #include "game/world.h"
+#include "game/level_script.h"
+#include "port/save_order.h"
 #include "game/inline/helpers.h"
 
 enum { SAVE_GAME_ANY = SAVE_GAME_RESPAWN | SAVE_GAME_STATE | SAVE_GAME_NO_STATE };
@@ -283,6 +285,24 @@ extern "C" void SaveGame__DeleteUnsavedActors(SaveGame* self)
     }
 }
 
+#if __GNUC__ >= 3
+// The loaded file with the script that had this number when the game was saved. The files of a level get other numbers after another way into it, all by the same distance,
+// which the script of the level shows. Those that stay loaded keep theirs. The console looks for the old number and may find another script. 0: there is none.
+static const char* ScriptFile(SaveGame* self, int source, int type)
+{
+    int shift = 0;
+    const char* world = self->unpacked + self->record->worldOffset;
+    const LevelScript* script = gWorld->script;
+    if (self->record->sectionSizes[0] > 16 && CARD_WORD(*(const U32*)world) == 1 << TS_THREAD_AI && script && script->script.threads[TS_THREAD_AI])
+        shift = script->script.threads[TS_THREAD_AI]->source - CARD_WORD(((const SavedThread*)(world + 16))->source);
+    const char* name = Database__GetFileNameByRecordId(source, 0);
+    DatabaseFile* file = name ? dblFind(name) : 0;
+    if (!file || !file->persistent) name = Database__GetFileNameByRecordId(source + shift, 0);
+    file = name ? dblFind(name) : 0;
+    return file && dblFindSection(type, "1000", file, 0) ? name : 0;
+}
+#endif
+
 // Creates the actors of the current record that do not exist, if they belong to the current phase. stateMask selects them
 // by the top byte of their key.
 extern "C" void SaveGame__CreateMissingActors(SaveGame* self, U32 stateMask)
@@ -369,8 +389,14 @@ extern "C" void SaveGame__CreateMissingActors(SaveGame* self, U32 stateMask)
                 for (int thread = TS_THREAD_AI; thread >= 0; thread--) {
                     int source = saved->scriptIds[thread];
                     if (!source || created->ts->threads[thread]) continue;
+#if __GNUC__ >= 3
+                    int type = thread == TS_THREAD_AI ? kChunkAiScript : kChunkAnimScript;
+                    const char* file = ScriptFile(self, source, type);
+                    if (!file) continue;
+#else
                     char* file = Database__GetFileNameByRecordId(source, 0);
                     int type = thread == TS_THREAD_AI ? kChunkAiScript : kChunkAnimScript;
+#endif
                     if (AnimScript__LoadThread(created->ts, thread, file, type, 1) && thread == TS_THREAD_AI) {
                         created->ts->threads[TS_THREAD_AI]->flags |= TS_STARTED;
                         AnimScript__SetLabelAddress(created->ts, TS_THREAD_AI, 0);

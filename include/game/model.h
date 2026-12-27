@@ -355,6 +355,16 @@ struct Instance {
     void UpdateBounds(float scale); // game/lodbounds.h
 };
 SIZE_CHECK(Instance, 0xB0);
+// Type, state and flags of an instance as one word, the type in its high byte.
+#if __GNUC__ >= 3
+static inline S32 GetInstanceHead(const Instance* instance) { return (U32)instance->type << 24 | instance->state << 16 | instance->flags; }
+static inline void SetInstanceHead(Instance* instance, U32 head)
+{
+    instance->type = head >> 24;
+    instance->state = head >> 16;
+    instance->flags = head;
+}
+#endif
 // The first word of an instance, whose low half are the flags.
 #if __GNUC__ >= 3
 #define INSTANCE_WORD(instance) ((instance)->flags)

@@ -2,6 +2,7 @@
 #include "game/functions.h"
 #include "game/floater.h"
 #include "game/path.h"
+#include "port/save_order.h"
 
 enum { kAxesAll = MOVE_AXIS_X | MOVE_AXIS_Y | MOVE_AXIS_Z };     // FloaterMove::axes
 
@@ -365,6 +366,7 @@ static inline Path* PathOf(const PathFollower& follower) { return follower.path;
 // After loading, the follower gets the path nearest to the actor in the group of its path.
 int CFloater::SaveRestore(void* record, int save) {
     FloaterRecord* head = (FloaterRecord*)record;
+    SAVE_ORDER(FloaterRecord, record);
     int size;
     if (save) {
         head->magic = 0x12345678;
@@ -381,6 +383,7 @@ int CFloater::SaveRestore(void* record, int save) {
         size += CSimple::SaveRestore((char*)record + size, save);
         if (head->hasMove) {
             SavedFloaterMove* saved = (SavedFloaterMove*)((char*)record + size);
+            SAVE_ORDER(SavedFloaterMove, saved);
             memset(saved, 0, sizeof(SavedFloaterMove));
             saved->move = *move;
             size += sizeof(SavedFloaterMove);
@@ -396,6 +399,7 @@ int CFloater::SaveRestore(void* record, int save) {
         size += CSimple::SaveRestore((char*)record + size, 0);
         if (head->hasMove) {
             if (!move) move = PORT_NEW(FloaterMove);
+            SAVE_ORDER(SavedFloaterMove, (char*)record + size);
             *move = *(FloaterMove*)((char*)record + size);
             size += sizeof(SavedFloaterMove);
         }

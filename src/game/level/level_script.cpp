@@ -7,6 +7,7 @@
 #include "game/level_script.h"
 #include "game/script.h"
 #include "game/simple.h"
+#include "port/save_order.h"
 
 static inline float PopYawAndZY(ts_Actor* ts, int thread, Vec3f& pos)
 {
@@ -86,6 +87,7 @@ int LevelScript::GetSaveSize()
 // When it reads, the script can have an entry point that runs before. Its result -2 lets the state be restored.
 void LevelScript::SaveState(char* data, int save)
 {
+    SAVE_ORDER_WORD(data);
     if (save) {
         ts_Actor* ts = &script;
         *(S32*)data = AnimScript__SaveState(ts, (SavedThread*)(data + LevelScript__GetSaveHeaderSize(this)));

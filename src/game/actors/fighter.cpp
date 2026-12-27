@@ -11,6 +11,7 @@
 #include "game/world.h"
 #include "math/geom.h"
 #include "game/inline/helpers.h"
+#include "port/save_order.h"
 
 // What a fighter saves in front of the data of CMover.
 struct FighterRecord {
@@ -260,6 +261,7 @@ int CFighter::GetSaveSize() { return CFighter__OwnSaveSize(this) + CMover::GetSa
 int CFighter::SaveRestore(void* data, int save)
 {
     FighterRecord* record = (FighterRecord*)data;
+    SAVE_ORDER(FighterRecord, data);
     if (save) {
         record->magic = FighterRecord::kMagic;
         record->firePower = firePower;

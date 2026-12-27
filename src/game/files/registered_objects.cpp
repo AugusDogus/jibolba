@@ -27,17 +27,6 @@ int File__Register(File* file, const char* name) { return Database__RegisterReco
 File* File__FindRegistered(const char* name) { return (File*)Database__FindRecordByPath(kObjectFile, name); }
 
 void CompressedBlock__Register(CompressedBlock* block, const char* name) {
-#if __GNUC__ >= 3
-    // The built-in blocks have the byte order of the console.
-    int size = OFFSET_IN(CompressedBlock, data) + __builtin_bswap32(block->packedSize);
-    CompressedBlock* copy = (CompressedBlock*)MemAlloc(size, 8);
-    memcpy(copy, block, size);
-    SwapHeader(copy->size);
-    SwapHeader(copy->packedSize);
-    SwapHeader(copy->checksum);
-    SwapHeader(copy->packedChecksum);
-    block = copy;
-#endif
     Database__RegisterRecordByPath(block, kObjectCompressedBlock, name);
 }
 

@@ -1,6 +1,7 @@
 // The save game: the names of its files, the packed records in the save file, and reading their heads from the memory card.
 #include "game/functions.h"
 #include "game/save.h"
+#include "port/save_order.h"
 
 // Makes a file the current one, and adds its name to the list if it is new.
 extern "C" void SaveGame__SelectOrAddStorageFile(SaveGame* self, const char* name)
@@ -86,6 +87,9 @@ extern "C" int SaveGame__ReadRecordHead(SaveGame* self, SaveRecord* out)
     gMemoryCard->SelectSlot(0);
     SaveFile* head = (SaveFile*)gMemoryCard->Alloc(SaveFile::kHeadSize);
     error = gMemoryCard->ReadFile(head, SaveFile::kHeadSize, 0);
+#if __GNUC__ >= 3
+    if (error == 0) SaveOrder__TurnWords(head, SaveFile::kHeadSize / 4);
+#endif
     self->records[index] = checkpoint;
     if (error == 0) valid = SaveGame__VerifySmallBlockHash(self, head, head->records);
     if (!valid) error = CARD_DAMAGED_FILE;

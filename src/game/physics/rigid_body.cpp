@@ -2,6 +2,7 @@
 #include "game/functions.h"
 #include "game/rigid_body.h"
 #include "game/world.h"
+#include "port/save_order.h"
 
 #define SOURCE_FILE "c:/dev/Avalanche/Tak2_Gamelib/physics/RigidBody.cpp"
 
@@ -513,6 +514,7 @@ int CRigidBody::GetSaveSize() { return CRigidBody__GetRecordSize(this) + CProtag
 int CRigidBody::SaveRestore(void* record, int save)
 {
     record = (char*)record + CProtagonist::SaveRestore(record, save);
+    SAVE_ORDER(RigidBodyRecord, record);
     if (save) SaveBody(this, (RigidBodyRecord*)record);
     else RestoreBody(this, (const RigidBodyRecord*)record);
     return CRigidBody::GetSaveSize();

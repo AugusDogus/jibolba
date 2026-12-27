@@ -10,6 +10,7 @@
 #include "game/model.h"
 #include "game/scene.h"
 #include "game/script.h"
+#include "port/save_order.h"
 
 // An AnimPlayer in a saved game.
 struct SavedPlayer {
@@ -501,15 +502,7 @@ int CActor::GetSaveSize()
 }
 
 // Type, state and flags of an instance as one word, the type in its high byte.
-#if __GNUC__ >= 3
-static inline S32 GetInstanceHead(const Instance* instance) { return (U32)instance->type << 24 | instance->state << 16 | instance->flags; }
-static inline void SetInstanceHead(Instance* instance, U32 head)
-{
-    instance->type = head >> 24;
-    instance->state = head >> 16;
-    instance->flags = head;
-}
-#else
+#if __GNUC__ < 3
 static inline S32& InstanceHead(Instance* instance) { return *(S32*)&instance->type; }
 #define GetInstanceHead(instance) InstanceHead(instance)
 #define SetInstanceHead(instance, head) (InstanceHead(instance) = (head))
@@ -520,6 +513,7 @@ static inline S32& InstanceHead(Instance* instance) { return *(S32*)&instance->t
 int CActor::SaveRestore(void* data, int save)
 {
     ActorRecord* record = (ActorRecord*)data;
+    SAVE_ORDER(ActorRecord, data);
     ts_Actor* instance = ts;
     if (save) {
         record->pos = pos;

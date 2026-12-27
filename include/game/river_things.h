@@ -7,6 +7,7 @@
 #include "game/array.h"
 #include "game/fighter.h"
 #include "game/floating_body.h"
+#include "port/save_order.h"
 
 // Tuning of the Woodies on the river, section "RiverRunWoodies" (original names).
 struct RiverRunWoodyTuning {
@@ -63,6 +64,7 @@ OFFSET_CHECK(CRiverRunWoody, onRiver, 0x9A4);
 inline int CRiverRunWoody::GetSaveSize() { return sizeof(onRiver); }
 inline int CRiverRunWoody::SaveRestore(void* record, int save)
 {
+    SAVE_ORDER_WORD(record);
     if (save) *(S32*)record = onRiver;
     else onRiver = *(S32*)record;
     return sizeof(onRiver);

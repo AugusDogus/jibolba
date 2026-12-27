@@ -13,6 +13,7 @@
 #include "game/script.h"
 #include "game/world.h"
 #include "game/inline/helpers.h"
+#include "port/save_order.h"
 
 // Flags of a box that keeps a list of the actors inside.
 enum { kTriggerKeepsList = kTriggerVolumetric | kTriggerWatchesActors };
@@ -743,6 +744,7 @@ int CTriggerBox::GetSaveSize() { return CTriggerBox__RecordSize(this) + CFloater
 int CTriggerBox::SaveRestore(void* record, int save)
 {
     TriggerBoxRecord* r = (TriggerBoxRecord*)record;
+    SAVE_ORDER(TriggerBoxRecord, record);
     if (save) {
         r->delay = delay;
         r->cameraTime = cameraTime;

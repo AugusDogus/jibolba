@@ -3,6 +3,7 @@
 #include "game/actor.h"
 #include "game/actor_mgr.h"
 #include "game/script.h"
+#include "port/save_order.h"
 
 extern "C" {
 // Bytes up to the next multiple of 16.
@@ -105,6 +106,71 @@ void AnimScript__MakeStackAbsolute(int code, ts_Thread* t) {
     for (int i = t->callSp; i >= 0; i--) stack[i] = code + stack[i];
 }
 
+#if __GNUC__ >= 3
+// Turns one saved thread into the other order: its head, and the cells of its state, which are in the order in which AnimScript__CreateThread lays them out.
+static void TurnThread(SavedThread* saved, const ts_Script* script)
+{
+    S32* cells = (S32*)saved->state;
+    SaveOrder__Turn(saved, SaveLayout<SavedThread>::kRuns);
+    SaveOrder__TurnWords(cells, script->varCount);
+    cells += script->varCount + (script->varCount + 3) / 4;             // behind the types, one byte for each
+    SaveOrder__TurnWords(cells, script->stackSize);
+    cells += script->stackSize + (script->stackSize + 3) / 4;
+    SaveOrder__TurnWords(cells, script->callDepth);
+}
+
+// Addresses in the cells mean nothing in another run of the program; on the console they are already others after another way into the same level. So a record for the card
+// has these instead, all of them places that the console can read without harm. The record of a checkpoint is used in the same level only and keeps the cells as they are.
+enum {
+    kFileEmptyText = 0x80000006u,       // a text without letters: there the console has the number of the disc, 0
+    kFileAddress = 0x80000080u,         // any other address
+    kFileText = 0x80000100u,            // + the place in ts_Script::stringText
+    kConsoleProgram = 0x80003100u, kConsoleMemoryEnd = 0x81800000u, kConsoleVirtual = 0x7E000000u, kConsoleVirtualEnd = 0x7EC00000u
+};
+int gSaveKeepsAddresses = 0;            // SaveGame sets it for the record of a checkpoint
+
+static U32 TextSize(const ts_Script* script)
+{
+    U32 size = 0;
+    for (U32 i = 0; i < script->stringCount; i++) {
+        const char* text = PORT_CELL(char, script->strings[i]);
+        U32 end = text + strlen(text) + 1 - script->stringText;
+        if (end > size) size = end;
+    }
+    return size;
+}
+static void CellsToFile(const ts_Script* script, U32* cells, U8* types, int count)
+{
+    for (int i = 0; i < count; i++) {
+        U32 cell = cells[i];
+        if (types[i] == TS_HEAP_STRING) cells[i] = 0;                               // the text itself follows the state
+        if (types[i] == TS_INT && SaveCell__IsAddress(cell)) cells[i] = kFileAddress;
+        if ((types[i] != TS_STRING && types[i] != TS_TEMP_STRING) || !cell) continue;
+        types[i] = TS_STRING;                                                       // nobody would free the copy that a load makes
+        const char* text = PORT_PTR(char, cell);
+        if (script->stringText && (AddrBits)text - (AddrBits)script->stringText < TextSize(script)) cells[i] = kFileText + (U32)(text - script->stringText);
+        else if (cell >= kCellOutside && !*text) cells[i] = kFileEmptyText;         // a constant of the program; only those can be read safely
+        else cells[i] = kFileAddress;
+    }
+}
+// `now`: what the variables hold since the level was loaded, 0 for the stack. A script that needs more has an entry that runs after its state was restored.
+static void CellsFromFile(const ts_Script* script, U32* cells, const U8* types, int count, const U32* now, const U8* nowTypes)
+{
+    static char empty[1];
+    for (int i = 0; i < count; i++) {
+        U32 cell = cells[i], fresh = now && nowTypes[i] == types[i] ? now[i] : 0;
+        if (types[i] == TS_STRING && cell) {
+            if (script->stringText && cell - kFileText < TextSize(script)) cells[i] = ScriptCell__From(script->stringText + (cell - kFileText));
+            else cells[i] = cell != kFileEmptyText && fresh ? fresh : ScriptCell__From(empty);
+        }
+        if (types[i] == TS_INT && (cell == kFileAddress || (cell >= kConsoleProgram && cell < kConsoleMemoryEnd) || (cell >= kConsoleVirtual && cell < kConsoleVirtualEnd)))
+            cells[i] = SaveCell__IsAddress(fresh) ? fresh : 0;
+    }
+}
+// The stack comes behind the variables and their types.
+static U32* StackOf(char* state, const ts_Script* script) { return (U32*)state + script->varCount + (script->varCount + 3) / 4; }
+#endif
+
 // Writes the running threads that are marked as saved. Returns their bit mask.
 unsigned AnimScript__SaveState(ts_Actor* ts, SavedThread* out) {
     static F32 vars[200];           // copy of the variables while they are written
@@ -153,6 +219,14 @@ unsigned AnimScript__SaveState(ts_Actor* ts, SavedThread* out) {
             out->source = t->source;
             memcpy(out->state, t->state, t->stateSize);
             AnimScript__MakeStackAbsolute(code, t);
+#if __GNUC__ >= 3
+            if (!gSaveKeepsAddresses) {
+                const ts_Script* script = t->script;
+                U32* stack = StackOf(out->state, script);
+                CellsToFile(script, (U32*)out->state, (U8*)out->state + 4 * script->varCount, script->varCount);
+                CellsToFile(script, stack, (U8*)(stack + script->stackSize), t->sp + 1);
+            }
+#endif
             if (t->stringSize) {
                 char* p = (char*)out + (t->stateSize + kSavedThreadHeader);
                 for (unsigned v = 0; v < t->script->varCount; v++) {
@@ -166,6 +240,9 @@ unsigned AnimScript__SaveState(ts_Actor* ts, SavedThread* out) {
             int extra = t->stringSize + kSavedThreadHeader;
             int size = t->stateSize + extra;
             size += AlignPadding(size);
+#if __GNUC__ >= 3
+            TurnThread(out, t->script);
+#endif
             out = (SavedThread*)((char*)out + size);
         }
         AnimScript__ConvertVariableReferences(ts, i, 0);
@@ -205,6 +282,18 @@ int AnimScript__RestoreState(ts_Actor* ts, SavedThread* saved, unsigned mask) {
     int total = 0;
     for (int i = 0; i < TS_THREAD_COUNT; i++) {
         ts_Thread* t = ts->threads[i];
+#if __GNUC__ >= 3
+        if (!(mask & (1 << i))) continue;
+        int stateSize = CARD_WORD(saved->stateSize), bytes = stateSize + (int)CARD_WORD(saved->stringSize) + kSavedThreadHeader;
+        bytes += AlignPadding(bytes);
+        if (!t || !t->saved || t->stateSize != stateSize) {         // the console reads this thread into the next one
+            saved = (SavedThread*)((char*)saved + bytes);
+            total += bytes;
+            continue;
+        }
+        SavedThread* turned = saved;
+        TurnThread(turned, t->script);
+#endif
         if (t && t->saved && (mask & (1 << i))) {
             int code = (int)(ScriptBits)t->script->code;
             t->callSp = saved->callSp;
@@ -220,7 +309,19 @@ int AnimScript__RestoreState(ts_Actor* ts, SavedThread* saved, unsigned mask) {
             t->flags = saved->flags;
             ts->scriptFlags = saved->scriptFlags;
             AnimScript__FreeStringVars(t);
+#if __GNUC__ >= 3
+            U32 now[200];
+            U8 nowTypes[200];
+            U32 numVars = t->script->varCount;
+            if (numVars) { memcpy(now, t->vars, 4 * numVars); memcpy(nowTypes, t->varTypes, numVars); }
+#endif
             memcpy(t->state, saved->state, t->stateSize);
+#if __GNUC__ >= 3
+            if (!gSaveKeepsAddresses) {
+                CellsFromFile(t->script, (U32*)t->vars, t->varTypes, numVars, now, nowTypes);
+                CellsFromFile(t->script, (U32*)t->stack, t->stackTypes, t->sp + 1, 0, 0);
+            }
+#endif
             AnimScript__RestoreStringVars(t, saved);
             AnimScript__MakeStackAbsolute(code, t);
             int extra = t->stringSize + kSavedThreadHeader;
@@ -228,6 +329,9 @@ int AnimScript__RestoreState(ts_Actor* ts, SavedThread* saved, unsigned mask) {
             size = size + AlignPadding(size);
             saved = (SavedThread*)((char*)saved + size);
             total += size;
+#if __GNUC__ >= 3
+            TurnThread(turned, t->script);
+#endif
             AnimScript__ConvertVariableReferences(ts, i, 0);
         }
     }

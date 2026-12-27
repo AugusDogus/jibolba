@@ -12,6 +12,7 @@
 #include "game/world.h"
 #include "math/geom.h"
 #include "game/weapons.h"
+#include "port/save_order.h"
 
 enum {
     kActionFire = 1,                    // of the ControllerMap
@@ -286,6 +287,7 @@ int CPowerCannon::GetSaveSize() { return CPowerCannon__GetRecordSize(this) + CFi
 int CPowerCannon::SaveRestore(void* data, int save)
 {
     PowerCannonRecord* record = (PowerCannonRecord*)data;
+    SAVE_ORDER(PowerCannonRecord, data);
     int i;
     if (save) {
         record->occupied = occupied;

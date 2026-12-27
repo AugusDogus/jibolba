@@ -9,6 +9,7 @@
 #include "game/rope.h"
 #include "game/script.h"
 #include "game/simple.h"
+#include "port/save_order.h"
 
 enum { kSimpleRecordMagic = 0x12345678 };
 
@@ -78,6 +79,7 @@ int CSimple::GetSaveSize() { return CSimple__RecordSize(this) + CProtagonist::Ge
 int CSimple::SaveRestore(void* record, int save)
 {
     SimpleRecord* rec = (SimpleRecord*)record;
+    SAVE_ORDER(SimpleRecord, record);
     if (save) {
         rec->magic = kSimpleRecordMagic;
         rec->obbCenter = obbCenter;

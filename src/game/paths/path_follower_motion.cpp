@@ -8,6 +8,7 @@
 #include "game/script.h"
 #include "math/geom.h"
 #include "math/quat.h"
+#include "port/save_order.h"
 
 // Speeds below this one (30 miles per hour in metres per second) are slow enough for any turn.
 #define kSafeTurnSpeed 13.41f
@@ -452,6 +453,7 @@ int PathFollower__GetSaveSize(PathFollower* self) { return sizeof(PathFollowerRe
 // Saves the follower to the record, or restores it when save is 0. Returns the size of the record.
 int PathFollower__SaveRestore(PathFollower* self, PathFollowerRecord* record, int save)
 {
+    SAVE_ORDER(PathFollowerRecord, record);
     if (save) {
         record->distance = self->distance;
         record->unk_20 = self->unk_20;

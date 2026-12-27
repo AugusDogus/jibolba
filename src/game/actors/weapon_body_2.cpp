@@ -5,6 +5,7 @@
 #include "game/model.h"
 #include "game/weapons.h"
 #include "game/world.h"
+#include "port/save_order.h"
 
 // Part of a saved game, after the record of CRigidBody.
 struct WeaponBodyRecord {
@@ -19,6 +20,7 @@ int CWeapon::SaveRestore(void* record, int save)
 {
     // A second variable for the record gives other code.
     record = (char*)record + CRigidBody::SaveRestore(record, save);
+    SAVE_ORDER(WeaponBodyRecord, record);
     if (save) {
         ((WeaponBodyRecord*)record)->surfaceType = surfaceType;
         ((WeaponBodyRecord*)record)->weaponType = weapon->def->type;

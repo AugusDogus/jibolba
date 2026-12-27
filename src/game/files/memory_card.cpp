@@ -4,6 +4,7 @@
 #include "game/files.h"
 #include "game/heap.h"
 #include "game/save.h"
+#include "port/save_order.h"
 
 // Results of the CARD library.
 enum CardError {
@@ -241,8 +242,8 @@ int MemoryCard::ReadFileInSlot(int slot, void* data, int size, int unused) {
     int blocks = BytesToBlocks(size);
     error = CARDRead(&file, work, MemoryCard::kBlockSize, 0);
     CardHeader* header = (CardHeader*)work;
-    if (header->magic != CardHeader::kMagic) return CARD_DAMAGED_FILE;
-    if (header->count > sizeof(header->data) / 4) return CARD_DAMAGED_FILE;
+    if (header->magic != CARD_WORD(CardHeader::kMagic)) return CARD_DAMAGED_FILE;
+    if (CARD_WORD(header->count) > sizeof(header->data) / 4) return CARD_DAMAGED_FILE;
     if (header->sum != header->Sum()) return CARD_DAMAGED_FILE;
 
     CardStat stat;
@@ -273,12 +274,12 @@ int MemoryCard::ReadFileInSlot(int slot, void* data, int size, int unused) {
         return result;
     }
     CardStamp last = *(CardStamp*)(work + MemoryCard::kBlockSize - sizeof(CardStamp));
-    if (first.version != version || last.version != first.version) {
+    if (first.version != CARD_WORD(version) || last.version != first.version) {
         CARDClose(&file);
         CARDUnmount(slot);
         return CARD_DAMAGED_FILE;
     }
-    if (first.magic != CardStamp::kMagic || last.magic != first.magic) {
+    if (first.magic != CARD_WORD(CardStamp::kMagic) || last.magic != first.magic) {
         CARDClose(&file);
         CARDUnmount(slot);
         return CARD_DAMAGED_FILE;
@@ -339,9 +340,9 @@ int MemoryCard::WriteFileInSlot(int slot, void* data, int size) {
     int blocks = BytesToBlocks(((size + 7) & ~7) + kDataOverhead);
     char* src = (char*)data - sizeof(CardStamp);
     CardStamp* stamp = (CardStamp*)src;
-    stamp->version = version;
-    stamp->magic = CardStamp::kMagic;
-    stamp->time = OSGetTime();
+    stamp->version = CARD_WORD(version);
+    stamp->magic = CARD_WORD(CardStamp::kMagic);
+    stamp->time = CARD_TIME(OSGetTime());
     int offset = MemoryCard::kBlockSize;
     while (blocks != 0) {
         int count = Min(blocks, kMaxBlocks);
@@ -413,15 +414,15 @@ int MemoryCard__CreateFileInSlot(MemoryCard* card, int slot, int size) {
 
     memset(card->work, 0, MemoryCard::kBlockSize);
     CardHeader* header = (CardHeader*)card->work;
-    header->magic = CardHeader::kMagic;
-    header->count = (U32)(length + 3) >> 2;
+    header->magic = CARD_WORD(CardHeader::kMagic);
+    header->count = CARD_WORD((U32)(length + 3) >> 2);
     CardText* text = (CardText*)header->data;
     memcpy(text, image + BannerFile::kHeadSize, length - BannerFile::kHeadSize);
     if (card->hasComment) text->comment = *(CardComment*)card->comment;
     header->sum = header->Sum();
     header = (CardHeader*)(card->work + MemoryCard::kBlockSize);
     header->sum = 0xFFFFFFFF;                   // the places of magic and version in a CardStamp
-    header->magic = 0x00BADBAD;
+    header->magic = CARD_WORD(0x00BADBAD);
     error = CARDWrite(&card->file, card->work, 2 * MemoryCard::kBlockSize, 0);
     if (error != 0) {
         MemFree(image);
@@ -484,8 +485,8 @@ int MemoryCard::SetCommentInSlot(int slot, const char* newComment) {
 
     memset(work, 0, MemoryCard::kBlockSize);
     CardHeader* header = (CardHeader*)work;
-    header->magic = CardHeader::kMagic;
-    header->count = (U32)(length + 3) >> 2;
+    header->magic = CARD_WORD(CardHeader::kMagic);
+    header->count = CARD_WORD((U32)(length + 3) >> 2);
     CardText* text = (CardText*)header->data;
     memcpy(text, image + BannerFile::kHeadSize, length - BannerFile::kHeadSize);
     text->comment = *(CardComment*)comment;

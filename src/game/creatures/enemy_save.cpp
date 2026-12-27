@@ -2,6 +2,7 @@
 #include "game/functions.h"
 #include "game/actor_mgr.h"
 #include "game/enemy.h"
+#include "port/save_order.h"
 
 // CEnemy::height without a height: the center of the box stays where it is.
 #define NO_HEIGHT -100.0f
@@ -24,7 +25,7 @@ struct EnemySettings {              // 0x824
 };
 struct EnemyStateBlock {            // 0x928
     S32 words[9];                   // state to stateValue
-    U32 partnerKey;                 // 0x24, CActor::saveKey, 0 for none; an address in the files of the console
+    U32 partnerKey;                 // 0x24, KeyOf; an address in the files of the console
     S32 rest[10];                   // 0x28, stateTime to stateFlags
 };
 struct EnemyHitBlock {              // 0xA38
@@ -91,14 +92,22 @@ template <int size> struct SameSize<size, size> {};
         else memcpy(&self->first, words, sizeof(words));                                            \
     }
 
-// saveKey of an actor, 0 if it is gone: `partner` and hit.by may outlive their actor.
+// The number of an actor in a save, as an address in the first 4 MB of the console's memory: the console has an address here and would follow it, and it can read there.
+// Its own addresses of actors begin above that, so none of them is taken for a number. 0 if the actor is gone: `partner` and hit.by may outlive it.
+enum { kKeyInFile = 0x80000000u, kMostKeys = 0x400000 };
 static U32 KeyOf(const CActor* actor)
 {
     for (ActorListNode* n = gActorMgr->all.Next(0); n; n = gActorMgr->all.Next(n))
-        if (n->actor == actor) return actor->saveKey;
+        if (n->actor == actor) return (actor->saveKey & SAVE_GAME_NUMBER_MASK) < kMostKeys ? kKeyInFile | (actor->saveKey & SAVE_GAME_NUMBER_MASK) : 0;
     return 0;
 }
-static CActor* ActorOf(U32 key) { return key ? CActorMgr__FindBySaveKey(key) : 0; }
+static CActor* ActorOf(U32 key)
+{
+    if (key <= kKeyInFile || key - kKeyInFile >= kMostKeys) return 0;
+    for (ActorListNode* n = gActorMgr->all.Next(0); n; n = gActorMgr->all.Next(n))
+        if ((n->actor->saveKey & SAVE_GAME_NUMBER_MASK) == key - kKeyInFile) return n->actor;
+    return 0;
+}
 
 // The parts with pointers. What holds on to an effect or a sound is not saved.
 static void CopyBlocks(CEnemy* self, EnemyRecord* record, int save)
@@ -154,6 +163,7 @@ int CEnemy::GetSaveSize() { return CEnemy__GetRecordSize(this) + CFighter::GetSa
 int CEnemy::SaveRestore(void* data, int save)
 {
     EnemyRecord* record = (EnemyRecord*)data;
+    SAVE_ORDER(EnemyRecord, data);
     if (save) {
         record->flightStart = flightStart;
 #if __GNUC__ >= 3

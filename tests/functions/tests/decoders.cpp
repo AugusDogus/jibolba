@@ -17,11 +17,11 @@ TEST(PackedBlocks)
     int size = t.Int(1, t.Chance(4) ? 6000 : 400), room = size + size / 100 + 40;
     char* source = t.New<char>(size);
     FillBytes(t, source, size);
-    CompressedBlock* block = t.NewWithArray<CompressedBlock, char>(room);
+    CompressedBlock* block = (CompressedBlock*)t.New<char>(sizeof(CompressedBlock) + room);     // as bytes: its head has the console's order on the host too
     CALL(Compress__PackBlock, (void*)source, size, (char*)block, room);
     CALL(Compress__GetUnpackedSize, block);
     // Now and then a byte is wrong.
-    if (t.Chance(6)) ((char*)block)[0x14 + t.Bits() % block->packedSize] ^= 1 << t.Int(0, 7);
+    if (t.Chance(6)) ((char*)block)[0x14 + t.Bits() % CARD_WORD(block->packedSize)] ^= 1 << t.Int(0, 7);
     CALL(Compress__UnpackBlock, block, (void*)t.New<char>(size));
 }
 TEST(PackedBytes)

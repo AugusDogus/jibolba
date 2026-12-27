@@ -4,6 +4,7 @@
 #include "port/types.h"
 #include "math/vec.h"
 #include "game/check.h"
+#include "port/save_order.h"
 
 // DateTime::dateOrder, how the date is printed.
 enum DateOrder {
@@ -102,7 +103,7 @@ struct CardHeader {
 
     S32 unk_00;
     S32 unk_04;
-    U32 sum;              // 0x08, xor of the data words
+    U32 sum;              // 0x08, xor of the data words, which is the same in any order of the bytes
     U32 magic;            // 0x0C
     U32 count;            // 0x10, number of data words
     S32 unk_14[3];
@@ -111,7 +112,7 @@ struct CardHeader {
     U32 Sum() {
         U32 x = 0;
         U32* p = data;
-        for (U32 i = 0; i < count; i++) x ^= *p++;
+        for (U32 i = 0; i < CARD_WORD(count); i++) x ^= *p++;
         return x;
     }
 };

@@ -8,6 +8,7 @@
 #include "game/save.h"
 #include "game/script.h"
 #include "game/world.h"
+#include "port/save_order.h"
 
 const char* kSaveFileNames[kNumSaveSlots] = { "Tak2a.sav", "Tak2b.sav", "Tak2c.sav" };
 
@@ -17,6 +18,71 @@ static inline PersistentData* GetPersistentData(CGameMgr* game)
     PersistentData* data = &game->persistentData;
     return data;
 }
+
+// ---- The records in the console's order (port/save_order.h). In the memory of the host SaveFile has its order up to `data`; those bytes are as on the card.
+#if __GNUC__ >= 3
+extern int gSaveKeepsAddresses;     // thread_state.cpp
+
+static U32 HashRecords(const SaveRecord* records)
+{
+    SaveRecord copy[2];
+    memcpy(copy, records, sizeof(copy));
+    SaveOrder__TurnWords(copy, sizeof(copy) / 4);
+    return Hash__Buffer32(copy, sizeof(copy), 0);
+}
+static int ReadFromCard(SaveFile* to, int size, int unused)
+{
+    // All that dataHash covers. The console leaves out the last 0x1E0 bytes and takes a file that uses them for damaged.
+    if (size == SaveFile::kCardSize) size = SaveFile::kHeadSize + SaveFile::kCardDataSize;
+    int error = gMemoryCard->ReadFile(to, size, unused);
+    if (!error) SaveOrder__TurnWords(to, SaveFile::kHeadSize / 4);
+    return error;
+}
+static int WriteToCard(SaveFile* file)
+{
+    SaveOrder__TurnWords(file, SaveFile::kHeadSize / 4);
+    int error = gMemoryCard->WriteFile(file, SaveFile::kCardSize);
+    SaveOrder__TurnWords(file, SaveFile::kHeadSize / 4);
+    return error;
+}
+// Turns the heads of the pickups and actors, and the clock, into the other order. What follows the head of an actor is in the console's order all the time
+// (CActor::SaveRestore). toHost: the record comes from the card or from its packed form.
+static void TurnRecord(SaveGame* self, int toHost)
+{
+    SaveRecord* record = self->record;
+    char* p = self->unpacked + record->pickupsOffset;
+    for (int i = 0; i < record->numPickups; i++, p += sizeof(SavedPickup)) SaveOrder__Turn(p, SaveLayout<SavedPickup>::kRuns);
+    p = self->unpacked + record->actorsOffset;
+    for (int i = 0; i < record->numActors; i++) {
+        SavedActor* actor = (SavedActor*)p;
+        if (toHost) SaveOrder__Turn(p, SaveLayout<SavedActor>::kRuns);
+        p += sizeof(SavedActor) + actor->dataSize;
+        if (!toHost) SaveOrder__Turn(actor, SaveLayout<SavedActor>::kRuns);
+    }
+    SaveOrder__Turn(self->unpacked + record->clockOffset, SaveLayout<SavedClock>::kRuns);
+}
+// Unpacks a record into a block of record->size bytes. 0 if it is not good; the console then goes on with whatever its memory holds.
+static int UnpackInto(SaveGame* self, SaveRecord* record, char* to)
+{
+    CompressedBlock* block = (CompressedBlock*)(self->data + record->packedOffset);
+    if (record->packedOffset > sizeof(self->file->data) - 0x20 || Compress__GetUnpackedSize(block) != record->size) return 0;
+    U32 packed = CARD_WORD(block->packedSize);
+    if (packed > (U32)(self->data + sizeof(self->file->data) - block->data)) return 0;
+    if (Hash__Buffer32(block->data, packed, 0) != CARD_WORD(block->packedChecksum)) return 0;
+    return Compress__InflateBuffer(block->data, to, packed, record->size) == record->size
+        && Hash__Buffer32(to, record->size, 0) == CARD_WORD(block->checksum);
+}
+static int UnpackRecord(SaveGame* self)
+{
+    if (!UnpackInto(self, self->record, self->unpacked)) return 0;
+    TurnRecord(self, 1);
+    return 1;
+}
+#else
+#define HashRecords(records) Hash__Buffer32(records, 2 * sizeof(SaveRecord), 0)
+#define ReadFromCard(to, size, unused) gMemoryCard->ReadFile(to, size, unused)
+#define WriteToCard(file) gMemoryCard->WriteFile(file, SaveFile::kCardSize)
+#endif
 
 // Constructor.
 extern "C" SaveGame* SaveGame__ctor(SaveGame* self)
@@ -168,7 +234,11 @@ extern "C" void SaveGame__SerializePersistentData(SaveGame* self, int save)
         SaveGame__PackRecord(self, request->level);
     } else {
         self->unpacked = gMemoryCard->Alloc(self->record->size);
+#if __GNUC__ >= 3
+        if (UnpackInto(self, self->record, self->unpacked))
+#else
         self->unpacked = (char*)Compress__UnpackBlock((CompressedBlock*)(self->data + self->record->packedOffset), self->unpacked);
+#endif
         GetPersistentData(gGame)->SaveState(self->unpacked, 0);
     }
     if (!save) CWorld__ResetVoiceOverCounts(gWorld, kVoiceOverScopeLoad);
@@ -181,6 +251,9 @@ extern "C" void SaveGame__SerializePersistentData(SaveGame* self, int save)
 // Fills the current record with the state of the level and packs it.
 extern "C" void SaveGame__BuildRecord(SaveGame* self)
 {
+#if __GNUC__ >= 3
+    gSaveKeepsAddresses = self->checkpoint;
+#endif
     LoadIdleCallback();
     gWorld->SaveState(self->unpacked + self->record->worldOffset, 1);
     LoadIdleCallback();
@@ -210,6 +283,9 @@ extern "C" void SaveGame__BuildRecord(SaveGame* self)
     clock->smoothOld = time->smoothOld;
     clock->steps = time->steps;
     clock->singleStep = time->singleStep;
+#if __GNUC__ >= 3
+    TurnRecord(self, 0);
+#endif
     LoadIdleCallback();
     CAvatar* player = gWorld->GetPlayer(0);
     FollowCamera* camera = (FollowCamera*)CameraStack__Find(&player->camera->stack, kFollowCam);
@@ -293,7 +369,11 @@ extern "C" void SaveGame__RespawnActors(SaveGame* self)
     self->record = record;
     SaveGame__AllocUnpacked(self, record->size);
     Compress__GetUnpackedSize((CompressedBlock*)(self->packed + self->record->packedOffset));
+#if __GNUC__ >= 3
+    if (!UnpackRecord(self)) { SaveGame__FreeUnpacked(self); self->keepPlayer = off; request->level = oldLevel; return; }
+#else
     self->unpacked = (char*)Compress__UnpackBlock((CompressedBlock*)(self->packed + self->record->packedOffset), self->unpacked);
+#endif
     self->restoreArg = kRestoreMissingActors;
     SaveGame__CreateMissingActors(self, SAVE_GAME_RESPAWN);
     SaveGame__DeleteUnsavedActors(self);
@@ -349,7 +429,7 @@ extern "C" int SaveGame__WriteToCard(SaveGame* self)
         player->deathDelay = deathDelay;
     } else
         self->packed = self->data;
-    self->file->recordsHash = Hash__Buffer32(self->records, 2 * sizeof(SaveRecord), 0);
+    self->file->recordsHash = HashRecords(self->records);
     self->file->dataHash = Hash__Buffer32(self->data, SaveFile::kCardDataSize, 0);
     int error = gMemoryCard->SetFileName(self->fileName);
     if (error) return error;
@@ -359,7 +439,7 @@ extern "C" int SaveGame__WriteToCard(SaveGame* self)
         char comment[0x40];
         sprintf(comment, "%d. %s", self->slot + 1, gLevels[gLevelRequest.level].title);
         error = gMemoryCard->SetComment(comment);
-        if (error == 0) error = gMemoryCard->WriteFile(self->file, SaveFile::kCardSize);
+        if (error == 0) error = WriteToCard(self->file);
     }
     SaveGame__FreeUnpacked(self);
     return error;
@@ -392,7 +472,7 @@ extern "C" int SaveGame__CheckCardFile(SaveGame* self)
     gMemoryCard->SelectSlot(0);
     if (error) return error;
     SaveFile* head = (SaveFile*)gMemoryCard->Alloc(SaveFile::kHeadSize);
-    error = gMemoryCard->ReadFile(head, SaveFile::kHeadSize, 0);
+    error = ReadFromCard(head, SaveFile::kHeadSize, 0);
     self->records[index] = checkpoint;
     if (error == 0) valid = SaveGame__VerifySmallBlockHash(self, head, head->records);
     gMemoryCard->Free(head);
@@ -403,7 +483,7 @@ extern "C" int SaveGame__CheckCardFile(SaveGame* self)
 // Whether the hash of the first two records is right.
 extern "C" int SaveGame__VerifySmallBlockHash(SaveGame* self, SaveFile* file, SaveRecord* records)
 {
-    return file->recordsHash == Hash__Buffer32(records, 2 * sizeof(SaveRecord), 0);
+    return file->recordsHash == HashRecords(records);
 }
 
 // Whether the hash of the packed records is right.
@@ -424,7 +504,7 @@ extern "C" int SaveGame__ReadRecordsFromCard(SaveGame* self)
     if (error) return error;
     gMemoryCard->MountSlot(0);
     gMemoryCard->SelectSlot(0);
-    error = gMemoryCard->ReadFile(file, SaveFile::kHeadSize, 0);
+    error = ReadFromCard(file, SaveFile::kHeadSize, 0);
     if (error) return error;
     records[index] = checkpoint;
     if (!SaveGame__VerifySmallBlockHash(self, file, records)) return CARD_DAMAGED_FILE;
@@ -446,10 +526,14 @@ extern "C" int SaveGame__ReadDataFromCard(SaveGame* self)
     if (error) return error;
     gMemoryCard->MountSlot(0);
     gMemoryCard->SelectSlot(0);
-    error = gMemoryCard->ReadFile(self->file, SaveFile::kCardSize, 1);
+    error = ReadFromCard(self->file, SaveFile::kCardSize, 1);
     if (error) return error;
     if (SaveGame__VerifySmallBlockHash(self, self->file, self->records) && SaveGame__VerifyDataHash(self, self->file, self->data)) {
+#if __GNUC__ >= 3
+        if (!UnpackInto(self, self->record, self->unpacked)) return CARD_DAMAGED_FILE;
+#else
         self->unpacked = (char*)Compress__UnpackBlock((CompressedBlock*)(self->packed + self->record->packedOffset), self->unpacked);
+#endif
         self->restoreArg = kRestoreCard;
         return CARD_OK;
     }
@@ -465,7 +549,12 @@ extern "C" void SaveGame__ApplyRecord(SaveGame* self)
     record += index;
     self->record = record;
     SaveGame__AllocUnpacked(self, record->size);
+#if __GNUC__ >= 3
+    if (!UnpackRecord(self)) { SaveGame__FreeUnpacked(self); self->keepPlayer = 0; return; }
+    gSaveKeepsAddresses = self->checkpoint;
+#else
     self->unpacked = (char*)Compress__UnpackBlock((CompressedBlock*)(self->packed + self->record->packedOffset), self->unpacked);
+#endif
     if (self->checkpoint) SaveGame__CreateMissingActors(self, SAVE_GAME_RESPAWN);
     else SaveGame__CreateMissingActors(self, SAVE_GAME_STATE);
     SaveGame__RestoreActors(self, (SavedPickup*)(self->unpacked + self->record->pickupsOffset),
