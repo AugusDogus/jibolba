@@ -27,10 +27,15 @@ static inline float FloatState(int id) { return RenderState__BitsToFloat(RenderS
 
 extern "C" void RenderState__SetState21(int value) { RenderState__Store(21, value); }
 
-// Values 7 and 9 pass an uninitialised type.
+// Values 7 and 9 pass an uninitialised type. On the console it is the address that this function returns to, a multiple of 4, which the
+// library takes for no blending.
 extern "C" void RenderState__SetBlendMode(int mode)
 {
+#if __GNUC__ >= 3
+    int type = GX_BM_NONE;
+#else
     int type;
+#endif
     int src = GX_BL_ZERO, dst = GX_BL_ZERO;
     switch (mode) {
     case 7: case 9: break;
@@ -197,7 +202,7 @@ extern "C" void RenderState__SetKonstAlpha1(int bits)
     c.r = 255;
     c.g = 255;
     c.b = 255;
-    c.a = (int)(RenderState__BitsToFloat(bits) * 255.0f);
+    c.a = ToS32(RenderState__BitsToFloat(bits) * 255.0f);
     GXSetTevKColor(GX_KCOLOR1, c);
     RenderState__Store(kRenderState_KonstAlpha1, bits);
 }
@@ -209,7 +214,7 @@ extern "C" void RenderState__SetKonstAlpha0(int bits)
     c.r = 255;
     c.g = 255;
     c.b = 255;
-    c.a = (int)(RenderState__BitsToFloat(bits) * 255.0f);
+    c.a = ToS32(RenderState__BitsToFloat(bits) * 255.0f);
     GXSetTevKColor(GX_KCOLOR0, c);
     RenderState__Store(kRenderState_KonstAlpha0, bits);
 }

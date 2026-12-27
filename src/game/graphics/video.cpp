@@ -112,6 +112,11 @@ extern "C" int gfxInitVideo()
     case VI_MPAL:
         mode = &GXMpal480IntDf;
         break;
+#if __GNUC__ >= 3
+    default:                             // the console knows no other format and would leave `mode` unset
+        mode = &GXNtsc480IntDf;
+        break;
+#endif
     }
     gDisplay.mode = mode;
     gDisplay.width = mode->fbWidth;
@@ -274,7 +279,7 @@ extern "C" int Gfx__EndFrame(int waitForThis)
             U8 commandIdle;
             U8 breakpoint;
             GXGetGPStatus(&overHigh, &underLow, &readIdle, &commandIdle, &breakpoint);
-            OSReport("Graphics FIFO hang at Read = 0x%08X, Write = 0x%08X\n", hangRead, hangWrite);
+            OSReport("Graphics FIFO hang at Read = 0x%08X, Write = 0x%08X\n", (unsigned)(AddrBits)hangRead, (unsigned)(AddrBits)hangWrite);
             OSReport("  OverHi = %d, Underlow = %d, ReadIdle = %d, CmdIdle = %d, Brkpt = %d\n", overHigh, underLow, readIdle,
                      commandIdle, breakpoint);
             Gfx__ReportGpHang();
@@ -411,8 +416,8 @@ extern "C" void Gfx__Clear(int flags, const Color* color, const float* rect)
     if (!rect) {
         GXSetDispCopySrc(0, 0, mode->fbWidth, mode->efbHeight);
     } else {
-        GXSetDispCopySrc((U16)(mode->fbWidth * rect[0]), (U16)(mode->efbHeight * rect[1]), (U16)(mode->fbWidth * rect[2]),
-                         (U16)(mode->efbHeight * rect[3]));
+        GXSetDispCopySrc((U16)ToS32(mode->fbWidth * rect[0]), (U16)ToS32(mode->efbHeight * rect[1]), (U16)ToS32(mode->fbWidth * rect[2]),
+                         (U16)ToS32(mode->efbHeight * rect[3]));
     }
     GXSetDispCopyDst(0, 0);
     Color clear;

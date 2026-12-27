@@ -230,7 +230,7 @@ extern "C" int MoviePlayer__ThreadMain()
     RenderSettings__SetFrameRetraces(1);        // up to 60 frames per second; the start of a level sets it back to 2
     gMovie = BinkOpen(gMoviePath, 0);
     if (!gMovie) return 0;
-    BinkSetVolume(gMovie, 0, (int)(gMovieVolume * 32768.0f));
+    BinkSetVolume(gMovie, 0, ToS32(gMovieVolume * 32768.0f));
     int width = gMovie->width;
     int height = gMovie->height;
     if (gMovieTexture) {
@@ -269,7 +269,11 @@ extern "C" int MoviePlayer__ThreadMain()
     Color black = { 0, 0, 0, 0 };
     gMovieStarted = 1;
     black.a = 255;
-    int stop;                           // not initialised in the original: undefined without a skip test
+#if __GNUC__ >= 3
+    int stop = 0;
+#else
+    int stop;                           // not initialised: without a skip test it is the 0 that a new thread has in this register
+#endif
     for (;;) {
         Gfx__Clear(kClear_Color | kClear_Depth, &black, 0);
         GXFlush();
@@ -318,7 +322,7 @@ extern "C" int MoviePlayer__ThreadMain()
             delete message;
             gMovie = BinkOpen(gMoviePath, 0);
             if (!gMovie) return 0;
-            BinkSetVolume(gMovie, 0, (int)(gMovieVolume * 32768.0f));
+            BinkSetVolume(gMovie, 0, ToS32(gMovieVolume * 32768.0f));
             MoviePlayer__SetupRendering();
             TextureStageState__SetupStage(0, 1, gMovieTexture, kTevMode_Replace, 0, 0, 1);
         } else {
