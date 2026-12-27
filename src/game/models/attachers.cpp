@@ -57,7 +57,7 @@ struct LocalRay : CollisionShape {
         active = 0;
     }
 };
-SIZE_CHECK(LocalRay, sizeof(RayShape));
+HOST_SIZE_CHECK(LocalRay, sizeof(RayShape));
 
 static Color unusedRed = { 255, 0, 0, 255 };
 
