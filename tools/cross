@@ -2,7 +2,7 @@
 # tools/cross [--run] [TARGET...]: builds Jibolba for other systems on this one, in build/native/TARGET. Exit code 0: every target is built.
 #   windows-x86_64, linux-arm64, macos-arm64, android-arm64      (default: these four; cmake/toolchains says what each one needs)
 #   linux-arm64-debian      with picture; needs ARM64_SYSROOT, a folder made by tools/arm64_sysroot.py
-#   --run    then runs what is built for Windows under Wine and for linux-arm64 under QEMU: the tests of threads, tasks, heap, maths and sound, the memory card, an empty picture (Windows and linux-arm64-debian), and the levels,
+#   --run    then runs what is built for Windows under Wine and for linux-arm64 under QEMU: the tests of threads, tasks, heap, maths and sound, the memory card, an empty picture (Windows and linux-arm64-debian), the player's folder (Windows), and the levels,
 #            whose positions are compared with those of build/native/opt of the host
 # Environment: TAK2_ISO (default orig/G2FE78/game.iso), JOBS (default 6), LEVELS (default all),
 #   PICTURES (default 300; 1500 took 2 minutes under Wine and 4 under QEMU), INPUT (seed, default 7), LLVM_MINGW, ZIG, ANDROID_NDK_HOME, QEMU (default qemu-aarch64),
@@ -46,6 +46,12 @@ drawn() {   # TARGET: an empty picture and a square, without a window; for ARM b
     if grep -q "No graphics card was found" "$o"; then echo "$1: no picture drawn, there is no graphics card"; return; fi
     echo "BAD  empty_picture, all of it is in $o: $(tail -2 "$o" | cut -c1-200 | tr '\n' ' ')"; return 1
 }
+player() {  # the folder that a player of Windows gets, used from outside
+    local o=$O/player.txt; rm -rf "$O/player"
+    tools/package_windows.py "$O/player" > "$o" 2>&1 && TMPDIR=$O tests/start/windows.sh "$O/player/Jibolba" "$ISO" >> "$o" 2>&1 && { echo "windows-x86_64: the player's folder is good: $(grep -c ^good "$o") checks"; return; }
+    if grep -q "No graphics card was found" "$O/windows-x86_64.pictures.txt"; then echo "windows-x86_64: the player's folder is not checked, there is no graphics card"; return; fi
+    grep -A3 -E 'BAD|package_windows:' "$o" | cut -c1-200; echo "BAD  the player's folder, all of it is in $o"; return 1
+}
 cards() {   # TARGET: the memory card, and the same run of a level gives the same card to the last byte
     local t=$1 d=$O/card.$1 bad=0 l; rm -rf "$d"; mkdir -p "$d/test"
     start "$t" card_test "$d/test" > "$O/$t.card_test.txt" || { bad=1; echo "BAD  card_test, all of it is in $O/$t.card_test.txt: $(tail -2 "$O/$t.card_test.txt" | cut -c1-200)"; }
@@ -86,6 +92,7 @@ for t in "${targets[@]}"; do
             [ -n "${host:-}" ] || { rm -f "$O"/host.*.txt "$O"/card.host.*; build opt || { fail=1; break; }; host=1; }
             small "$t" || fail=1
             [ $t = linux-arm64 ] || drawn "$t" || fail=1
+            [[ $t != windows-* ]] || player || fail=1
             cards "$t" || fail=1
             play "$t" || fail=1;;
         *) echo "$t: built only, nothing here can run it";;
