@@ -2,6 +2,7 @@
 #include "game/functions.h"
 #include "game/sound.h"
 
+
 extern "C" int SoundChannel__Start(SoundChannel* self, int highPriority)
 {
     if (self->node->voice) {
@@ -141,6 +142,12 @@ SoundChannel::SoundChannel(SoundSample* sample, AxVoiceNode* node)
     this->sample = sample;
     this->node = node;
     unk_18 = 0;
+#if __GNUC__ >= 3
+    // Bug of the original: it leaves these two as the memory was, which is hardly ever 0. Voice::ApplyEffectSend then finds both on already and does
+    // not switch the reverb on, so on the console next to no sound has one. With 0 here all of them would.
+    reverbOn = 1;
+    dryOn = 1;
+#endif
 }
 
 // A constructor without a sample. The linker dropped it, only its constants are left. The body is a guess.
