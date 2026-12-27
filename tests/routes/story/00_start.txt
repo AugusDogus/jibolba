@@ -1,0 +1,6 @@
+# From the start of the program to the first level: legal text, card, movies, title, main menu, New Adventure.
+wait 2300
+press S
+wait 120
+press A
+until level ST1N1 press A most 3000

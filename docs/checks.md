@@ -26,6 +26,12 @@ plays 1,500 retraces of a level with input at random and prints where Tak goes. 
 
 `tape_run IMAGE TAPE LAST_RETRACE OUT` starts the game's own `main` with recorded input and writes one line of state for each retrace, in the terms of `reference/README.md`. `TAPE` is a file (`src/sdk/input_tape.h` has the format, the reference plays the same files) or `random:SEED`; `--record FILE` makes a new one, `--level LEVEL` leaves out the title. `tools/check tape` proves that a tape gives the same run again. `--real` takes the clock of the host, `--retrace-every N` lets threads change in the middle of things, `--gaps MS` finds stretches in which they cannot. `--sound FILE` writes all that is played. A tape that was recorded with movies needs their time: `--movies decoded`, `blank` or `skipped`.
 
+## The story
+
+`tests/routes/story` has the way through the story as goals, line by line (go there, beat this one, reach the next level), each with the input that reached it the last time. `tools/check routes` plays it from the title on, with a memory card, looks at every goal, and plays the same input once more under the sanitizers.
+
+`route_run` finds that input. It walks by a map of the ground that it makes with rays, fights, and where that is not enough divides itself into processes and tries. It only gives the game a controller. If a change of the game makes a known way fail, `route_run IMAGE ROUTE... --save` looks for another one from there on. `--live PIPE` takes lines one by one, `--tape FILE` writes the input for `tape_run`, `picture_run` and `jibolba`; the head of `tests/routes/route_run.cpp` explains the rest. `tests/routes/read_scripts.py` shows the scripts of a level as text, to find out what it waits for.
+
 ## Pictures
 
 `picture_run IMAGE TAPE LAST_RETRACE OUT --shots 696,1900 --goto ST1D1 1000` plays a tape in the same way with Aurora behind the game's GX calls, without a window, and writes the pictures that the game ends at these retraces. `tools/check pictures` compares about 300 of them with the reference: at the same state of the game they are the same picture, mostly to the last pixel. `tests/aurora/places.txt` lists the places, and where the reference itself is wrong. These are pictures as on the console; `--look full` gives those with all that the port adds (smooth edges, light by the pixel, occlusion, bloom, colours), which `tests/aurora/look.py` checks. `tests/aurora/wide.py` proves that a run is the same in wide pictures.

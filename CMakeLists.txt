@@ -201,4 +201,5 @@ if(JIBOLBA_AURORA)
   jibolba_program(start_test tests/start/start_test.cpp)
   target_link_libraries(start_test PRIVATE start)
 endif()
+include(tests/routes/routes.cmake)
 include(tests/movies/movies.cmake)     # behind the programs that can show movies
