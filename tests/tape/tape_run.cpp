@@ -11,6 +11,8 @@
 //   --real                  the clock of the host instead of the counted one: the run takes as long as on the console and is never the same twice
 //   --sound FILE            a .wav file of all that is played
 //   --movies HOW            decoded, blank or skipped (tests/movies/show_movies.h); without it there are none
+//   --card FILE             this memory card is in the slot (sdk/card.h); without it the slot is empty, as on the tapes of the reference
+//   --heap-fill BYTE        the value of new memory, 0 without this option; it must not change the run
 //   --gaps MS               prints each stretch of this length in which no thread could change and no callback come
 #include "game/functions.h"
 #include "game/engine.h"
@@ -20,6 +22,7 @@
 #include "port/arena.h"
 #include "data/heap.h"
 #include "probe/unit_order.h"
+#include "sdk/card.h"
 #include "sdk/dvd.h"
 #include "sdk/null_functions.h"
 #include "sdk/os_thread.h"
@@ -47,6 +50,7 @@ struct Options {
     const char* level = 0;
     int warp = -1;
     const char* record = 0;
+    const char* card = 0;
     int hashEvery = 0;
     int retraceEvery = 0;
     bool real = false;
@@ -70,6 +74,8 @@ void Parse(int argc, char** argv)
         if (a == "--level") o.start = next();
         else if (a == "--goto") { o.level = next(); o.warp = atoi(next()); }
         else if (a == "--record") o.record = next();
+        else if (a == "--card") o.card = next();
+        else if (a == "--heap-fill") gHeapFill = atoi(next());
         else if (a == "--hash") o.hashEvery = atoi(next());
         else if (a == "--retrace-every") o.retraceEvery = atoi(next());
         else if (a == "--real") o.real = true;
@@ -83,7 +89,7 @@ void Parse(int argc, char** argv)
         else if (place == 3) { o.out = argv[i]; place++; }
         else Fail("one argument too many: " + a);
     }
-    if (!o.out || o.last <= 0) Fail("usage: tape_run IMAGE TAPE LAST_RETRACE OUT [--level LEVEL] [--goto LEVEL RETRACE] [--record FILE] [--hash EVERY]\n       [--retrace-every POLLS] [--real] [--gaps MS] [--sound FILE]");
+    if (!o.out || o.last <= 0) Fail("usage: tape_run IMAGE TAPE LAST_RETRACE OUT [--level LEVEL] [--goto LEVEL RETRACE] [--record FILE] [--hash EVERY]\n       [--retrace-every POLLS] [--real] [--card FILE] [--heap-fill BYTE] [--gaps MS] [--sound FILE]");
 }
 
 // Another direction and other buttons every 15 readings, START now and then.
@@ -183,6 +189,10 @@ int main(int argc, char** argv)
     }
     Disc__Open(sOptions.image);
     if (!gShowMovies) Disc__HideMovies();
+    if (sOptions.card) {
+        std::string error = Card__Insert(sOptions.card);
+        if (!error.empty()) Fail(error);
+    }
     sState = Create("state.tsv", STATE_LINE_HEAD);
     DiscLog__Open(Create("files.tsv", DISC_LOG_HEAD));
     if (sOptions.hashEvery > 0) sHash = Create("hash.tsv", "retrace\tarena");

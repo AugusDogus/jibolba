@@ -9,6 +9,7 @@
 //   --aspect 16:9            of what the game draws, default 4:3
 //   --cache FOLDER          for compiled pipelines; must exist
 //   --movies HOW            decoded, blank or skipped (tests/movies/show_movies.h); without it there are none
+//   --card FILE             this memory card is in the slot (sdk/card.h)
 // place_run is the same with the logged units of the game (tests/scripts), for comparisons with the reference (places.py): state.tsv has all random numbers, and
 //   --old-memory N,N,...    these enemies (CActor::serial) do not begin, because on the console old memory was in their state (tests/state/state_run.cpp); N=P: it was P in their phase
 #include "game/functions.h"
@@ -18,6 +19,7 @@
 #include "game/level.h"
 #include "game/world.h"
 #include "probe/unit_order.h"
+#include "sdk/card.h"
 #include "sdk/dvd.h"
 #include "sdk/gx_between.h"
 #include "sdk/gx_main.h"
@@ -196,10 +198,11 @@ int main(int argc, char** argv)
 {
     UnitOrder__Check();
     setvbuf(stdout, 0, _IOLBF, 0);
-    if (argc < 5) Fail("usage: picture_run IMAGE TAPE LAST_RETRACE OUT [--shots R,R-R] [--level LEVEL] [--goto LEVEL RETRACE] [--size WIDTH HEIGHT] [--aspect A:B] [--cache FOLDER]");
+    if (argc < 5) Fail("usage: picture_run IMAGE TAPE LAST_RETRACE OUT [--shots R,R-R] [--level LEVEL] [--goto LEVEL RETRACE] [--size WIDTH HEIGHT] [--aspect A:B] [--cache FOLDER] [--card FILE]");
     sLast = atoi(argv[3]);
     sOut = argv[4];
     gx_main::Settings settings;
+    const char* card = 0;
     settings.headless = settings.wait_for_pipelines = true;
     for (int i = 5; i < argc; i++) {
         std::string a = argv[i];
@@ -215,6 +218,7 @@ int main(int argc, char** argv)
         }
         else if (a == "--cache") settings.folder = next();
         else if (a == "--movies") { std::string how = next(); if (!ShowMovies__Set(how)) Fail("--movies wants decoded, blank or skipped, not " + how); }
+        else if (a == "--card") card = next();
         else if (a == "--shots") AddShots(next());
 #ifdef WITH_SCRIPT_LOG
         else if (a == "--old-memory") { 
@@ -234,6 +238,7 @@ int main(int argc, char** argv)
     StartState();
     Disc__Open(argv[1]);
     if (!gShowMovies) Disc__HideMovies();
+    if (card && !(error = Card__Insert(card)).empty()) Fail(error);
     if (!gx_main::Start(settings) || !gx_main::BeginPicture()) return 1;
     gx_main::OnEndPicture(OnEndPicture);
     Retrace__On(kRetraceTest, OnRetrace);
