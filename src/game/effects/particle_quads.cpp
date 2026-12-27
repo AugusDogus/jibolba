@@ -69,7 +69,7 @@ extern "C" int Particle__AddQuad(Particle* p, int options, S32* next, int hidden
             float fade = (depth - gParticleSystem.fogStart) * gParticleSystem.invFogDepth;
             fade = 1.0f - fade * fade;
             U8* alpha = (U8*)color + 3;
-            *alpha = (int)((float)*alpha * fade);
+            *alpha = ToS32((float)*alpha * fade);
         }
     }
     *next += 4;

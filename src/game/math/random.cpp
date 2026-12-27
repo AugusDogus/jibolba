@@ -25,7 +25,7 @@ int Rand__Next(S32* seed) {
 }
 
 // 0 to max, both included.
-int Rand__IntInclusive(S32* seed, int max) { return (int)(Rand__Float(seed) * (float)(max + 1)); }
+int Rand__IntInclusive(S32* seed, int max) { return ToS32(Rand__Float(seed) * (float)(max + 1)); }
 
 // Between a and b, both included, in any order.
 int Rand__RangeInt(S32* seed, int a, int b) {

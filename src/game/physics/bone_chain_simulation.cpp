@@ -193,7 +193,7 @@ extern "C" void DynamicBoneChain__Integrate(DynamicBoneChain* chain, float dt, C
                 frame = swing * linkFrame;
             }
         }
-        DynamicBoneChain__SatisfyConstraints(chain, colliders, (int)(chain->iterationRate * chain->dt) + 1);
+        DynamicBoneChain__SatisfyConstraints(chain, colliders, ToS32(chain->iterationRate * chain->dt) + 1);
         if (chain->nextChain) DynamicBoneChain__Integrate(chain->nextChain, chain->dt, colliders);
     }
 }

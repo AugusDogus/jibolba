@@ -56,9 +56,9 @@ float PerlinNoise__Noise1(const PerlinNoise* self, float x)
     int bx0, bx1;
     float rx0, rx1, sx, t, u, v;
     t = x + 4096.0f;
-    bx0 = ((int)t) & 0xff;
+    bx0 = ToS32(t) & 0xff;
     bx1 = (bx0 + 1) & 0xff;
-    rx0 = t - (int)t;
+    rx0 = t - ToS32(t);
     rx1 = rx0 - 1.0f;
     sx = rx0 * rx0 * (3.0f - 2.0f * rx0);
     u = rx0 * self->grad1[self->perm[bx0]];
@@ -73,14 +73,14 @@ float PerlinNoise__Noise2(const PerlinNoise* self, float x, float y)
     float rx0, rx1, ry0, ry1, sx, sy, a, b, u, v;
     int i, j;
     x += 4096.0f;
-    bx0 = ((int)x) & 0xff;
+    bx0 = ToS32(x) & 0xff;
     bx1 = (bx0 + 1) & 0xff;
-    rx0 = x - (int)x;
+    rx0 = x - ToS32(x);
     rx1 = rx0 - 1.0f;
     y += 4096.0f;
-    by0 = ((int)y) & 0xff;
+    by0 = ToS32(y) & 0xff;
     by1 = (by0 + 1) & 0xff;
-    ry0 = y - (int)y;
+    ry0 = y - ToS32(y);
     ry1 = ry0 - 1.0f;
     i = self->perm[bx0];
     j = self->perm[bx1];
@@ -104,7 +104,7 @@ float PerlinNoise__Noise2(const PerlinNoise* self, float x, float y)
 float PerlinNoise__Dropped1(float x)
 {
     x += 4096.0f;
-    float r = x - (int)x;
+    float r = x - ToS32(x);
     return (r - 1.0f) * r * r * (3.0f - 2.0f * r);
 }
 

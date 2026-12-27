@@ -541,7 +541,7 @@ extern "C" SwooshStreak* SwooshStreak__Create(SwooshDef* def, int library, float
     if (def) s->life = (float)(unsigned)def->life * (10.0f / 255.0f);
     else s->life = life;
     float frames = s->life * 30.0f;
-    int n = (int)(detail * frames);
+    int n = ToS32(detail * frames);
     if (count) n = count;
     if (detail == 1.0f) s->flags |= kSwooshStraight;
     if (def) s->range = (float)(unsigned)def->range * (50.0f / 255.0f);
@@ -589,9 +589,9 @@ extern "C" SwooshStreak* SwooshStreak__Create(SwooshDef* def, int library, float
 static inline float ToFloat(U8 v) { return (float)(unsigned)v; }
 static inline void Scale(Color& c, float k)
 {
-    c.r = (int)(k * ToFloat(c.r));
-    c.g = (int)(k * ToFloat(c.g));
-    c.b = (int)(k * ToFloat(c.b));
+    c.r = ToS32(k * ToFloat(c.r));
+    c.g = ToS32(k * ToFloat(c.g));
+    c.b = ToS32(k * ToFloat(c.b));
 }
 static inline float Channel(SwooshDef* def, int curve, float t) { float v = SwooshDef__EvalCurve(def, curve, t) * 255.0f; return v; }
 
@@ -663,9 +663,9 @@ extern "C" void SwooshStreak__Advance(SwooshStreak* self, float dt)
     Color color;
     if (!self->def) {
         color = *(Color*)self->color;
-        color.r = (int)(ToFloat(color.r) * brightness);
-        color.g = (int)(ToFloat(color.g) * brightness);
-        color.b = (int)(ToFloat(color.b) * brightness);
+        color.r = ToS32(ToFloat(color.r) * brightness);
+        color.g = ToS32(ToFloat(color.g) * brightness);
+        color.b = ToS32(ToFloat(color.b) * brightness);
     }
     // It fades out between 5 and its range.
     float opacity = 1.0f;
@@ -685,26 +685,26 @@ extern "C" void SwooshStreak__Advance(SwooshStreak* self, float dt)
         else width *= left;
         if (self->def) {
             if ((int)self->def->flags < 0) {
-                color.r = (int)(brightness * Channel(self->def, kCurveRed, t));
-                color.g = (int)(brightness * Channel(self->def, kCurveGreen, t));
-                color.b = (int)(brightness * Channel(self->def, kCurveBlue, t));
+                color.r = ToS32(brightness * Channel(self->def, kCurveRed, t));
+                color.g = ToS32(brightness * Channel(self->def, kCurveGreen, t));
+                color.b = ToS32(brightness * Channel(self->def, kCurveBlue, t));
             } else {
                 SwooshDef__MixColor(self->def, &color.r, SwooshDef__EvalCurve(self->def, kCurveRed, t));
                 Scale(color, brightness);
             }
-            color.a = (int)(opacity * Channel(self->def, kCurveAlpha, t) * self->points[i].alpha);
+            color.a = ToS32(opacity * Channel(self->def, kCurveAlpha, t) * self->points[i].alpha);
         } else {
-            color.a = (int)(opacity * self->alpha * left * self->points[i].alpha);
+            color.a = ToS32(opacity * self->alpha * left * self->points[i].alpha);
         }
         Vec3f p = point->pos + point->dir * width;
         AABB__AddPoint(&self->box, &p);
         self->vertices->Pos(n) = p;
         self->vertices->Color(n) = color.Word();
         n++;
-        color.r = (int)(ToFloat(color.r) * self->colorScale);
-        color.g = (int)(ToFloat(color.g) * self->colorScale);
-        color.b = (int)(ToFloat(color.b) * self->colorScale);
-        color.a = (int)(ToFloat(color.a) * self->alphaScale);
+        color.r = ToS32(ToFloat(color.r) * self->colorScale);
+        color.g = ToS32(ToFloat(color.g) * self->colorScale);
+        color.b = ToS32(ToFloat(color.b) * self->colorScale);
+        color.a = ToS32(ToFloat(color.a) * self->alphaScale);
         p = point->pos - point->dir * width;
         AABB__AddPoint(&self->box, &p);
         self->vertices->Pos(n) = p;
@@ -803,7 +803,7 @@ extern "C" void SwooshStreak__AddCurvePoints(SwooshStreak* self, SwooshPoint* a,
     Vec3f tangentA = SwooshPoint__GetTangent(a, &b->pos);
     Vec3f tangentB = SwooshPoint__GetTangent(b, &a->pos);
     float length = sqrtf(distSq);
-    int n = (int)(length / spacing);
+    int n = ToS32(length / spacing);
     float k = length * 0.25f;
     tangentA *= k;
     tangentB *= k;
@@ -1000,9 +1000,9 @@ extern "C" void SwooshDef__MixColor(SwooshDef* def, U8* color, float t)
 {
     U8* end = def->colorEnd;
     U8* start = def->colorStart;
-    color[0] = start[0] + (int)(t * (float)(end[0] - start[0]));
-    color[1] = start[1] + (int)(t * (float)(end[1] - start[1]));
-    color[2] = start[2] + (int)(t * (float)(end[2] - start[2]));
+    color[0] = start[0] + ToS32(t * (float)(end[0] - start[0]));
+    color[1] = start[1] + ToS32(t * (float)(end[1] - start[1]));
+    color[2] = start[2] + ToS32(t * (float)(end[2] - start[2]));
 }
 
 // Changes a value at random by up to `variance` percent; the sign stays. 255 gives anything between -value and value.

@@ -6,7 +6,7 @@
 #include "game/water.h"
 #include "math/color.h"
 
-static inline U8 ColorByte(float v, float scale) { float c = v * 255.0f; return (U8)(int)(scale * c); }
+static inline U8 ColorByte(float v, float scale) { float c = v * 255.0f; return (U8)ToS32(scale * c); }
 // Brings one angle of a rotation between -270 and 90 degrees. The code of Particle__Spawn needs a macro here.
 #define WRAP_ANGLE(Get, Set, rot) \
     if (Get(rot) < -kTwoPi * 0.75f) { \
@@ -785,10 +785,10 @@ extern "C" int Particle__RandomizeInt(int base, int var)
     if (var) {
         float r = RandRange(&particleRandom.seed, -1.0f, 1.0f);
         if (var == 255) {
-            base = (int)((float)base * r);
+            base = ToS32((float)base * r);
         } else {
             float percent = (float)base * 0.01f;
-            base += (int)(percent * (float)var * r);
+            base += ToS32(percent * (float)var * r);
             if (base < 0) base = 0;
         }
     }
@@ -802,9 +802,9 @@ extern "C" void Particle__UpdateColor(Particle* p, float blend)
     float scale = p->colorScale;
     float* to = def->colorEnd;
     float* from = def->colorStart;
-    p->color[0] = (int)(scale * (blend * (to[0] - from[0]) + from[0]));
-    p->color[1] = (int)(scale * (blend * (to[1] - from[1]) + from[1]));
-    p->color[2] = (int)(scale * (blend * (to[2] - from[2]) + from[2]));
+    p->color[0] = ToS32(scale * (blend * (to[0] - from[0]) + from[0]));
+    p->color[1] = ToS32(scale * (blend * (to[1] - from[1]) + from[1]));
+    p->color[2] = ToS32(scale * (blend * (to[2] - from[2]) + from[2]));
 }
 
 // Place on the orbit around the position of the particle. The result is overwritten by the next call.

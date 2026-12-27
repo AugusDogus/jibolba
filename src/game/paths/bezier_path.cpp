@@ -187,7 +187,7 @@ void BezierPath__DroppedDrawSegment(BezierPath* self, int segment)
 // Draws the curve as lines of the length step.
 void BezierPath::DebugDrawCurve(float step)
 {
-    int count = (int)ceilf(CPath__GetLength(this) / step);
+    int count = ToS32(ceilf(CPath__GetLength(this) / step));
     for (int i = 0; i < count; i++) {
         Vec3f from = EvaluateAtDistance((float)i * step);
         float end = (float)(i + 1) * step;

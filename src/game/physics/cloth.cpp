@@ -274,7 +274,7 @@ void SecondaryModel__Simulate(SecondaryModel* self, float dt, unsigned control)
     }
 
     float lenSq;
-    int steps = (int)(self->params->iterationRate * dt) + 1;
+    int steps = ToS32(self->params->iterationRate * dt) + 1;
     Vec3f d;
     for (int step = 0; step < steps; step++) {
         for (i = 0; i < self->def->edgeCount; i++) {

@@ -129,7 +129,7 @@ void CinematicCamera::ComputeMatrix(Mtx44* out)
             scriptDone = 0;
             if (doneMessage) CEventDispatcher__Send(&gEvents, doneMessage, 0, 0, 0);
         } else {
-            ts_Advance(script, TS_THREAD_AI, (U16)(gTime.dt * (float)kScriptTicksPerSecond));
+            ts_Advance(script, TS_THREAD_AI, (U16)ToS32(gTime.dt * (float)kScriptTicksPerSecond));
         }
     }
     Vec3f up(0.0f, 1.0f, 0.0f);
