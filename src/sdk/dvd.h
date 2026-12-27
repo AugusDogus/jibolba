@@ -1,10 +1,31 @@
 #pragma once
-// The disc image behind the DVD library, and what the tests ask it for.
+// The disc image behind the DVD library, and what the rest of the port asks it for.
+#include "dvd_callbacks.h"
 #include <string>
 #include <vector>
-void Disc__Open(const char* path);                      // leaves the program with a message if the image cannot be read
+
+// Opens the player's image and takes the built-in files (dvd_program.cpp) from it. Returns what is wrong with it as a sentence for the player, or "".
+std::string Disc__TryOpen(const char* path);
+void Disc__Open(const char* path);                      // the same, but leaves the program with the message
 const std::vector<std::string>& Disc__Names();          // all files, in lower case, with /
 std::vector<char> Disc__Read(const std::string& name);
-void Dvd__RunCallbacks();                               // the callback of one finished read, if there is one
+int Disc__ReadFile(int entry, unsigned offset, void* to, unsigned size);    // bytes read, less than size at the end of the file, -1 if the image cannot be read
+std::vector<unsigned char> Disc__ReadProgram(unsigned address, unsigned size);  // from the sections of main.dol; empty if they do not have it
+const char* Disc__NameOf(const void* file);             // of an open DvdFileInfo; "?" for a command block without a file
+std::string Program__TakeFiles();                       // fills the built-in files; a sentence for the player, or ""
+
+// The audio stream that the drive plays by itself (music, an .adp file). The DVD library sets it, the decoder plays it and sets `finished`.
+struct DiscStream {
+    int serial;                 // grows with each new stream
+    int entry;                  // for Disc__ReadFile
+    unsigned offset, length;    // part of the file
+    bool prepared;
+    bool stopAtEnd;             // else it starts anew at the end
+    bool finished;              // the end was played
+};
+extern DiscStream gDiscStream;
+
+inline void Dvd__RunCallbacks() { WaitingCall call; }   // for functions that do not have a WaitingCall of their own yet
+
 extern int gDiscReads;
 extern long long gDiscBytes;

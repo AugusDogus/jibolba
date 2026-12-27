@@ -1,5 +1,6 @@
 // The video library: the retraces, and what is on the screen.
 #include "game/functions.h"
+#include "dvd_callbacks.h"
 #include "vi.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,7 +47,10 @@ void Retrace__Run()
     RunStep(kRetraceSound);
     RunStep(kRetraceDisc);
     RunStep(kRetraceWake);
-    if (sGameCallback) sGameCallback();
+    if (sGameCallback) {
+        InterruptScope scope;
+        sGameCallback();
+    }
     sShown = sFlushed;
     RunStep(kRetraceShown);
     running = false;
@@ -62,5 +66,9 @@ void VISetNextFrameBuffer(void* buffer) { sSet.frameBuffer = buffer; }
 void VISetBlack(int black) { sSet.black = black != 0; }
 void VIFlush() { sFlushed = sSet; }
 void VISetPreRetraceCallback(void* f) { sGameCallback = (void (*)())f; }
-void VIWaitForRetrace() { gWaitForRetrace(); }
+void VIWaitForRetrace()
+{
+    WaitingCall call;
+    gWaitForRetrace();
+}
 }

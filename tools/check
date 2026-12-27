@@ -3,7 +3,7 @@
 #   console   tak2 still gives the console's program: SHA-1 of main.dol, and the objects of the 35 units are those of the last accepted build
 #   source    no more compiler warnings of the kinds that hide 64-bit faults than tools/warnings_known.txt allows
 #   build     both variants: build/native/san (sanitizers) and build/native/opt; no name of a class stands for two
-#   disc      every chunk of the disc converted and compared with the console's bytes
+#   disc      the drive, its callbacks and the auxiliary memory; every chunk of the disc converted and compared with the console's bytes
 #   levels    44 levels under the sanitizers, 1,500 pictures without input and 3,000 with random input
 #   tape      a recorded run and its replays are the same run: state in opt and san, memory in san; six levels, 3,000 retraces each,
 #             and with the reference's tapes also the way from the start through the menus
@@ -35,7 +35,7 @@ console() {
 }
 
 FLAGS=(-std=gnu++98 -fsigned-char -fwrapv -fno-strict-aliasing -fno-exceptions -fno-rtti -fwritable-strings -fno-caret-diagnostics -include "$T/include/port/game_new.h"
-    -I "$T/include" -I "$T/src" -I "$T/build/G2FE78/include" -DBUILD_VERSION=0 -DVERSION_G2FE78 -Dmain=Game__Main -Wno-everything -Wreturn-type -Wno-return-type-c-linkage
+    -I "$T/include" -I "$T/src" -DBUILD_VERSION=0 -DVERSION_G2FE78 -Dmain=Game__Main -Wno-everything -Wreturn-type -Wno-return-type-c-linkage
     -Wint-to-pointer-cast -Wint-to-void-pointer-cast -Wclass-varargs -Wint-conversion)
 source_() {
     local d; d=$(mktemp -d); local f
@@ -58,7 +58,11 @@ names() { find build/native/san -path "*src/game/units/*.o" -print0 | xargs -0 t
 build() { build_one san && names && build_one opt; }
 
 iso() { [ -r "$ISO" ] || { echo "no disc image at $ISO: set TAK2_ISO to your own image"; return 1; }; }
-disc() { iso && build/native/san/level_run "$ISO" --disc > "$L/disc.txt" 2>&1; local rc=$?; tail -1 "$L/disc.txt" | cut -c1-240; return $rc; }
+disc() {
+    iso || return 1
+    build/native/san/disc_run "$ISO" > "$L/drive.txt" 2>&1; local drive=$?; tail -5 "$L/drive.txt" | cut -c1-240
+    build/native/san/level_run "$ISO" --disc > "$L/disc.txt" 2>&1; local rc=$?; tail -1 "$L/disc.txt" | cut -c1-240; [ $drive = 0 ] && [ $rc = 0 ]
+}
 
 one_level() {   # KIND LEVEL PICTURES [--input SEED]
     local o=$L/$1.$2.txt rc k=$1; shift

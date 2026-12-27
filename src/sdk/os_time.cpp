@@ -11,7 +11,6 @@ static char* sArenaLow = gArena;
 void* OSGetArenaLo() { return sArenaLow; }
 void* OSGetArenaHi() { return gArena + kArenaSize; }
 void OSSetArenaLo(void* p) { sArenaLow = (char*)p; }
-char* ARGetBaseAddress() { return 0; }
 // The clock of the reference with TAK2_QUERY_CLOCK: 675,675 ticks for a retrace, and at least 5,000 for each question.
 long long OSGetTime()
 {

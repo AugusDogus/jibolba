@@ -21,4 +21,4 @@ tools/check quick
 
 `tape_run IMAGE TAPE LAST_RETRACE OUT` starts the game's own `main` with recorded input and writes one line of state for each retrace, in the terms of `reference/README.md`. `TAPE` is a file (`src/sdk/input_tape.h` has the format, the reference plays the same files) or `random:SEED`; `--record FILE` makes a new one, `--level LEVEL` leaves out the title. `tools/check tape` proves that a tape gives the same run again.
 
-The build looks for tak2 in `extern/tak2`, then beside this folder (`../tak2`), or at `-DTAK2_DIR=`. It needs clang, and three files that tak2's own build takes from your `main.dol`.
+The build looks for tak2 in `extern/tak2`, then beside this folder (`../tak2`), or at `-DTAK2_DIR=`. It needs clang and nothing from the disc: the program reads the image when it starts.
