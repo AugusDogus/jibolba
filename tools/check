@@ -27,7 +27,8 @@
 #   pictures  not in m1, needs a graphics card and the reference, no window: boot, menu, title and about six places in each of the 44 levels, drawn by the game and compared with the
 #             reference (tests/aurora/places.py), 1 to 2 minutes, the first time on a computer 5 more; and pictures recorded from the reference, drawn by Aurora
 #             (tests/aurora/check.sh; PLACES=none leaves these out)
-#   m1        all of the above but pictures: what milestone 1 of the port has to reach. The same without a part
+#   sound     not in m1, needs the reference: the music of nine tapes, sample by sample (tests/sound/music.sh)
+#   m1        all of the above but pictures and sound: what milestone 1 of the port has to reach. The same without a part
 #   quick     source, stubs, build of san, names of classes, libc with 200,000 calls, 20 calls of each of the single functions, disc, heap and 300 pictures of each level with random input
 # Environment: TAK2_ISO (default orig/G2FE78/game.iso), JOBS (default 6), INPUT (seed, default 7),
 #   LEVELS (default all), WINDOWS=0 (levels without Wine). Output of the runs: build/native/levels. REF (default ~/.cache/jibolba/reference, if it is there): what reference/README.md makes.
@@ -216,6 +217,7 @@ pictures() {
     TAK2_ISO=$ISO JOBS=$J tests/aurora/places.py || a=1
     TAK2_ISO=$ISO JOBS=$J tests/aurora/check.sh || a=1; return $a
 }
+sound() { iso && reference && TAK2_ISO=$ISO JOBS=$J tests/sound/music.sh; }
 stubs() { JOBS=$J tools/stubs --prototypes | sed "s/; not used by a unit:.*//"; return "${PIPESTATUS[0]}"; }
 single_functions() {    # a short run of "functions", for quick
     local o=$L/functions/quick.txt
@@ -232,7 +234,7 @@ PARTS="console source stubs build libc disc heap levels memory strict tape threa
 [ $# -gt 0 ] && [ "$*" != m1 ] || set -- $PARTS
 fail=0 table=
 for part in "$@"; do
-    case " $PARTS quick pictures " in *" $part "*) f=$part;; *) echo "check: no part $part ($PARTS m1 quick pictures)"; exit 2;; esac
+    case " $PARTS quick pictures sound " in *" $part "*) f=$part;; *) echo "check: no part $part ($PARTS m1 quick pictures sound)"; exit 2;; esac
     [ $part != source ] || f=source_
     s=$(date +%s); echo "== $part"
     if $f; then w=good; else w=BAD; fail=1; fi

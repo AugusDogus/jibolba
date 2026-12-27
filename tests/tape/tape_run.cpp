@@ -9,6 +9,7 @@
 //   --hash EVERY            OUT/hash.tsv: a hash of the arena every so many retraces. Equal only without address randomisation (setarch -R)
 //   --retrace-every POLLS   retraces also come in the middle of things, after so many polls (sdk/os_time.h), so that threads change there
 //   --real                  the clock of the host instead of the counted one: the run takes as long as on the console and is never the same twice
+//   --sound FILE            a .wav file of all that is played
 //   --gaps MS               prints each stretch of this length in which no thread could change and no callback come
 #include "game/functions.h"
 #include "game/engine.h"
@@ -24,6 +25,7 @@
 #include "sdk/os_time.h"
 #include "sdk/pad.h"
 #include "sdk/vi.h"
+#include "sound_file.h"
 #include "state_line.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,6 +49,7 @@ struct Options {
     int retraceEvery = 0;
     bool real = false;
     double gaps = 0;
+    const char* sound = 0;
 } sOptions;
 InputTape sTape, sRecorded;
 U32 sSeed;
@@ -69,6 +72,7 @@ void Parse(int argc, char** argv)
         else if (a == "--retrace-every") o.retraceEvery = atoi(next());
         else if (a == "--real") o.real = true;
         else if (a == "--gaps") o.gaps = atof(next());
+        else if (a == "--sound") o.sound = next();
         else if (a[0] == '-') Fail("unknown option " + a);
         else if (place == 0) { o.image = argv[i]; place++; }
         else if (place == 1) { o.tape = argv[i]; place++; }
@@ -76,7 +80,7 @@ void Parse(int argc, char** argv)
         else if (place == 3) { o.out = argv[i]; place++; }
         else Fail("one argument too many: " + a);
     }
-    if (!o.out || o.last <= 0) Fail("usage: tape_run IMAGE TAPE LAST_RETRACE OUT [--level LEVEL] [--goto LEVEL RETRACE] [--record FILE] [--hash EVERY]\n       [--retrace-every POLLS] [--real] [--gaps MS]");
+    if (!o.out || o.last <= 0) Fail("usage: tape_run IMAGE TAPE LAST_RETRACE OUT [--level LEVEL] [--goto LEVEL RETRACE] [--record FILE] [--hash EVERY]\n       [--retrace-every POLLS] [--real] [--gaps MS] [--sound FILE]");
 }
 
 // Another direction and other buttons every 15 readings, START now and then.
@@ -125,7 +129,7 @@ __attribute__((no_sanitize("address"))) void WriteHash()        // it reads free
 
 [[noreturn]] void End()
 {
-    bool good = !fclose(sState) && (!sHash || !fclose(sHash));
+    bool good = !fclose(sState) && (!sHash || !fclose(sHash)) && SoundFile__Close();
     if (!good) Fail("the files could not be written to their end");
     if (sOptions.record) {
         std::string error = sRecorded.Save(sOptions.record);
@@ -179,6 +183,7 @@ int main(int argc, char** argv)
     DiscLog__Open(Create("files.tsv", DISC_LOG_HEAD));
     if (sOptions.hashEvery > 0) sHash = Create("hash.tsv", "retrace\tarena");
     if (sOptions.record) Pad__Record(&sRecorded);
+    if (sOptions.sound && !SoundFile__Open(sOptions.sound)) Fail(std::string(sOptions.sound) + " cannot be written");
     Retrace__On(kRetraceTest, OnRetrace);
     if (sOptions.start) {
         gSkipTitle = 1;

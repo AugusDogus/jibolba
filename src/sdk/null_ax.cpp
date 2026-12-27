@@ -1,4 +1,4 @@
-// AX (voices), AXFX (reverb), MIX (volumes) and AI (sound output): silence. No voice is ever free, so the functions for a voice are not reached.
+// AX (voices), AXFX (reverb) and MIX (volumes): silence. No voice is ever free, so the functions for a voice are not reached.
 #include "null_call.h"
 #include "game/sound.h"
 
@@ -32,12 +32,4 @@ void MIXSetInput(_AXVPB* voice, int level) { NULL_CALL(voice, level); }
 void MIXSetAuxA(_AXVPB* voice, int level) { NULL_CALL(voice, level); }
 void MIXSetPan(_AXVPB* voice, int pan) { NULL_CALL(voice, pan); }
 void MIXUpdateSettings() { NULL_CALL(); }
-
-void AIInit(void* stack) { NULL_CALL(stack); }
-void AISetDSPSampleRate(int rate) { NULL_CALL(rate); }
-void AISetStreamPlayState(int on) { NULL_CALL(on); }
-void AISetStreamVolLeft(int volume) { NULL_CALL(volume); }
-void AISetStreamVolRight(int volume) { NULL_CALL(volume); }
-int AIGetStreamSampleCount() { NULL_CALL(); return 0; }
-void AIResetStreamSampleCount(void* stream) { NULL_CALL(stream); }
 NULL_FUNCTIONS_END
