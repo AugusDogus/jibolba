@@ -501,7 +501,7 @@ struct ParticleMgr {
     GP(Vec3f) quadPos;              // 0x474
     GP(Vec2f) quadTexCoord;         // 0x478
     GP(U32) quadColor;              // 0x47C
-    S32 libraries[kParticleLibraries]; // 0x480, database handles
+    GP(DatabaseFile) libraries[kParticleLibraries]; // 0x480
     GP(void) textureSets[kParticleLibraries]; // 0x4D0
     ParticleCollideFn collide;      // 0x520
     S32 groupsWrapped;              // 0x524

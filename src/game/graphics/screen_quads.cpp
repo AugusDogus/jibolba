@@ -205,15 +205,15 @@ extern "C" void EffectHandle__DrawAll()
     MatrixStack__Pop();
 }
 
-static inline TextureSet* FindTextureSet(int library)
+static inline TextureSet* FindTextureSet(void* library)
 {
-    char* set = dblFindSection(kChunkTextures, "1000", PORT_PTR(DatabaseFile, library), 0);
-    if (!set) set = dblFindSection(kChunkTextures86, "1000", PORT_PTR(DatabaseFile, library), 0);
+    char* set = dblFindSection(kChunkTextures, "1000", (DatabaseFile*)library, 0);
+    if (!set) set = dblFindSection(kChunkTextures86, "1000", (DatabaseFile*)library, 0);
     return (TextureSet*)set;
 }
 
 // Takes the textures of new quads from the texture set of a database. Returns 0 if the database has none.
-extern "C" int EffectHandle__SelectTextureSet(int library)
+extern "C" int EffectHandle__SelectTextureSet(void* library)
 {
     EffectHandleMgr* mgr = &gScreenQuads;
     if (mgr->library == library) return 1;
@@ -225,7 +225,7 @@ extern "C" int EffectHandle__SelectTextureSet(int library)
     return found;
 }
 
-extern "C" void EffectHandle__ForgetTextureSetOf(int library)
+extern "C" void EffectHandle__ForgetTextureSetOf(void* library)
 {
     EffectHandle__ForgetTextureSet(FindTextureSet(library));
 }
@@ -636,7 +636,7 @@ extern "C" void Sprite__GetCorners(Vec3f* corners, int sprite, float x, float y,
 
 // Makes the quads of a sprite and of its further parts at x, y in pixels. `color` is 0xRRGGBB. Returns the id of the
 // last one.
-extern "C" int Sprite__CreateQuads(int library, int sprite, float x, float y, float scaleX, float scaleY, int group,
+extern "C" int Sprite__CreateQuads(void* library, int sprite, float x, float y, float scaleX, float scaleY, int group,
                            int priority, int color, int alpha)
 {
     Vec3f corners[4];

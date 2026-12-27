@@ -316,7 +316,7 @@ void AvatarRideState__Dismount(AvatarRideState* self)
     int none = 0;
     AvatarModeMount__SetMount(self->mode, 0);
     CProtagonist__AttachTo(self->avatar, 0);
-    self->avatar->ignoreActor = (CActor*)none;
+    self->avatar->ignoreActor = (CActor*)(IdBits)none;
 }
 
 // The stick. A boar has its own steering. In the lean animation x chooses the frame, 0.3 in the middle. The rhino turns to

@@ -81,9 +81,9 @@ CEnemy::~CEnemy()
     CEnemy__ReleaseBodyParts(this, 0.0f);
     int i;
     for (i = 0; i < 5; i++)
-        if (trails[i] != 0) Attacher__FreeById((U32)(IdBits)trails[i]);
+        if (trails[i] != 0) Attacher__FreeById(trails[i]);
     for (i = 0; i < 2; i++)
-        if (eyeGlow[i] != 0) Particle__KillOwned((U32)(IdBits)eyeGlow[i], 0);
+        if (eyeGlow[i] != 0) Particle__KillOwned(eyeGlow[i], 0);
     if (kind == ENEMY_PUFFER && holding) {
         CWorld* world = gWorld;
         GetPlayer(world, 0)->headScale = 1.0f;
@@ -172,7 +172,7 @@ int CEnemy::Setup()
                 case ENEMY_SPIDER_ANG: {
                     Model* model = LoadModelDBL(&gDataPath, "DreamMana", 0, 0)->model;
                     shieldModel = Attacher__AttachModelToBone(model, this, (Bone*)CActor__GetBoneById(this, bone), 0.7f, &angles, 0.0f);
-                    trails[0] = (void*)Attacher__AttachEmitterToBone("NMHappyBallTrail", this, (Bone*)CActor__GetBoneById(this, bone),
+                    trails[0] = Attacher__AttachEmitterToBone("NMHappyBallTrail", this, (Bone*)CActor__GetBoneById(this, bone),
                         0.0f, 1.0f);
                     break;
                 }
@@ -192,16 +192,16 @@ int CEnemy::Setup()
             hasEyeGlow = 1;
             int i;
             for (i = 0; i < 2; i++) {
-                eyeGlow[i] = (void*)Particle__SpawnOwned("WoodyEyeGlow", 0, 0, 0, 0, 0, 0, 1.0f, 1.0f);
+                eyeGlow[i] = Particle__SpawnOwned("WoodyEyeGlow", 0, 0, 0, 0, 0, 0, 1.0f, 1.0f);
                 if (eyeGlow[i] == 0) hasEyeGlow = 0;
             }
             if (hasEyeGlow == 0) {
                 for (i = 0; i < 2; i++)
-                    if (eyeGlow[i] != 0) Particle__KillOwned((U32)(IdBits)eyeGlow[i], 0);
+                    if (eyeGlow[i] != 0) Particle__KillOwned(eyeGlow[i], 0);
             }
             if (hasEyeGlow != 0) {
-                Particle__SetOwnedColor((U32)(IdBits)eyeGlow[0], gEyeGlowOff);
-                Particle__SetOwnedColor((U32)(IdBits)eyeGlow[1], gEyeGlowOff);
+                Particle__SetOwnedColor(eyeGlow[0], gEyeGlowOff);
+                Particle__SetOwnedColor(eyeGlow[1], gEyeGlowOff);
                 eyeGlowShown = 0;
             }
         }

@@ -112,7 +112,7 @@ public:
     virtual AvatarState* Continue() = 0;                                        // slot 9, Begin when the mode does not change
     virtual void Update(F32 dt) {}                                          // slot 10, every frame, for all modes
     // Slot 11. CAvatar::Damage passes speed and damage before kind.
-    virtual void Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, int b) {} // slot 11
+    virtual void Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, S32* result) {} // slot 11
     virtual int GetSaveSize() { return 0; }                                 // slot 12
     virtual int Save(void* data, int save) { return 0; }                    // slot 13, save 0: reads data
 };
@@ -145,12 +145,12 @@ public:
     virtual int TryGrab(CActor* other, Contact* contact) { return 0; } // slot 17, from slot 32 of the avatar
     virtual void Touch(CActor* other, Contact* contact) {}                  // slot 18, from slot 33 of the avatar
     virtual ActorInterface* GetIgnoredInterface() { return 0; }                 // slot 19, from slot 18 of the ActorInterface
-    virtual void ForceOnGround(int arg) {}                                // slot 20, from slot 43 of the avatar
+    virtual void ForceOnGround(CProtagonist* parent) {}                   // slot 20, from slot 43 of the avatar
     virtual void HandleEvent(int id, void* data, CActor* sender) {}         // slot 21
     virtual int IsGoingToGoal() { return 0; }                             // slot 22
     virtual int AllowsCameraPitch() { return 0; }                             // slot 23
     // Slot 24, from Hit of the mode: may take a hit itself. pos and dir are Vec3f*.
-    virtual int OnHit(int pos, int dir, int kind, int a, float speed, float damage, U32* flags) { return 0; } // slot 24
+    virtual int OnHit(const Vec3f* pos, const Vec3f* dir, int kind, int a, float speed, float damage, S32* result) { return 0; } // slot 24
     virtual int GetSaveSize() { return 0; }                                 // slot 25
     virtual int Save(void* data, int save) { return 0; }                    // slot 26
     virtual void DebugDraw() {}                                       // slot 27
@@ -226,7 +226,7 @@ public:
     U32 smokeEffect;                    // 0x40
     F32 smokeDelay;                     // 0x44
     Vec3f grip;                         // 0x48, point of the line that is held
-    S32 sound;                          // 0x54, loop
+    GP(VoiceHandle) sound;              // 0x54, loop
     AvatarZiplineState state;           // 0x58
 
     AvatarModeZipline(CAvatar* avatar);                 // 0x80152E44
@@ -266,7 +266,7 @@ public:
     FunctorA<AvatarRopeState> onUnusedHandlerB;   // 0x158
     S32 jumpingOff;                     // 0x168
     S32 gear;                           // 0x16C
-    S32 sound;                          // 0x170, loop
+    GP(VoiceHandle) sound;              // 0x170, loop
 
     AvatarRopeState(CAvatar* avatar, AvatarModeRope* mode); // 0x801458FC
     ~AvatarRopeState();                                 // 0x80145A58
@@ -341,7 +341,7 @@ public:
     F32 retrieveTime;                   // 0xBC
     S32 retrieveSegment;                // 0xC0
     S32 retrieveWait;                   // 0xC4, steps from the arrival of the rope until it is taken
-    S32 sound;                          // 0xC8, loop
+    GP(VoiceHandle) sound;              // 0xC8, loop
     Vec3f handDirection;                // 0xCC, unit vector from RopeGrabPos to the rope, local
     Vec3f footDirection;                // 0xD8, unit vector from RopeFootPos to the rope, local
     AvatarRopeState state;              // 0xE4
@@ -359,7 +359,7 @@ public:
     virtual void End();                                                     // slot 8, 0x80142D40
     virtual AvatarState* Continue();                                        // slot 9, 0x80142E6C
     virtual void Update(F32 dt);                                            // slot 10, 0x80142E74
-    virtual void Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, int b); // slot 11, 0x80145568
+    virtual void Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, S32* result); // slot 11, 0x80145568
     virtual int GetSaveSize();                                              // slot 12, 0x80145610
     virtual int Save(void* data, int save);                                 // slot 13, 0x80145630
 };
@@ -483,7 +483,7 @@ public:
     virtual int ResolveContact(CActor* other, Contact* contact, int arg);  // slot 16, 0x8013DD94
     virtual void Touch(CActor* other, Contact* contact);                    // slot 18, 0x8013DDB8
     virtual ActorInterface* GetIgnoredInterface();                              // slot 19, 0x8013DDDC
-    virtual void ForceOnGround(int arg);                                  // slot 20, 0x8013DE14
+    virtual void ForceOnGround(CProtagonist* parent);                     // slot 20, 0x8013DE14
     virtual void DebugDraw();                                         // slot 27, 0x8013DE38
     virtual const U32* GetGroundLayers();                               // slot 28, 0x80182620
 
@@ -677,7 +677,7 @@ public:
     S32 savedPushHint;                  // 0x130, CProtagonist::pushHint of the sheep
     U32 flags;                          // 0x134
     F32 savedCameraDistance;            // 0x138
-    S32 sound;                          // 0x13C, handle
+    GP(VoiceHandle) sound;              // 0x13C, handle
 
     AvatarRoamSheep(CAvatar* avatar, AvatarModeRoam* mode); // 0x8014100C
     ~AvatarRoamSheep();                                 // 0x80141144
@@ -725,7 +725,7 @@ public:
     char unk_12D[0x3];
     S32 longBox;                        // 0x130, the collision box is longer in front
     Vec3f fuseSoundPos;                 // 0x134, where the last puff went off
-    S32 fuseSound;                      // 0x140, loop
+    GP(VoiceHandle) fuseSound;          // 0x140, loop
     F32 fuseSoundTime;                  // 0x144, seconds until it stops
     AvatarDustPuff puffs[32];         // 0x148
     S32 puffsActive;                    // 0x4C8
@@ -1413,7 +1413,7 @@ public:
     S32 throwing;                       // 0x190
     S32 hand;                           // 0x194, AvatarWeapons::hand for the throw
     GP(Light) light;                    // 0x198, of the fireball
-    S32 fireSound;                      // 0x19C, loop
+    GP(VoiceHandle) fireSound;          // 0x19C, loop
 
     AvatarRoamGuardian(CAvatar* avatar, AvatarModeRoam* mode); // 0x8017C568
     virtual void Init();                                                    // slot 0, 0x8017C644
@@ -1424,7 +1424,7 @@ public:
     virtual void EndStep(F32 dt);                                           // slot 10, 0x8017CAC8
     virtual void AfterSteps();                                              // slot 11, 0x8017CA84
     virtual void HandleEvent(int id, void* data, CActor* sender);           // slot 21, 0x8017CF48
-    virtual int OnHit(int pos, int dir, int kind, int a, float speed, float damage, U32* flags); // slot 24, 0x8017CFAC
+    virtual int OnHit(const Vec3f* pos, const Vec3f* dir, int kind, int a, float speed, float damage, S32* result); // slot 24, 0x8017CFAC
     virtual int GetSaveSize();                                              // slot 25, 0x8017D508
     virtual int Save(void* data, int save);                                 // slot 26, 0x8017D510
 
@@ -1787,7 +1787,7 @@ public:
     S32 harmfulSurface;                 // 0x296C, the one stood on, -1 for none
     F32 harmfulSurfaceTime;             // 0x2970, until it hurts
     S32 footFireEffects[2];             // 0x2974, ids of attached emitters
-    S32 slideSound;                     // 0x297C, loop
+    GP(VoiceHandle) slideSound;         // 0x297C, loop
     S32 unk_2980;                       // 0x2980, 0 in Init, never read
     EventFunctor<AvatarModeRoam> onTrackFeet; // 0x2984
     EventFunctor<AvatarModeRoam> onGetProneOrientation; // 0x2994
@@ -1812,7 +1812,7 @@ public:
     virtual void End();                                                     // slot 8, 0x8013182C
     virtual AvatarState* Continue();                                        // slot 9, 0x8013197C
     virtual void Update(F32 dt);                                            // slot 10, 0x80136664
-    virtual void Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, int b); // slot 11, 0x80138210
+    virtual void Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, S32* result); // slot 11, 0x80138210
     virtual int GetSaveSize();                                              // slot 12, 0x8013CD54
     virtual int Save(void* data, int save);                                 // slot 13, 0x8013CD90
 
@@ -2044,7 +2044,7 @@ public:
     virtual AvatarState* Begin();                                           // slot 7, 0x80151AF4
     virtual void End();                                                     // slot 8, 0x80151DA8
     virtual AvatarState* Continue();                                        // slot 9, 0x80151DF8
-    virtual void Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, int b); // slot 11, 0x80152C38
+    virtual void Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, S32* result); // slot 11, 0x80152C38
     virtual int GetSaveSize();                                              // slot 12, 0x80152A80
     virtual int Save(void* data, int save);                                 // slot 13, 0x80152AD0
     virtual void Touch(void* other);                        // slot 14, 0x80152CD8
@@ -2288,7 +2288,7 @@ public:
     virtual AvatarState* Begin();                                           // slot 7, 0x8014E160
     virtual void End();                                                     // slot 8, 0x8014E774
     virtual AvatarState* Continue();                                        // slot 9, 0x8014E88C
-    virtual void Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, int b); // slot 11, 0x8014F834
+    virtual void Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, S32* result); // slot 11, 0x8014F834
     virtual int GetSaveSize();                                              // slot 12, 0x801506D8
     virtual int Save(void* data, int save);                                 // slot 13, 0x801506F8
 
@@ -2446,7 +2446,7 @@ public:
     virtual AvatarState* Begin();                                           // slot 7, 0x80129FD4
     virtual void End();                                                     // slot 8, 0x8012A03C
     virtual AvatarState* Continue();                                        // slot 9, 0x8012A0B8
-    virtual void Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, int b); // slot 11, 0x8012A468
+    virtual void Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, S32* result); // slot 11, 0x8012A468
     virtual int GetSaveSize();                                              // slot 12, 0x8012A340
     virtual int Save(void* data, int save);                                 // slot 13, 0x8012A360
 
@@ -2670,7 +2670,7 @@ public:
     virtual AvatarState* Begin();                                           // slot 7, 0x80166C34
     virtual void End();                                                     // slot 8, 0x80166C84
     virtual AvatarState* Continue();                                        // slot 9, 0x80166CBC
-    virtual void Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, int b); // slot 11, 0x80166E84
+    virtual void Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, S32* result); // slot 11, 0x80166E84
     virtual int GetSaveSize();                                              // slot 12, 0x80166D38
     virtual int Save(void* data, int save);                                 // slot 13, 0x80166D40
     virtual void ThinkStep();                                     // slot 14, 0x80182A0C
@@ -2885,7 +2885,7 @@ public:
     S32 justBegan;                      // 0x96C
     S32 isJujuJunior;                   // 0x970, the model has the board of Juju Junior
     S32 controlled;                     // 0x974, by the player
-    S32 sounds[8];                      // 0x978, loops
+    GP(VoiceHandle) sounds[8];          // 0x978, loops
     U32 slopeFlags;                     // 0x998, 1 slopes along the board, 2 across it
     F32 steer;                          // 0x99C
     F32 yawRate;                        // 0x9A0

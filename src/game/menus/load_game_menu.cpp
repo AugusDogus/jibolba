@@ -164,13 +164,13 @@ void LoadGameMenu::CheckCard() {
             } else {
                 PickGameMenu__Setup(&games, 0, 1);
                 games.SetTitle("New Game");
-                games.games.SetCallback(MemoryCardMenu__OnResult, (int)(ArgBits)this);
+                games.games.SetCallback(MemoryCardMenu__OnResult, this);
                 DescribeGame();
             }
         } else {
             PickGameMenu__Setup(&games, 0, 1);
             games.SetTitle("Load Game");
-            games.games.SetCallback(MemoryCardMenu__OnResult, (int)(ArgBits)this);
+            games.games.SetCallback(MemoryCardMenu__OnResult, this);
             DescribeGame();
         }
     }

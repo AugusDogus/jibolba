@@ -95,8 +95,8 @@ CAvatar::~CAvatar()
     JujuGauge__Destroy(playerIndex);
     if (gGame->guise) GuiseIcon__Destroy();
     if (ts->skeleton == gLoadingTak.skeleton) ts->skeleton = 0;
-    Sound__StopHandle(&spiritSound.id);
-    Sound__StopHandle(&spiritRumble.id);
+    Sound__StopHandle(&spiritSound.handle);
+    Sound__StopHandle(&spiritRumble.handle);
     Sound__StopHandle(&scriptSound);
     for (int i = 0; i < cameraOverrides.Count(); i++) {
         AvatarCameraOverride* first = cameraOverrides[0];
@@ -378,7 +378,7 @@ void CAvatar__TakePickup(CAvatar* self, PickupTouch* touch, CActor* sender)
             Is(pickup, PICKUP_FEATHER) || Is(pickup, PICKUP_DREAM_MANA) || Is(pickup, PICKUP_BLUE_FEATHER) ||
             pickup->kind == PICKUP_PURPLE_FEATHER || Is(pickup, PICKUP_MINI_SPAWN_FEATHER) || Is(pickup, PICKUP_MINI_DREAM_MANA) ||
             Is(pickup, PICKUP_SPAWN_FEATHER))
-            CEventDispatcher__Send(&gEvents, EVENT_TO_LEVEL | EVENT_TO_ACTORS | 0x6, (void*)pickup->kind, self, 0);
+            CEventDispatcher__Send(&gEvents, EVENT_TO_LEVEL | EVENT_TO_ACTORS | 0x6, (void*)(IdBits)pickup->kind, self, 0);
     }
     if (Is(pickup, PICKUP_DINKY_GOOD)) {
         *taken = 1;
@@ -754,8 +754,8 @@ void CAvatar::HandleEvent(int id, void* data, CActor* sender)
     case EVENT_GAIN_HEALTH: {
         CAvatar__SetHealth(this, maxHealth);
         AvatarInventory__AddJuju(inventory, 0, -10.0f);
-        char* effect = (char*)ParticleEmitter__Create("GainHealth", &pos, &vel, 0, 0, 0, 0, 0, -1);
-        if (effect) Emitter__SetLife((U32)(IdBits)effect, 2.0f);
+        unsigned effect = ParticleEmitter__Create("GainHealth", &pos, &vel, 0, 0, 0, 0, 0, -1);
+        if (effect) Emitter__SetLife(effect, 2.0f);
         break;
     }
     case 0x70:

@@ -77,7 +77,7 @@ void AvatarRoamTelescope::Begin()
     restPitch = Pitch(direction);
     yaw = restYaw;
     pitch = restPitch;
-    EffectHandle__SelectTextureSet((int)(ArgBits)gWorld->hud->hudTextures);
+    EffectHandle__SelectTextureSet(gWorld->hud->hudTextures);
 
     static Vec3f overlayCorners[4][4] = {
         { Vec3f(0.0f, 0.0f, 0.0f), Vec3f(0.5f, 0.0f, 0.0f), Vec3f(0.5f, 0.5f, 0.0f), Vec3f(0.0f, 0.5f, 0.0f) },

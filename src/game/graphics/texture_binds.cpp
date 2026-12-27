@@ -540,7 +540,7 @@ void TexBind__CopyFramebuffer()
     TexBind* bind = FindTexBind(table, id);
     GXSetTexCopySrc(0, 0, bind->width, bind->height);
     GXSetTexCopyDst(bind->width, bind->height, GX_TF_RGB565, 0);
-    GXCopyTex((int)(ArgBits)bind->image, 0);
+    GXCopyTex(bind->image, 0);
     GXPixModeSync();
 }
 

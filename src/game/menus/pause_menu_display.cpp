@@ -211,7 +211,7 @@ void PauseMenu::ShowBonusUnlocked() {
     bonusText.anims->treeColor.a.Restart(0);
 }
 
-static inline void MarkMessage(MenuList* box, int id) { box->userData = (void*)id; }
+static inline void MarkMessage(MenuList* box, int id) { box->userData = (void*)(IdBits)id; }
 
 // Tells that the memory card was removed and pauses the game.
 void PauseMenu::ShowAutosaveDisabled() {
@@ -244,5 +244,5 @@ void PauseMenu::ShowAutosaveDisabled() {
     messageBox.SetLayer(0x6000);
     MarkMessage(&messageBox, kAutosaveMessage);
     CWorld__SetPaused(gWorld, 1, 0, 1);
-    messageBox.SetCallback(PauseMenu__ResultCallback, (int)(ArgBits)this);
+    messageBox.SetCallback(PauseMenu__ResultCallback, this);
 }

@@ -122,7 +122,7 @@ int CRope::Setup()
     ZeroVec(vel);
     ZeroVec(angVel);
     int first = 0;                      // a variable: with a literal the code comes out in another order
-    BoneChain__BindNumberedBones(&chain, ts, "Rope", (Mtx44*)first);
+    BoneChain__BindNumberedBones(&chain, ts, "Rope", (Mtx44*)(IdBits)first);
     chain.SetIterationRate(450.0f);
     chain.SetGlobalDamping(1.0f);
     chain.gravity.Set(0.0f, -9.81f, 0.0f);

@@ -115,7 +115,7 @@ struct AvatarInventory {
     S32 unk_1E4;                        // 0x1E4, set to 0, never read
     S32 unk_1E8;                        // 0x1E8, the same
     char unk_1EC[0xC];
-    GP(char) marker;                    // 0x1F8, id of an Emitter, in the right hand while it holds a magic sphere
+    U32 marker;                         // 0x1F8, id of an Emitter, in the right hand while it holds a magic sphere
     Vec3f markerPos;                    // 0x1FC
     S32 levelGuise;                     // 0x208, form for a whole level: it costs no juju
     U32 markerBlink;                    // 0x20C, changes in every frame with the shift button held; never read

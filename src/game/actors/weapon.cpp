@@ -40,7 +40,7 @@ template <int N> struct ColliderBuffer : Colliders {
 WeaponDef::WeaponDef()
 {
     type = -1;
-    modelId = 0;
+    model = 0;
 }
 
 WeaponDef::~WeaponDef() {}
@@ -55,7 +55,7 @@ static inline Vec3f Assign(Vec3f& to, const Vec3f& from)
 void WeaponDef::Init(const WeaponParams* params)
 {
     type = params->type;
-    modelId = params->modelId;
+    model = params->model;
     Assign(offset, params->offset);
     Assign(angles, params->angles);
     Assign(size, params->size);
@@ -94,7 +94,7 @@ Weapon::Weapon(WeaponDef* d)
     model = ts;
     memset(ts, 0, sizeof(ts_Actor));
     ModelRef ref;
-    ref.model = PORT_PTR(Model, def->modelId);
+    ref.model = def->model;
     ref.lods = 0;
     if (ref.model) {
         Instance__Initialize(Ts(this), 0, 3);
@@ -121,7 +121,7 @@ Weapon::Weapon(WeaponDef* d)
 Weapon::~Weapon()
 {
     if (model) {
-        if (def->modelId) {
+        if (def->model) {
             SceneMgr__DetachInstance(model, 0);
             Instance__Release(model);
         }
@@ -286,7 +286,7 @@ extern "C" int Weapon__UpdatePose(Weapon* self, CActor* owner, int part, Mat33* 
     *turned = fixed * *hand;
     Vec3f pos = *place + self->def->offset * *hand;
     self->model->mtx.SetPos(pos);
-    if (self->def->modelId) self->model->UpdateBounds();
+    if (self->def->model) self->model->UpdateBounds();
 
     if (self->chains) {
         if (self->emitter) self->chainVelocity = LinkVelocity(self->chains->first, 6);
@@ -322,8 +322,8 @@ extern "C" int Weapon__UpdatePose(Weapon* self, CActor* owner, int part, Mat33* 
 // Plays an animation on the weapon. allBones: also those that the animation does not name.
 extern "C" void Weapon__StartAnimation(Weapon* self, void* animation, int flags, int allBones)
 {
-    if (flags & kWeaponAnimSecondPlayer) Instance__StartAnimation((int)(ArgBits)self, Ts(self), (Animation*)animation, flags, allBones, 0, 1);
-    else Instance__StartAnimation((int)(ArgBits)self, Ts(self), (Animation*)animation, flags, allBones, 0, 0);
+    if (flags & kWeaponAnimSecondPlayer) Instance__StartAnimation((ArgValue)self, Ts(self), (Animation*)animation, flags, allBones, 0, 1);
+    else Instance__StartAnimation((ArgValue)self, Ts(self), (Animation*)animation, flags, allBones, 0, 0);
 }
 
 // Place of a WeaponPart of the owner in the world. boneOut may be 0.
@@ -504,9 +504,9 @@ extern "C" int WeaponRegistry__Load(WeaponRegistry* self, WeaponRecord* records,
                     ModelRef* ref;
                     if (r->inReplaceDir) ref = Model__LoadFromDirectory("Replace\\", r->model, 0, 0);
                     else ref = Model__LoadFromDirectory("Weapons\\", r->model, 0, 0);
-                    r->params.modelId = PORT_CELL_OF(ref->model);
+                    r->params.model = ref->model;
                 } else {
-                    r->params.modelId = (int)(ArgBits)r->model;
+                    r->params.model = (Model*)r->model;
                 }
                 WeaponDef* def = 0;
                 switch (r->kind) {

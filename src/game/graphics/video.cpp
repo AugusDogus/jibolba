@@ -129,7 +129,7 @@ extern "C" int gfxInitVideo()
     GXSetDispCopySrc(0, 0, mode->fbWidth, mode->efbHeight);
     GXSetDispCopyDst(mode->fbWidth, mode->xfbHeight);
     GXSetDispCopyYScale((float)mode->xfbHeight / (float)mode->efbHeight);
-    GXSetCopyFilter(mode->antialias, (unsigned)(ArgBits)mode->samplePattern, 1, mode->vfilter);
+    GXSetCopyFilter(mode->antialias, mode->samplePattern, 1, mode->vfilter);
     GXSetCopyClamp(GX_CLAMP_TOP_BOTTOM);
     GXSetColorUpdate(1);
     GXSetZMode(1, GX_LEQUAL, 1);
@@ -234,7 +234,7 @@ static inline void CopyToFrameBuffer(_GXRenderModeObj* mode, int buffer)
     GXSetDispCopySrc(0, 0, mode->fbWidth, mode->efbHeight);
     GXSetDispCopyDst(mode->fbWidth, mode->xfbHeight);
     GXSetDispCopyYScale((float)mode->xfbHeight / (float)mode->efbHeight);
-    GXSetCopyFilter(mode->antialias, (unsigned)(ArgBits)mode->samplePattern, 1, mode->vfilter);
+    GXSetCopyFilter(mode->antialias, mode->samplePattern, 1, mode->vfilter);
     // Written out because gFrameBuffers[buffer] is folded to gFrameBuffers[0].
     int offset = buffer * sizeof(char*);
     char* buffers = (char*)gFrameBuffers;

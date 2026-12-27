@@ -132,8 +132,8 @@ extern "C" int Model__CreateSkeleton(Model* model, BoneDef* bones)
     Skeleton* skeleton = (Skeleton*)MemAlloc(sizeof(Skeleton), 8);
     skeleton->boneCount = count;
     skeleton->defs = bones;
-    skeleton->bones = (Bone*)none;
-    skeleton->groups = (BoneGroup*)none;
+    skeleton->bones = (Bone*)(IdBits)none;
+    skeleton->groups = (BoneGroup*)(IdBits)none;
     skeleton->mirror = (BoneMirrorTable*)Database__FindObjectInLoadedFiles(kChunkMirrorTable, "1000", 0);
     skeleton->mirrorGroups = (U32*)Database__FindObjectInLoadedFiles(kChunkMirrorGroups, "1000", 0);
     skeleton->dirty = none;
@@ -197,9 +197,9 @@ extern "C" void Model__Fixup(Model* model, DatabaseTable* materials, DatabaseTab
             for (int i = 0; i < batch->material->count; i++, stage++) {
                 S16& texture = (S16&)stage->texture;
                 if (TexBind__TestFlags((U16)texture, 4))
-                    Database__RegisterRecord(model, kObjectModel, (char*)texture, 0, 0, 0, 0);
+                    Database__RegisterRecord(model, kObjectModel, (char*)(IdBits)texture, 0, 0, 0, 0);
                 if (TexBind__TestFlags((U16)texture, 0x10))
-                    Database__RegisterRecord(model, kObjectModel, (char*)texture, 1, 0, 0, 0);
+                    Database__RegisterRecord(model, kObjectModel, (char*)(IdBits)texture, 1, 0, 0, 0);
             }
         }
     } else {

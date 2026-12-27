@@ -275,7 +275,7 @@ struct MenuList : MenuPanel {
     virtual void SelectNext();                          // slot 139, 0x802CEEB8
     virtual void SelectPrev();                          // slot 140, 0x802CEF4C
     virtual void SelectLast();                          // slot 141, 0x802CF02C
-    virtual void SetCallback(void (*f)(int id, void* arg), int arg);    // slot 142, 0x802CF0D8, arg is passed on to f
+    virtual void SetCallback(void (*f)(int id, void* arg), void* arg);    // slot 142, 0x802CF0D8, arg is passed on to f
     virtual void SelectItem(int id);                    // slot 143, 0x802CF0E8
     virtual int GetSelectedId();                        // slot 144, 0x802CF198, 0: none
     virtual void SetUnusedValue(int v);                 // slot 145, 0x802CF1B4, sets unusedValue

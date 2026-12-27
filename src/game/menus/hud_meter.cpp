@@ -27,9 +27,9 @@ HudMeter::HudMeter()
 
 HudMeter::~HudMeter()
 {
-    EffectHandle__Release((int)(IdBits)fill);
-    EffectHandle__Release((int)(IdBits)frame);
-    EffectHandle__Release((int)(IdBits)marker);
+    EffectHandle__Release(fill);
+    EffectHandle__Release(frame);
+    EffectHandle__Release(marker);
     fill = 0;
     frame = 0;
     marker = 0;

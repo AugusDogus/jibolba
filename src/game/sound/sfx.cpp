@@ -107,12 +107,12 @@ int Sound__BuildEnvSoundGrids()
 
 // In all the calls that start a sound, `handle` may be 0: then the sound cannot be changed or stopped later.
 // The pitch is in semitones. They return 0 if there is no such sound.
-void Sfx__Play2DDefault(const char* name, S32* handle)
+void Sfx__Play2DDefault(const char* name, VoiceHandle** handle)
 {
     Sfx__Play2D(name, 1.0f, handle, 0.0f);
 }
 
-int Sfx__Play2D(const char* name, float volume, S32* handle, float pitch)
+int Sfx__Play2D(const char* name, float volume, VoiceHandle** handle, float pitch)
 {
     Sound__ClearHandle(handle);
     if (gSfx2DPlayer && name && name[0]) {
@@ -129,12 +129,12 @@ int Sfx__Play2D(const char* name, float volume, S32* handle, float pitch)
 }
 
 // Plays a sound that follows *pos and *vel, which must live as long as it does.
-int Sound__Play3D(const char* name, const Vec3f* pos, const Vec3f* vel, S32* handle)
+int Sound__Play3D(const char* name, const Vec3f* pos, const Vec3f* vel, VoiceHandle** handle)
 {
     return Sound__Play3DWithVolumePitch(name, pos, vel, handle, 1.0f, 0.0f);
 }
 
-int Sound__Play3DWithVolumePitch(const char* name, const Vec3f* pos, const Vec3f* vel, S32* handle, float volume, float pitch)
+int Sound__Play3DWithVolumePitch(const char* name, const Vec3f* pos, const Vec3f* vel, VoiceHandle** handle, float volume, float pitch)
 {
     Sound__ClearHandle(handle);
     if (gSfx3DPlayer && name && name[0]) {
@@ -153,24 +153,24 @@ int Sound__Play3DWithVolumePitch(const char* name, const Vec3f* pos, const Vec3f
 }
 
 // Plays a sound that follows an actor.
-int Sfx__Play3DDefault(const char* name, CActor* actor, S32* handle)
+int Sfx__Play3DDefault(const char* name, CActor* actor, VoiceHandle** handle)
 {
     return Sound__Play3D(name, &actor->pos, &actor->vel, handle);
 }
 
-int Sfx__Play3D(const char* name, CActor* actor, float volume, float pitch, S32* handle)
+int Sfx__Play3D(const char* name, CActor* actor, float volume, float pitch, VoiceHandle** handle)
 {
     return Sound__Play3DWithVolumePitch(name, &actor->pos, &actor->vel, handle, volume, pitch);
 }
 
 // Plays a sound at a fixed place.
-int Sfx__Play3DAtPos(const char* name, const Vec3f* pos, S32* handle)
+int Sfx__Play3DAtPos(const char* name, const Vec3f* pos, VoiceHandle** handle)
 {
     return Sound__Play3DAtPosWithVolumePitch(name, pos, 1.0f, 0.0f, handle);
 }
 
 // The position is copied: the sound does not follow *pos.
-int Sound__Play3DAtPosWithVolumePitch(const char* name, const Vec3f* pos, float volume, float pitch, S32* handle)
+int Sound__Play3DAtPosWithVolumePitch(const char* name, const Vec3f* pos, float volume, float pitch, VoiceHandle** handle)
 {
     Sound__ClearHandle(handle);
     if (gSfx3DPlayer && name && name[0]) {
@@ -188,65 +188,65 @@ int Sound__Play3DAtPosWithVolumePitch(const char* name, const Vec3f* pos, float 
 }
 
 // Whether the handle still has a voice.
-int Sound__IsHandlePlaying(S32 handle)
+int Sound__IsHandlePlaying(VoiceHandle* handle)
 {
     SfxPlayer* player = Sound__GetHandlePlayer(handle);
     if (!player) return 0;
-    return SfxPlayer__HasVoice(player, PORT_PTR(VoiceHandle, handle));
+    return SfxPlayer__HasVoice(player, handle);
 }
 
 // Sets the volume of a sound, 0 to 1. Returns 0 if the sound has ended.
-int Sound__SetHandleVolume(S32 handle, float volume)
+int Sound__SetHandleVolume(VoiceHandle* handle, float volume)
 {
     SfxPlayer* player = Sound__GetHandlePlayer(handle);
     if (!player) return 0;
-    SfxPlayer__SetVoiceVolume(player, PORT_PTR(VoiceHandle, handle), volume);
+    SfxPlayer__SetVoiceVolume(player, handle, volume);
     return 1;
 }
 
 // Sets the pitch of a sound, in semitones. Returns 0 if the sound has ended.
-int Sound__SetHandlePitch(S32 handle, float pitch)
+int Sound__SetHandlePitch(VoiceHandle* handle, float pitch)
 {
     SfxPlayer* player = Sound__GetHandlePlayer(handle);
     if (!player) return 0;
-    SfxPlayer__SetVoicePitch(player, PORT_PTR(VoiceHandle, handle), pitch);
+    SfxPlayer__SetVoicePitch(player, handle, pitch);
     return 1;
 }
 
 // Sets how much of a sound goes to the reverb and how much directly to the output, each 0 to 1. Returns 0 if the sound has ended.
-int Sound__SetHandleEffectSend(S32 handle, float reverb, float dry)
+int Sound__SetHandleEffectSend(VoiceHandle* handle, float reverb, float dry)
 {
     SfxPlayer* player = Sound__GetHandlePlayer(handle);
     if (!player) return 0;
-    SfxPlayer__SetVoiceEffectSend(player, PORT_PTR(VoiceHandle, handle), reverb, dry);
+    SfxPlayer__SetVoiceEffectSend(player, handle, reverb, dry);
     return 1;
 }
 
 // Stops the sound and releases the handle.
-void Sound__StopHandle(S32* handle)
+void Sound__StopHandle(VoiceHandle** handle)
 {
     if (*handle) {
         SfxPlayer* player = Sound__GetHandlePlayer(*handle);
-        if (player) STOP_HANDLE(player, *handle);
-        else delete PORT_PTR(VoiceHandle, *handle);
+        if (player) SfxPlayer__StopVoice(player, handle);
+        else delete *handle;
         *handle = 0;
     }
 }
 
 // Releases the handle; the sound plays on.
-void Sound__ReleaseHandle(S32* handle)
+void Sound__ReleaseHandle(VoiceHandle** handle)
 {
-    delete PORT_PTR(VoiceHandle, *handle);
+    delete *handle;
     *handle = 0;
 }
 
 SfxEnvPlayer* Sound__GetEnvPlayer() { return gSfxEnvPlayer; }
 
 // The player that the sound of the handle belongs to, 0 if the sound has ended.
-SfxPlayer* Sound__GetHandlePlayer(S32 handle)
+SfxPlayer* Sound__GetHandlePlayer(VoiceHandle* handle)
 {
     if (!handle) return 0;
-    Voice* voice = VoiceHandle__GetVoice(PORT_PTR(VoiceHandle, handle));
+    Voice* voice = VoiceHandle__GetVoice(handle);
     if (!voice) return 0;
     return Voice__GetPlayer(voice);
 }
@@ -255,15 +255,15 @@ const char* Sfx__Get2DGroupName() { return "Sfx2DGroup"; }
 const char* Sfx__Get3DGroupName() { return "Sfx3DGroup"; }
 const char* Sfx__GetEnvGroupName() { return "SfxEnvGroup"; }
 
-void Sound__ClearHandle(S32* handle)
+void Sound__ClearHandle(VoiceHandle** handle)
 {
     if (handle) *handle = 0;
 }
 
 // Gives the handle to the caller, or releases it if the caller does not want it.
-void Sound__StoreHandle(S32* to, VoiceHandle* handle)
+void Sound__StoreHandle(VoiceHandle** to, VoiceHandle* handle)
 {
-    if (to) *to = (S32)(ArgBits)handle;
+    if (to) *to = handle;
     else delete handle;
 }
 }

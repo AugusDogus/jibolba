@@ -114,11 +114,16 @@ struct AvatarValueTable {
     void Get(int i, void* out) { all[i]->Get(out); }
 };
 
-// Id of an Emitter or handle of a sound, 0 for none.
+// Id of an Emitter, 0 for none.
 struct AvatarEffectId {
     S32 id;
 
     AvatarEffectId() { id = 0; }
+};
+struct AvatarEffectSound {
+    GP(VoiceHandle) handle;          // 0 for none
+
+    AvatarEffectSound() { handle = 0; }
 };
 
 // Third base of CAvatar: what a water pool asks of something that makes wakes.
@@ -236,7 +241,7 @@ public:
     S32 playerIndex;                    // 0x60FC
     S32 unk_6100;
     S32 powerEffect;                    // 0x6104, id of an Emitter, while a power can be used
-    S32 powerSound;                     // 0x6108, loop
+    GP(VoiceHandle) powerSound;         // 0x6108, loop
     F32 powerSoundVolume;               // 0x610C
     S32 squirrelCounts[15];             // 0x6110, these two are only cleared
     S32 chickenCounts[15];              // 0x614C
@@ -268,7 +273,7 @@ public:
     Vec3f unk_6354;
     GP(TireTrack) snowTrack;            // 0x6360
     GP(CActor) held;                    // 0x6364, for example a sheep
-    S32 scriptSound;                    // 0x6368, TempAvatarPlaySfx
+    GP(VoiceHandle) scriptSound;        // 0x6368, TempAvatarPlaySfx
     S32 timesAppeared;                  // 0x636C
     F32 stunTime;                       // 0x6370, seconds left
     S32 heldWeapon;                     // 0x6374, AvatarHeldWeapon
@@ -300,8 +305,8 @@ public:
     F32 startYaw;                       // 0x6520
     S32 powerLevel;                     // 0x6524, 0 to 8, raised by event 0x146
     AvatarEffectId spiritEmitter;       // 0x6528, effects of a spirit attack
-    AvatarEffectId spiritSound;         // 0x652C, loops
-    AvatarEffectId spiritRumble;        // 0x6530
+    AvatarEffectSound spiritSound;      // 0x652C, loops
+    AvatarEffectSound spiritRumble;     // 0x6530
     F32 headScale;                      // 0x6534, spring
     F32 headScaleRest;                  // 0x6538
     F32 headScaleSpeed;                 // 0x653C
@@ -342,7 +347,7 @@ public:
     virtual int HitByWeapon(CActor* by, Weapon* weapon, Vec3f* point, Vec3f* normal, F32 damage, F32 force, char* vel,
         S32* result, int surface);                          // slot 35, 0x80114A08: hit by a weapon, blocked or passed to Damage
     virtual void SetUseVolumes(int use);                                  // slot 37, 0x80182CE0
-    virtual void OnParentRemoved(int arg);                                  // slot 43, 0x80114C48
+    virtual void OnParentRemoved(CProtagonist* parent);                     // slot 43, 0x80114C48
     virtual int Damage(CActor* by, int kind, Vec3f* point, Vec3f* normal, F32 damage, F32 force, char* vel, S32* result,
         int surface);                                       // slot 45, 0x801148DC: arguments of slot 35
     virtual void* GetCollisionShape();                                 // 0x80113EA4

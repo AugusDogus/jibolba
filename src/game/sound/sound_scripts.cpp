@@ -77,9 +77,9 @@ void Sound__Play2DSfxLoop(ts_Actor* ts, int thread) {
     int owned;
     char* name = ts_PopString(ts, thread, &owned);
     float volume = ts_PopFloat(ts, thread);
-    S32 handle = 0;
+    VoiceHandle* handle = 0;
     Sfx__Play2D(name, volume, &handle, 0.0f);
-    ts_PushInt(ts, thread, handle);
+    ts_PushInt(ts, thread, (int)(ScriptBits)handle);
     if (owned && name) delete[] name;
 }
 
@@ -97,14 +97,14 @@ void Sound__Play3DSfxExclusive(ts_Actor* ts, int thread) {
     int owned;
     char* name = ts_PopString(ts, thread, &owned);
     float volume = ts_PopFloat(ts, thread);
-    int current = ts_PopInt(ts, thread);
+    VoiceHandle* current = (VoiceHandle*)ts_PopInt(ts, thread);
     int playing = Sound__IsHandlePlaying(current);
     if (playing) {
-        ts_PushInt(ts, thread, current);
+        ts_PushInt(ts, thread, (int)(ScriptBits)current);
     } else {
-        S32 handle = playing;
+        VoiceHandle* handle = (VoiceHandle*)(IdBits)playing;
         Sfx__Play3D(name, self, volume, 0.0f, &handle);
-        ts_PushInt(ts, thread, handle);
+        ts_PushInt(ts, thread, (int)(ScriptBits)handle);
     }
     if (owned && name) delete[] name;
 }
@@ -115,9 +115,9 @@ void Sound__Play3DSfxLoop(ts_Actor* ts, int thread) {
     int owned;
     char* name = ts_PopString(ts, thread, &owned);
     float volume = ts_PopFloat(ts, thread);
-    S32 handle = 0;
+    VoiceHandle* handle = 0;
     Sfx__Play3D(name, self, volume, 0.0f, &handle);
-    ts_PushInt(ts, thread, handle);
+    ts_PushInt(ts, thread, (int)(ScriptBits)handle);
     if (owned && name) delete[] name;
 }
 
@@ -155,24 +155,24 @@ void Sound__IsVoiceOverPlaying(ts_Actor* ts, int thread) {
 }
 
 void Sound__Kill2DSfxLoop(ts_Actor* ts, int thread) {
-    S32 handle = ts_PopInt(ts, thread);
+    VoiceHandle* handle = (VoiceHandle*)ts_PopInt(ts, thread);
     if (handle) Sound__StopHandle(&handle);
 }
 
 void Sound__Kill3DSfxLoop(ts_Actor* ts, int thread) {
-    S32 handle = ts_PopInt(ts, thread);
+    VoiceHandle* handle = (VoiceHandle*)ts_PopInt(ts, thread);
     if (handle) Sound__StopHandle(&handle);
 }
 
 void Sound__ChangePitch(ts_Actor* ts, int thread) {
     float pitch = ts_PopFloat(ts, thread);
-    int handle = ts_PopInt(ts, thread);
+    VoiceHandle* handle = (VoiceHandle*)ts_PopInt(ts, thread);
     if (handle) Sound__SetHandlePitch(handle, pitch);
 }
 
 void Sound__ChangeVolume(ts_Actor* ts, int thread) {
     float volume = ts_PopFloat(ts, thread);
-    int handle = ts_PopInt(ts, thread);
+    VoiceHandle* handle = (VoiceHandle*)ts_PopInt(ts, thread);
     if (handle) Sound__SetHandleVolume(handle, volume);
 }
 

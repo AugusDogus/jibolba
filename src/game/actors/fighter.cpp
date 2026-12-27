@@ -166,7 +166,7 @@ void CFighter::PreUpdate()
                 S32 result;
                 result = 0;
                 ((CProtagonist*)(CActor*)hit.actor)->HitByWeapon(this, weapon, &hit.pos, &hit.normal, weapon->GetDamage(),
-                    weapon->GetForce(), (char*)&hit.actor->vel, &result, (int)(ArgBits)hit.contact);
+                    weapon->GetForce(), (char*)&hit.actor->vel, &result, (int)(AddrBits)hit.contact);
                 if (disableOnHit) CFighter__EnableWeapon(this, 0);
                 if (weapon->def->GetKind() == kWeaponMelee) MeleeWeapon__PlayHitEffects((MeleeWeapon*)weapon, &hit.pos);
             } while (0);

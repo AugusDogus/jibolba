@@ -39,7 +39,7 @@ public:
     F32 startHeading;               // 0x8A0
     S32 unk_8A4;
     S32 unk_8A8;
-    S32 turnSound;                  // 0x8AC, handle
+    GP(VoiceHandle) turnSound;      // 0x8AC, handle
     S32 firing;                     // 0x8B0
     S32 shotWeapon;                 // 0x8B4, weapon type of the shot, -1: none yet
     F32 cooldown;                   // 0x8B8

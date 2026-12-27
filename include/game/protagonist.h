@@ -81,7 +81,7 @@ public:
     virtual Vec3f* GetVelocity() { return &vel; }                                       // slot 41, velocity
     virtual void UpdateReach(F32 dt);                                   // slot 42, sets reach for the time dt
     // What it stands on goes away. parent is the CProtagonist* that the removed actor stood on itself, or 0.
-    virtual void OnParentRemoved(int parent) {}                               // slot 43
+    virtual void OnParentRemoved(CProtagonist* parent) {}                     // slot 43
     virtual void OnParentMoved() {}                                         // slot 44, what it stands on, directly or not, has moved
 
     ObbShape* Shape() { return &box; }

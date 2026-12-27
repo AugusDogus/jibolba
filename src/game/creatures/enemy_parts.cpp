@@ -117,7 +117,7 @@ void CEnemy__ShowEffects(CEnemy* self)
 
 // Attaches an effect to the middle of a bone. A macro, because an inline function would keep the numbers in registers.
 #define ATTACH_TO_BONE(effect, bone) \
-    (void*)Attacher__AttachEmitterToBone(effect, self, (Bone*)CActor__GetBoneById(self, CActor__GetBoneIdByName(self, bone)), 0.0f, 0.5f)
+    Attacher__AttachEmitterToBone(effect, self, (Bone*)CActor__GetBoneById(self, CActor__GetBoneIdByName(self, bone)), 0.0f, 0.5f)
 
 extern "C" {
 // Attaches the glow of the joints to arms and legs of a grunt or a shaman. The color is only for the grunt: 1 green, 2 blue,
@@ -160,8 +160,8 @@ void CEnemy__UpdateEyeGlow(CEnemy* self)
     float distSq = LenSq(((Scene*)SceneMgr__FindSceneByType(kSceneScreen))->pos - self->Pos());
     if ((self->ts->flags & kInstanceHidden) || self->ts->info->drawnFrame != gSceneMgr.frame || distSq > 100.0f) {
         if (self->eyeGlowShown) {
-            Particle__SetOwnedColor((U32)(IdBits)self->eyeGlow[0], gEyeGlowOff);
-            Particle__SetOwnedColor((U32)(IdBits)self->eyeGlow[1], gEyeGlowOff);
+            Particle__SetOwnedColor(self->eyeGlow[0], gEyeGlowOff);
+            Particle__SetOwnedColor(self->eyeGlow[1], gEyeGlowOff);
             self->eyeGlowShown = 0;
         }
         return;
@@ -173,8 +173,8 @@ void CEnemy__UpdateEyeGlow(CEnemy* self)
     head.Mul(*(const Mtx44*)CActor__GetBoneById(self, gGruntBrowBone), self->ts->mtx);
     Vec3f dir(head.Fwd());
     if (Dot(dir, ((Scene*)SceneMgr__FindSceneByType(kSceneScreen))->cameraToWorld.Fwd()) <= 0.0f) {
-        Particle__SetOwnedColor((U32)(IdBits)self->eyeGlow[0], gEyeGlowOff);
-        Particle__SetOwnedColor((U32)(IdBits)self->eyeGlow[1], gEyeGlowOff);
+        Particle__SetOwnedColor(self->eyeGlow[0], gEyeGlowOff);
+        Particle__SetOwnedColor(self->eyeGlow[1], gEyeGlowOff);
         return;
     }
     dir.Normalize();
@@ -183,10 +183,10 @@ void CEnemy__UpdateEyeGlow(CEnemy* self)
     if (dist > 5.0f) alpha *= (dist - 5.0f) * 0.2f * -0.8f + 1.0f;
     for (int i = 0; i < 2; i++) {
         static Vec3f eyes[2] = { Vec3f(0.06f, 0.89f, 0.18f), Vec3f(-0.06f, 0.89f, 0.18f) };
-        Particle__SetOwnedWorldPosition((U32)(IdBits)self->eyeGlow[i], &(const Vec3f&)head.TransformOnce(eyes[i]));
-        Particle__SetOwnedDirection((U32)(IdBits)self->eyeGlow[i], &dir);
+        Particle__SetOwnedWorldPosition(self->eyeGlow[i], &(const Vec3f&)head.TransformOnce(eyes[i]));
+        Particle__SetOwnedDirection(self->eyeGlow[i], &dir);
         gEyeGlowOn.a = (U8)(int)(alpha * __builtin_fabsf(sinf(self->eyeGlowPhase)));
-        Particle__SetOwnedColor((U32)(IdBits)self->eyeGlow[i], gEyeGlowOn);
+        Particle__SetOwnedColor(self->eyeGlow[i], gEyeGlowOn);
     }
     self->eyeGlowShown = 1;
 }
@@ -332,7 +332,7 @@ void CEnemy__ThrowHelper(CEnemy* self)
 {
     if (self->gunkHits <= 0) return;
     self->gunkHits--;
-    Attacher__FreeById((U32)(IdBits)self->trails[self->gunkHits]);
+    Attacher__FreeById(self->trails[self->gunkHits]);
     self->trails[self->gunkHits] = 0;
     CEnemy* helper = self->helpers[self->gunkHits];
     CActor__StartAnimation(helper, 0x1600, 1, 0, 0);

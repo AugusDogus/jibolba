@@ -60,18 +60,18 @@ extern "C" SwooshStreak* SwooshStreak__AllocateEntry()
     SwooshStreak* s = (SwooshStreak*)SList__PopFront(&mgr->free);
     s->index = s - mgr->streaks;
     int none = Register(mgr, s);
-    s->vertices = (WaterVertices*)none;
-    s->model = (ProcModel*)none;
-    s->actor = (CActor*)none;
-    s->from = (Vec3f*)none;
-    s->to = (Vec3f*)none;
-    s->arc = (BallisticPath*)none;
+    s->vertices = (WaterVertices*)(IdBits)none;
+    s->model = (ProcModel*)(IdBits)none;
+    s->actor = (CActor*)(IdBits)none;
+    s->from = (Vec3f*)(IdBits)none;
+    s->to = (Vec3f*)(IdBits)none;
+    s->arc = (BallisticPath*)(IdBits)none;
     AABB__SetEmpty(&s->box);
     return s;
 }
 
 // Frees the swooshes of the particle library with this database handle, or all of them for 0.
-extern "C" void SwooshStreak__FreeLibrary(int handle)
+extern "C" void SwooshStreak__FreeLibrary(DatabaseFile* handle)
 {
     int library = -1;
     if (handle) {
@@ -87,7 +87,7 @@ extern "C" void SwooshStreak__FreeLibrary(int handle)
 }
 
 // Frees the generators of the particle library with this database handle, or all of them for 0.
-extern "C" void SwooshGenerator__FreeLibrary(int handle)
+extern "C" void SwooshGenerator__FreeLibrary(DatabaseFile* handle)
 {
     int library = -1;
     if (handle) {

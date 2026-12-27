@@ -11,9 +11,9 @@ struct DinkMeter {
     S32 flip;                               // 0x18
     F32 shown;                              // 0x1C, moves towards value
     F32 value;                              // 0x20, 0 to 1
-    EffectHandle* fill;                     // 0x24
-    EffectHandle* frame;                    // 0x28
-    EffectHandle* icon;                     // 0x2C
+    S32 fill;                               // 0x24, id of an EffectHandle, like the next two
+    S32 frame;                              // 0x28
+    S32 icon;                               // 0x2C
     TextItem label;                         // 0x30
 };
 SIZE_CHECK(DinkMeter, 0x21C);
@@ -22,7 +22,7 @@ SIZE_CHECK(DinkMeter, 0x21C);
 struct DinkMeters {
     void* textures;                         // 0x000, texture database
     DinkMeter meters[3];                    // 0x004
-    EffectHandle* cells[2][4];              // 0x658, cells below the meters of the players
+    S32 cells[2][4];                        // 0x658, ids of the cells below the meters of the players
     TextItem title;                         // 0x678
     TextItem subtitle;                      // 0x864
     S32 cellCounts[2];                      // 0xA50
@@ -188,7 +188,7 @@ SIZE_CHECK(DinkyGoingWrongWay, 0x18);
 // Screen quad with its place, in units of the screen.
 struct DinkyQuad {
     F32 x, y, width, height;
-    EffectHandle* quad;                     // 0x10
+    S32 quad;                               // 0x10, id of an EffectHandle
 };
 SIZE_CHECK(DinkyQuad, 0x14);
 

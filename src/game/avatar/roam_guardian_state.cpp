@@ -134,8 +134,8 @@ void AvatarRoamGuardian__DropFireball(AvatarRoamGuardian* self)
     self->fireball = -1;
     self->avatar->heldWeapon = AVATAR_HOLDS_NOTHING;
     if (self->fireSound) {
-        if (Sound__IsHandlePlaying(self->fireSound)) Sound__StopHandle((S32*)&self->fireSound);
-        Sound__ReleaseHandle((S32*)&self->fireSound);
+        if (Sound__IsHandlePlaying(self->fireSound)) Sound__StopHandle(&self->fireSound);
+        Sound__ReleaseHandle(&self->fireSound);
         self->fireSound = 0;
     }
     if (self->light) {
@@ -173,7 +173,7 @@ void AvatarRoamGuardian::HandleEvent(int id, void* data, CActor* sender)
 
 // A shot of weapon type `kind` hits the avatar. Returns 1 when that is all there is to do. A fireball that comes at the
 // right moment of a catch is held, B first, then C and D; most other hits make the avatar drop what it holds.
-int AvatarRoamGuardian::OnHit(int pos, int dir, int kind, int a, float speed, float damage, U32* flags)
+int AvatarRoamGuardian::OnHit(const Vec3f* pos, const Vec3f* dir, int kind, int a, float speed, float damage, S32* result)
 {
     switch (kind) {
     case kWeaponShot57:
@@ -188,7 +188,7 @@ int AvatarRoamGuardian::OnHit(int pos, int dir, int kind, int a, float speed, fl
     case kWeaponFireballA:
     case kWeaponFireball5A:
         if (AvatarRoamGuardian__CanCatch(this) == 0) break;
-        *flags = *flags | 1;
+        *result = *result | 1;
         Sfx__Play3DDefault("guardian_catch", avatar, 0);
         if (holding == 0) {
             fireEmitter = ParticleEmitter__Create("FF_FireballB", &firePos, &avatar->vel, 0, 0, 0, 0, 0, -1);

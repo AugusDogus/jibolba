@@ -454,7 +454,7 @@ extern "C" void CTrampoline__GetRebound(CTrampoline* self, F32* height, F32* spe
     float y = Y((Cross(self->angVel, arm) + self->axis * self->impactSpeed) * self->rot + self->vel);
     *speed = y;
     EventHandler& handler = *self;
-    CEventDispatcher__Send(&gEvents, kEventTrampolineSpeed, (void*)(int)y, self, &handler);
+    CEventDispatcher__Send(&gEvents, kEventTrampolineSpeed, (void*)(IdBits)(int)y, self, &handler);
 }
 
 void CTrampoline::DebugDraw(Contact* contact)

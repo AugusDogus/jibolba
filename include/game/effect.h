@@ -92,7 +92,7 @@ struct EffectHandleMgr {
     IntrusiveList free;             // 0x08
     IntrusiveList used;             // 0x18
     GP(TextureSet) textureSet;      // 0x28, current texture set
-    S32 library;                    // 0x2C, database that it is from
+    GP(void) library;               // 0x2C, database that it is from
     U16 nextSerial;                 // 0x30
     GP(Vec3f) vertexPos;            // 0x34, double buffered like the next two
     GP(Vec2f) vertexTexCoord;       // 0x38
@@ -371,7 +371,7 @@ OFFSET_CHECK(PooledTireTrack, next, 0x7C);
 struct TireTrackSet {
     GP(TireTrackMgr) mgr;
     GP(char) name;                  // 0x04, file of the texture
-    S32 library;                    // 0x08
+    GP(DatabaseFile) library;       // 0x08
     Material material;              // 0x0C, with one stage
     GP(TextureSet) textureSet;      // 0x3C
     List<PooledTireTrack> pieces;   // 0x40

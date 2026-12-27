@@ -110,7 +110,7 @@ SIZE_CHECK(ControlSurface, 0x44);
 
 // The bones that one animation channel moves, linked by nextInGroup.
 struct BoneGroup {
-    U32 boundAnimation;             // Animation* whose tracks are bound, bit 0 set when mirrored
+    AddrBits boundAnimation;        // Animation* whose tracks are bound, bit 0 set when mirrored
     GP(Bone) first;
 };
 SIZE_CHECK(BoneGroup, 0x8);

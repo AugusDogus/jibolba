@@ -4,12 +4,11 @@
 #include "game/script.h"
 #include "game/sound.h"
 
-// group is the address of the name of the sound group of the actor.
-CActorSoundEmitter::CActorSoundEmitter(CActor* actor, int group)
+CActorSoundEmitter::CActorSoundEmitter(CActor* actor, const char* group)
 {
     voice = 0;
     owner = actor;
-    player = (ActorSfxPlayer*)Audio__CreateActorSfxPlayer(gSound, actor->ts->actorInfo.name, PORT_PTR(const char, group));
+    player = (ActorSfxPlayer*)Audio__CreateActorSfxPlayer(gSound, actor->ts->actorInfo.name, group);
     Sfx3DPlayer__SetFrame(player, &owner->rot, &owner->pos);
     Sfx3DPlayer__SetFrameVelocity(player, &owner->vel);
 }

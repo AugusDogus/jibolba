@@ -98,7 +98,7 @@ public:
     char patrolPath[0x34];          // 0x8A8, sPatrolPath
     U32 effects[2];                 // 0x8DC, ids of Emitters
     S32 clubTrail;                  // 0x8E4, id of the attached emitter WWMaceHeadTrail
-    S32 loopSounds[2];              // 0x8E8
+    GP(VoiceHandle) loopSounds[2];   // 0x8E8
     GP(CActor) eagle;               // 0x8F0, the spirit eagle that carries it off, or 0
     F32 swingPitch;                 // 0x8F4, swings while it hangs (CEnemy__UpdateSwing)
     F32 swingRoll;                  // 0x8F8
@@ -136,7 +136,7 @@ public:
     F32 aimYaw;                     // 0x984
     F32 aimTurn;                    // 0x988, aimYaw relative to its own yaw
     F32 aimDistSq;                  // 0x98C
-    GP(void) trails[5];             // 0x990, ids of what is attached: emitters, riders, a puffer to its victim
+    U32 trails[5];                  // 0x990, ids of what is attached: emitters, riders, a puffer to its victim
     char unk_9A4[0x78];
     S32 effectsShown;               // 0xA1C
     S32 moveOn;                     // 0xA20, moves with wantedSpeed
@@ -157,7 +157,7 @@ public:
     S32 namedPoint;                 // 0xAC0, index of the one it uses
     S32 keepMoving;                 // 0xAC4, charges or was thrown: its animation does not stop it
     S32 madeBySpawner;              // 0xAC8, CEnemy__SpawnHelper
-    GP(void) eyeGlow[2];            // 0xACC, ids of the particles WoodyEyeGlow
+    U32 eyeGlow[2];                 // 0xACC, ids of the particles WoodyEyeGlow
     S32 hasEyeGlow;                 // 0xAD4, both particles exist
     S32 eyeGlowShown;               // 0xAD8
     F32 eyeGlowPhase;               // 0xADC, of the flicker

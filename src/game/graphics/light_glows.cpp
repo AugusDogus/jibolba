@@ -40,7 +40,7 @@ LightGlowSet::~LightGlowSet()
 extern "C" int LightGlowSet__LoadTextures(LightGlowSet* self, const char* database)
 {
     if (!database) return 0;
-    self->textureSet = (S32)(ArgBits)dblLoad(database, 0, 0);
+    self->textureSet = dblLoad(database, 0, 0);
     if (!self->textureSet) return 0;
     return 1;
 }

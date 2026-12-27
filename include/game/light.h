@@ -420,7 +420,7 @@ OFFSET_CHECK(MovingLightGlow, sprite, 0x3C);
 
 // All glows of a level (name descriptive).
 struct LightGlowSet : LevelObject {
-    S32 textureSet;              // 0x0C
+    GP(DatabaseFile) textureSet; // 0x0C
     void* memory;                // 0x10, freed by the destructor, but never allocated
     LightGlow* glows;            // 0x14
     U32 count;                   // 0x18
@@ -439,7 +439,7 @@ OFFSET_CHECK(LightGlowSet, moving, 0x44);
 // Lens flare of a level (class name as in the recovered function names; `enabled`, `Source` and `blindCone` are
 // the names of the settings).
 struct LensFlare : LevelObject {
-    S32 textureSet;              // 0x0C
+    GP(DatabaseFile) textureSet; // 0x0C
     S32 enabled;                 // 0x10
     Vec3f Source;                // 0x14
     Vec2f margin;                // 0x20, how far off the screen the source may be

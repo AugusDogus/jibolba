@@ -192,7 +192,7 @@ int CAvatar::Damage(CActor* by, int kind, Vec3f* point, Vec3f* normal, F32 damag
     if (!removed) CEventDispatcher__SendTo(&gEvents, EVENT_TO_AVATARS | EVENT_TO_ACTORS | EVENT_HIT_LANDED, 0, this, by);
     CEventDispatcher__Send(&gEvents, EVENT_TO_LEVEL | EVENT_HIT_LANDED, 0, this, 0);
     if (invulnerableTime == 0.0f && mode != AVATAR_MODE_NONE)
-        modes[mode]->Hit(*point, *normal, force, damage, kind, -1, (int)(ArgBits)result);
+        modes[mode]->Hit(*point, *normal, force, damage, kind, -1, result);
     return 1;
 }
 
@@ -217,7 +217,7 @@ int CAvatar::HitByWeapon(CActor* by, Weapon* weapon, Vec3f* point, Vec3f* normal
     return Damage(by, weapon->def->type, point, normal, damage, force, vel, result, surface);
 }
 
-void CAvatar::OnParentRemoved(int arg) { state->ForceOnGround(arg); }
+void CAvatar::OnParentRemoved(CProtagonist* parent) { state->ForceOnGround(parent); }
 
 // The frame of the avatar for others: points, velocity of a point, directions.
 Vec3f CAvatar::WorldToLocalPoint(const Vec3f& point) { return ObbShape::Rows(point - pos, rot); }

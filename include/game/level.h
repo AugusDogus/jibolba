@@ -247,8 +247,8 @@ public:
             BITS3(unsigned high : 20, unsigned running : 1, unsigned low : 11)      // CUTSCENE_RUNNING
         } bits;
     };
-    GP(void) bottomBar;           // 0x50, screen quads of the letterbox
-    GP(void) topBar;              // 0x54
+    S32 bottomBar;                // 0x50, screen quads of the letterbox
+    S32 topBar;                   // 0x54
     S32 fadeKind;                 // 0x58, 0 the standard fade, 1 to white in half a second
     GP(CutsceneCommand) commands; // 0x5C, list
     S32 numCommands;              // 0x60

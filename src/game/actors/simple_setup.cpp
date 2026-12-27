@@ -559,10 +559,10 @@ void CSimple__ReadAIParameters(CSimple* self)
             continue;
         }
         if (strcasecmp(type, "env") == 0) {
-            int actor = (int)(ArgBits)CActorMgr__FindSimpleByName(value);
+            int actor = (int)(ScriptBits)CActorMgr__FindSimpleByName(value);
             ts_SetVarInt(self->ts, TS_THREAD_AI, name, actor);
         } else if (strcasecmp(type, "instance") == 0) {
-            int instance = (int)(ArgBits)LoadContext__FindInstanceByName(&gDataPath, value, 0, 0);
+            int instance = (int)(ScriptBits)LoadContext__FindInstanceByName(&gDataPath, value, 0, 0);
             ts_SetVarInt(self->ts, TS_THREAD_AI, name, instance);
         } else if (strcasecmp(type, "point") == 0) {
             Vec3f* point = (Vec3f*)NamedPoint__FindByName(&gDataPath, value, 0);

@@ -272,7 +272,7 @@ void AvatarModeRope__AfterSteps(AvatarModeRope* self)
     int swing = AvatarModeRope__GetSwingState(self);
     if (swing == self->swingState) return;
     if (!Sound__IsHandlePlaying(self->sound)) {
-        S32* sound = &self->sound;
+        VoiceHandle** sound = &self->sound;
         Sound__StopHandle(sound);
         CAvatar* avatar = self->avatar;
         Sound__Play3D("rope_creaks", &avatar->CActor::pos, &avatar->vel, sound);
@@ -413,7 +413,7 @@ int AvatarModeRope__TryRetrieve(AvatarModeRope* self, CRope* rope)
 static inline void Creak(AvatarModeRope* self)
 {
     if (!Sound__IsHandlePlaying(self->sound)) {
-        S32* sound = &self->sound;
+        VoiceHandle** sound = &self->sound;
         Sound__StopHandle(sound);
         Sound__Play3D("rope_creaks", &self->avatar->CActor::pos, &self->avatar->vel, sound);
     }
@@ -646,7 +646,7 @@ int AvatarModeRope__GetSwingState(AvatarModeRope* self)
 }
 
 // Damage while the avatar hangs on the rope. A deadly hit makes it jump off.
-void AvatarModeRope::Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, int b)
+void AvatarModeRope::Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, S32* result)
 {
     if (avatar->healthState > 2) return;
     switch (kind) {

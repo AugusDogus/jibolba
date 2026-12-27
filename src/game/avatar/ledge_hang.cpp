@@ -42,7 +42,7 @@ void AvatarLedgeState::Init()
     AvatarInputMap* map = &inputs;
     map->stick = &onStick;
     map->handlers[AVATAR_INPUT_A][AVATAR_INPUT_PRESSED] = &onClimbUp;
-    base = (CActor*)none;
+    base = (CActor*)(IdBits)none;
     hanging = none;
     noLedgeHangSurface = CSurfaceTable__FindType(gSurfaces, "NoLedgeHang", -1);
     ledgeHangSurface = CSurfaceTable__FindType(gSurfaces, "LedgeHang", -1);

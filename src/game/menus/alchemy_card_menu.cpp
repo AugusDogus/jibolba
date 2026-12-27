@@ -943,7 +943,7 @@ void AlchemyCardMenu::Mix(int card, int sound)
         CPersistentData__SetInt(&gGame->persistentData, gAlchemyCards[card].rewardFlag, 1);
     } else if (reward == kRewardFlagWithEvent) {
         CPersistentData__SetInt(&gGame->persistentData, gAlchemyCards[card].rewardFlag, 1);
-        CEventDispatcher__Send(&gEvents, 0x10150, (void*)gAlchemyCards[card].rewardId, 0, 0);
+        CEventDispatcher__Send(&gEvents, 0x10150, (void*)(IdBits)gAlchemyCards[card].rewardId, 0, 0);
     }
     if (isOpen) Refresh();
 }

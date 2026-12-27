@@ -426,7 +426,7 @@ void AvatarModeRoam::Appear()
         avatar->stunTime = 1.0f;
         CAvatar__EnableControl(avatar, 0);
         ParticleEffect__Spawn("TakAppear", &avatar->CActor::pos, 0, 0, 0, 0.0f, 1.0f, 0, 1.0f, 1.0f, 0, -1, 0, 0);
-        S32 sound;
+        VoiceHandle* sound;
         if (AvatarModeRoam__GetStateId(this) == AVATAR_ROAM_GUARDIAN) {
             Sfx__Play2D("guardian_respawn", 1.0f, &sound, 0.0f);
             CAvatar__SetHealth(avatar, avatar->maxHealth);
@@ -434,7 +434,7 @@ void AvatarModeRoam::Appear()
             Sfx__Play2D("tak_respawn", 1.0f, &sound, 0.0f);
         }
         Sound__SetHandleEffectSend(sound, 1.0f, 1.0f);
-        if (sound) VoiceHandle__Destroy(PORT_PTR(VoiceHandle, sound), 3);
+        if (sound) VoiceHandle__Destroy(sound, 3);
         PlayRespawnVoiceOver(avatar);
     }
     avatar->timesAppeared++;
@@ -448,7 +448,7 @@ void AvatarModeRoam::UpdateAppear()
         if (avatar->stunTime == 0.0f) {
             int player = avatar->playerIndex;
             avatar->Hide(0);
-            CEventDispatcher__SendToAll(&gEvents, EVENT_TO_LEVEL | EVENT_TO_ACTORS | 0xA2, (void*)player, avatar);
+            CEventDispatcher__SendToAll(&gEvents, EVENT_TO_LEVEL | EVENT_TO_ACTORS | 0xA2, (void*)(IdBits)player, avatar);
             CAvatar__StartAnimation(avatar, AVATAR_ANIM_RESPAWNED, 1, 1, 0, 1);
             avatar->invulnerableTime = 3.0f;
         }

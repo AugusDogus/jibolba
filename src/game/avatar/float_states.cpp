@@ -81,7 +81,7 @@ void AvatarModeFloat__PlayEvent(AvatarModeFloat* mode, const char* name, int ani
     if ((int)(damage * 100.0f) > 0) {
         float change = -damage;
         CAvatar__AdjustHealth(mode->avatar, change);
-        CEventDispatcher__SendToAll(&gEvents, EVENT_TO_ACTORS | 0xDB, (void*)(int)(change * 100.0f), mode->avatar);
+        CEventDispatcher__SendToAll(&gEvents, EVENT_TO_ACTORS | 0xDB, (void*)(IdBits)(int)(change * 100.0f), mode->avatar);
     }
     if (name) {
         float volume = 1.0f;

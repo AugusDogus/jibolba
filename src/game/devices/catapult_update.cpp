@@ -53,7 +53,7 @@ static inline U8 State(const Wheel& wheel) { return wheel.state; }
 static inline int Surface(const Wheel& wheel) { return wheel.material; }
 static inline CActor* Ground(const Wheel& wheel) { return (CActor*)(CStageEntity*)wheel.hitActor; }
 static inline const Mat33& MountRotation(const Wheel& wheel) { return wheel.mountRot; }
-static inline void* GroundEmitter(const Wheel& wheel) { return (void*)wheel.groundEmitter; }
+static inline U32 GroundEmitter(const Wheel& wheel) { return wheel.groundEmitter; }
 static inline int IsAnimating(const CCatapult* self) { return self->ts->scriptFlags & kScriptPlaying; }
 static inline void LoadWeapon(CCatapult* self, int type)
 {
@@ -297,9 +297,9 @@ void CCatapult::EndStep(F32 dt)
             if (Wheel__ProbeGround(&axles[i].side[j].wheel)) {
                 CCatapult__AddGroundWheel(this, Ground(axles[i].side[j].wheel));
                 normals += axles[i].side[j].wheel.HitNormal();
-                if (GroundEmitter(axles[i].side[j].wheel)) Emitter__Activate((U32)(IdBits)GroundEmitter(axles[i].side[j].wheel));
+                if (GroundEmitter(axles[i].side[j].wheel)) Emitter__Activate(GroundEmitter(axles[i].side[j].wheel));
             } else {
-                if (GroundEmitter(axles[i].side[j].wheel)) Emitter__Deactivate((U32)(IdBits)GroundEmitter(axles[i].side[j].wheel));
+                if (GroundEmitter(axles[i].side[j].wheel)) Emitter__Deactivate(GroundEmitter(axles[i].side[j].wheel));
             }
         }
     }
@@ -520,7 +520,7 @@ int CCatapult__WindUp(CCatapult* self)
                 self->tensionPitch = 0.0f;
             } else {
                 self->tensionPitch = 8.0f - self->tension * 8.0f;
-                SfxPlayer__SetVoicePitch((SfxPlayer*)self->soundPlayer, PORT_PTR(VoiceHandle, self->tensionSound), self->tensionPitch);
+                SfxPlayer__SetVoicePitch((SfxPlayer*)self->soundPlayer, self->tensionSound, self->tensionPitch);
             }
         }
     }
@@ -671,7 +671,7 @@ void CCatapult__UpdateSurfaces(CCatapult* self)
     if (sum == -4) current = -1;
     if (current != self->rollSurface) {
         if (self->rollSound) {
-            STOP_HANDLE((SfxPlayer*)self->soundPlayer, self->rollSound);
+            SfxPlayer__StopVoice((SfxPlayer*)self->soundPlayer, &self->rollSound);
             self->rollSound = 0;
         }
         if (current == self->woodSurface || current == self->stoneSurface || current == self->bounceSurface || current == 0)
@@ -685,8 +685,8 @@ void CCatapult__UpdateSurfaces(CCatapult* self)
     float pitch = Clamp(self->driveSpeed * 3.0f - 24.0f, -24.0f, 24.0f);
     if (current == -1) volume = 0.0f;
     if (self->soundPlayer && self->rollSound) {
-        SfxPlayer__SetVoiceVolume((SfxPlayer*)self->soundPlayer, PORT_PTR(VoiceHandle, self->rollSound), volume);
-        SfxPlayer__SetVoicePitch((SfxPlayer*)self->soundPlayer, PORT_PTR(VoiceHandle, self->rollSound), pitch);
+        SfxPlayer__SetVoiceVolume((SfxPlayer*)self->soundPlayer, self->rollSound, volume);
+        SfxPlayer__SetVoicePitch((SfxPlayer*)self->soundPlayer, self->rollSound, pitch);
     }
     self->rollSurface = current;
     if (current == -1) {

@@ -445,7 +445,7 @@ extern "C" void CMissile__ThinkBolas(CMissile* self, F32*)
         search.range = range;
         search.bestDistanceSq = range * range;
         search.keepDistanceSq = range * range;
-        search.keepTarget = (S32)(ArgBits)PORT_ADDR(self->target);
+        search.keepTarget = PORT_IS_SET(self->target);
         search.heading = FlightYaw(self);
         search.pitch = FlightPitch(self);
         for (ActorListNode* node = gActorMgr->protagonists.head; node; node = gActorMgr->protagonists.Next(node)) {
@@ -670,7 +670,7 @@ extern "C" void CMissile__Impact(CMissile* self, Vec3f* point, Vec3f* normal, CA
     if (*def->hitEffect) {
         int deflected = self->weapon->deflected;
         if (!deflected && (!def->blockEffect || !*def->blockEffect))
-            ParticleEffect__Spawn(def->hitEffect, &self->pos, 0, 0, 0, 0.0f, 1.0f, 0, 1.0f, 1.0f, 0, -1, (ParticlePlanes*)deflected, (Path*)deflected);
+            ParticleEffect__Spawn(def->hitEffect, &self->pos, 0, 0, 0, 0.0f, 1.0f, 0, 1.0f, 1.0f, 0, -1, (ParticlePlanes*)(IdBits)deflected, (Path*)(IdBits)deflected);
     }
     if (self->weapon->deflected == 1 && CMissile__Deflect(self, point, normal, hit, type)) return;
     CActor__Place(self, &self->pos, &self->rot);

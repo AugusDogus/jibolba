@@ -71,7 +71,7 @@ extern "C" int ParticleMgr__FindName(const char* name, S32* library, S32* index,
 }
 
 // Index of a loaded library, kParticleLibraries if it is not loaded.
-extern "C" int ParticleMgr__FindLibrary(int handle)
+extern "C" int ParticleMgr__FindLibrary(DatabaseFile* handle)
 {
     int i;
     for (i = 0; i < kParticleLibraries; i++)
@@ -115,7 +115,7 @@ extern "C" Particle* Particle__AllocEntry(int library)
 }
 
 // Frees the particles of a library and drops its spawn requests. Handle 0 stands for all libraries.
-extern "C" void ParticleMgr__KillLibraryParticles(int handle)
+extern "C" void ParticleMgr__KillLibraryParticles(DatabaseFile* handle)
 {
     if (handle) {
         int library = ParticleMgr__FindLibrary(handle);
@@ -149,7 +149,7 @@ extern "C" void ParticleMgr__KillLibraryParticles(int handle)
 }
 
 // Kills the emitters of a library. Handle 0 stands for all libraries.
-extern "C" void ParticleMgr__KillLibraryEmitters(int handle)
+extern "C" void ParticleMgr__KillLibraryEmitters(DatabaseFile* handle)
 {
     int library = -1;
     if (handle) {
@@ -165,7 +165,7 @@ extern "C" void ParticleMgr__KillLibraryEmitters(int handle)
 }
 
 // Kills the emitters of a group, those of all libraries if handle is 0.
-extern "C" void ParticleMgr__KillGroupEmitters(int group, int handle)
+extern "C" void ParticleMgr__KillGroupEmitters(int group, DatabaseFile* handle)
 {
     int library = -1;
     if (handle) {

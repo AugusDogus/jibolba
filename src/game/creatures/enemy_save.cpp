@@ -14,12 +14,12 @@ struct EnemySettings {              // 0x824
     S32 levelSettings[24];          // 0x10, alertDist to respawnTime
     S32 gunkHits;                   // 0x70
     S32 phasingState;               // 0x74
-    S32 helpers[3];                 // 0x78
+    GP(CEnemy) helpers[3];          // 0x78
     char patrolPath[0x34];          // 0x84
     S32 effects[2];                 // 0xB8
     S32 clubTrail;                  // 0xC0
-    S32 loopSounds[2];              // 0xC4
-    S32 eagle;                      // 0xCC
+    GP(VoiceHandle) loopSounds[2];  // 0xC4
+    GP(CActor) eagle;               // 0xCC
     F32 swing[4];                   // 0xD0, swingPitch to swingRollRate
     S32 holding;                    // 0xE0
 };

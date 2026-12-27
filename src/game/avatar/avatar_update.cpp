@@ -419,15 +419,15 @@ void UpdateAppear(CAvatar* self) { self->CurrentMode()->UpdateAppear(); }
 void CAvatar__FadePowerSound(CAvatar* self, int on)
 {
     if (on) {
-        int sound = self->powerSound;
+        VoiceHandle* sound = self->powerSound;
         if (sound == 0) {
-            Sfx__Play3D("Juju_loop", self, self->powerSoundVolume, 0.0f, (int*)&self->powerSound);
+            Sfx__Play3D("Juju_loop", self, self->powerSoundVolume, 0.0f, &self->powerSound);
         } else {
             self->powerSoundVolume = MinN(self->powerSoundVolume + 0.05f, 1.0f);
             Sound__SetHandleVolume(sound, self->powerSoundVolume);
         }
     } else {
-        int sound = self->powerSound;
+        VoiceHandle* sound = self->powerSound;
         if (sound == 0) return;
         self->powerSoundVolume = MaxN(self->powerSoundVolume - 0.05f, 0.0f);
         Sound__SetHandleVolume(sound, self->powerSoundVolume);

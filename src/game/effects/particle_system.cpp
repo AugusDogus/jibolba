@@ -154,24 +154,24 @@ void ParticleMgr__SetSuspended(int suspended)
     gParticleSystem.suspended = suspended;
 }
 
-// Loads a particle library; returns its database handle, 0 if it is missing or all places are taken.
-int ParticleMgr__LoadLibrary(const char* file)
+// Loads a particle library; returns its database, 0 if it is missing or all places are taken.
+DatabaseFile* ParticleMgr__LoadLibrary(const char* file)
 {
     int index;
     for (index = 0; index < kParticleLibraries; index++)
         if (gParticleSystem.libraries[index] == 0) break;
     if (index == kParticleLibraries) return 0;
-    int library = (int)(ArgBits)dblLoad(file, 0, 0);
+    DatabaseFile* library = dblLoad(file, 0, 0);
     if (!library) return 0;
     for (int i = 0; i < kParticleLibraries; i++)
         if (gParticleSystem.libraries[i] == library) return library;
     gParticleSystem.libraries[index] = library;
-    gParticleSystem.textureSets[index] = dblFindSection(kChunkTextures, "1000", PORT_PTR(DatabaseFile, library), 0);
-    gParticleSystem.effectDefs[index] = dblFindSection(kChunkEffects, "1000", PORT_PTR(DatabaseFile, library), 0);
-    gParticleSystem.emitterDefs[index] = dblFindSection(kChunkEmitterDefs, "1000", PORT_PTR(DatabaseFile, library), 0);
-    gParticleSystem.particleDefs[index] = dblFindSection(kChunkParticles, "1000", PORT_PTR(DatabaseFile, library), 0);
-    gParticleSystem.swooshDefs[index] = dblFindSection(kChunkSwooshes, "1000", PORT_PTR(DatabaseFile, library), 0);
-    gParticleSystem.swooshGeneratorDefs[index] = dblFindSection(kChunkSwooshGenerators, "1000", PORT_PTR(DatabaseFile, library), 0);
+    gParticleSystem.textureSets[index] = dblFindSection(kChunkTextures, "1000", library, 0);
+    gParticleSystem.effectDefs[index] = dblFindSection(kChunkEffects, "1000", library, 0);
+    gParticleSystem.emitterDefs[index] = dblFindSection(kChunkEmitterDefs, "1000", library, 0);
+    gParticleSystem.particleDefs[index] = dblFindSection(kChunkParticles, "1000", library, 0);
+    gParticleSystem.swooshDefs[index] = dblFindSection(kChunkSwooshes, "1000", library, 0);
+    gParticleSystem.swooshGeneratorDefs[index] = dblFindSection(kChunkSwooshGenerators, "1000", library, 0);
     ParticleMgr__AddLibraryNames(library, index, kChunkParticleNames, gParticleSystem.names[ParticleMgr::kParticleNames]);
     ParticleMgr__AddLibraryNames(library, index, kChunkEffectNames, gParticleSystem.names[ParticleMgr::kEffectNames]);
     ParticleMgr__AddLibraryNames(library, index, kChunkEmitterNames, gParticleSystem.names[ParticleMgr::kEmitterNames]);
@@ -186,7 +186,7 @@ int ParticleMgr__LoadLibrary(const char* file)
 }
 
 // Unloads a library and removes everything that was made from it.
-void ParticleMgr__UnloadLibrary(int library)
+void ParticleMgr__UnloadLibrary(DatabaseFile* library)
 {
     int index = ParticleMgr__FindLibrary(library);
     if (index == kParticleLibraries) return;
@@ -204,15 +204,15 @@ void ParticleMgr__UnloadLibrary(int library)
     UpdateSearchSize<ParticleMgr::kEmitterNames>();
     UpdateSearchSize<ParticleMgr::kSwooshNames>();
     UpdateSearchSize<ParticleMgr::kSwooshGeneratorNames>();
-    Database__UnloadFile(PORT_PTR(DatabaseFile, library), 0);
+    Database__UnloadFile(library, 0);
     gParticleSystem.libraries[index] = 0;
     gParticleSystem.textureSets[index] = 0;
 }
 
 // Adds the names in a section of a library to a list, which stays sorted.
-void ParticleMgr__AddLibraryNames(int library, int index, int chunk, ParticleNames* names)
+void ParticleMgr__AddLibraryNames(DatabaseFile* library, int index, int chunk, ParticleNames* names)
 {
-    DatabaseTable* table = (DatabaseTable*)dblFindSection((U16)chunk, "1000", PORT_PTR(DatabaseFile, library), 0);
+    DatabaseTable* table = (DatabaseTable*)dblFindSection((U16)chunk, "1000", library, 0);
     if (table) {
         for (int i = 0; i < table->count; i++) {
             ParticleName entry;

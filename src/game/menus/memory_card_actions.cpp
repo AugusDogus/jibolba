@@ -132,7 +132,7 @@ void MemoryCardMenu::AskDelete() {
     confirmList.Open(0.75f, 0);
     confirmList.SetIdleAnimation(1);
     confirmList.SetCancelId(kRefuseFormat);
-    confirmList.SetCallback(MemoryCardMenu__OnResult, (int)(ArgBits)this);
+    confirmList.SetCallback(MemoryCardMenu__OnResult, this);
     confirmList.SetMargins(8.0f, 8.0f, 0.0f, 48.0f);
     confirmList.SetLayer(0xF000);
     confirmList.hints.SetHint(0, "Move", gadgets, kGadgetStick);
@@ -180,7 +180,7 @@ void MemoryCardMenu::ShowGames() {
     confirmList.Transition(0.0f, 0);
     PickGameMenu__Setup(&games, 0, 1);
     games.SetTitle("Load Game");
-    games.games.SetCallback(MemoryCardMenu__OnResult, (int)(ArgBits)this);
+    games.games.SetCallback(MemoryCardMenu__OnResult, this);
     DescribeGame();
 }
 

@@ -403,7 +403,7 @@ void CEnemy::HandleEvent(int id, void* data, CActor* from)
             if (gunkHits > 0) {
                 for (i = 0; i < 5; i++) {
                     if (trails[i]) {
-                        Attacher__FreeById((U32)(IdBits)trails[i]);
+                        Attacher__FreeById(trails[i]);
                         trails[i] = 0;
                     }
                 }
@@ -436,7 +436,7 @@ void CEnemy::HandleEvent(int id, void* data, CActor* from)
                 TargetAvatar(this)->headScaleRest = 1.0f;
                 TargetAvatar(this)->held = 0;
                 holding = 0;
-                if (trails[0]) Attacher__FreeById((U32)(IdBits)trails[0]);
+                if (trails[0]) Attacher__FreeById(trails[0]);
             }
             break;
         case ENEMY_STALKER: case ENEMY_ANGLER: case ENEMY_IMP: case ENEMY_SPAWNER: case ENEMY_OCTOPUS: case ENEMY_SPIDER:
@@ -789,7 +789,7 @@ void CEnemy__GiveShield(CEnemy* self)
     int shield = self->shield;
     if (shield) return;
     int bone = CActor__GetBoneIdByName(self, "shield");
-    ParticleEffect__Spawn("TakAppear", &self->CActor::pos, 0, 0, 0, 0.0f, 1.0f, 0, 1.0f, 1.0f, 0, -1, (ParticlePlanes*)shield, (Path*)shield);
+    ParticleEffect__Spawn("TakAppear", &self->CActor::pos, 0, 0, 0, 0.0f, 1.0f, 0, 1.0f, 1.0f, 0, -1, (ParticlePlanes*)(IdBits)shield, (Path*)(IdBits)shield);
     CActor__ShowBone(self, bone, 1);
     self->shield = 1;
 }

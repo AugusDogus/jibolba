@@ -23,7 +23,7 @@ struct GameTimer {
     F32 swingSpeed, swingAngle;         // 0x10, radians per second of the sine, radians
     F32 topAtZero, topAtOne;            // 0x18, place of the line as a share of the height
     Vec3f pivot;                        // 0x20, parts of the screen
-    S32 textures;                       // 0x2C, texture database
+    GP(DatabaseFile) textures;          // 0x2C, texture database
     S32 quads[2];                       // 0x30, EffectHandles: the whole picture, the second image
 
     void Place(float w, float h) {
@@ -132,7 +132,7 @@ void Timer__Create() {
     if (gTimer == 0) {
         GameTimer* timer = PORT_NEW(GameTimer);
         timer->Place(64.0f, 128.0f);
-        timer->textures = (S32)(ArgBits)dblLoad("fluff\\timer.dbl", 0, 0);
+        timer->textures = dblLoad("fluff\\timer.dbl", 0, 0);
         EffectHandle__SelectTextureSet(timer->textures);
         timer->MakeQuads();
         gTimer = timer;

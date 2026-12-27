@@ -315,7 +315,7 @@ void Tlaloc__FireGroundLightning(ts_Actor* ts, int thread) {
     Weapon* weapon = CFighter__SelectWeapon((CFighter*)fighter, kWeaponGroundLightning);
     WeaponDef* def = weapon->def;
     pos.Set(x, y, z);
-    CMissile* missile = ProjectileWeaponDef__FireMissile((ProjectileWeaponDef*)def, &rot, &pos, v, spin, fighter, weapon, 0, (int)(ArgBits)target);
+    CMissile* missile = ProjectileWeaponDef__FireMissile((ProjectileWeaponDef*)def, &rot, &pos, v, spin, fighter, weapon, 0, PORT_IS_SET(target));
     if (missile) {
         missile->target = target;
         SetMass(missile, 0.1f);

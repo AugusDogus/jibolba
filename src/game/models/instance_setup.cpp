@@ -39,7 +39,7 @@ int Instance__InitFromModel(const ModelRef* ref, Instance* inst, InstanceInfo* i
     inst->box = model->box;
     inst->textureAnim = 0;
     if (model->textures) {
-        int record = (int)(ArgBits)Database__FindRecord(model, kRecordTextureAnim, 0, 0, 0, 0, 0, 0);
+        int record = (int)(IdBits)Database__FindRecord(model, kRecordTextureAnim, 0, 0, 0, 0, 0, 0);
         if (record) {
             U16 id = record;
             TextureAnimFile* file;

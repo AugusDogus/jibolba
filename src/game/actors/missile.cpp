@@ -169,10 +169,10 @@ void CMissile__HitTarget(CMissile* self, ActorInterface* target, Vec3f* point, V
         CProtagonist* victim = (CProtagonist*)actor;
         if (self->hasOwnDamage == 1)
             victim->HitByWeapon(self->owner, self->weapon, point, normal, self->ownDamage, self->weapon->GetForce(),
-                                    (char*)&self->vel, &result, (int)(ArgBits)contact);
+                                    (char*)&self->vel, &result, (int)(AddrBits)contact);
         else
             victim->HitByWeapon(self->owner, self->weapon, point, normal, self->weapon->GetDamage(), self->weapon->GetForce(),
-                                    (char*)&self->vel, &result, (int)(ArgBits)contact);
+                                    (char*)&self->vel, &result, (int)(AddrBits)contact);
         if (result & kHitIgnored) return;
         if (result & kHitRemoveMissile) {
             self->impactPending = 0;

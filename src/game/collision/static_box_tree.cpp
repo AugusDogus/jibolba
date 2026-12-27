@@ -154,7 +154,7 @@ void StaticBoxNode__Load(StaticBoxNode* node)
     node->rect.maxX = Swapped(node->rect.maxX);
     node->rect.maxZ = Swapped(node->rect.maxZ);
     for (int i = 0; i < 4; i++) Swap((U32&)node->children[i]);
-    node->boxes = (StaticBox*)Swapped((S32)(FileBits)node->boxes);
+    node->boxes = (StaticBox*)(FileBits)Swapped((S32)(FileBits)node->boxes);
     node->count = Swapped(node->count);
     if (node->boxes) {
         Relocate(&node->boxes, node);

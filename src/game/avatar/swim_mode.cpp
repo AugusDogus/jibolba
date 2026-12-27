@@ -391,7 +391,7 @@ void AvatarModeSwim__EndStep(AvatarModeSwim* self, float dt)
 
 // Loses health, cries out and sends the animation script swimCommand 3, unless the avatar is dead or was just put back. At the
 // surface 3 is the jump; what the script does with it under water is not known.
-void AvatarModeSwim::Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, int b)
+void AvatarModeSwim::Hit(const Vec3f& pos, const Vec3f& dir, float speed, float damage, int kind, int a, S32* result)
 {
     enum { HEALTH_LOW = 2, ANIM_RESPAWNED = 0x3700, SWIM_COMMAND_HIT = 3 };
     if (avatar->healthState <= HEALTH_LOW && avatar->ts->threads[0]->label != ANIM_RESPAWNED) {

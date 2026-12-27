@@ -213,8 +213,8 @@ TireTrackSet::TireTrackSet(TireTrackMgr* mgr, const char* name, float alpha) : m
     List<PooledTireTrack>* list = &pieces;
     this->name = new char[strlen(name) + 1];
     strcpy(this->name, name);
-    library = (int)(ArgBits)dblLoad(name, 0, 0);
-    TireTrackSet__InitMaterial(this, PORT_PTR(void, library), alpha);
+    library = dblLoad(name, 0, 0);
+    TireTrackSet__InitMaterial(this, library, alpha);
     list->owns = 0;
 }
 

@@ -379,9 +379,9 @@ struct HudMeter {
     void* textures;                         // 0x00, texture database worlds\d_phnx\meters.dbl
     HudMeterLayout layout;                  // 0x04
     F32 value;                              // 0x2C, 0 to 1
-    EffectHandle* fill;                     // 0x30
-    EffectHandle* frame;                    // 0x34
-    EffectHandle* marker;                   // 0x38
+    S32 fill;                               // 0x30, id of an EffectHandle, like the next two
+    S32 frame;                              // 0x34
+    S32 marker;                             // 0x38
 
     HudMeter();                                         // 0x80064140
     ~HudMeter();                                        // 0x800641B4

@@ -693,7 +693,7 @@ void Warrior__UpdatePickUpGrunt(CEnemy* self)
             U8 bone;
             CActor__FindBoneId(self, "riderbone", &bone);
             self->trails[self->gunkHits - 1] =
-                (void*)Attacher__AttachActorToBone(self->partner, self, (Bone*)CActor__GetBoneById(self, bone), 0, 0.0f, 0.0f);
+                Attacher__AttachActorToBone(self->partner, self, (Bone*)CActor__GetBoneById(self, bone), 0, 0.0f, 0.0f);
             WaitForAnimation(self);
         } else {
             CEnemy__SetState(self, ENEMY_STATE_IDLE);

@@ -459,9 +459,9 @@ int AvatarInventory__Update(AvatarInventory* self)
         self->markerPos = CActor__GetBonePos(self->avatar, self->avatar->rightHandBone);
         Vec3f& pos = self->markerPos;
         pos.y += 0.1f;
-        if (!self->marker) self->marker = (char*)ParticleEmitter__Create(name, &pos, 0, 0, 0, 0, 0, 0, -1);
+        if (!self->marker) self->marker = ParticleEmitter__Create(name, &pos, 0, 0, 0, 0, 0, 0, -1);
     } else if (self->marker) {
-        ParticleEmitter__Kill((U32)(IdBits)self->marker);
+        ParticleEmitter__Kill(self->marker);
         self->marker = 0;
     }
 }

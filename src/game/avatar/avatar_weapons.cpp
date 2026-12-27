@@ -83,7 +83,7 @@ void AvatarWeapons__UpdateHits(AvatarWeapons* self)
                         }
                         // The last argument should be hit.surface, but the pointer to the contact is passed.
                         if (((CProtagonist*)(CActor*)hit.actor)->HitByWeapon(self->avatar, weapon, &hit.pos, &hit.normal,
-                                weapon->GetDamage(), weapon->GetForce(), (char*)&hit.actor->vel, &result, (int)(ArgBits)hit.contact)) {
+                                weapon->GetDamage(), weapon->GetForce(), (char*)&hit.actor->vel, &result, (int)(AddrBits)hit.contact)) {
                             if (weapon->def->GetKind()) self->collisionEnabled = 0;
                         }
                         mark.Release();

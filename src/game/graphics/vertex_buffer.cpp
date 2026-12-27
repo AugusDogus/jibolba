@@ -52,7 +52,7 @@ VertexBuffer* VertexBuffer__ctor(VertexBuffer* self)
 {
     int none = -1;
     int zero = 0;
-    self->data = (char*)zero;
+    self->data = (char*)(IdBits)zero;
     self->normalOffset = none;
     self->colorOffset = none;
     self->color2Offset = none;

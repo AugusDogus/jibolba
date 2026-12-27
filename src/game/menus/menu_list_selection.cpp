@@ -96,10 +96,10 @@ void MenuList::SelectLast()
 }
 
 // f gets the id of the chosen entry and arg.
-void MenuList::SetCallback(void (*f)(int id, void* arg), int arg)
+void MenuList::SetCallback(void (*f)(int id, void* arg), void* arg)
 {
     callback = f;
-    callbackArg = PORT_PTR(void, arg);
+    callbackArg = arg;
 }
 
 // Selects nothing if no entry has the id.

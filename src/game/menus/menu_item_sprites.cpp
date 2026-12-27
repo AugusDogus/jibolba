@@ -60,7 +60,7 @@ void MenuItem::RebuildSprites()
     static Vec2f newQuadUv[4];
     static Color newQuadColors[4];
     if (props.textures) {
-        EffectHandle__SelectTextureSet((int)(ArgBits)props.textures);
+        EffectHandle__SelectTextureSet(props.textures);
         if (props.textureSet) {
             if (!props.textureSet->parts || props.image == kNoImage) {
                 SetSpriteCount(1);
@@ -199,7 +199,7 @@ void MenuItem::UpdateShadowSprites()
     }
     float pixelX = 1.0f / GetScreenWidthF();
     float pixelY = 1.0f / GetScreenHeightF();
-    EffectHandle__SelectTextureSet((int)(ArgBits)props.textures);
+    EffectHandle__SelectTextureSet(props.textures);
     for (int i = 0; i < sprites.shadowCount; i++) {
         if (sprites.quads[i] && sprites.shadowQuads[i]) {
             QuadArrays from, to;
@@ -259,7 +259,7 @@ int MenuItem::CreateShadowSprites()
     sprites.shadowQuads = new S32[sprites.count];
     if (!sprites.shadowQuads) return 0;
     sprites.shadowCount = sprites.count;
-    EffectHandle__SelectTextureSet((int)(ArgBits)props.textures);
+    EffectHandle__SelectTextureSet(props.textures);
     Vec3f* pos;
     Vec2f* uv;
     Color* colors;

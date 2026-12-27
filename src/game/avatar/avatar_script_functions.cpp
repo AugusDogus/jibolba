@@ -103,9 +103,9 @@ void TempAvatarPlaySfx(CAvatar* self, int thread)
     float volume = ts_PopFloat(self->ts, thread);
     int keep = ts_PopInt(self->ts, thread);
     Sound__StopHandle(&self->scriptSound);
-    if (Sfx__Play3D(name, self, volume, 0.0f, (int*)&self->scriptSound) && !keep) {
-        if (self->scriptSound) VoiceHandle__Destroy(PORT_PTR(VoiceHandle, self->scriptSound), 3);
-        self->scriptSound = keep;
+    if (Sfx__Play3D(name, self, volume, 0.0f, &self->scriptSound) && !keep) {
+        if (self->scriptSound) VoiceHandle__Destroy(self->scriptSound, 3);
+        self->scriptSound = (VoiceHandle*)(IdBits)keep;
     }
     owned = 0;
 }

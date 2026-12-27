@@ -17,7 +17,7 @@ extern "C" {
 int AvatarVoice__Say(AvatarVoice* self, const char* name, int priority, float volume) {
     if (self->MaySpeak(priority, 0)) {
         CActor* actor = self->actor;
-        int sound = self->PlaySound(name, actor, AvatarVoice__ScaleVolume(volume), self->reverb);
+        VoiceHandle* sound = self->PlaySound(name, actor, AvatarVoice__ScaleVolume(volume), self->reverb);
         if (sound) {
             self->Cancel(priority);
             self->sound = sound;
@@ -101,12 +101,12 @@ int AvatarVoice::Cancel(int priority) {
 }
 
 // Returns the handle of the sound, 0 on failure.
-int AvatarVoice::PlaySound(const char* name, CActor* actor, float volume, float reverb) {
-    S32 handle;
+VoiceHandle* AvatarVoice::PlaySound(const char* name, CActor* actor, float volume, float reverb) {
+    VoiceHandle* handle;
     int started;
     if (actor == 0) started = Sfx__Play2D(name, volume, &handle, 0.0f);
     else started = Sfx__Play3D(name, actor, volume, 0.0f, &handle);
-    int result;
+    VoiceHandle* result;
     if (started) {
         Sound__SetHandleEffectSend(handle, reverb, 1.0f);
         result = handle;

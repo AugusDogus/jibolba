@@ -20,7 +20,7 @@ const int kSelectCharacters = 3;
 #define DELETE_ITEM(item) if (item) { delete (item); (item) = 0; }
 
 static inline void SendToLevel(int event, int data) {
-    CEventDispatcher__Send(&gEvents, EVENT_TO_LEVEL | event, (void*)data, 0, 0);
+    CEventDispatcher__Send(&gEvents, EVENT_TO_LEVEL | event, (void*)(IdBits)data, 0, 0);
 }
 
 extern "C" {

@@ -231,7 +231,7 @@ OFFSET_CHECK(ProjectileRecord, onThink, 0x94);
 struct WeaponParams {
     S32 type;
     U32 flags;                      // WeaponFlags
-    S32 modelId;                    // 0x08, filled in from the row's model name
+    GP(Model) model;                // 0x08, filled in from the row's model name
     U32 excludeLayers;              // 0x0C, layers that a melee weapon does not hit
     Vec3Data offset;                // 0x10
     Vec3Data angles;                // 0x1C
@@ -262,7 +262,7 @@ OFFSET_CHECK(WeaponRecord, params, 0x18);
 class WeaponDef {
 public:
     S32 type;                       // 0x00, -1 before Init
-    S32 modelId;                    // 0x04, 0: no model
+    GP(Model) model;                // 0x04, 0: no model
     Vec3f offset;                   // 0x08, from the hand
     Vec3f angles;                   // 0x14
     Vec3f size;                     // 0x20, box of a melee weapon, margin of a missile's box

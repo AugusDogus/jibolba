@@ -238,10 +238,10 @@ void AvatarBoardState::Appear()
         avatar->stunTime = 1.0f;
         CAvatar__EnableControl(avatar, 0);
         ParticleEffect__Spawn("TakAppear", &avatar->CActor::pos, 0, 0, 0, 0.0f, 1.0f, 0, 1.0f, 1.0f, 0, -1, 0, 0);
-        S32 sound;
+        VoiceHandle* sound;
         Sfx__Play2D("tak_respawn", 1.0f, &sound, 0.0f);
         Sound__SetHandleEffectSend(sound, 1.0f, 1.0f);
-        if (sound) VoiceHandle__Destroy(PORT_PTR(VoiceHandle, sound), 3);
+        if (sound) VoiceHandle__Destroy(sound, 3);
         PlayRespawnVoiceOver(avatar);
     }
     avatar->timesAppeared++;

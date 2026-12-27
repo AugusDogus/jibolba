@@ -70,7 +70,7 @@ int CGameMgr::Init()
     startPhase = zero;
     unk_54AC = zero;
     unk_54B0 = zero;
-    guiseData = (void*)zero;
+    guiseData = (void*)(IdBits)zero;
     guise = -1;
     if (!CGameMgr__SetDisplayDefaults()) return 0;
     CEngine* engine = gEngine;

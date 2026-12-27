@@ -25,7 +25,7 @@ extern "C" Skeleton* Instance__GetSkeleton(ts_Actor* ts) { return ts->skeleton; 
 // allGroups it moves every bone, not just the groups that the animation names. Stopping the player clears the animation it was
 // playing, so kAnimNoBlendIfSame does not find the same one after it here: the new one blends in. With
 // kAnimAdvanceInBlend `current` is left as it is.
-extern "C" void Instance__StartAnimation(int arg, ts_Actor* ts, Animation* anim, int flags, int allGroups, int priority, int player)
+extern "C" void Instance__StartAnimation(ArgValue arg, ts_Actor* ts, Animation* anim, int flags, int allGroups, int priority, int player)
 {
     U32 groupMask = 0xFFFFFFFF;
     Instance__StopAnimation(ts, player);
@@ -44,7 +44,7 @@ extern "C" void Instance__StartAnimation(int arg, ts_Actor* ts, Animation* anim,
 }
 
 // Starts an animation on player 1.
-extern "C" void Instance__StartAnimation2(int arg, ts_Actor* ts, Animation* anim, int flags, int allGroups, int priority)
+extern "C" void Instance__StartAnimation2(ArgValue arg, ts_Actor* ts, Animation* anim, int flags, int allGroups, int priority)
 {
     Instance__StartAnimation(arg, ts, anim, flags, allGroups, priority, 1);
 }

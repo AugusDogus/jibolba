@@ -99,7 +99,7 @@ void CEnemy__DyingHappy(CEnemy* self)
         CActor__StartAnimation(self, 0x300, 1, 0, 0);
         Sound__Play3DAtPosWithVolumePitch("happy_hit", &self->Pos(), 1.0f, 0.0f, 0);
         Sound__Play3DAtPosWithVolumePitch("happy_hit_voice", &self->Pos(), 1.0f, 0.0f, 0);
-        Sfx__Play3D("happy_spinning_loop", self, 1.0f, 0.0f, (int*)&self->loopSounds[0]);
+        Sfx__Play3D("happy_spinning_loop", self, 1.0f, 0.0f, &self->loopSounds[0]);
         self->busyUntil = gTime.prevTime + 2.0f;
         if (self->prevState == ENEMY_STATE_ON_FIRE) {
             RemoveEffect(self->effects[0]);
@@ -225,7 +225,7 @@ void CEnemy__DyingPuffer(CEnemy* self)
         self->envActiveLocked = 1;
         CSimple__UpdateCollisionMask(self);
         self->stateValue = self->Pos().y;
-        if (self->trails[0]) Attacher__FreeById((U32)(IdBits)self->trails[0]);
+        if (self->trails[0]) Attacher__FreeById(self->trails[0]);
         if (self->stateFlags & ENEMY_BURST_NOW) {
             CEnemy__DropPickup(self);
             Sfx__Play3DAtPos("puffer_explode", &self->CActor::pos, 0);
@@ -424,7 +424,7 @@ void CEnemy__DyingImp(CEnemy* self)
         CEnemy__SetPhase(self, kPhaseRun);
         self->vel = v;
         v = -v;
-        self->trails[0] = (void*)Attacher__AttachEmitterToBone("ImpDieBlowBack", self, CActor__GetBoneById(self, CActor__GetBoneIdByName(self, "head")),
+        self->trails[0] = Attacher__AttachEmitterToBone("ImpDieBlowBack", self, CActor__GetBoneById(self, CActor__GetBoneIdByName(self, "head")),
             0.0f, 0.0f);
         break;
     case kPhaseRun:
@@ -432,7 +432,7 @@ void CEnemy__DyingImp(CEnemy* self)
         self->ts->scriptFlags &= ~TS_ON_GROUND;
         if (self->respawnTime < gTime.prevTime) {
             self->gravity = -9.81f;
-            if (self->trails[0]) Attacher__FreeById((U32)(IdBits)self->trails[0]);
+            if (self->trails[0]) Attacher__FreeById(self->trails[0]);
             CActor__MarkForDeath(self, 0.0f);
             Sfx__Play3DAtPos("imp_explode", &self->CActor::pos, 0);
             SpawnDeathCloud(self);

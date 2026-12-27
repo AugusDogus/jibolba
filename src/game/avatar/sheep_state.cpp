@@ -110,7 +110,7 @@ void AvatarRoamSheep::End()
     Bone* spine;
     Skeleton__FindBoneByName(avatar->ts->skeleton, &spine, "spine1");
     Bone__SetScale(spine, 1.0f);
-    if (sound) Sound__StopHandle((S32*)&sound);
+    if (sound) Sound__StopHandle(&sound);
     if (avatar->held) {
         Sheep(avatar)->pushHint = savedPushHint;
         if ((flags & (SHEEP_LET_GO | SHEEP_IS_ON)) != SHEEP_LET_GO)
@@ -369,7 +369,7 @@ void AvatarRoamSheep::OnBleat()
     U32 flags = this->flags;
     if (!(flags & SHEEP_IS_ON)) return;
     if (flags & SHEEP_LET_GO) return;
-    int sound = this->sound;
+    VoiceHandle* sound = this->sound;
     if (!sound || !Sound__IsHandlePlaying(sound)) Sfx__Play3D("bleet_button", avatar, 1.0f, 1.0f, &this->sound);
 }
 

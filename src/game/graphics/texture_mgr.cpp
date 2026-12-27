@@ -311,7 +311,7 @@ short TextureMgr__CaptureScreenTexture(int, int, float)
     U16 id = mgr->screenTexture;
     U16 width = TexBind__GetWidth(id);
     U16 height = TexBind__GetHeight(id);
-    int image = (int)(ArgBits)TexBind__GetImageData(id);
+    void* image = TexBind__GetImageData(id);
     if (!image) return 0;
     if ((mgr->screenFormat & (kFormat_KindMask | kFormat_SizeMask)) == (kFormat_IntensityAlpha | 2)) gxFormat = GX_TF_IA8;
     GXSetTexCopySrc(0, 0, width, height);
@@ -334,14 +334,14 @@ short TextureMgr__CaptureFramebufferTexture()
     if (id == 0) return 0;
     U16 width = TexBind__GetWidth(id);
     U16 height = TexBind__GetHeight(id);
-    int image = (int)(ArgBits)TexBind__GetImageData(id);
+    void* image = TexBind__GetImageData(id);
     if (image == 0) {
-        mgr->framebufferCaptured = image;
+        mgr->framebufferCaptured = PORT_IS_SET(image);
         return 0;
     }
     GXSetTexCopySrc(0, 0, width, height);
     GXSetTexCopyDst(width, height, GX_TF_RGB565, 0);
-    GXCopyTex((int)(ArgBits)TexBind__GetImageData(id), 0);
+    GXCopyTex(TexBind__GetImageData(id), 0);
     GXPixModeSync();
     mgr->framebufferCaptured = 1;
     return id;

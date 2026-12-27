@@ -259,7 +259,7 @@ void CEnemy__HurtPuffer(CEnemy* self) {
     case kStepHit:
         CEnemy__AimAt(self, self->hit.from);
         if (self->effects[0]) ParticleEmitter__Kill(self->effects[0]);
-        if (self->trails[0]) Attacher__FreeById((U32)(IdBits)self->trails[0]);
+        if (self->trails[0]) Attacher__FreeById(self->trails[0]);
         self->wantedYaw = self->aimYaw;
         self->turnTime = 0.25f;
         self->turnAbsolute = 1;

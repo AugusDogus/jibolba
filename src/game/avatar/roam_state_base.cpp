@@ -40,7 +40,7 @@ ActorInterface* AvatarRoamState::GetIgnoredInterface()
     return 0;
 }
 
-void AvatarRoamState::ForceOnGround(int arg) { AvatarModeRoam__ForceOnGround(mode, arg); }
+void AvatarRoamState::ForceOnGround(CProtagonist* parent) { AvatarModeRoam__ForceOnGround(mode, parent); }
 void AvatarRoamState::DebugDraw() { AvatarModeRoam__DrawDebug(mode); }
 
 static inline void SetYaw(AvatarModeRoam* mode, int yawMode, float turnRate)

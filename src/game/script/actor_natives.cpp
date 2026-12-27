@@ -351,7 +351,7 @@ void Actor__ParticleEmitter(ts_Actor* ts, int thread)
     Vec3f* vel = (Vec3f*)ts_PopInt(ts, thread);
     Vec3f* pos = (Vec3f*)ts_PopInt(ts, thread);
     char* name = ts_PopString(ts, thread, &owned);
-    int emitter = ParticleEmitter__Create(name, pos, vel, aim, active, (const Vec3f*)axis, fixed, 0, -1);
+    int emitter = ParticleEmitter__Create(name, pos, vel, aim, active, PORT_PTR(const Vec3f, axis), fixed, 0, -1);
     ts_PushInt(ts, thread, emitter);
     FreeString(name, owned);
 }

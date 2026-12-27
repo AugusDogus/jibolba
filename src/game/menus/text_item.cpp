@@ -362,7 +362,7 @@ void TextItem::Layout(int measure, TextBounds* bounds)
     pixelX = 1.0f / pixelX;
     pixelY = 1.0f / pixelY;
     ScaleAfter(toScreen, pixelX, pixelY, 1.0f);
-    EffectHandle__SelectTextureSet((int)(ArgBits)font->textures);
+    EffectHandle__SelectTextureSet(font->textures);
     int depth = MenuItem::GetAccumulatedLayer();
     if (effectEnabled && effect) effect->Apply(-pivotX, maxX, -pivotY, totalHeight, quadCount, quads);
     for (i = 0; i < glyphs.count; i++) {

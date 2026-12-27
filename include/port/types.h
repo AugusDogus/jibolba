@@ -42,13 +42,8 @@ typedef PointerBits ScriptBits;        // a value of the script machine, whose c
 typedef int ScriptValue;               // such a value as it comes from the stack
 #endif
 typedef PointerBits FileBits;          // a pointer member that holds an offset or an index as it was read from the disc
-typedef PointerBits IdBits;            // a pointer member that holds an id: its type is wrong
+typedef PointerBits IdBits;            // a pointer that holds an id or another number, not an address
 typedef PointerBits ArgValue;          // an argument that is handed on to a callback, often a pointer
-#if __GNUC__ < 3
-typedef PointerBits ArgBits;           // a pointer that is kept as an int: the handle of a sound, of a particle library, of a texture set
-#else
-#define ArgBits ScriptBits              // the PC keeps it as a cell; PORT_PTR gives the pointer back
-#endif
 typedef PointerBits MemberBits;        // the offset of a member, computed with a null pointer or a pointer to member
 typedef __SIZE_TYPE__ USize;              // what sizeof gives: unsigned int on the console
 // Bit fields over a word that is also used as a number: the console starts at the high bit, the PC at the low one.
@@ -72,12 +67,6 @@ typedef __SIZE_TYPE__ USize;              // what sizeof gives: unsigned int on 
 #define LOW_HALF(v) (((U16*)&(v))[1])
 #define LOW_BYTE(v) (((U8*)&(v))[3])
 #define FOUR_BYTES(A, a, B, b, C, c, D, d) A a; B b; C c; D d;
-#endif
-// Stops the voice of a sound handle that is kept as an int.
-#if __GNUC__ < 3
-#define STOP_HANDLE(player, handle) SfxPlayer__StopVoice(player, (VoiceHandle**)&(handle))
-#else
-#define STOP_HANDLE(player, handle) do { VoiceHandle* voice_ = PORT_PTR(VoiceHandle, handle); SfxPlayer__StopVoice(player, &voice_); } while (0)
 #endif
 // "named return value" of g++ 2.95: T f() NAMED_RESULT(T, r) ... } with r.member set in the body and no return at its end
 #if __GNUC__ >= 3
@@ -116,6 +105,12 @@ typedef __SIZE_TYPE__ USize;              // what sizeof gives: unsigned int on 
 #define PORT_NEW_ARR(T, n) ((T*)operator new[]((n) * sizeof(T)))
 #define PORT_DELETE(p) operator delete(p)
 #define PORT_ADDR(p) (p)                         // the address in pointer p, as an integer: (int)PORT_ADDR(p)
+// 1 for a pointer that is set, 0 for null. The console kept the pointer itself, where any number but 0 means yes.
+#if __GNUC__ >= 3
+#define PORT_IS_SET(p) ((p) != 0)
+#else
+#define PORT_IS_SET(p) ((int)(p))
+#endif
 #if __GNUC__ < 3
 #define PORT_PTR(T, v) ((T*)(v))               // the pointer that a value of a script stands for
 #define PORT_CELL(T, c) (*(T**)&(c))           // the pointer in a 32-bit cell of a script

@@ -577,15 +577,15 @@ extern "C" void CutscenePlayer__AddBars(CutscenePlayer* self)
     if (self->bottomBar) return;
     static Vec3f bottom[4] = { Vec3f(0.0f, 0.0f, 0.0f), Vec3f(1.0f, 0.0f, 0.0f), Vec3f(1.0f, 0.05f, 0.0f), Vec3f(0.0f, 0.05f, 0.0f) };
     static Vec3f top[4] = { Vec3f(0.0f, 0.95f, 0.0f), Vec3f(1.0f, 0.95f, 0.0f), Vec3f(1.0f, 1.0f, 0.0f), Vec3f(0.0f, 1.0f, 0.0f) };
-    self->bottomBar = (void*)EffectHandle__Create(kNoImage, 0, 0xFFFF, 0x20, bottom, 0, &kCinemaBarColor, -1);
-    self->topBar = (void*)EffectHandle__Create(kNoImage, 0, 0xFFFF, 0x20, top, 0, &kCinemaBarColor, -1);
+    self->bottomBar = EffectHandle__Create(kNoImage, 0, 0xFFFF, 0x20, bottom, 0, &kCinemaBarColor, -1);
+    self->topBar = EffectHandle__Create(kNoImage, 0, 0xFFFF, 0x20, top, 0, &kCinemaBarColor, -1);
 }
 
 // Removes the black bars.
 extern "C" void CutscenePlayer__RemoveBars(CutscenePlayer* self)
 {
-    if (self->bottomBar) EffectHandle__Release((int)(IdBits)self->bottomBar);
-    if (self->topBar) EffectHandle__Release((int)(IdBits)self->topBar);
+    if (self->bottomBar) EffectHandle__Release(self->bottomBar);
+    if (self->topBar) EffectHandle__Release(self->topBar);
     self->bottomBar = 0;
     self->topBar = 0;
 }

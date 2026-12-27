@@ -44,7 +44,7 @@ public:
     Vec3f topPosition;              // 0x42C
     Vec3f bottomPosition;           // 0x438
     F32 bottomOffset;               // 0x444, negative when the box is lower than the effect
-    S32 sound;                      // 0x448, handle
+    GP(VoiceHandle) sound;          // 0x448, handle
     F32 radiusSq;                   // 0x44C
     F32 maxUpdraft;                 // 0x450, updraft
     F32 updraftRate;                // 0x454, maxUpdraft by the setting falloff

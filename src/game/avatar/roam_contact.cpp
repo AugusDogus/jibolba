@@ -359,7 +359,7 @@ void AvatarModeRoam__Touch(AvatarModeRoam* self, CActor* other, Contact* contact
 }
 
 // Treats the avatar as standing, on nothing in particular.
-void AvatarModeRoam__ForceOnGround(AvatarModeRoam* self, int arg)
+void AvatarModeRoam__ForceOnGround(AvatarModeRoam* self, CProtagonist* parent)
 {
     AvatarModeRoam__SetGround(self, 0);
     self->onGround = 1;
@@ -406,10 +406,10 @@ static inline float Heading(const Vec3f& v)
 // The avatar is hit from `dir` and loses health. A speed above 5 throws it back into the wall splat state, a weaker hit only
 // starts the hit animation.
 void AvatarModeRoam__Hit(AvatarModeRoam* self, const Vec3f* pos, const Vec3f* dir, float speed, float damage, int kind, int a,
-    int b)
+    S32* result)
 {
     // The state may take the hit itself; it gets the same arguments.
-    if (self->state->OnHit((int)(ArgBits)pos, (int)(ArgBits)dir, kind, a, speed, damage, PORT_PTR(U32, b)) != 0) return;
+    if (self->state->OnHit(pos, dir, kind, a, speed, damage, result) != 0) return;
     if (AvatarModeRoam__GetStateId(self) == AVATAR_ROAM_SHEEP) return;
     if (AvatarModeRoam__GetStateId(self) == AVATAR_ROAM_CARRY) AvatarRoamBoomDust__BreakBarrel(&self->carry);
     if (AvatarModeRoam__GetStateId(self) == AVATAR_ROAM_FLEA) {
@@ -428,7 +428,7 @@ void AvatarModeRoam__Hit(AvatarModeRoam* self, const Vec3f* pos, const Vec3f* di
         return;
     }
     damage = -damage;
-    if (kind == kWeaponGroundLightning) CEventDispatcher__SendToAll(&gEvents, EVENT_TO_ACTORS | 0xDB, (void*)(int)damage, (CActor*)self);
+    if (kind == kWeaponGroundLightning) CEventDispatcher__SendToAll(&gEvents, EVENT_TO_ACTORS | 0xDB, (void*)(IdBits)(int)damage, (CActor*)self);
     CAvatar__AdjustHealth(self->avatar, damage);
     self->avatar->invulnerableTime = 0.5f;
     Vec3f v = -*dir;

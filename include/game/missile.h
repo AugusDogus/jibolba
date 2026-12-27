@@ -121,7 +121,7 @@ public:
     S32 inWater;                    // 0x458
     S32 skipThink;                  // 0x45C, do not call MissileDef::onThink: it has bounced off somebody
     S32 skipImpact;                 // 0x460, do not call MissileDef::onImpact
-    S32 sound;                      // 0x464, handle of the flying sound
+    GP(VoiceHandle) sound;          // 0x464, handle of the flying sound
     U8 spinBone;                    // 0x468, 0xFF: none
     Vec3f spinAngles;               // 0x46C
 

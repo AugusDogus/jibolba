@@ -67,8 +67,8 @@ int SurfacePairMap__Build(SurfacePairMap* self, CSurfaceTable* types)
             if (other >= types->count) {
                 // isKinetic is 0 here. With a plain 0 the compiler joins this way out with the one above.
                 FreeIndices(self);
-                self->toIndex = (S32*)isKinetic;
-                self->toType = (S32*)isKinetic;
+                self->toIndex = (S32*)(IdBits)isKinetic;
+                self->toType = (S32*)(IdBits)isKinetic;
                 return 0;
             }
             self->toIndex[i] = other;

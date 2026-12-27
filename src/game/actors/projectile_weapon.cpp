@@ -90,7 +90,7 @@ int CMissile::SaveRestore(void* data, int save)
         emitter = 0;
         shadow = 0;
         if (missileDef->shadowSize.x != 0.0f) {
-            Model* model = PORT_PTR(Model, weaponDef->modelId);
+            Model* model = weaponDef->model;
             float size = model->radius + model->radius;
             shadow = GroundShadowMgr__CreateTurningShadow(gShadows, gWorld->shadowModel, &pos, &rot, size, size, 0, 0, 0,
                                               5.0f, 20.0f, 25.0f, 0.0f, 0.06f);
@@ -163,7 +163,7 @@ extern "C" CMissile* ProjectileWeaponDef__FireMissile(ProjectileWeaponDef* def, 
                                  Weapon* weapon, Vec3f* target, int keepSpeed)
 {
     ModelRef model;
-    model.model = PORT_PTR(Model, def->modelId);
+    model.model = def->model;
     model.lods = 0;
     def->missile.flags = def->flags;
     CMissile* missile = new CMissile(&model, &def->body, &def->missile, weapon, owner, start);

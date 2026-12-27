@@ -29,7 +29,7 @@ void Enemy__SetState(ts_Actor* ts, int thread) {
     case TS_STRING: text = ts_PopString(ts, thread, &textOwned); break;
     default: return;
     }
-    Enemy_SetStateByName(enemy, name, (CEnemy*)number, text, value);
+    Enemy_SetStateByName(enemy, name, PORT_PTR(CEnemy, number), text, value);
     if (nameOwned && name) delete[] name;
     if (textOwned && text) delete[] text;
 }

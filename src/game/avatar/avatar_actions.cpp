@@ -398,7 +398,7 @@ bool CAvatar__AttractNearby(CAvatar* self, const TypeId* type, int kind, float r
 void CAvatar__StartOverlayAnimation(CAvatar* self, int animation, int flags)
 {
     ts_Actor* ts = self->ts;
-    Instance__StartAnimation2((int)(ArgBits)self, ts, AnimationTable__GetById(ts->animations, animation), flags | 0x100, 0, 1);
+    Instance__StartAnimation2((ArgValue)self, ts, AnimationTable__GetById(ts->animations, animation), flags | 0x100, 0, 1);
 }
 
 // Ends the animation of the second player if it is this one; a negative id ends any.
@@ -774,13 +774,13 @@ void CAvatar__MountRide(CAvatar* self, CActor* mount)
 void CAvatar__StartDragonAttack(CAvatar* self, Vec3f* pos, Vec3f* vel)
 {
     if (self->spiritEmitter.id) ParticleEmitter__Kill(self->spiritEmitter.id);
-    S32* sound = &self->spiritSound.id;
+    VoiceHandle** sound = &self->spiritSound.handle;
     self->spiritEmitter.id = ParticleEmitter__Create("SADragon", pos, 0, vel, 1, 0, 0, 0, -1);
     Sfx__Play3DDefault("fire_breath", self, 0);
-    if (self->spiritSound.id) Sound__StopHandle(sound);
+    if (self->spiritSound.handle) Sound__StopHandle(sound);
     Sfx__Play3DDefault("fire_breath_loop", self, sound);
-    sound = &self->spiritRumble.id;
-    if (self->spiritRumble.id) Sound__StopHandle(sound);
+    sound = &self->spiritRumble.handle;
+    if (self->spiritRumble.handle) Sound__StopHandle(sound);
     Sfx__Play3DDefault("fire_breath_rumble_loop", self, sound);
 }
 
@@ -792,38 +792,38 @@ void CAvatar__StopDragonAttack(CAvatar* self)
         ParticleEmitter__Kill(emitter);
         self->spiritEmitter.id = 0;
     }
-    if (self->spiritSound.id) Sound__StopHandle(&self->spiritSound.id);
-    if (self->spiritRumble.id) Sound__StopHandle(&self->spiritRumble.id);
+    if (self->spiritSound.handle) Sound__StopHandle(&self->spiritSound.handle);
+    if (self->spiritRumble.handle) Sound__StopHandle(&self->spiritRumble.handle);
 }
 
 // Starts the sounds of the spirit piranhas.
 void CAvatar__StartPiranhaAttack(CAvatar* self)
 {
-    if (self->spiritSound.id) Sound__StopHandle(&self->spiritSound.id);
-    Sfx__Play3DDefault("pirranha_summon_loop", self, &self->spiritSound.id);
-    S32* sound = &self->spiritRumble.id;
-    if (self->spiritRumble.id) Sound__StopHandle(sound);
+    if (self->spiritSound.handle) Sound__StopHandle(&self->spiritSound.handle);
+    Sfx__Play3DDefault("pirranha_summon_loop", self, &self->spiritSound.handle);
+    VoiceHandle** sound = &self->spiritRumble.handle;
+    if (self->spiritRumble.handle) Sound__StopHandle(sound);
     Sfx__Play3DDefault("pirranha_rumble_loop", self, sound);
 }
 
 // Stops them.
 void CAvatar__StopPiranhaAttack(CAvatar* self)
 {
-    if (self->spiritSound.id) Sound__StopHandle(&self->spiritSound.id);
-    if (self->spiritRumble.id) Sound__StopHandle(&self->spiritRumble.id);
+    if (self->spiritSound.handle) Sound__StopHandle(&self->spiritSound.handle);
+    if (self->spiritRumble.handle) Sound__StopHandle(&self->spiritRumble.handle);
 }
 
 // Starts the sound of the spirit eagle.
 void CAvatar__StartEagleAttack(CAvatar* self)
 {
     CAvatar__StopEagleAttack(self);
-    Sfx__Play3DDefault("eagle_summon_loop", self, &self->spiritSound.id);
+    Sfx__Play3DDefault("eagle_summon_loop", self, &self->spiritSound.handle);
 }
 
 // Stops it.
 void CAvatar__StopEagleAttack(CAvatar* self)
 {
-    if (self->spiritSound.id) Sound__StopHandle(&self->spiritSound.id);
+    if (self->spiritSound.handle) Sound__StopHandle(&self->spiritSound.handle);
 }
 
 // Set, clear and test AvatarFlags.

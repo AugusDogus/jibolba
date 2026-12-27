@@ -16,8 +16,7 @@ public:
     GP(VoiceHandle) voice;  // 0x08, the voice line that plays, or 0
     // vtable pointer at 0x0C
 
-    // group is the address of the name of a sound group.
-    CActorSoundEmitter(CActor* owner, int group);                                   // 0x8023D93C
+    CActorSoundEmitter(CActor* owner, const char* group);                           // 0x8023D93C
     virtual ~CActorSoundEmitter();                                                  // slot 0, 0x8023D9B8
     virtual void PlaySoundNoOffset(const char* sound);                              // slot 1, 0x8023DA28
     virtual void PlayAtBone(const char* sound, const char* bone);                   // slot 2, 0x8023DAEC

@@ -31,7 +31,7 @@ int CWeapon::SaveRestore(void* record, int save)
         }
         WeaponDef* def = weapon->def;
         ModelRef model;
-        if (def) model.model = PORT_PTR(Model, def->modelId);
+        if (def) model.model = def->model;
         else model.model = (Model*)def;
         model.lods = 0;
         CProtagonist::CreateInstance(&model);

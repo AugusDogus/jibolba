@@ -103,8 +103,8 @@ public:
     Vec3f turnTorque;               // 0x2AE8, for the next step, in the space of the body
     S32 unk_2AF4;
     GP(SfxPlayer) soundPlayer;           // 0x2AF8, "Sfx3D"
-    S32 rollSound;                  // 0x2AFC, handle
-    S32 tensionSound;               // 0x2B00, handle
+    GP(VoiceHandle) rollSound;      // 0x2AFC, handle
+    GP(VoiceHandle) tensionSound;   // 0x2B00, handle
     S32 wheelSurfaces[4];           // 0x2B04, surface under each wheel in the last frame, -1: none
     S32 rollSurface;                // 0x2B14, surface that rollSound was chosen for
     F32 driveSpeed;                 // 0x2B18, length of vel in any direction
@@ -175,8 +175,7 @@ OFFSET_CHECK(CCatapult, rider, 0x2BBC);
 OFFSET_CHECK(CCatapult, wasOnGround, 0x2C08);
 #ifdef UNIT_COPIES       // see game/unit.h
 inline ActorInterface* CCatapult::GetIgnoredInterface() { return 0; }
-// Declared with a result, but returns none.
-inline CActor* CCatapult::GetActor() {}
+inline CActor* CCatapult::GetActor() { return this; }
 inline void CCatapult::Empty() {}
 #endif
 

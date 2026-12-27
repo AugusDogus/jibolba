@@ -435,7 +435,7 @@ void RenderInstance__Initialize(Instance* self, DatabaseTable* instances, Databa
     self->info->unk_10 = 0;
     self->info->actor = 0;
     for (i = 0; i < 2; i++) self->info->unk_04[i] = 0;
-    int reflection = (int)(ArgBits)Database__FindRecord(Instance__GetModelAtLevel(self, 0), 0, 0, 0, 0, 0, 0, 0);
+    int reflection = (int)(IdBits)Database__FindRecord(Instance__GetModelAtLevel(self, 0), 0, 0, 0, 0, 0, 0, 0);
     if (reflection) ReflectionMgr__AddInstance(self, reflection);
     if ((self->flags & kInstanceBillboard) || (self->flags & kInstanceBillboardY)) {
         // An upright billboard keeps only its scale and position.

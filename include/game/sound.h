@@ -563,7 +563,7 @@ SIZE_CHECK(Stream, 0x2C);
 // ---------------------------------------------------------------------------------------------
 // Voices and groups
 
-// Reference to a Voice that outlives it. The game and its scripts keep it in an S32, 0 for no sound. Name from the function names, not original.
+// Reference to a Voice that outlives it. A script keeps it as a cell, 0 for no sound. Name from the function names, not original.
 struct VoiceHandle {
     GP(Voice) voice;            // 0 when the voice is gone
 
@@ -1401,7 +1401,7 @@ class AvatarVoice {
 public:
     GP(CActor) actor;           // 0: 2D sounds
     F32 reverb;                 // of all lines
-    S32 sound;                  // 0x08, handle
+    GP(VoiceHandle) sound;      // 0x08, handle
     S32 streaming;              // the dialog queue plays its stream
     F32 streamVolume;           // 0x10
     F32 savedVolume;            // of the dialog queue
@@ -1411,7 +1411,7 @@ public:
     virtual ~AvatarVoice();                                             // slot 0, 0x801C9E40
     virtual int MaySpeak(int priority, int stream);                     // slot 1, 0x801CA1B8
     virtual int Cancel(int priority);                                   // slot 2, 0x801CA248
-    virtual int PlaySound(const char* name, CActor* actor, float volume, float reverb);     // slot 3, 0x801CA2A8, the handle
+    virtual VoiceHandle* PlaySound(const char* name, CActor* actor, float volume, float reverb);    // slot 3, 0x801CA2A8, the handle
     virtual int PlayStream(const char* name, float volume, float reverb);                   // slot 4, 0x801CA328
 };
 SIZE_CHECK(AvatarVoice, 0x1C);
