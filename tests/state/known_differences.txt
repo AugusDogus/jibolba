@@ -1,0 +1,168 @@
+# Members whose values may differ from the reference, and why. Four fields between tabs: member (class and member as in the report, * for any text), kind (number,
+# null, place, text, bytes, class, function, address, only here, only there; or *; number<0.1 for decimals that are less apart), when (tape or moment, more than one with commas, * for always), reason.
+# The first line that fits counts. A reason that begins with FAULT names something that has to be repaired; its line goes when that is done.
+IntrusiveList.nextOff	*	*	size or place in a structure, which has 64-bit pointers here
+IntrusiveList.prevOff	*	*	size or place in a structure, which has 64-bit pointers here
+SList.nextOff	*	*	size or place in a structure, which has 64-bit pointers here
+*::List.link	*	*	size or place in a structure, which has 64-bit pointers here
+TextureSet.size	*	*	size or place in a structure, which has 64-bit pointers here
+DatabaseRecord.size	*	*	size or place in a structure, which has 64-bit pointers here
+DatabaseTable.stride	*	*	size or place in a structure, which has 64-bit pointers here
+MarkPool.*	*	*	size or place in a structure, which has 64-bit pointers here
+chunk 0x280+0[]	*	*	size or place in a structure, which has 64-bit pointers here
+SoundBankData.sampleBase	*	*	size or place in a structure, which has 64-bit pointers here
+SaveRecord.packedSize	*	*	size or place in a structure, which has 64-bit pointers here
+SaveFile.data	*	*	size or place in a structure, which has 64-bit pointers here
+MemHeap.*	*	*	the heap of the port: these headers are only names here
+gMemPoolList	*	*	the heap of the port: these headers are only names here
+RuntimeInfo.heapSize	*	*	the heap of the port: these headers are only names here
+EngineBase.thread	*	*	threads, tasks and queues of the port (src/sdk/os_*)
+EngineBase.queue	*	*	threads, tasks and queues of the port (src/sdk/os_*)
+EngineBase.mainThread	*	*	threads, tasks and queues of the port (src/sdk/os_*)
+gDiscErrorThread[]	*	*	threads, tasks and queues of the port (src/sdk/os_*)
+TaskContext.*	*	*	threads, tasks and queues of the port (src/sdk/os_*)
+DvdCommandBlock.*	*	*	files and requests of the port (src/sdk/dvd*, ar*): their inside is not that of the console
+AramRequest.*	*	*	files and requests of the port (src/sdk/dvd*, ar*): their inside is not that of the console
+gSwapDatabase	*	*	files and requests of the port (src/sdk/dvd*, ar*): their inside is not that of the console
+DatabaseFile.data	*	*	the converter keeps the chunks, so the buffer of the whole file is gone (DatabaseFile::blocks)
+DatabaseFile.dataSize	*	*	the converter keeps the chunks, so the buffer of the whole file is gone (DatabaseFile::blocks)
+DBFileMgr.data	*	*	the converter keeps the chunks, so the buffer of the whole file is gone (DatabaseFile::blocks)
+Model.unk_94	*	*	the converter notes its own numbers of normals and colours here
+Model.unk_7C	*	*	the converter notes its own numbers of normals and colours here
+ForceEntry.data	*	*	the bytes of a word: the member has no name yet, or the word is read as a Color
+ParticleMgr.quadColor[]	*	*	the bytes of a word: the member has no name yet, or the word is read as a Color
+kProfilerColors[]	*	*	the bytes of a word: the member has no name yet, or the word is read as a Color
+TevMaterial.listSize	*	*	display lists of GDBeginDisplayList: no body until C3
+TexBind.listSizes[]	*	*	display lists of GDBeginDisplayList: no body until C3
+ProcGeometry.displayListSize	*	*	display lists of GDBeginDisplayList: no body until C3
+DisplayInfo.fifo	*	*	GXInit has no body until C1
+RenderSettings.loadIdle	*	*	host only: the wait of LoadIdleCallback
+TexBind.image	*	*	aligned to 32 bytes by hand; the buffer begins at another address
+buffer in TexBind__CreateWhite	*	*	aligned to 32 bytes by hand; the buffer begins at another address
+DatabaseFile.unk_010_3	*	*	only some of its bits are ever set
+AvatarRoamChicken.flags	*	*	only some of its bits are ever set
+SceneLight.light.falloffStart	*	*	never set, and never read: a copy of what the stack held
+SceneLight.light.unk_30	*	*	never set, and never read: a copy of what the stack held
+gActiveHwLights[][].falloffStart	*	*	never set, and never read: a copy of what the stack held
+gActiveHwLights[][].unk_30	*	*	never set, and never read: a copy of what the stack held
+LazyValue<*	*	*	a value that is not valid yet: the constructor leaves it as the memory was
+CollisionPair	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool); who reads it asks LazyValue::valid first
+CollisionPair.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool); who reads it asks LazyValue::valid first
+PooledObject.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool); who reads it asks LazyValue::valid first
+RayMeshPair	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool); who reads it asks LazyValue::valid first
+RayMeshPair.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool); who reads it asks LazyValue::valid first
+RayShape.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool); who reads it asks LazyValue::valid first
+SoftBodyUser.prev	*	*	the host repairs the links back of this list (soft_body_settings.cpp, SoftBodyParams__AddUser)
+QuadColor.c[]	*	*	a quad with one colour: the console copies three more words behind it (screen_quads.cpp)
+ClothDef.links	*	*	an array without elements: the pointer leads to another place without any
+ClothDef.points	*	*	an array without elements: the pointer leads to another place without any
+AnimPlayer.*	*	*	leftover in the memory of the frame, which is used again and again
+_AXVPB.*	*	*	parameter blocks of the AX library, which has no voices yet (C14)
+Colliders.*	*	*	leftover of the stack or of freed memory in a chain without colliders
+ObbShape.box.hi.*	*	*	FAULT 1: PartitionVolume::unk_048 is the upper corner of the box and has to be three floats (include/game/files.h:539; wishes/B17.md)
+ObbShape.radius	*	*	FAULT 1: PartitionVolume::unk_048 is the upper corner of the box and has to be three floats (include/game/files.h:539; wishes/B17.md)
+PartitionVolume.flags	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+SceneNode.flags	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+SceneStats.*	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+InstanceInfo.drawnFrame	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+TexBind.state	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+TexBind.coords[]	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+TexBind.lists	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+TexBind.wrapS	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+TexBind.wrapT	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+TexBind.gxWrapS	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+TexBind.gxWrapT	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+SceneNode.nextInBucket	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+DeferredFrees.items[]	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+FrameBlock.*	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+List<FrameBlock>.count	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+LightRef.*	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+LightSet.*	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+ActorLight.*	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+gInstanceMatrix.m[]	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+matrix in TextureAnim__GetMatrix.m[]	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
+Instance.lightMask	*	ST2MJINT/*	FAULT 2: the flags of a model are read from an effect, here from the middle of the address of its vtable (src/game/actors/simple_setup.cpp:246 and 261; wishes/B17.md)
+CEnemy.flightStarted	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.flightStart	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.happySpawner	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.patrolPath	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.clubTrail	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.unk_930	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.unk_938	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.prevStatePhase	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.stateFlags	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.stateTime	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.groupCount	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.effectPos.*	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.armed	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.aim.*	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.aimYaw	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.aimTurn	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.aimDistSq	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.unk_9A4	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.turnAbsolute	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.turnTime	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.wantedYaw	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.height	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.namedPoints[]	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.eyeGlowShown	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.hasEyeGlow	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.eyeGlowPhase	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.startPos.*	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+CEnemy.home.*	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+EnemyGroupMember.state	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+EnemyGroupMember.statePhase	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+EnemyGroupMember.since	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+EnemyGroup.updateTime	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
+FloatingBody.hovering	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarUpdraftSquirrel.excessAngle	*	*	set to 0 on the host; the console does not set it before it is needed
+CExploder.spawnFloaters	*	*	set to 0 on the host; the console does not set it before it is needed
+CRope.autoSwingStrength	*	*	set to 0 on the host; the console does not set it before it is needed
+CRope.targetHeading	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarRoamTuning.air	*	*	set to 0 on the host; the console does not set it before it is needed
+MoverNavigator.unk_58	*	*	never set in this object: leftover of the memory or the stack from which it was copied
+AnimMixerEntry.handle[]	*	*	never set in this object: leftover of the memory or the stack from which it was copied
+ModelBoneChain.colliders	*	*	never set in this object: leftover of the memory or the stack from which it was copied
+LinePartWalk.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool): what lies there now
+LineTerrainWalk.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool): what lies there now
+LineToTerrain.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool): what lies there now
+OctreeBranch.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool): what lies there now
+OctreeCell.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool): what lies there now
+TriangleHit.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool): what lies there now
+TriangleCells.*	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool): what lies there now
+RayHit.pair	*	*	pointer to a hit whose memory was given back (CCollisionMgr::pool): what lies there now
+BoneDef.box.lo.z	*	*	two boxes in the file bellyjuju.dbl that the console turns into nonsense by swapping them wrongly; they keep their sense here
+GroundShadow.up.*	number<0.25	ST1D1/*,ST2RAA/*	rounding: the ray goes down through a corner of several triangles, and the last digit decides which one is hit. Checked for the five in ST2RAA
+Instance.mtx.m[]	number<0.25	ST1D1/*,ST2RAA/*	rounding: the ray goes down through a corner of several triangles, and the last digit decides which one is hit. Checked for the five in ST2RAA
+ActorLight.floorColor	*	ST2RAA/*	rounding: the colour of that triangle
+CRope.attachPositions[][].*	*	ST1D1/*,ST2RAA/*	rounding: a rope that is too short for its two ends has no curve, and the last digit decides whether MathUtil__FindRootSecant gives up (CRope__LayOutAttached). There it did not
+ChainLink.pos.*	*	ST1D1/*,ST2RAA/*	rounding: a rope that is too short for its two ends has no curve, and the last digit decides whether MathUtil__FindRootSecant gives up (CRope__LayOutAttached). There it did not
+ChainNode.*	*	ST1D1/*,ST2RAA/*	rounding: a rope that is too short for its two ends has no curve, and the last digit decides whether MathUtil__FindRootSecant gives up (CRope__LayOutAttached). There it did not
+Bone.local.m[]	*	ST1D1/*,ST2RAA/*	rounding: a rope that is too short for its two ends has no curve, and the last digit decides whether MathUtil__FindRootSecant gives up (CRope__LayOutAttached). There it did not
+Bone.world.m[]	*	ST1D1/*,ST2RAA/*	rounding: a rope that is too short for its two ends has no curve, and the last digit decides whether MathUtil__FindRootSecant gives up (CRope__LayOutAttached). There it did not
+ChainNode.vel.*	number<0.35	*	rounding: a velocity is the small difference of two places
+ClothVertex.vel.*	number<0.35	*	rounding: a velocity is the small difference of two places
+SoundListener.vel.*	number<0.35	*	rounding: a velocity is the small difference of two places
+CActor.angVel.*	number<0.35	*	rounding: a velocity is the small difference of two places
+ClothVertex.next.*	number<0.25	ST2MJINT/*	rounding: a curtain that is still swinging; at 3000 it hangs in the same place again
+Instance.box.*	number<0.06	ST2MJINT/*	rounding: the box around that curtain
+Instance.center.*	number<0.06	ST2MJINT/*	rounding: the box around that curtain
+Instance.radius	number<0.06	ST2MJINT/*	rounding: the box around that curtain
+SecondaryModel.box.*	number<0.06	ST2MJINT/*	rounding: the box around that curtain
+ChainNode.*	number<0.08	*	rounding: swinging hair and feathers, and the bones that follow them
+ChainLink.pos.*	number<0.08	*	rounding: swinging hair and feathers, and the bones that follow them
+BoneChain.bounds.*	number<0.08	*	rounding: swinging hair and feathers, and the bones that follow them
+DynamicBoneChain.windSpeed	number<0.08	*	rounding: swinging hair and feathers, and the bones that follow them
+Bone.local.m[]	number<0.25	ST1N1/*,ST2RAA/*	rounding: the bones at the tips of swinging hair and feathers
+Bone.world.m[]	number<0.25	ST1N1/*,ST2RAA/*	rounding: the bones at the tips of swinging hair and feathers
+TerrainTriangle[].stamp	*	ST2RAA/f3000	the number of the last search that met the triangle: the count of searches is another one by then
+AvatarWeapons.target.*	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
+CCameraMgr.view.m[]	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
+DynamicBoneChain.boxInverse.m[]	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
+FollowCamera.angles.*	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
+FollowCamera.heading	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
+Frustum.*	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
+gViewMatrix.m[]	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
+MatrixStack.base[][].m[]	number<2	ST1N1/f3000	rounding: the camera follows Tak a hair apart
+ActorLight.intensityReached	*	ST2RAA/f3000	rounding: the light on an actor arrives one picture earlier or later
+ActorLight.targetReached	*	ST2RAA/f3000	rounding: the light on an actor arrives one picture earlier or later
