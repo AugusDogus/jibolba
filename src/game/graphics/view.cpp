@@ -475,8 +475,8 @@ void View__SetViewportRect(View* self, float x, float y, float width, float heig
     self->viewport.x = x;
     self->viewport.y = y;
     self->viewport.w = height;
-    self->width = (int)((float)gDisplay.width * width);
-    self->height = (int)((float)gDisplay.height * height);
+    self->width = ToS32((float)gDisplay.width * width);
+    self->height = ToS32((float)gDisplay.height * height);
     float ratio = View__GetDisplayAspect(self);
     self->projectionDirty = 1;
     self->useViewport = 1;

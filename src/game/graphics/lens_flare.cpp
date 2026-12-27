@@ -96,7 +96,7 @@ void LensFlareElement__Update(LensFlareElement* self, float x, float y, float co
         if (rate > 7.0f) change = seconds * 7.0f;
         else if (rate < -7.0f) change = seconds * -7.0f;
         self->shownAlpha += change;
-        self->colors[0].a = self->colors[1].a = self->colors[2].a = self->colors[3].a = (int)(self->shownAlpha * 255.0f);
+        self->colors[0].a = self->colors[1].a = self->colors[2].a = self->colors[3].a = ToS32(self->shownAlpha * 255.0f);
     }
     EffectHandle__Update(self->sprite, kFlareGroup, kFlarePriority, kFlareQuad, 0, 0, self->colors);
 }
@@ -347,7 +347,7 @@ void LensFlare__UpdateBlindSprite(LensFlare* self, float facing, float closeness
     colors[0].r = 255;
     colors[0].g = 255;
     colors[0].b = 255;
-    unsigned alpha = (unsigned)((closeness - self->blindCone) / (1.0f - self->blindCone) * 255.0f);
+    unsigned alpha = ToU32((closeness - self->blindCone) / (1.0f - self->blindCone) * 255.0f);
     colors[0].a = alpha > 255 ? 255 : alpha;
     colors[1] = colors[0];
     colors[2] = colors[0];

@@ -184,7 +184,7 @@ void TextureMgr__Shutdown()
 
 void TextureMgr__UpdateAnimations()
 {
-    short dt = (int)(gTime.dt * 1000.0f);
+    short dt = ToS32(gTime.dt * 1000.0f);
     for (TextureAnim* anim = gTextureMgr.anims.head; anim; anim = anim->next) TextureAnim__Update(anim, dt);
 }
 

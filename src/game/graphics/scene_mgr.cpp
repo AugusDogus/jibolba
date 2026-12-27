@@ -112,7 +112,7 @@ void SceneMgr__DestroyScene(U32 handle) {
 // Slices that reach to the far plane, `perUnit` for each unit of distance.
 static inline int SliceCount(const View& view, float perUnit) {
     if (perUnit <= 0.0f) return 0;
-    return (int)(view.farClip * perUnit);
+    return ToS32(view.farClip * perUnit);
 }
 
 // Sets the slices of the buckets for a scene, and makes room for them. Transparent instances are sorted by distance.

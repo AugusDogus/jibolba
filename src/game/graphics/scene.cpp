@@ -85,7 +85,11 @@ extern "C" void SceneMgr__AddNodeToBucket(SceneNode* node, Instance* instance, i
         float dist = d.Length();
         if (INSTANCE_WORD(instance) & (kInstanceBillboardY | kInstanceBillboard)) dist += 1.0f;
         dist /= gSceneMgr.current->sliceDepth[bucket];
-        int slice = (int)dist;
+        int slice = ToS32(dist);
+#if __GNUC__ >= 3
+        // An instance whose place is not a number: 4 * 0x80000000 is 0 in the 32 bits of the console, so it goes into the first slice.
+        if (slice == (int)0x80000000) slice = 0;
+#endif
         if (slice >= gSceneMgr.current->sliceCount[bucket]) slice = gSceneMgr.current->sliceCount[bucket] - 1;
         node->nextInBucket = gSceneMgr.buckets[bucket][slice];
         gSceneMgr.buckets[bucket][slice] = node;

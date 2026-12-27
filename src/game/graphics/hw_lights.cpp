@@ -33,9 +33,9 @@ extern "C" void HwLight__SetAmbient(Vec3f* color)
     color->y *= 1.2f;
     color->z *= 1.2f;
     Color c;
-    c.r = (int)(Min(color->x, 1.0f) * 255.0f);
-    c.g = (int)(Min(color->y, 1.0f) * 255.0f);
-    c.b = (int)(Min(color->z, 1.0f) * 255.0f);
+    c.r = ToS32(Min(color->x, 1.0f) * 255.0f);
+    c.g = ToS32(Min(color->y, 1.0f) * 255.0f);
+    c.b = ToS32(Min(color->z, 1.0f) * 255.0f);
     c.a = 255;
     GXSetChanAmbColor(GX_COLOR0A0, c);
 }
@@ -67,9 +67,9 @@ extern "C" void HwLight__LoadLevelLight(int slot, Light* light, float attenuatio
     case kLight_Point:
         c = light->color * light->intensity;
         c = ColorF().SetScale(c, 1.1f);
-        color.r = (int)(Min(c.r, 1.0f) * 255.0f);
-        color.g = (int)(Min(c.g, 1.0f) * 255.0f);
-        color.b = (int)(Min(c.b, 1.0f) * 255.0f);
+        color.r = ToS32(Min(c.r, 1.0f) * 255.0f);
+        color.g = ToS32(Min(c.g, 1.0f) * 255.0f);
+        color.b = ToS32(Min(c.b, 1.0f) * 255.0f);
         color.a = 255;
         GXInitLightColor(&obj, color);
         p = gViewMatrix.Transform(light->pos);
@@ -81,9 +81,9 @@ extern "C" void HwLight__LoadLevelLight(int slot, Light* light, float attenuatio
         SceneLights__GetChanged(&changed, &scale);
         c = light->color * light->intensity * scale;
         c = ColorF().SetScale(c, 1.1f);
-        color.r = (int)(Min(c.r, 1.0f) * 255.0f);
-        color.g = (int)(Min(c.g, 1.0f) * 255.0f);
-        color.b = (int)(Min(c.b, 1.0f) * 255.0f);
+        color.r = ToS32(Min(c.r, 1.0f) * 255.0f);
+        color.g = ToS32(Min(c.g, 1.0f) * 255.0f);
+        color.b = ToS32(Min(c.b, 1.0f) * 255.0f);
         color.a = 255;
         GXInitLightColor(&obj, color);
         RotateInto(p, gViewMatrix, light->dir);
@@ -131,9 +131,9 @@ extern "C" void HwLight__LoadActive()
             GXLightObj obj;
             Color color;
             Vec3f v;
-            color.r = (int)(Clamp(light->color.x * scale, 0.0f, 1.0f) * 255.0f);
-            color.g = (int)(Clamp(light->color.y * scale, 0.0f, 1.0f) * 255.0f);
-            color.b = (int)(Clamp(light->color.z * scale, 0.0f, 1.0f) * 255.0f);
+            color.r = ToS32(Clamp(light->color.x * scale, 0.0f, 1.0f) * 255.0f);
+            color.g = ToS32(Clamp(light->color.y * scale, 0.0f, 1.0f) * 255.0f);
+            color.b = ToS32(Clamp(light->color.z * scale, 0.0f, 1.0f) * 255.0f);
             color.a = 255;
             GXInitLightColor(&obj, color);
             switch (light->flags & (kHwLight_Point | kHwLight_Directional)) {

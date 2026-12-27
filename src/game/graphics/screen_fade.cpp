@@ -203,10 +203,10 @@ void Fade__UpdateAll() {
             t = MaxN(t, 0.0f);
             t = MinN(t, 1.0f);
             Color color;
-            color.r = fade->from.r + (int)(t * (float)(fade->to.r - fade->from.r));
-            color.g = fade->from.g + (int)(t * (float)(fade->to.g - fade->from.g));
-            color.b = fade->from.b + (int)(t * (float)(fade->to.b - fade->from.b));
-            U8 alpha = (U8)(int)(t * 255.0f);
+            color.r = fade->from.r + ToS32(t * (float)(fade->to.r - fade->from.r));
+            color.g = fade->from.g + ToS32(t * (float)(fade->to.g - fade->from.g));
+            color.b = fade->from.b + ToS32(t * (float)(fade->to.b - fade->from.b));
+            U8 alpha = (U8)ToS32(t * 255.0f);
             if (fade->flags & kScreenFade_In) alpha = 0xFF - alpha;
             if (fade->flags & kScreenFade_Opaque) alpha = 0xFF;
             int use[4] = { 1, 1, 1, 1 };    // top left, top right, bottom right, bottom left

@@ -15,9 +15,9 @@ void DebugDraw__Line(const Vec3f& a, const Vec3f& b, int color) {
 void DebugDraw__LineRgb(const Vec3f& a, const Vec3f& b, const Vec3f& rgb) {
     Color c;
     c.a = 255;
-    c.r = (int)(rgb.x * 255.0f);
-    c.g = (int)(rgb.y * 255.0f);
-    c.b = (int)(rgb.z * 255.0f);
+    c.r = ToS32(rgb.x * 255.0f);
+    c.g = ToS32(rgb.y * 255.0f);
+    c.b = ToS32(rgb.z * 255.0f);
     DebugDraw__QueueLine(&a, &b, &c);
 }
 

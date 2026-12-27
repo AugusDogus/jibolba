@@ -190,10 +190,10 @@ extern "C" float RenderState__BitsToFloat(int value)
 extern "C" int Gfx__PackColorFromFloats(const float* color)
 {
     float scale = 255.0f;
-    U8 r = (U8)(int)Gfx__Clamp(color[0] * scale, 0.0f, scale);
-    U8 g = (U8)(int)Gfx__Clamp(color[1] * scale, 0.0f, scale);
-    U8 b = (U8)(int)Gfx__Clamp(color[2] * scale, 0.0f, scale);
-    return ((int)Gfx__Clamp(color[3] * scale, 0.0f, scale) << 24) | (b << 16) | (g << 8) | r;
+    U8 r = (U8)ToS32(Gfx__Clamp(color[0] * scale, 0.0f, scale));
+    U8 g = (U8)ToS32(Gfx__Clamp(color[1] * scale, 0.0f, scale));
+    U8 b = (U8)ToS32(Gfx__Clamp(color[2] * scale, 0.0f, scale));
+    return (ToS32(Gfx__Clamp(color[3] * scale, 0.0f, scale)) << 24) | (b << 16) | (g << 8) | r;
 }
 
 // Packs a colour for kRenderState_Color and kRenderState_FogColor: alpha in the top byte, red in the lowest.

@@ -111,7 +111,7 @@ extern "C" void Gfx__SetViewportShares(const Vec4f* rect)
     float width = (float)gDisplay.width;
     float height = (float)gDisplay.height;
     GXSetViewport(rect->x * width, rect->y * height, rect->z * width, rect->w * height, 0.0f, 1.0f);
-    GXSetScissor((unsigned)(rect->x * width), (unsigned)(rect->y * height), (unsigned)(rect->z * width), (unsigned)(rect->w * height));
+    GXSetScissor(ToU32(rect->x * width), ToU32(rect->y * height), ToU32(rect->z * width), ToU32(rect->w * height));
 }
 
 // Viewport and scissor of the whole screen.

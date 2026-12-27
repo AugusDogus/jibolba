@@ -77,8 +77,8 @@ void MotionBlur__Update(MotionBlur* self)
         }
     }
     if (self->count > 0)
-        Gfx__SetBlur((int)(kBlurLooks[self->effects[0].kind].alpha * self->effects[0].strength),
-                    (int)(kBlurLooks[self->effects[0].kind].size * self->effects[0].strength));
+        Gfx__SetBlur(ToS32(kBlurLooks[self->effects[0].kind].alpha * self->effects[0].strength),
+                    ToS32(kBlurLooks[self->effects[0].kind].size * self->effects[0].strength));
     else
         Gfx__SetBlur(0, 0);
 }
