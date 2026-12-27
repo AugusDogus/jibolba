@@ -66,12 +66,10 @@ endif()
 set(TAK2_INCLUDES ${TAK2_DIR}/include ${TAK2_DIR}/src)
 # Z_PREFIX: the game brings zlib 1.1.4, whose functions must not take the place of those that other libraries of the program call.
 set(TAK2_DEFINES BUILD_VERSION=0 VERSION_G2FE78 Z_PREFIX)
-# The table of character classes gets a name of its own, because the C library of Android has a variable _ctype_ of another type.
-set(CTYPE_NAME _ctype_=Game__CharacterClasses)
 
 # Flags of everything that is written in the C++ of the game.
 set(GAME_FLAGS -std=gnu++98 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fwritable-strings -fno-exceptions -fno-rtti -fno-threadsafe-statics
-  "SHELL:-include ${TAK2_DIR}/include/port/game_new.h" "SHELL:-include ${CMAKE_SOURCE_DIR}/src/libc/game_libc.h" -Wno-everything -Werror=class-varargs -Werror=int-conversion
+  "SHELL:-include ${TAK2_DIR}/include/port/game_new.h" "SHELL:-include ${CMAKE_SOURCE_DIR}/src/libc/game_libc.h" -Wno-everything -Werror=class-varargs -Werror=int-conversion -Werror=return-type -Wno-return-type-c-linkage
   -Werror=int-to-pointer-cast -Werror=int-to-void-pointer-cast)
 
 # ---- The units of the game, in the console's order ----
@@ -104,22 +102,22 @@ foreach(unit IN LISTS TAK2_UNITS)
   endif()
 endforeach()
 add_library(game_units OBJECT ${sources})
-target_include_directories(game_units PRIVATE src/libc/instead ${TAK2_INCLUDES})
-target_compile_definitions(game_units PRIVATE ${TAK2_DEFINES} ${CTYPE_NAME} main=Game__Main)
+target_include_directories(game_units PRIVATE ${TAK2_INCLUDES})
+target_compile_definitions(game_units PRIVATE ${TAK2_DEFINES} main=Game__Main)
 target_compile_options(game_units PRIVATE ${GAME_FLAGS} "SHELL:-include ${CMAKE_SOURCE_DIR}/src/probe/unit_probe.h")
 
 # ---- What the game expects around its units ----
 add_library(game_glue OBJECT ${TAK2_DIR}/src/libsn/commons.cpp src/libc/c_names.cpp src/libc/cxx_names.cpp)
 target_include_directories(game_glue PRIVATE ${TAK2_INCLUDES})
-target_compile_definitions(game_glue PRIVATE ${TAK2_DEFINES} ${CTYPE_NAME})
+target_compile_definitions(game_glue PRIVATE ${TAK2_DEFINES})
 target_compile_options(game_glue PRIVATE ${GAME_FLAGS})
 
 # Files of the console's C library that are used as they are: qsort leaves equal elements in another order than the host's.
 add_library(console_libc OBJECT ${TAK2_DIR}/src/xml/xml.c ${TAK2_DIR}/src/libc/ctype_.c ${TAK2_DIR}/src/libc/qsort.c)
-target_compile_definitions(console_libc PRIVATE ${CTYPE_NAME})
 target_compile_options(console_libc PRIVATE ${COMMON_FLAGS} ${BUILD_FLAGS} -w)
 set_source_files_properties(${TAK2_DIR}/src/libc/ctype_.c ${TAK2_DIR}/src/libc/qsort.c PROPERTIES COMPILE_OPTIONS "-include;stddef.h;-Dqsort=Game__Qsort"
   INCLUDE_DIRECTORIES ${TAK2_DIR}/include/newlib)
+set_property(SOURCE ${TAK2_DIR}/src/libc/ctype_.c APPEND PROPERTY COMPILE_DEFINITIONS _ctype_=Game__CharacterClasses)     # the name in game/string.h
 
 # The console's C library alone, without the game: its results are the same on every system.
 add_executable(libc_test tests/libc/libc_test.cpp src/libc/console_math.cpp src/libc/console_text.cpp ${TAK2_DIR}/src/libc/qsort.c)
@@ -133,7 +131,7 @@ list(FILTER port_sources EXCLUDE REGEX "/(gx_main|null_)[^/]*$")
 add_library(port OBJECT ${port_sources})
 target_include_directories(port PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR} ${TAK2_INCLUDES} ${CMAKE_BINARY_DIR}/gen)
 target_compile_definitions(port PUBLIC ${TAK2_DEFINES})
-target_compile_options(port PUBLIC -std=gnu++20 "SHELL:-include ${CMAKE_SOURCE_DIR}/src/libc/character_classes.h" ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fno-exceptions -fno-rtti -fwritable-strings -w)
+target_compile_options(port PUBLIC -std=gnu++20 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fno-exceptions -fno-rtti -fwritable-strings -w)
 
 # Stubs for the functions of the console's libraries that nothing else has. They are weak and in an archive: link it behind everything that has real ones.
 file(GLOB null_sources CONFIGURE_DEPENDS src/sdk/null_*.cpp)

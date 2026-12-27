@@ -27,8 +27,7 @@ gSwapDatabase	*	*	files and requests of the port (src/sdk/dvd*, ar*): their insi
 DatabaseFile.data	*	*	the converter keeps the chunks, so the buffer of the whole file is gone (DatabaseFile::blocks)
 DatabaseFile.dataSize	*	*	the converter keeps the chunks, so the buffer of the whole file is gone (DatabaseFile::blocks)
 DBFileMgr.data	*	*	the converter keeps the chunks, so the buffer of the whole file is gone (DatabaseFile::blocks)
-Model.unk_94	*	*	the converter notes its own numbers of normals and colours here
-Model.unk_7C	*	*	the converter notes its own numbers of normals and colours here
+Model.colorCount	*	*	the true number: many files have 256 for any (src/data/chunk_converter.cpp)
 ForceEntry.data	*	*	the bytes of a word: the member has no name yet, or the word is read as a Color
 ParticleMgr.quadColor[]	*	*	the bytes of a word: the member has no name yet, or the word is read as a Color
 kProfilerColors[]	*	*	the bytes of a word: the member has no name yet, or the word is read as a Color
@@ -59,29 +58,6 @@ ClothDef.points	*	*	an array without elements: the pointer leads to another plac
 AnimPlayer.*	*	*	leftover in the memory of the frame, which is used again and again
 _AXVPB.*	*	*	parameter blocks of the AX library, which has no voices yet (C14)
 Colliders.*	*	*	leftover of the stack or of freed memory in a chain without colliders
-ObbShape.box.hi.*	*	*	FAULT 1: PartitionVolume::unk_048 is the upper corner of the box and has to be three floats (include/game/files.h:539; wishes/B17.md)
-ObbShape.radius	*	*	FAULT 1: PartitionVolume::unk_048 is the upper corner of the box and has to be three floats (include/game/files.h:539; wishes/B17.md)
-PartitionVolume.flags	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-SceneNode.flags	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-SceneStats.*	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-InstanceInfo.drawnFrame	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-TexBind.state	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-TexBind.coords[]	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-TexBind.lists	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-TexBind.wrapS	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-TexBind.wrapT	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-TexBind.gxWrapS	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-TexBind.gxWrapT	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-SceneNode.nextInBucket	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-DeferredFrees.items[]	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-FrameBlock.*	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-List<FrameBlock>.count	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-LightRef.*	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-LightSet.*	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-ActorLight.*	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-gInstanceMatrix.m[]	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-matrix in TextureAnim__GetMatrix.m[]	*	f2000,f3000	FAULT 1, what follows from it: other parts of the level are shown
-Instance.lightMask	*	ST2MJINT/*	FAULT 2: the flags of a model are read from an effect, here from the middle of the address of its vtable (src/game/actors/simple_setup.cpp:246 and 261; wishes/B17.md)
 CEnemy.flightStarted	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
 CEnemy.flightStart	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
 CEnemy.happySpawner	*	*	CEnemy::CEnemy sets these members to 0 on the host; on the console they are what the memory held, until something sets them
