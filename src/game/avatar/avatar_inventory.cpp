@@ -464,6 +464,9 @@ int AvatarInventory__Update(AvatarInventory* self)
         ParticleEmitter__Kill(self->marker);
         self->marker = 0;
     }
+#if __GNUC__ >= 3
+    return self->marker;       // nobody reads it; what the console has in the register when an effect was made or none is there
+#endif
 }
 
 // Not in retail: its linker dropped what nothing calls, but kept the constant. The code is a guess.
@@ -654,6 +657,9 @@ int AvatarInventory__SetHandItem(AvatarInventory* self, U32 item, int flags, int
         AnimPlayer__SetBlend(&self->avatar->ts->players[1], blend);
     }
     self->pending = self->handItem;
+#if __GNUC__ >= 3
+    return 0;       // nobody reads it; the console leaves what the last call left
+#endif
 }
 
 // Changes into the guise of an item, 0 for none, and uses up one of it. The old guise goes back to its slot if it is one

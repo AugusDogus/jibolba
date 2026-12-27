@@ -173,6 +173,9 @@ int CAvatar__UpdateNearby(CAvatar* self)
             }
         }
     }
+#if __GNUC__ >= 3
+    return 0;       // nobody reads it; the console leaves an address in the list
+#endif
 }
 
 // Finds the best target of a class in the list of nearby actors: closer than `range` on the ground plane, less than `height`
@@ -711,6 +714,9 @@ int CAvatar__ResetDoorTimer(CAvatar* self)
     self->unk_673C = -1;
     self->doorTimerOn = 0;
     self->unk_6734 = 0.0f;
+#if __GNUC__ >= 3
+    return 1;       // nobody reads it; the console leaves the address of the avatar
+#endif
 }
 }
 

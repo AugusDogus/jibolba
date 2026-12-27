@@ -332,6 +332,9 @@ int CAvatar__DestroyPowerEffect(CAvatar* self)
 {
     if (self->powerEffect) Attacher__FreeById(self->powerEffect);
     self->powerEffect = 0;
+#if __GNUC__ >= 3
+    return 0;       // nobody reads it; the console returns the same if there was no effect
+#endif
 }
 
 // World position of the spine bone, or that of the avatar if the model has none.

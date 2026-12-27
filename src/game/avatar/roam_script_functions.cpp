@@ -68,6 +68,7 @@ void TestFootprint(AvatarModeRoam* self)
     int end = length ? (first + 3) % length : first + 3;    // the console does not stop at a division by 0
 #else
     int end = (first + 3) % length;
+#endif
     if (end < first ? ((frame >= 0 && frame < end) || (frame >= first && frame < length)) : (frame >= first && frame < end)) {
         self->lastFootprintFoot = foot;
         self->avatar->ts->threads[TS_THREAD_ANIM]->condition = 1;

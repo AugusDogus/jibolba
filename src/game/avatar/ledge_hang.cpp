@@ -32,7 +32,12 @@ AvatarLedgeState::AvatarLedgeState(CAvatar* avatar, AvatarModeLedge* mode)
     AvatarRegisterScriptFunction(this->avatar, (void*)ScriptThunk_SetLedgeCriteriaGround, "SetLedgeCriteriaGround", this, 0);
 }
 
-int AvatarLedgeState::UnusedSlotA() {}
+int AvatarLedgeState::UnusedSlotA()
+{
+#if __GNUC__ >= 3
+    return 1;       // nobody calls it; the console leaves the address of the state
+#endif
+}
 
 void AvatarLedgeState::Init()
 {
@@ -125,6 +130,9 @@ int AvatarLedgeState::Attach()
     CActor* actor = base;
     flags = (flags | LEDGE_ATTACHED) & ~LEDGE_FALLING;
     if (actor && IsType(actor, kClass_Simple)) ((CSimple*)actor)->ProtagonistOnWithMass(avatar, 1.0f);
+#if __GNUC__ >= 3
+    return 1;       // nobody reads it; the console leaves the address of the state, or what the actor left
+#endif
 }
 
 // Event of the animation: nothing holds the avatar any more.
