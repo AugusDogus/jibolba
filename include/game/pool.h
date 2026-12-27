@@ -102,6 +102,13 @@ template <class T> struct PoolList : List<T> {
 struct MarkPool;
 struct PooledObject;
 
+// The bytes that a block of a MarkPool takes: on the host a multiple of 8, so that pointers in the next one lie where they belong.
+#if __GNUC__ >= 3
+#define POOL_ROOM(n) (((n) + 7) & ~7u)
+#else
+#define POOL_ROOM(n) (n)
+#endif
+
 // Marks a position in a MarkPool: it holds one empty object there, and everything above can be released at once.
 struct PoolMark {
     PooledObject* node;
@@ -190,7 +197,7 @@ struct MarkPool {
     {
         if (k != key) return 0;
         unsigned t = limit;
-        limit = t - n;
+        limit = t - POOL_ROOM(n);
         if (limit < (unsigned)top) {
             limit = t;
             return 0;
@@ -222,6 +229,9 @@ SIZE_CHECK(PooledObject, 0x14);
 // The order of these definitions matters: an inline function is only inlined into code that follows it.
 inline void* MarkPool::Alloc(unsigned n)
 {
+#if __GNUC__ >= 3
+    n = POOL_ROOM(n);
+#endif
     if ((unsigned)(top + n) >= limit) return 0;
     PooledObject* p = (PooledObject*)(base + top);
     p->prev = last;
@@ -322,7 +332,7 @@ template <class E> struct PooledArray : PooledObject {
     {
         MarkPool* p = pool;
         unsigned old = p->top;
-        unsigned end1 = old + n;
+        unsigned end1 = old + POOL_ROOM(n);
         if (end1 >= p->limit) return 0;
         p->top = end1;
         next = p->top;

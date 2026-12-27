@@ -218,11 +218,7 @@ int ObbMeshPair::Test()
         crossings = NewArray((PooledArray<Vec3f>*)0, pool);
         if (crossings) crossings->Reserve(n * 2);
         inner = NewArray((PooledArray<Vec3f>*)0, pool);
-#if __GNUC__ >= 3
-        if (inner) inner->Reserve(n + (n & 1));     // a multiple of 8 bytes, so that the next object in the pool can hold pointers
-#else
         if (inner) inner->Reserve(n);
-#endif
     } else {
         hit = 0;
     }
