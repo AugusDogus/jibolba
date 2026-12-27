@@ -48,6 +48,9 @@ CPlant::CPlant() : CSimple(kClass_Plant[0])
 {
     params = 0;
     pushHint = kHintImpotent;
+#if __GNUC__ >= 3
+    trunk = 0;          // SetupChains gives it to the chains before Setup has found it
+#endif
 }
 
 CPlant::~CPlant()

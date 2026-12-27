@@ -178,6 +178,7 @@ CCatapult::CCatapult(int unused, const char* prefix, InputDevice* pad, void* sha
     platform = 0;
     fireTime = 0.0f;
     wakeTime = 0.0f;
+    driveSpeed = 0.0f;
     for (int i = 0; i < 4; i++) axles[i >> 1].side[i & 1].wheel.hitPart = 0;
 #endif
     unk_2B74.Clear();
