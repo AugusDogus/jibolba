@@ -84,6 +84,7 @@ FoeView Player__Foes(const char* name)
         CActor* a = n->actor;
         if (all ? !IsType(a, kClass_Enemy) : !Player__HasName(a, name)) continue;
         if (IsType(a, kClass_Fighter) && ((CFighter*)a)->IsDead()) continue;
+        if (IsType(a, kClass_Enemy) && ((CEnemy*)a)->health > 1e6f) continue;   // one who only looks on
         float away = hypotf(a->pos.x - at.x, a->pos.z - at.z);
         if (away > 40.0f || fabsf(a->pos.y - at.y) > 12.0f || (all && away > 25.0f)) continue;
         f.health += IsType(a, kClass_Enemy) ? fmaxf(((CEnemy*)a)->health, 0.02f) : 1.0f;
