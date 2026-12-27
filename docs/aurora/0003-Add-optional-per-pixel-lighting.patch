@@ -1,0 +1,165 @@
+Add optional per-pixel lighting
+
+diff --git a/include/dolphin/gx/GXAurora.h b/include/dolphin/gx/GXAurora.h
+index 60a64be..0fe268d 100644
+--- a/include/dolphin/gx/GXAurora.h
++++ b/include/dolphin/gx/GXAurora.h
+@@ -108,6 +108,9 @@ extern "C" {
+  */
+ #define GX_AURORA_DRAW_INDEXED 0x0041
+ 
++/** Sets whether subsequent draws are lit per pixel. Followed by a u8 boolean. */
++#define GX_AURORA_SET_PIXEL_LIGHTING 0x0043
++
+ /** Sets whether subsequent draws wait for pipeline compilation. Followed by a u8 boolean. */
+ #define GX_AURORA_SET_DRAWS_BLOCKING 0x0042
+ 
+@@ -202,6 +205,12 @@ void AuroraGXSync(void);
+  */
+ void AuroraSetDrawsBlocking(bool blocking);
+ 
++/**
++ * When true, lit color channels are evaluated per pixel instead of per vertex. Applies to all future draws with normals
++ * and a perspective projection; other draws look as before. Defaults to false.
++ */
++void AuroraSetPixelLighting(bool enabled);
++
+ /**
+  * Sets the actual render viewport in native framebuffer coordinates.
+  * Overrides the automatically scaled values set by the logical GXSetViewport.
+diff --git a/lib/dolphin/gx/GXAurora.cpp b/lib/dolphin/gx/GXAurora.cpp
+index 6cfb354..e7f2b03 100644
+--- a/lib/dolphin/gx/GXAurora.cpp
++++ b/lib/dolphin/gx/GXAurora.cpp
+@@ -56,6 +56,11 @@ void AuroraSetDrawsBlocking(bool blocking) {
+   GX_WRITE_U8(blocking);
+ }
+ 
++void AuroraSetPixelLighting(bool enabled) {
++  GX_WRITE_AURORA(GX_AURORA_SET_PIXEL_LIGHTING);
++  GX_WRITE_U8(enabled);
++}
++
+ void GXSetViewportRender(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz) {
+   GX_WRITE_AURORA(GX_AURORA_LOAD_VIEWPORT_RENDER);
+   GX_WRITE_F32(left);
+diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
+index c260b0a..183a4bf 100644
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -730,6 +730,12 @@ void handle_aurora(ByteReader& reader) noexcept {
+       g_gxState.drawsBlocking = blocking;
+       g_gxState.dirty |= DirtyPipeline;
+     }
++  } else if (subCmd == GX_AURORA_SET_PIXEL_LIGHTING) {
++    const bool pixelLighting = reader.read<u8>() != 0;
++    if (g_gxState.pixelLighting != pixelLighting) {
++      g_gxState.pixelLighting = pixelLighting;
++      g_gxState.dirty |= DirtyPipeline;
++    }
+   } else if (subCmd == GX_AURORA_LOAD_COPY_SRC) {
+     const s32 left = reader.read<s32>();
+     const s32 top = reader.read<s32>();
+diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
+index 490de4c..e8a6518 100644
+--- a/lib/gx/gx.cpp
++++ b/lib/gx/gx.cpp
+@@ -453,6 +453,14 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+       };
+     }
+   }
++  if (g_gxState.pixelLighting && g_gxState.projType == GX_PERSPECTIVE &&
++      config.shaderConfig.attrs[GX_VA_NRM].attrType != GX_NONE) {
++    for (const auto& cc : config.shaderConfig.colorChannels) {
++      if (cc.lightingEnabled) {
++        config.shaderConfig.pixelLighting = true;
++      }
++    }
++  }
+   for (u8 i = 0; i < g_gxState.numTexGens; ++i) {
+     config.shaderConfig.tcgs[i] = g_gxState.tcgs[i];
+   }
+diff --git a/lib/gx/gx.hpp b/lib/gx/gx.hpp
+index 257f127..547dab8 100644
+--- a/lib/gx/gx.hpp
++++ b/lib/gx/gx.hpp
+@@ -415,6 +415,7 @@ struct GXState {
+ 
+   // Cache state
+   bool drawsBlocking = false;
++  bool pixelLighting = false;
+   std::array<gfx::TextureBind, MaxTextures> textures;
+   u16 lastVtxSize = 0;
+   GXVtxFmt lastVtxFmt = GX_MAX_VTXFMT;
+@@ -504,7 +505,8 @@ struct ShaderConfig {
+   u8 vtxStride = 0;
+   u8 lineMode : 2 = 0; // 1 = GX_LINES, 2 = GX_LINESTRIP, 3 = GX_POINTS
+   u8 fogRangeEnabled : 1 = false;
+-  u8 pad1 : 5 = 0;
++  u8 pixelLighting : 1 = false;
++  u8 pad1 : 4 = 0;
+   u8 pad2 = 0;
+   std::array<AttrConfig, MaxVtxAttr> attrs;
+   std::array<TevSwap, MaxTevSwap> tevSwapTable;
+diff --git a/lib/gx/pipeline.hpp b/lib/gx/pipeline.hpp
+index 54456ed..d01d0e0 100644
+--- a/lib/gx/pipeline.hpp
++++ b/lib/gx/pipeline.hpp
+@@ -17,7 +17,7 @@ struct DrawData {
+   uint32_t dstAlpha;
+ };
+ 
+-constexpr uint32_t GXPipelineConfigVersion = 13;
++constexpr uint32_t GXPipelineConfigVersion = 14;
+ struct PipelineConfig {
+   uint32_t version = GXPipelineConfigVersion;
+   uint32_t msaaSamples = 1; // deprecated
+diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
+index 2d10095..c290684 100644
+--- a/lib/gx/shader.cpp
++++ b/lib/gx/shader.cpp
+@@ -776,9 +776,10 @@ constexpr std::string_view nbt_slice_local(NbtSlice slice) noexcept {
+ 
+ constexpr bool is_emboss_texgen(GXTexGenType type) noexcept { return type >= GX_TG_BUMP0 && type <= GX_TG_BUMP7; }
+ 
+-auto lighting_func(const ShaderConfig& config, const ColorChannelConfig& cc, u8 i, bool alpha) -> std::string {
++auto lighting_func(const ShaderConfig& config, const ColorChannelConfig& cc, u8 i, bool alpha,
++                   bool pixel = false) -> std::string {
+   std::string_view swizzle = alpha ? ".a"sv : ""sv;
+-  std::string outVar = fmt::format("out.cc{}", i);
++  std::string outVar = fmt::format("{}{}", pixel ? "rast"sv : "out.cc"sv, i);
+   std::string_view posVar = "mv_pos"sv;
+   std::string_view nrmVar = "mv_nrm"sv;
+ 
+@@ -1143,6 +1144,14 @@ std::string build_shader_source(const ShaderConfig& config, DstAlphaMode dstAlph
+         "};";
+   }
+ 
++  if (config.pixelLighting) {
++    vtxOutAttrs += fmt::format("\n    @location({}) mv_pos: vec3f,", vtxOutIdx++);
++    vtxOutAttrs += fmt::format("\n    @location({}) lit_nrm: vec3f,", vtxOutIdx++);
++    vtxXfrAttrs += "\n    out.mv_pos = mv_pos;\n    out.lit_nrm = mv_nrm;";
++    fragmentFnPre +=
++        "\n    let mv_pos = in.mv_pos;"
++        "\n    let mv_nrm = select(vec3f(0.0), normalize(in.lit_nrm), dot(in.lit_nrm, in.lit_nrm) > 1e-10);";
++  }
+   for (int i = 0; i < info.sampledColorChannels.size(); ++i) {
+     if (!info.sampledColorChannels.test(i)) {
+       continue;
+@@ -1167,6 +1176,16 @@ std::string build_shader_source(const ShaderConfig& config, DstAlphaMode dstAlph
+     vtxXfrAttrs += lighting_func(config, cc, i, false);
+     vtxXfrAttrs += lighting_func(config, cca, i, true);
+     fragmentFnPre += fmt::format("\n    var rast{0} = in.cc{0};", i);
++    if (config.pixelLighting && (cc.lightingEnabled || cca.lightingEnabled)) {
++      // Light again per pixel. The vertex result remains for texgens that use it.
++      if (config.attrs[GX_VA_CLR0 + i].attrType != GX_NONE) {
++        vtxOutAttrs += fmt::format("\n    @location({}) clr{}: vec4f,", vtxOutIdx++, i);
++        vtxXfrAttrs += fmt::format("\n    out.clr{0} = in_clr{0};", i);
++        fragmentFnPre += fmt::format("\n    let in_clr{0} = in.clr{0};", i);
++      }
++      fragmentFnPre += lighting_func(config, cc, i, false, true);
++      fragmentFnPre += lighting_func(config, cca, i, true, true);
++    }
+   }
+   for (int i = 0; i < info.sampledKColors.size(); ++i) {
+     if (info.sampledKColors.test(i)) {

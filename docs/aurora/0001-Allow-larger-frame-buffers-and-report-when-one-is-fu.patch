@@ -1,0 +1,47 @@
+Allow larger frame buffers and report when one is full
+
+diff --git a/lib/gfx/resources.hpp b/lib/gfx/resources.hpp
+index 3fdc0ee..251f10b 100644
+--- a/lib/gfx/resources.hpp
++++ b/lib/gfx/resources.hpp
+@@ -2,12 +2,23 @@
+ 
+ #include "types.hpp"
+ 
++// Room for the vertices, indices and vertex arrays of one frame, in bytes. Define larger values for games that need more.
++#ifndef AURORA_VERTEX_BUFFER_SIZE
++#define AURORA_VERTEX_BUFFER_SIZE 5242880 // 5 MiB
++#endif
++#ifndef AURORA_INDEX_BUFFER_SIZE
++#define AURORA_INDEX_BUFFER_SIZE 2097152 // 2 MiB
++#endif
++#ifndef AURORA_STORAGE_BUFFER_SIZE
++#define AURORA_STORAGE_BUFFER_SIZE 8388608 // 8 MiB
++#endif
++
+ namespace aurora::gfx {
+ inline constexpr bool UseTextureBuffer = true;
+ inline constexpr uint64_t UniformBufferSize = 25165824; // 24 MiB
+-inline constexpr uint64_t VertexBufferSize = 5242880;   // 5 MiB
+-inline constexpr uint64_t IndexBufferSize = 2097152;    // 2 MiB
+-inline constexpr uint64_t StorageBufferSize = 8388608;  // 8 MiB
++inline constexpr uint64_t VertexBufferSize = AURORA_VERTEX_BUFFER_SIZE;
++inline constexpr uint64_t IndexBufferSize = AURORA_INDEX_BUFFER_SIZE;
++inline constexpr uint64_t StorageBufferSize = AURORA_STORAGE_BUFFER_SIZE;
+ inline constexpr uint64_t TextureUploadSize = 25165824; // 24 MiB
+ 
+ namespace detail {
+diff --git a/lib/internal.hpp b/lib/internal.hpp
+index d1adb6c..a96438a 100644
+--- a/lib/internal.hpp
++++ b/lib/internal.hpp
+@@ -334,7 +334,8 @@ private:
+       m_owned = true;
+     } else if (size > m_capacity) {
+       if (!m_owned) {
+-        abort();
++        Module{"aurora"}.fatal("The data of this frame does not fit into its {} byte buffer, see lib/gfx/resources.hpp",
++                               m_capacity);
+       }
+       if (size < m_capacity * 2) {
+         size = m_capacity * 2;

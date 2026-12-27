@@ -1,0 +1,39 @@
+# Aurora
+
+[Aurora](https://github.com/encounter/aurora) draws. The port uses its sources as they are: `extern/CMakeLists.txt` names a commit, and `-DAURORA_DIR=` takes your own checkout in its place. This page says what the build arranges around it, what the Look is made of, and what could be offered to Aurora so that the arrangements can go.
+
+## What the port has in place of changes
+
+| Aurora | The port | Where |
+|---|---|---|
+| `GXReadDrawSync` always gives 0. The game sets a token at the end of each picture and waits for the one of the picture before. | Functions of our own. Aurora keeps its versions under another name, like those of the OS. | `src/sdk/gx_idle.cpp`, names in `extern/CMakeLists.txt` |
+| `__GDCurrentDL`, the display list being written, is a variable of each thread. The game declares it as a plain variable. | The game's name leads to Aurora's variable. All its threads run on one thread of the host. | `include/game/gx.h`, `src/sdk/gx_textures.cpp` |
+| 5 MiB for the vertices of a picture and 2 MiB for its indices; more ends the program without a message. D_KrashKourse has 4.1 and 3.5 MB. | 8 MiB each. A header in front of Aurora's files gives the constants another value. | `extern/picture_room.h` |
+| A vertex array is copied again whenever the game comes back to it: 15 to 37 MB in one picture. | One name of a function in one file of Aurora leads to ours, which remembers the copies of a picture: less than 2 MB. | `src/sdk/gx_arrays.cpp` |
+| Light at the corners of a triangle only. | The function of WebGPU that makes shaders leads to ours, which adds light by the pixel to the text of the shader. | `src/sdk/gx_lighting.cpp` |
+
+The last three depend on names or texts inside Aurora. When a new version changes them, the build stops (`picture_room.h`, or an undefined function), or `tests/aurora/look.py` fails: it counts the bytes of the arrays and the shaders that could not be changed. A shader that `gx_lighting.cpp` does not know stays as it is, so the worst case is the console's light.
+
+## The Look
+
+`gx_main::Look` in `src/sdk/gx_main.h` has everything that the console's picture does not have. All of it can change between two pictures; only the number of samples (`Settings::msaa`) is fixed at the start, and the largest degree of anisotropy. `src/shell/picture_options.cpp` connects it with the Options menu. `OriginalLook()` with one sample is the console's picture, and what `tests/aurora/places.py` compares with the reference.
+
+- **Occlusion, bloom, colour, sharpening** (`gx_look.cpp`): passes through `aurora/gfx.hpp`, for each view when its scene is complete. The game says so in `Scene__Render`, by `Gx__SceneDrawn`. Menus, texts and the display come after that and are not touched. With two players each half is a picture of its own. For the pictures in between, `gx_between.cpp` keeps these places with the commands.
+- **Light by the pixel**: only for perspective draws with normals. The colour of light 7, which the game does not use, switches it, so the shaders are the same with and without.
+- **Anisotropy**: the largest value of GX in the texture lists of the game, which Aurora takes for the one of its configuration. It counts only for textures with smaller copies of themselves.
+- **Samples and resolution**: Aurora's configuration and `VISetFrameBufferScale`.
+- Aurora's `AuroraReadback...` functions refuse to work with more than one sample, so `EndPictureAndRead` copies the picture itself.
+
+## What could be offered to Aurora
+
+Nothing of this has been posted. The patches in `docs/aurora/` are for commit f77492f, in Aurora's style, and independent of each other but for their context lines: apply them in order.
+
+1. **0001, larger buffers.** `AURORA_VERTEX_BUFFER_SIZE`, `AURORA_INDEX_BUFFER_SIZE` and `AURORA_STORAGE_BUFFER_SIZE` can be defined by the build; the defaults stay. When a buffer is full, the program ends with a message in the log instead of a bare `abort()`. Takes the place of `picture_room.h`.
+2. **0002, each array once.** The command processor remembers by address which arrays of the frame are in the storage buffer. Before, two models drawn in turn uploaded their arrays at each change. `GXInvalidateVtxCache` and the end of the frame forget them, as the console's vertex cache would. It asks one thing of a game: an array that changes within a frame needs `GXInvalidateVtxCache`, which the console needs too. Takes the place of `gx_arrays.cpp`.
+3. **0003, light by the pixel.** `AuroraSetPixelLighting(true)`, off by default. The lit colours are computed again in the fragment shader; the vertex shader keeps its result for texture coordinates made from colours. Shaders without lights, without normals or with an orthographic projection stay the same. Takes the place of `gx_lighting.cpp`, but for the highlights.
+
+To report without a patch:
+
+- `GXSetDrawSync` and `GXReadDrawSync` are empty, and `GXSetDrawSyncCallback` is declared but not there. A general version would write the token as a command and call back when the command processor reaches it, as `GXSetDrawDone` does already. Our own functions are simpler, because this game only ever waits for the token before the last.
+- `AuroraReadbackCaptureColor` could work with several samples: it needs only the resolved colours. The limit comes from the functions that read single points.
+- `gfx::resolve_pass`, `push_encoder_task` and `push_custom_draw` were all that the Look needed. They worked as their comments say, also with several samples and from the game's thread while the commands are read on another.
