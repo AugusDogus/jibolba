@@ -18,6 +18,7 @@ const char kHelp[] =
     "  FILE, --disc FILE    use this disc image from now on\n"
     "  --set KEY=VALUE      another value of a setting, for this run only; the settings file explains the keys\n"
     "  --folder FOLDER      settings, saves, log and cache lie there and not in your home folder\n"
+    "  --mute               no sound\n"
     "  --verbose            print the log here and not into its file\n"
     "src/shell/main.cpp has the options for tests.\n";
 
