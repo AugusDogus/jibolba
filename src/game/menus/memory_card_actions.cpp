@@ -5,6 +5,7 @@
 #include "game/save.h"
 #include "game/sound.h"
 #include "game/world.h"
+#include "port/host_words.h"
 
 void MemoryCardMenu::OnCardError(int status) { ShowCardStatus(status); }
 
@@ -20,7 +21,7 @@ void MemoryCardMenu::ShowAccessing() {
     accessPanel.SetTitleStyle(64.0f, -4.0f, 0.5f);
     accessPanel.SetTitleShadow(1, 0xFF, 2, 2);
     accessPanel.SetTitle("Accessing Data");
-    accessPanel.SetMessage("Please wait...\nDo not remove the Memory Card in Slot A or press the POWER Button.");
+    accessPanel.SetMessage(HOST_WORDS("Please wait...\nDo not remove the Memory Card in Slot A or press the POWER Button.", kReadingSaves));
     accessPanel.backFrame.SetColor(1.0f, 1.0f, 1.0f, 1.0f);
     accessPanel.SetColor(0.0f, 0.0f, 0.0f, 0.0f);
     accessPanel.message.SetOffset(0.0f, 20.0f);

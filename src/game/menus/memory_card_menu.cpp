@@ -3,6 +3,7 @@
 #include "game/menu.h"
 #include "game/save.h"
 #include "game/world.h"
+#include "port/host_words.h"
 
 extern "C" {
 S32 gCardJustFormatted = 0;
@@ -120,8 +121,8 @@ void MemoryCardMenu::AskFormat() {
     void* gadgets = (void*)dblLoad("shell\\gadgets.dbl", 0, 0);
     confirmList.Init(gadgets, kGadgetPanel, 0, 1, 1);
     confirmList.AddSize(80.0f, 48.0f);
-    confirmList.SetMessage("Formatting the Memory Card in Slot A will erase all previously saved data. "
-                           "Do you wish to proceed with formatting?");
+    confirmList.SetMessage(HOST_WORDS("Formatting the Memory Card in Slot A will erase all previously saved data. "
+                                      "Do you wish to proceed with formatting?", kConfirmNewFile));
     confirmList.message.SetWrapWidth(GetScreenWidthF() * 0.6f);
     confirmList.SetMessageStyle(32.0f, -4.0f, 0.5f);
     confirmList.SetMessageShadow(1, 0xFF, 2, 2);

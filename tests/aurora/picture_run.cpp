@@ -10,6 +10,7 @@
 //   --cache FOLDER          for compiled pipelines; must exist
 //   --movies HOW            decoded, blank or skipped (tests/movies/show_movies.h); without it there are none
 //   --card FILE             this memory card is in the slot (sdk/card.h)
+//   --host-words            the messages about saved games and the disc image as the player's program has them (port/host_words.h)
 //   --measure R-R           prints what a picture costs from the first retrace to the second (measure.h, speed.sh)
 //   --look WORDS            the picture with the Look (gx_main.h), like full, or original,light,bloom=0.4: full or original, then what is different. Without it the console's
 //                           picture at the size of --size. light highlights anisotropy occlusion=N bloom=N sharpening=N natural=N vivid=N warm=N resolution=N msaa=N
@@ -22,6 +23,7 @@
 #include "game/game_mgr.h"
 #include "game/level.h"
 #include "game/world.h"
+#include "port/host_words.h"
 #include "probe/unit_order.h"
 #include "sdk/card.h"
 #include "sdk/dvd.h"
@@ -250,6 +252,7 @@ int main(int argc, char** argv)
         else if (a == "--cache") settings.folder = next();
         else if (a == "--movies") { std::string how = next(); if (!ShowMovies__Set(how)) Fail("--movies wants decoded, blank or skipped, not " + how); }
         else if (a == "--card") card = next();
+        else if (a == "--host-words") gHostWords = true;
         else if (a == "--shots") AddShots(next());
         else if (a == "--measure") { if (!sMeasure.Set(next())) Fail("--measure wants two retraces with a - between them"); }
         else if (a == "--look") ReadLook(next(), settings.look, settings.msaa);

@@ -23,6 +23,7 @@
 #include "pace.h"
 #include "picture_options.h"
 #include "player_options.h"
+#include "port/host_words.h"
 #include "probe/unit_order.h"
 #include "sdk/ai.h"
 #include "sdk/bink.h"
@@ -211,6 +212,7 @@ int main(int argc, char** argv)
         window::OnEvent(sound::OnEvent);
         window::OnRest(sound::Rest);
     }
+    gHostWords = true;
     pace::Log(sLog);
     pace::Start();
     Retrace__On(kRetraceTest, OnRetrace);

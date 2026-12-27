@@ -7,6 +7,7 @@
 #include "game/world.h"
 #include "game/inline/helpers.h"
 #include "game/tasks.h"
+#include "port/host_words.h"
 
 static inline InputDevice* GetPlayerPad(int player) {
     if (gInput->HasDevice(player)) return gInput->GetPlayerDevice(player);
@@ -120,7 +121,7 @@ void MemoryCardMenu::CheckCard() {}
 
 void MemoryCardMenu::FormatCard() {
     gEngine->resetBlocked = 1;
-    ShowStatus("Formatting", "Please wait...\nDo not remove the Memory Card in Slot A or press the POWER Button.");
+    ShowStatus(HOST_WORDS("Formatting", kMakingFileTitle), HOST_WORDS("Please wait...\nDo not remove the Memory Card in Slot A or press the POWER Button.", kMakingFile));
     Task__SleepSeconds(1.0f);
     int error = gMemoryCard->Format();
     gEngine->resetBlocked = 0;
@@ -129,7 +130,7 @@ void MemoryCardMenu::FormatCard() {
         return;
     }
     statusPanel.Transition(0.2f, 0);
-    ShowStatus("Formatting", "Format Successful");
+    ShowStatus(HOST_WORDS("Formatting", kMakingFileTitle), HOST_WORDS("Format Successful", kFileMade));
     Task__SleepSeconds(3.0f);
     statusPanel.Transition(0.2f, 0);
     if (recheckAfterFormat) {
@@ -152,7 +153,7 @@ void MemoryCardMenu::UsePickedGame() {}
 // it. The message stays for 2.75 s.
 void MemoryCardMenu::DeleteGame() {
     gEngine->resetBlocked = 1;
-    ShowStatus("Deleting Game", "Please wait...\nDo not remove the Memory Card in Slot A or press the POWER Button.");
+    ShowStatus("Deleting Game", HOST_WORDS("Please wait...\nDo not remove the Memory Card in Slot A or press the POWER Button.", kDeleting));
     int error = gMemoryCard->MountSlot(0);
     float time = 0.0f;
     while (!error) {
@@ -181,7 +182,7 @@ void MemoryCardMenu::DeleteGame() {
 // Deletes the file whose name was set last: that of the game described last, or the damaged one. Every game has a file of its own.
 // All slots count as invalid until the check reads them again. The message stays for 4 s.
 void MemoryCardMenu::DeleteGameFile() {
-    ShowStatus("Deleting File", "The Tak 2: The Staff of Dreams file is being deleted. Do not remove the Memory Card in Slot A or press the POWER Button.");
+    ShowStatus("Deleting File", HOST_WORDS("The Tak 2: The Staff of Dreams file is being deleted. Do not remove the Memory Card in Slot A or press the POWER Button.", kDeleting));
     gEngine->resetBlocked = 1;
     int error = gMemoryCard->MountSlot(0);
     if (error) {

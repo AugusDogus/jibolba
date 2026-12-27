@@ -5,6 +5,7 @@
 #include "game/level.h"
 #include "game/menu.h"
 #include "game/world.h"
+#include "port/host_words.h"
 
 // Places for a counter and a message. Place 1 is not used here.
 enum DisplayPlace {
@@ -98,6 +99,9 @@ void ItemDisplay__LoadMeterSprites(const char* name) { gMeterTextures = (void*)d
 
 // The text for an error of the disc drive.
 const char* GetDiscErrorText(unsigned error) {
+#if __GNUC__ >= 3
+    if (gHostWords) return HostWords::kDiscImage;       // the one thing that can happen to an image
+#endif
     switch (error) {
     case 13: return "The Disc Cover is open. If you want to continue the game, please close the Disc Cover.";
     case 14:

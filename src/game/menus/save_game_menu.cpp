@@ -6,6 +6,7 @@
 #include "game/save.h"
 #include "game/sound.h"
 #include "game/world.h"
+#include "port/host_words.h"
 
 enum { kSaveFailed = 14 };          // status after which the screen says that the data may be corrupted
 
@@ -177,7 +178,7 @@ void SaveGameMenu::WriteGame() {
             if (!status) {
                 timeLeft = 1.5f;
                 ShowStatus("Saving Game",
-                           "Please wait...\nDo not remove the Memory Card in Slot A or press the POWER Button.");
+                           HOST_WORDS("Please wait...\nDo not remove the Memory Card in Slot A or press the POWER Button.", kSaving));
                 status = SaveGame__CheckSpaceInSlot(gGame->saveGame, gGame->saveGame->slot);
                 while (timeLeft > 0.0f && !status) {
                     Task__SleepSteps(0);
@@ -365,7 +366,7 @@ void SaveGameMenu::ShowSaveError(int error) {
         errorList.ClearItems();
         errorList.ShowHighlight(1);
         errorList.SetTitle("Save Failed!");
-        errorList.SetMessage("Saving to the Memory Card in Slot A failed.  Data may be corrupted.");
+        errorList.SetMessage(HOST_WORDS("Saving to the Memory Card in Slot A failed.  Data may be corrupted.", kSaveFailed));
         errorList.AddItem("Continue Without Save", kContinueWithoutSave);
         errorList.AddItem("Retry", kRetry);
         errorList.SelectItem(kRetry);

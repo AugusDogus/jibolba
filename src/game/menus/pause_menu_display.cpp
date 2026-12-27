@@ -8,6 +8,7 @@
 #include "game/save.h"
 #include "game/world.h"
 #include "game/inline/helpers.h"
+#include "port/host_words.h"
 
 const int kRiftPieceIcon = 0x14;            // item of ItemDisplay__ShowIcon
 const int kAutosaveMessage = -5677;         // MenuList::userData tells which message is open, this is kAutosaveBox
@@ -228,8 +229,8 @@ void PauseMenu::ShowAutosaveDisabled() {
     messageBox.AddItem("Continue", kContinue);
     messageBox.SelectItem(kContinue);
     messageBox.SetScreenPos(0.5f, 0.5f);
-    messageBox.SetMessage("Memory Card has been removed from Slot A.  The autosave function has been "
-                          "disabled.  To re-activate, save the game manually.");
+    messageBox.SetMessage(HOST_WORDS("Memory Card has been removed from Slot A.  The autosave function has been "
+                                     "disabled.  To re-activate, save the game manually.", kSaveFileGone));
     messageBox.SetMessageColor(1.0f, 0.75f, 0.3f, 1.0f);
     messageBox.SetMessageStyle(32.0f, -4.0f, 0.5f);
     messageBox.SetMessageShadow(1, 255, 2, 2);
