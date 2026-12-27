@@ -97,10 +97,9 @@ void Learn()
 
 void Show(long long retrace)
 {
-    sWaiting.push_back(retrace);
     if (Vi__Next().black) gx_main::Blacken();
     overlay::Draw();
-    gx_main::EndPictureAt(retrace + sDelay);
+    if (gx_main::EndPictureAt(retrace + sDelay)) sWaiting.push_back(retrace);
 }
 
 void HandOver()

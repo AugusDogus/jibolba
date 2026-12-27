@@ -189,10 +189,11 @@ void EndPicture()
     fprintf(stderr, "gx_main: a picture has %u bytes of vertices, %u of indices and %u of arrays; there is room for %u each. The next larger one ends the program: see extern/picture_room.h\n",
         s->lastVertSize, s->lastIndexSize, s->lastStorageSize, room);
 }
-void EndPictureAt(long long due)
+bool EndPictureAt(long long due)
 {
-    aurora::gfx::push_encoder_task(sTimer, &due, sizeof(due));
+    bool waits = aurora::gfx::push_encoder_task(sTimer, &due, sizeof(due));
     EndPicture();
+    return waits;
 }
 
 void Blacken()

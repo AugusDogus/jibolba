@@ -1,0 +1,106 @@
+Subject: Compile the new pipelines of a frame in parallel
+
+With AuroraSetDrawsBlocking(true) the command processor waited for each new
+pipeline before it went on, so they were compiled one after the other. Now it
+only notes that the draw must not be left out, a few threads compile what is
+queued, and the render worker waits when it encodes the draw.
+
+diff --git a/lib/gfx/pipeline_cache.cpp b/lib/gfx/pipeline_cache.cpp
+--- a/lib/gfx/pipeline_cache.cpp
++++ b/lib/gfx/pipeline_cache.cpp
+@@ -80,7 +80,8 @@
+ #else
+ constexpr size_t BuildPipelinesPerFrame = 1;
+ #endif
+-static std::thread g_pipelineThread;
++static std::vector<std::thread> g_pipelineThreads;
++static std::unordered_set<PipelineRef> g_awaitedPipelines; // of draws that must not be left out
+ static std::atomic_bool g_pipelineThreadEnd = false;
+ static std::condition_variable g_pipelineQueueCv;
+ static std::condition_variable g_pipelineReadyCv;
+@@ -519,8 +520,9 @@
+   }
+ 
+   if (blocking && !pipelineReady) {
+-    std::unique_lock lock{g_pipelineMutex};
+-    g_pipelineReadyCv.wait(lock, [=] { return g_pipelines.contains(runtimeKey) || g_pipelineThreadEnd; });
++    // Waited for in get_pipeline, so that all new pipelines of a frame are compiled at the same time.
++    std::lock_guard lock{g_pipelineMutex};
++    g_awaitedPipelines.insert(runtimeKey);
+   }
+   return runtimeKey;
+ }
+@@ -960,17 +962,14 @@
+   tracy::SetThreadName("Pipeline compilation thread");
+ #endif
+ 
+-  bool hasMore = false;
+   while (g_hasPipelineThread || g_pipelinesPerFrame < BuildPipelinesPerFrame) {
+     PendingPipeline pending;
+     {
+       std::unique_lock lock{g_pipelineMutex};
+       if (g_hasPipelineThread) {
+-        if (!hasMore) {
+-          g_pipelineQueueCv.wait(lock, [] {
+-            return !g_pipelineQueue.empty() || !g_backgroundPipelineQueue.empty() || g_pipelineThreadEnd;
+-          });
+-        }
++        g_pipelineQueueCv.wait(lock, [] {
++          return !g_pipelineQueue.empty() || !g_backgroundPipelineQueue.empty() || g_pipelineThreadEnd;
++        });
+       } else if (g_pipelineQueue.empty() && g_backgroundPipelineQueue.empty()) {
+         return;
+       }
+@@ -987,7 +986,6 @@
+       std::lock_guard lock{g_pipelineMutex};
+       g_pipelines.try_emplace(pending.hash, std::move(result));
+       g_pendingPipelines.erase(pending.hash);
+-      hasMore = !g_pipelineQueue.empty() || !g_backgroundPipelineQueue.empty();
+     }
+     if (!g_hasPipelineThread) {
+       g_pipelinesPerFrame += std::max(1u, pipelineCount);
+@@ -1146,7 +1144,10 @@
+     g_hasPipelineThread = false;
+   } else {
+     g_hasPipelineThread = true;
+-    g_pipelineThread = std::thread(pipeline_worker);
++    const auto count = std::clamp(std::thread::hardware_concurrency() / 2, 1u, 6u);
++    for (unsigned i = 0; i < count; ++i) {
++      g_pipelineThreads.emplace_back(pipeline_worker);
++    }
+   }
+ 
+   const size_t loadedCount = load_pipeline_cache();
+@@ -1165,7 +1166,10 @@
+     g_pipelineThreadEnd = true;
+     g_pipelineQueueCv.notify_all();
+     g_pipelineReadyCv.notify_all();
+-    g_pipelineThread.join();
++    for (auto& thread : g_pipelineThreads) {
++      thread.join();
++    }
++    g_pipelineThreads.clear();
+   }
+   g_hasPipelineThread = false;
+ 
+@@ -1180,6 +1184,7 @@
+   g_pipelineQueue.clear();
+   g_backgroundPipelineQueue.clear();
+   g_pendingPipelines.clear();
++  g_awaitedPipelines.clear();
+ 
+   queuedPipelines = 0;
+   createdPipelines = 0;
+@@ -1201,7 +1206,11 @@
+ }
+ 
+ bool get_pipeline(PipelineRef ref, CompiledPipeline& pipeline) {
+-  std::lock_guard guard{g_pipelineMutex};
++  std::unique_lock guard{g_pipelineMutex};
++  if (g_awaitedPipelines.contains(ref)) {
++    g_pipelineReadyCv.wait(guard, [=] { return g_pipelines.contains(ref) || g_pipelineThreadEnd; });
++    g_awaitedPipelines.erase(ref);
++  }
+   const auto it = g_pipelines.find(ref);
+   if (it == g_pipelines.end() || !it->second.main) {
+     return false;

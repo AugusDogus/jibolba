@@ -59,7 +59,7 @@ const char* Backend();                  // "Vulkan", "Metal", "D3D12", ...
 
 bool BeginPicture();                    // false: Aurora takes no picture now (the window is hidden); send nothing and try again at the next retrace
 void EndPicture();                      // hands the picture to the thread that draws
-void EndPictureAt(long long due);        // the same; it is shown at this time of the steady clock in nanoseconds, or as soon as it is ready
+bool EndPictureAt(long long due);        // the same; it is shown at this time of the steady clock in nanoseconds, or as soon as it is ready. false: at once
 void Blacken();                         // the present picture is shown black, whatever was drawn: the game has switched the video output off (VISetBlack)
 std::vector<Shown> TakeShown();         // the pictures of EndPictureAt that were shown since the last call
 bool EndPictureAndRead(Picture* out);   // the same, and waits until the graphics card has drawn it. false: it could not be read
