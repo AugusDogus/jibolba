@@ -464,14 +464,8 @@ extern "C" void Gfx__Clear(int flags, const Color* color, const float* rect)
     if (!rect) {
         GXSetDispCopySrc(0, 0, mode->fbWidth, mode->efbHeight);
     } else {
-#if __GNUC__ >= 3
-        // A width of 128 pixels comes as 128.0f / fbWidth, which gives 127.99999 for some widths of the picture.
-        GXSetDispCopySrc((U16)ToS32(mode->fbWidth * rect[0] + 0.5f), (U16)ToS32(mode->efbHeight * rect[1]), (U16)ToS32(mode->fbWidth * rect[2] + 0.5f),
-                         (U16)ToS32(mode->efbHeight * rect[3]));
-#else
         GXSetDispCopySrc((U16)ToS32(mode->fbWidth * rect[0]), (U16)ToS32(mode->efbHeight * rect[1]), (U16)ToS32(mode->fbWidth * rect[2]),
                          (U16)ToS32(mode->efbHeight * rect[3]));
-#endif
     }
     GXSetDispCopyDst(0, 0);
     Color clear;
@@ -484,7 +478,8 @@ extern "C" void Gfx__Clear(int flags, const Color* color, const float* rect)
     if (flags & kClear_Depth) RenderState__Change(kRenderState_DepthWrite, 1);
     else RenderState__Change(kRenderState_DepthWrite, 0);
 #if __GNUC__ >= 3
-    if (rect) Gx__Clear((U16)ToS32(mode->fbWidth * rect[0]), (U16)ToS32(mode->efbHeight * rect[1]), (U16)ToS32(mode->fbWidth * rect[2]),
+    // A width of 128 pixels comes as 128.0f / fbWidth, which gives 127.99999 for some widths of the picture.
+    if (rect) Gx__Clear((U16)ToS32(mode->fbWidth * rect[0] + 0.5f), (U16)ToS32(mode->efbHeight * rect[1]), (U16)ToS32(mode->fbWidth * rect[2] + 0.5f),
                         (U16)ToS32(mode->efbHeight * rect[3]), flags & kClear_Color, flags & kClear_Depth, color->r, color->g, color->b, color->a);
     else Gx__Clear(0, 0, mode->fbWidth, mode->efbHeight, flags & kClear_Color, flags & kClear_Depth, color->r, color->g, color->b, color->a);
 #else
