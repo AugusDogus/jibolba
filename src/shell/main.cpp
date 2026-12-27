@@ -21,6 +21,7 @@
 #include "input.h"
 #include "options/options.h"
 #include "pace.h"
+#include "picture_options.h"
 #include "player_options.h"
 #include "probe/unit_order.h"
 #include "sdk/ai.h"
@@ -184,11 +185,14 @@ int main(int argc, char** argv)
         if (problem.empty() && !import.empty()) problem = Card__Import(import);
         if (!problem.empty()) app::Tell(problem);
     }
+    settings.msaa = (unsigned)app::PlayerSettings().Number("msaa");
+    settings.look.anisotropy = (unsigned)app::PlayerSettings().Number("anisotropy");
     gChunkFault = OnDamage;
     if (!window::Open(settings)) {
         app::Tell("The game cannot start: no graphics card was found that it can use (Vulkan, Metal or Direct3D 12). A newer graphics driver may help.");
         app::End(1);
     }
+    PictureOptions__Start();
     window::OnQuit(Quit);
     if (!settings.headless && sTape.records.empty()) {
         input::Start();

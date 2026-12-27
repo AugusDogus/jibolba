@@ -1,5 +1,5 @@
 // Vertex arrays, each copied once for a picture. The game goes back and forth between the arrays of its models, up to 1,000 times in a picture. Aurora copies the array
-// of a new address each time, 15 to 37 MB for one picture; with this function in place of its own (extern/CMakeLists.txt) it is 2 to 3.
+// of a new address each time, 15 to 37 MB for one picture; with this function in place of its own (extern/CMakeLists.txt) it is less than 2.
 // An array may only change in a picture behind GXInvalidateVtxCache. The game does not even that: it gives each draw call vertices of its own.
 #include <aurora/gfx.hpp>
 #include <unordered_map>

@@ -1,4 +1,4 @@
-#include "gx_main.h"
+#include "gx_look.h"
 #include <aurora/aurora.h>
 #include <aurora/gfx.h>
 #include <aurora/gfx.hpp>
@@ -6,18 +6,53 @@
 #include <dolphin/gx/GXAurora.h>
 #include <dolphin/vi.h>
 #include <SDL3/SDL_timer.h>
+#include <atomic>
 #include <chrono>
 #include <mutex>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <string>
 #include <thread>
 
 namespace {
 bool sRunning, sStopping;
-AuroraReadbackStream sPictures;
 GXRenderModeObj* sNextMode;
-uint64_t sPicture;      // the number of the last picture that was asked for; a stream still has the one before until the new one is there
+gx_main::Look sLook;
+unsigned sLargest;      // anisotropy that Aurora has for GX_ANISO_4; GX_ANISO_2 is half of it
+
+// A picture on its way back from the graphics card. One at a time.
+struct Read {
+    enum State { kAsked, kDone, kFailed };
+    wgpu::Texture texture;
+    wgpu::Buffer buffer;
+    uint32_t width, height;
+    std::atomic<State> state;
+    uint32_t Row() const { return (width * 4 + 255) & ~255u; }     // WebGPU wants rows of a multiple of 256 bytes
+} sRead;
+aurora::gfx::EncoderTaskId sReadTask;
+
+void CopyPicture(const aurora::gfx::EncoderTaskContext& c, const wgpu::CommandEncoder& commands, const void*, size_t, void*)
+{
+    wgpu::BufferDescriptor d;
+    d.usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst;
+    d.size = uint64_t(sRead.Row()) * sRead.height;
+    sRead.buffer = c.device.CreateBuffer(&d);
+    wgpu::TexelCopyTextureInfo from;
+    from.texture = sRead.texture;
+    wgpu::TexelCopyBufferInfo to;
+    to.buffer = sRead.buffer;
+    to.layout.bytesPerRow = sRead.Row();
+    to.layout.rowsPerImage = sRead.height;
+    wgpu::Extent3D size = { sRead.width, sRead.height, 1 };
+    commands.CopyTextureToBuffer(&from, &to, &size);
+}
+
+void MapPicture(const aurora::gfx::EncoderTaskCompletionContext&, const void*, size_t, void*)
+{
+    sRead.buffer.MapAsync(wgpu::MapMode::Read, 0, sRead.buffer.GetSize(), wgpu::CallbackMode::AllowSpontaneous,
+        [](wgpu::MapAsyncStatus status, wgpu::StringView) { sRead.state = status == wgpu::MapAsyncStatus::Success ? Read::kDone : Read::kFailed; });
+}
 
 long long Now() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -59,8 +94,8 @@ bool Start(const Settings& s)
     config.vsync = !s.headless;
     config.allowCpuAdapter = s.headless;        // for tests a picture may be drawn without a graphics card, slowly; a player is told that he has none
     config.emulateXfb = s.screen_copies;
-    config.msaa = 1;
-    config.maxTextureAnisotropy = 16;
+    config.msaa = s.msaa;
+    config.maxTextureAnisotropy = sLargest = s.look.anisotropy ? s.look.anisotropy : 16;
     config.windowWidth = s.width;
     config.windowHeight = s.height;
     config.windowPosX = config.windowPosY = -1;     // where the system likes it
@@ -82,8 +117,14 @@ bool Start(const Settings& s)
     GXInit(nullptr, 0);
     AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT);
     AuroraSetDrawsBlocking(s.wait_for_pipelines);
-    sPictures = AuroraReadbackCreateStream();
     sTimer = aurora::gfx::register_encoder_task_type({ .label = "time of the picture", .callback = NothingToDraw, .afterSubmit = WaitForDueTime });
+    aurora::gfx::EncoderTaskDescriptor read;
+    read.label = "Read a picture";
+    read.callback = CopyPicture;
+    read.afterSubmit = MapPicture;
+    sReadTask = aurora::gfx::register_encoder_task_type(read);
+    sLook = s.look;
+    VISetFrameBufferScale(sLook.resolution);
     aurora_update();
     return sRunning = true;
 }
@@ -92,8 +133,9 @@ void Stop()
 {
     if (!sRunning) return;
     aurora::gfx::synchronize();
-    AuroraReadbackDestroyStream(sPictures);
     aurora::gfx::unregister_encoder_task_type(sTimer);
+    aurora::gfx::unregister_encoder_task_type(sReadTask);
+    gx_look::Forget();
     sStopping = true;
     aurora_shutdown();
     sRunning = sStopping = false;
@@ -113,17 +155,44 @@ const char* Backend()
     }
 }
 
+Look OriginalLook()
+{
+    Look l;
+    l.light_by_pixel = l.highlights = false;
+    l.anisotropy = 0;
+    l.occlusion = l.bloom = l.sharpening = l.colour_strength = 0;
+    l.resolution = 1;
+    return l;
+}
+
+void SetLook(const Look& look) { sLook = look; }
+const Look& CurrentLook() { return sLook; }
+
 bool BeginPicture()
 {
     if (sNextMode) Aurora__VIConfigure(sNextMode);      // here, because Aurora places the commands of a picture until it ends
     sNextMode = nullptr;
-    return aurora_begin_frame();
+    VISetFrameBufferScale(sLook.resolution);
+    if (!aurora_begin_frame()) return false;
+    gx_lighting::Load(sLook.light_by_pixel, sLook.highlights);      // each time, because the game's GXInit takes it away
+    return true;
 }
-void EndPicture() { aurora_end_frame(); }
+void EndPicture()
+{
+    aurora_end_frame();
+    // Aurora ends the program without a word when a picture does not fit (extern/picture_room.h), so say it before.
+    static bool said;
+    const uint32_t room = 8 << 20, nearly = room / 8 * 7;
+    const AuroraStats* s = aurora_get_stats();
+    if (said || (s->lastVertSize < nearly && s->lastIndexSize < nearly && s->lastStorageSize < nearly)) return;
+    said = true;
+    fprintf(stderr, "gx_main: a picture has %u bytes of vertices, %u of indices and %u of arrays; there is room for %u each. The next larger one ends the program: see extern/picture_room.h\n",
+        s->lastVertSize, s->lastIndexSize, s->lastStorageSize, room);
+}
 void EndPictureAt(long long due)
 {
     aurora::gfx::push_encoder_task(sTimer, &due, sizeof(due));
-    aurora_end_frame();
+    EndPicture();
 }
 
 void Blacken()
@@ -143,22 +212,34 @@ void WaitUntilDrawn() { aurora::gfx::synchronize(); }
 
 bool EndPictureAndRead(Picture* out)
 {
-    u32 width = 0, height = 0;
-    bool asked = AuroraReadbackCaptureColor(sPictures, ++sPicture, &width, &height);
+    aurora::gfx::ResolvedTargets now;       // one sample for each pixel; Aurora's own way to read pictures knows no more than one sample
+    bool asked = aurora::gfx::resolve_pass({}, now) && now.color;
+    if (asked) {
+        sRead.texture = now.colorTexture;
+        sRead.width = now.width;
+        sRead.height = now.height;
+        sRead.state = Read::kAsked;
+        asked = aurora::gfx::push_encoder_task(sReadTask, nullptr, 0);
+    }
     aurora_end_frame();
     if (!asked) return false;
-    out->width = width;
-    out->height = height;
-    out->rgba.resize(size_t(width) * height * 4);
-    AuroraReadbackDest dest = { sPicture, out->rgba.data(), u32(out->rgba.size()), GX_FALSE };
     // The answer comes with the events of the device. The drawing thread has nothing to do after synchronize, so they can be asked for here.
     auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
     aurora::gfx::synchronize();
-    while (!AuroraReadbackGet(sPictures, &dest, 1)) {
+    while (sRead.state == Read::kAsked) {
         if (std::chrono::steady_clock::now() > end) return false;
         aurora::gfx::device().GetAdapter().GetInstance().ProcessEvents();
         std::this_thread::sleep_for(std::chrono::microseconds(200));
     }
+    if (sRead.state != Read::kDone) return false;
+    const uint8_t* from = (const uint8_t*)sRead.buffer.GetConstMappedRange();
+    out->width = sRead.width;
+    out->height = sRead.height;
+    out->rgba.resize(size_t(sRead.width) * sRead.height * 4);
+    for (uint32_t y = 0; y < sRead.height; y++) memcpy(&out->rgba[size_t(y) * sRead.width * 4], from + size_t(y) * sRead.Row(), sRead.width * 4);
+    if (now.colorFormat == wgpu::TextureFormat::BGRA8Unorm) for (size_t i = 0; i < out->rgba.size(); i += 4) std::swap(out->rgba[i], out->rgba[i + 2]);
+    sRead.buffer = nullptr;
+    sRead.texture = nullptr;
     return true;
 }
 
@@ -172,7 +253,8 @@ Counters LastPicture()
 {
     const AuroraStats* s = aurora_get_stats();
     return { s->drawCallCount, s->mergedDrawCallCount, s->queuedPipelines, s->createdPipelines,
-        s->lastVertSize, s->lastIndexSize, s->lastUniformSize, s->lastStorageSize, s->lastTextureUploadSize };
+        s->lastVertSize, s->lastIndexSize, s->lastUniformSize, s->lastStorageSize, s->lastTextureUploadSize,
+        gx_lighting::Changed(), gx_lighting::Unknown() };
 }
 }
 
@@ -182,4 +264,10 @@ extern "C" void Gx__SetNextMode(GXRenderModeObj* mode) { sNextMode = mode; }
 extern "C" void Gx__SetArray(int attr, const void* data, unsigned size, int stride)
 {
     GXSetArray((GXAttr)attr, data, size, (u8)stride, GX_TRUE);
+}
+
+extern "C" int Gx__Anisotropy(int games)
+{
+    if (sLook.anisotropy < 2) return games;
+    return sLook.anisotropy <= sLargest / 2 ? GX_ANISO_2 : GX_ANISO_4;
 }

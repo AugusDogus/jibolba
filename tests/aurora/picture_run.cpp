@@ -11,6 +11,9 @@
 //   --movies HOW            decoded, blank or skipped (tests/movies/show_movies.h); without it there are none
 //   --card FILE             this memory card is in the slot (sdk/card.h)
 //   --measure R-R           prints what a picture costs from the first retrace to the second (measure.h, speed.sh)
+//   --look WORDS            the picture with the Look (gx_main.h), like full, or original,light,bloom=0.4: full or original, then what is different. Without it the console's
+//                           picture at the size of --size. light highlights anisotropy occlusion=N bloom=N sharpening=N natural=N vivid=N warm=N resolution=N msaa=N
+//   --change-look RETRACE WORDS     another Look from this retrace on (msaa stays)
 // place_run is the same with the logged units of the game (tests/scripts), for comparisons with the reference (places.py): state.tsv has all random numbers, and
 //   --old-memory N,N,...    these enemies (CActor::serial) do not begin, because on the console old memory was in their state (tests/state/state_run.cpp); N=P: it was P in their phase
 #include "game/functions.h"
@@ -35,6 +38,7 @@
 #else
 #include "tests/tape/state_line.h"
 #endif
+#include <algorithm>
 #include <map>
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,6 +62,8 @@ InputTape sTape;
 int sPictures, sBetween;
 Measure sMeasure;
 bool sSixty;
+int sChangeLook = -1;
+gx_main::Look sOtherLook;
 
 [[noreturn]] void Fail(const std::string& why) { fprintf(stderr, "picture_run: %s\n", why.c_str()); _exit(2); }
 
@@ -165,8 +171,34 @@ void OnEndPicture()
     else if (!gx_main::BeginPicture()) Fail("a picture was not begun");
 }
 
+void ReadLook(const std::string& words, gx_main::Look& l, unsigned& msaa)
+{
+    for (size_t at = 0; at < words.size(); ) {
+        size_t end = std::min(words.find(',', at), words.size()), equals = std::min(words.find('=', at), end);
+        std::string word = words.substr(at, equals - at);
+        float value = equals < end ? atof(words.c_str() + equals + 1) : 1;
+        at = end + 1;
+        if (word == "full") { l = gx_main::Look(); msaa = 4; }
+        else if (word == "original") { l = gx_main::OriginalLook(); l.resolution = 0; msaa = 1; }
+        else if (word == "light") l.light_by_pixel = value;
+        else if (word == "highlights") l.highlights = value;
+        else if (word == "anisotropy") l.anisotropy = equals < end ? value : 16;
+        else if (word == "occlusion") l.occlusion = value;
+        else if (word == "bloom") l.bloom = value;
+        else if (word == "sharpening") l.sharpening = value;
+        else if (word == "natural" || word == "vivid" || word == "warm") {
+            l.colour = word == "natural" ? gx_main::Look::kNatural : word == "vivid" ? gx_main::Look::kVivid : gx_main::Look::kWarm;
+            l.colour_strength = value;
+        }
+        else if (word == "resolution") l.resolution = value;
+        else if (word == "msaa") msaa = value;
+        else Fail("--look does not know " + word);
+    }
+}
+
 void OnRetrace()
 {
+    if (gRetraces == sChangeLook) gx_main::SetLook(sOtherLook);
     WriteState();
     ShowMovies__Write(sOut);
     if (gGame && !gShowMovies) gGame->idleTime = 0;         // the title screen starts no movies by itself
@@ -183,6 +215,8 @@ void OnRetrace()
     if (gRetraces == sLast) {
         NullFunctions__Report();
         sMeasure.Report();
+        gx_main::Counters n = gx_main::LastPicture();
+        printf("shaders that light by the pixel %d, that could not be made so %d\n", n.pixel_shaders, n.unknown_shaders);
         printf("finished after %d pictures, %d in between\n", sPictures, sBetween);
         fflush(stdout);
         EndState();
@@ -209,6 +243,7 @@ int main(int argc, char** argv)
     gx_main::Settings settings;
     const char* card = 0;
     settings.headless = settings.wait_for_pipelines = true;
+    ReadLook("original", settings.look, settings.msaa);
     for (int i = 5; i < argc; i++) {
         std::string a = argv[i];
         auto next = [&] { if (++i == argc) Fail("a value is missing behind " + a); return argv[i]; };
@@ -226,6 +261,8 @@ int main(int argc, char** argv)
         else if (a == "--card") card = next();
         else if (a == "--shots") AddShots(next());
         else if (a == "--measure") { if (!sMeasure.Set(next())) Fail("--measure wants two retraces with a - between them"); }
+        else if (a == "--look") ReadLook(next(), settings.look, settings.msaa);
+        else if (a == "--change-look") { sChangeLook = atoi(next()); unsigned msaa; sOtherLook = settings.look; ReadLook(next(), sOtherLook, msaa); }
 #ifdef WITH_SCRIPT_LOG
         else if (a == "--old-memory") { 
             for (char* p = next(); *p; ) {

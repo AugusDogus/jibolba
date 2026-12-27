@@ -606,27 +606,26 @@ void TexBind__ListOverflow()
 }
 
 #if __GNUC__ >= 3
+enum { kHostListSize = 256 };
+
 static void WriteTexture(TexBind* bind, int unit, int second)
 {
     int palette = bind->flags & kTexBind_Palette;
     // A palette texture has one image and two palettes.
     char* image = second && !palette ? bind->image + bind->imageSize : bind->image;
     GDSetTexLookupMode(unit, bind->gxWrapS, bind->gxWrapT, bind->minFilter, bind->magFilter, 0.0f, (float)bind->levels, 0.0f,
-                       0, bind->edgeLod, bind->anisotropy);
+                       0, bind->edgeLod, Gx__Anisotropy(bind->anisotropy));
     if (palette) Gd__LoadPalette(unit, bind->tlut + second * bind->tlutSize, bind->tlutEntries * 16, bind->tlutFormat[second], 0);
     Gd__LoadTexture(unit, image, bind->width, bind->height, bind->gxFormat[second], unit, bind->levels != 0, bind->content + second);
 }
 
-// Builds the display list that loads a texture into a unit, and its second image or palette into the next one. The registers of the console have no room
-// for the addresses of other systems, and there is no texture memory to divide up.
-void TexBind__BuildList(TexBind* bind, int unit, int coord)
+// Writes the display list that loads a texture into a unit, and its second image or palette into the next one, and returns its length. The registers of the
+// console have no room for the addresses of other systems, and there is no texture memory to divide up.
+static int WriteList(TexBind* bind, int unit, int coord, char* list)
 {
-    int size = 256;
-    char* list = (char*)MemAlloc(size, 32);
-    MemDebugStub(list);
     OSLockMutex(gGfxContext->mutex);
     GDLObj writer;
-    GDInitGDLObj(&writer, list, size);
+    GDInitGDLObj(&writer, list, kHostListSize);
     __GDCurrentDL = &writer;
     GDSetOverflowCallback(TexBind__ListOverflow);
     WriteTexture(bind, unit, 0);
@@ -636,8 +635,30 @@ void TexBind__BuildList(TexBind* bind, int unit, int coord)
     GDFlushCurrToMem();
     int used = __GDCurrentDL->ptr - __GDCurrentDL->start;
     OSUnlockMutex(gGfxContext->mutex);
+    return used;
+}
+
+void TexBind__BuildList(TexBind* bind, int unit, int coord)
+{
+    char* list = (char*)MemAlloc(kHostListSize, 32);
+    MemDebugStub(list);
+    bind->listSizes[unit] = WriteList(bind, unit, coord, list);
     bind->lists[unit] = list;
-    bind->listSizes[unit] = used;
+}
+
+// Before a picture: writes all lists again, each in its place, if the player has changed the anisotropy since the last picture.
+void TexBind__CheckAnisotropy()
+{
+    static S32 last;
+    int now = Gx__Anisotropy(0);
+    if (now == last || !gTexBinds) return;
+    last = now;
+    for (int unit = 0; unit < 8; unit++) gBoundTextures[unit] = 0;      // so that each list is sent again
+    for (int id = NextUsed(0); id; id = NextUsed(id)) {
+        TexBind* bind = FindTexBind(gTexBinds, id);
+        for (int unit = 0; unit < 8; unit++)
+            if (bind->lists[unit]) bind->listSizes[unit] = WriteList(bind, unit, bind->coords[unit], bind->lists[unit]);
+    }
 }
 #else
 // Builds the display list that loads a texture into a unit, and its second image or palette into the next one.

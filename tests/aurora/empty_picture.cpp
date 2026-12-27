@@ -21,6 +21,9 @@ static void Expect(const char* what, const gx_main::Picture& p, unsigned x, unsi
 int main(int argc, char** argv)
 {
     gx_main::Settings settings;
+    settings.msaa = 1;
+    settings.look = gx_main::OriginalLook();
+    settings.look.resolution = 0;
     settings.headless = settings.wait_for_pipelines = settings.verbose = true;
     settings.folder = argc > 1 ? argv[1] : nullptr;
     if (!gx_main::Start(settings)) return 1;

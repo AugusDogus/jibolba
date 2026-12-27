@@ -74,6 +74,13 @@ int Bink__IsReady();
 void TexBind__ImageChanged(int id);
 // The mode for the pictures from the next one on. The structure is read when that one begins.
 void Gx__SetNextMode(const _GXRenderModeObj* mode);
+// The scene of a view is complete; menus, texts and what else lies on the screen follow. view: left, top, width and height as shares of the screen; projection: the six
+// numbers that GXSetProjection takes from a perspective matrix.
+void Gx__SceneDrawn(const float* view, const float* projection);
+// The anisotropy for a texture, given that of the game (GXAnisotropy). TexBind__CheckAnisotropy writes the lists of the textures
+// again when the answer has changed.
+int Gx__Anisotropy(int games);
+void TexBind__CheckAnisotropy();        // graphics/texture_binds.cpp
 // The game has drawn a picture to its end, and its retraces have passed.
 void Gx__EndPicture();
 // Nothing more is drawn for this picture, but its retraces have still to come. Not called where they come before the last command.

@@ -28,6 +28,7 @@ licenses; the GPL-3.0 is compatible with each license named here.
 |---|---|---|
 | [liam02k/tak2](https://github.com/liam02k/tak2), the macOS port from which the older, translated app grew | `tests/functions/interpreter/`, the interpreter of that app; `src/sdk/dtk.cpp` and the music in `src/sdk/ai.cpp`, rewritten after its `dtk.h`; `src/shell/sound_queue.cpp`, after its `AudioRing`; `src/sdk/ax_mixer.cpp`, after its `ax_dsp.cpp`. `reference/reference.patch` and `tests/aurora/recorder.patch` change files of the app, which are not in this repository | GNU GPL 3.0 (`LICENSE`) |
 | Nintendo's sound libraries AX, MIX and AXFX | none of their code is in the port: `src/sdk/ax.cpp`, `mix.cpp` and `axfx.cpp` are written anew, with the behaviour and the constants that `src/dolphin/ax`, `mix` and `axfx` show | GNU GPL 3.0 (`LICENSE`) for the new files |
+| the same older app, `runtime/src/look.cpp` | `src/sdk/gx_look.cpp`, rewritten after it; the formula of the highlights in `src/sdk/gx_lighting.cpp` | GNU GPL 3.0 (`LICENSE`) |
 | newlib 1.8.2, maths functions by SunPro | `src/clib/console_math.cpp`, rewritten after them | permissive notice of Sun Microsystems, in the file |
 | Tcl 8.4.0, `compat/strtod.c` | `Game__Atof` in `src/clib/console_text.cpp`, rewritten after it | Tcl licence, BSD-style: `src/clib/licence_tcl.txt` |
 | [emoose/re4](https://github.com/emoose/re4), `src/game/vfprintf.c` | `FormatFloat` in `src/clib/console_text.cpp`, rewritten after it | CC0 1.0 |

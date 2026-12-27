@@ -7,6 +7,24 @@
 #include <vector>
 
 namespace gx_main {
+// What the console's picture does not have. Nothing here changes the course of the game. Each may change at any time and counts from the next picture on.
+struct Look {
+    enum Colour { kNatural, kVivid, kWarm };
+    bool light_by_pixel = true;         // smooth light on large triangles; false: at their corners, as on the console
+    bool highlights = false;            // shining spots, only with light_by_pixel
+    unsigned anisotropy = 16;           // sharp textures at flat angles: 2, 4, 8 or 16; 0: as the game asks. Aurora takes the value of the start for its
+                                        // largest one, so another one later becomes that or the half of it, whichever is nearer
+    float occlusion = 0.6f;             // darker corners. This and the next three: 0 (off) to 1, for the scene alone, not for what the game draws over it
+    float bloom = 0.4f;                 // glow around bright places
+    float sharpening = 0.3f;
+    float colour_strength = 0.6f;
+    Colour colour = kNatural;
+    float resolution = 0;               // times 640x480; 0: as many pixels as the window or the headless picture has
+};
+Look OriginalLook();                    // nothing of it, at 640x480. With Settings::msaa 1 it is the console's picture
+void SetLook(const Look& look);
+const Look& CurrentLook();
+
 struct Settings {
     const char* title = "Jibolba";
     const char* folder = nullptr;       // for compiled pipelines and the settings of controllers; must exist. nullptr: Aurora's own folder of the user
@@ -16,6 +34,8 @@ struct Settings {
     bool wait_for_pipelines = false;    // draw everything even if a pipeline must be compiled first. Otherwise its draws are left out until it is ready
     bool screen_copies = false;         // GXCopyDisp copies to a picture that is kept, and clears, as on the console. false: Aurora leaves it out, the clearing too, and
                                         // shows what is drawn. The game clears with Gx__Clear, so only commands recorded from the console's program need the copies
+    unsigned msaa = 4;                  // samples for each pixel, for smooth edges: 1 or 4
+    Look look;
     bool verbose = false;               // Aurora's information about the graphics card and more
 };
 struct Picture {
@@ -30,6 +50,7 @@ struct Shown {                          // times of the steady clock in nanoseco
 struct Counters {                       // of the last picture that was finished
     uint32_t draws, merged_draws, pipelines_waiting, pipelines_made;
     uint32_t vertex_bytes, index_bytes, uniform_bytes, storage_bytes, texture_bytes;
+    int pixel_shaders, unknown_shaders; // since the start: made for light by the pixel, and lit ones that could not be
 };
 
 bool Start(const Settings& settings);   // false: no usable graphics card; the reason is on stderr

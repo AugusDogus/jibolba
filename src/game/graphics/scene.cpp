@@ -10,6 +10,20 @@
 #include "game/scene.h"
 #include "port/between.h"
 
+#if __GNUC__ >= 3
+#include "port/sdk.h"
+// Tells the host that the view of a scene on the screen is complete.
+static void SceneDrawn(const Scene* scene)
+{
+    if (scene->type != kSceneScreen) return;
+    const View& view = scene->view;
+    static const F32 whole[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+    const F32 (*m)[4] = view.projection.m;      // the columns of GX are rows here
+    const F32 projection[6] = { m[0][0], m[2][0], m[1][1], m[2][1], m[2][2], m[3][2] };
+    Gx__SceneDrawn(view.useViewport ? &view.viewport.x : whole, projection);
+}
+#endif
+
 // Scene::overlayFlags
 enum {
     kOverlay_BlendMask = 3,         // 1 add, 2 blend mode 9, otherwise normal
@@ -170,6 +184,11 @@ extern "C" void Scene__Render(Scene* scene, int keepCamera)
     Profiler__Start(PROFILE_RENDER_SHADOWS);
     ShadowMgr__ProjectShadows(scene);
     Profiler__Stop(PROFILE_RENDER_SHADOWS);
+#if __GNUC__ >= 3
+    // The loading screen draws its texts in this hook.
+    const int textsFollow = gFrameHooks[kFrameHook_AfterScene].enabled;
+    if (textsFollow && !keepCamera) SceneDrawn(scene);
+#endif
     if (gFrameHooks[kFrameHook_AfterScene].enabled) gFrameHooks[kFrameHook_AfterScene].func(gFrameHooks[kFrameHook_AfterScene].arg);
 
     if (Scene__HasOverlay(scene) && !(Scene__GetOverlayFlags(scene) & kOverlay_AfterParticles)) {
@@ -185,6 +204,9 @@ extern "C" void Scene__Render(Scene* scene, int keepCamera)
         if (Scene__GetOverlayFlags(scene) & kOverlay_UnderBucket) Scene__RenderBucket(scene, kBucket_OverOverlay);
     }
     SceneLights__RenderProjectedLights(scene);
+#if __GNUC__ >= 3
+    if (!textsFollow && !keepCamera) SceneDrawn(scene);
+#endif
 
     RenderState__Unlock(0);
     RenderState__SetDefaults();

@@ -41,6 +41,8 @@ foreach(name OSInit OSGetTime OSGetTick OSGetSystemTime OSGetArenaLo OSGetArenaH
     ARInit ARAlloc ARFree ARCheckInit ARGetSize ARGetStorageAddress ARQInit ARQPostRequest VIInit VIConfigure VIConfigurePan VIFlush VIGetTvFormat GXSetDrawSync GXReadDrawSync)
   add_compile_definitions(${name}=Aurora__${name})
 endforeach()
+# All shaders are made by this function of WebGPU. src/sdk/gx_lighting.cpp takes its place, to light by the pixel.
+add_compile_definitions(wgpuDeviceCreateShaderModule=Gx__CreateShaderModule)
 add_subdirectory(${aurora} aurora EXCLUDE_FROM_ALL SYSTEM)
 if(WIN32)
   jibolba_aurora_for_mingw()

@@ -243,6 +243,9 @@ extern "C" int gfxInitVideo()
 extern "C" int Gfx__BeginFrame()
 {
     TextureMgr__OnBeginFrame();
+#if __GNUC__ >= 3
+    TexBind__CheckAnisotropy();
+#endif
     gDisplay.frame++;
     GXInvalidateVtxCache();
     return 1;

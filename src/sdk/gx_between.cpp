@@ -1,5 +1,5 @@
 #include "gx_between.h"
-#include "gx_main.h"
+#include "gx_look.h"
 #include "../include/port/between.h"        // by its place: the folder also has headers with names of Aurora
 #include <dolphin/gx.h>
 #include <math.h>
@@ -181,6 +181,8 @@ struct Change { uint32_t at, size, data; };
 std::vector<uint8_t> sCommands, sData;
 std::vector<Change> sChanges;
 std::vector<std::unique_ptr<float[]>> sArrays;      // the commands point to them until both pictures are sent
+struct Scene { uint32_t end; float view[4], projection[6]; };
+std::vector<Scene> sScenes;         // where in the commands each scene is complete, for the Look (gx_look.cpp)
 uint32_t sSkipFrom;
 bool sMoves, sJump;         // there was a camera or a quad in the last picture as well; a camera has jumped
 
@@ -492,6 +494,17 @@ void Between__EndSkip()
     sChanges.push_back({ sSkipFrom, size, (uint32_t)sData.size() });
     sData.resize(sData.size() + size);          // 0 is a command that does nothing
 }
+
+void Gx__SceneDrawn(const float* view, const float* projection)
+{
+    if (!gBetweenOn) { gx_look::SceneDrawn(view, projection); return; }
+    GXFlush();
+    Scene s;
+    s.end = get_buffer_size();
+    memcpy(s.view, view, sizeof(s.view));
+    memcpy(s.projection, projection, sizeof(s.projection));
+    sScenes.push_back(s);
+}
 }
 
 namespace gx_between {
@@ -503,6 +516,7 @@ void Begin()
     sData.clear();
     sArrays.clear();
     sHalfQuads.clear();
+    sScenes.clear();
     sMoves = sJump = false;
     gBetweenOn = 1;
 }
@@ -526,7 +540,16 @@ void Swap()
 {
     for (const Change& c : sChanges) for (uint32_t i = 0; i < c.size; i++) std::swap(sCommands[c.at + i], sData[c.data + i]);
 }
-void SendReal() { gx_main::Commands(sCommands.data(), sCommands.size()); }
+void SendReal()
+{
+    uint32_t sent = 0;
+    for (const Scene& s : sScenes) {
+        gx_main::Commands(&sCommands[sent], s.end - sent);
+        sent = s.end;
+        gx_look::SceneDrawn(s.view, s.projection);
+    }
+    gx_main::Commands(sCommands.data() + sent, sCommands.size() - sent);
+}
 void SendBetween()
 {
     Swap();
