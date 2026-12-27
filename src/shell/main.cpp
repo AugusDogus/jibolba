@@ -18,6 +18,7 @@
 #include "probe/unit_order.h"
 #include "sdk/ai.h"
 #include "sdk/dvd.h"
+#include "sdk/os_system.h"
 #include "sdk/os_thread.h"
 #include "sdk/pad.h"
 #include "sdk/vi.h"
@@ -150,6 +151,9 @@ int main(int argc, char** argv)
         sInput = true;
     }
     window::OnFullScreen([](bool on) { app::PlayerSettings().Set("fullscreen", on ? "on" : "off"); });
+    // On the console this is a setting of its own menu, which the game changes too.
+    gStereo = app::PlayerSettings().Get("sound") == "stereo";
+    gOnStereo = [](bool stereo) { app::PlayerSettings().Set("sound", stereo ? "stereo" : "mono"); };
     if (!mute && (!settings.headless || soundDriver)) {
         sound::Open(soundDriver);          // without a device now, there may be one later
         Ai__AddSink(sound::Play);
