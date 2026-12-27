@@ -79,6 +79,7 @@ void Gx__ForgetCopy(const void* image) { NULL_CALL(image); }
 void Gx__SetNextMode(const _GXRenderModeObj* mode) { NULL_CALL(mode); }
 void Gx__EndPicture() { NULL_CALL(); }
 void Gx__PictureDrawn() { NULL_CALL(); }
+void Gx__SolidDrawn(const float* view, const float* projection, const GxSceneFog* fog, int again) { NULL_CALL(view, projection, fog, again); }
 void Gx__SceneDrawn(const float* view, const float* projection) { NULL_CALL(view, projection); }
 int Gx__Anisotropy(int games) { NULL_CALL(games); return games; }
 void GXSetLineWidth(int width, int texOffsets) { NULL_CALL(width, texOffsets); }

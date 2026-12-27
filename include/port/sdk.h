@@ -3,6 +3,7 @@
 #ifndef PORT_SDK_H
 #define PORT_SDK_H
 #include "port/types.h"
+#include "port/scene_fog.h"
 
 struct DvdFileInfo;
 struct PadState;
@@ -76,6 +77,10 @@ int Bink__IsReady();
 void TexBind__ImageChanged(int id);
 // The mode for the pictures from the next one on. The structure is read when that one begins.
 void Gx__SetNextMode(const _GXRenderModeObj* mode);
+// The solid things of a view are drawn, and what is blended over them follows. again: more of them have come since the first call for this view.
+// view and projection as for Gx__SceneDrawn.
+void Gx__SolidDrawn(const float* view, const float* projection, const GxSceneFog* fog, int again);
+void RenderState__GetFog(GxSceneFog* fog);      // graphics/render_states.cpp: the present one
 // The scene of a view is complete; menus, texts and what else lies on the screen follow. view: left, top, width and height as shares of the screen; projection: the six
 // numbers that GXSetProjection takes from a perspective matrix.
 void Gx__SceneDrawn(const float* view, const float* projection);

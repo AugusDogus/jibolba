@@ -5,6 +5,9 @@
 #include "game/light.h"
 #include "game/camera.h"
 #include "game/scene.h"
+#if __GNUC__ >= 3
+#include "port/sdk.h"
+#endif
 
 enum { kNoPrimitive = -1 };
 
@@ -291,6 +294,22 @@ extern "C" void RenderState__ApplyFog()
     opaque.a = 255;
     GXSetFog(type, start, end, nearZ, farZ, opaque);
 }
+
+#if __GNUC__ >= 3
+// What RenderState__ApplyFog sets for everything but the sky and what has no fog. The game only has the linear mode.
+extern "C" void RenderState__GetFog(GxSceneFog* fog)
+{
+    fog->start = FloatState(kRenderState_FogStart);
+    fog->end = State(kRenderState_FogMode) == 0 ? FloatState(kRenderState_FogEnd) : fog->start;
+    fog->nearZ = gDisplay.nearZ;
+    fog->farZ = NO_FAR_CLIP;
+    Color c;
+    Gfx__UnpackColor(&c, State(kRenderState_FogColor));
+    fog->color[0] = c.r / 255.0f;
+    fog->color[1] = c.g / 255.0f;
+    fog->color[2] = c.b / 255.0f;
+}
+#endif
 
 // The depth test comes before the texture lookup unless the alpha test may drop the pixel.
 extern "C" void RenderState__ApplyAlphaTest()

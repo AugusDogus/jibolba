@@ -1,9 +1,12 @@
 // The Look: darker corners (ambient occlusion from the depth of the picture), a glow around bright places, colours and sharpening. They are passes of our own through
-// Aurora's interface for that (aurora/gfx.hpp), for each view of the scene when it is complete and before the game draws menus, texts and the jar over it.
-// Taken over from the older app (runtime/src/look.cpp) and made for views that cover a part of the screen.
-//   1. Aurora copies the colours and the depth of the picture so far, one sample for each pixel
-//   2. between its passes: occlusion and its smoothing at half the size; the bright places, three times halved and added up again
-//   3. a draw over the view puts them together
+// Aurora's interface for that (aurora/gfx.hpp), for each view of the scene. Taken over from the older app (runtime/src/look.cpp) and made for views that cover a
+// part of the screen.
+// The occlusion comes when the solid things are drawn and before water, glows and particles: these lie in front of the depth, and corners behind them take no light
+// from them. For the same reason it leaves out the share of the fog. Solid things that are drawn later, among the water, get theirs in a second round.
+// The rest comes when the scene is complete, before the game draws menus, texts and the jar over it.
+//   1. Aurora copies the colours, and for the occlusion the depth, of the picture so far, one sample for each pixel
+//   2. between its passes: occlusion and its smoothing at half the size; or the bright places, three times halved and added up again
+//   3. a draw over the view darkens it, or puts the rest together
 // Distance from depth: GX has z = (p4 * v + p5) / -v from -1 to 0 for a point at v, Aurora keeps -z, 1 near and 0 far. So the distance is p5 / (p4 - depth).
 #include "gx_look.h"
 #include <aurora/gfx.hpp>
@@ -25,7 +28,10 @@ struct U {
   radius: f32, occlusion: f32,
   bloom: f32, bright: f32, sharpening: f32, colour: f32,
   step: vec2f,      // between the samples of this pass
-  mode: f32, _pad: f32,
+  mode: f32,
+  again: f32,       // 1: only for what is not in the depth before
+  fog: vec4f,       // start, end, near and far of GXSetFog
+  fog_colour: vec4f,
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var source: texture_2d<f32>;
@@ -33,6 +39,7 @@ struct U {
 @group(0) @binding(3) var occlusion: texture_2d<f32>;
 @group(0) @binding(4) var glow: texture_2d<f32>;
 @group(0) @binding(5) var linear: sampler;
+@group(0) @binding(6) var depths_before: texture_2d<f32>;
 struct Corner { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 
 @vertex fn whole(@builtin(vertex_index) i: u32) -> Corner {
@@ -47,6 +54,7 @@ fn colour_at(uv: vec2f) -> vec3f {
   return textureSampleLevel(source, linear, clamp(uv, u.view.xy + half, u.view.zw - half), 0.0).rgb;
 }
 fn depth_at(p: vec2i) -> f32 { return textureLoad(depths, inside(p), 0).r; }
+fn is_done(p: vec2i, d: f32) -> bool { return u.again > 0.0 && textureLoad(depths_before, inside(p), 0).r == d; }
 fn distance_of(d: f32) -> f32 { return u.proj.w / (u.proj.z - d); }
 fn place_of(uv: vec2f, d: f32) -> vec3f {
   let far = distance_of(d);
@@ -64,6 +72,7 @@ const kPoints = array<vec3f, 12>(vec3f(0.53, 0.22, 0.38), vec3f(-0.41, 0.36, 0.3
   let px = vec2i(in.uv * u.size.xy);
   let d = depth_at(px);
   if (d <= 0.000001 || d >= 0.999999) { return vec4f(1.0); }      // the sky, or the near plane
+  if (is_done(px, d)) { return vec4f(1.0); }
   let p = place_of(in.uv, d);
   let t = u.size.zw;
   let right = place_of(in.uv + vec2f(t.x, 0.0), depth_at(px + vec2i(1, 0))) - p;
@@ -108,6 +117,28 @@ const kPoints = array<vec3f, 12>(vec3f(0.53, 0.22, 0.38), vec3f(-0.41, 0.36, 0.3
   return vec4f(vec3f(sum / max(weights, 1e-4)), 1.0);
 }
 
+// How much of a surface at this depth is fog: what GX makes of the numbers of the game, whose far plane is not that of the projection.
+fn fog_at(d: f32) -> f32 {
+  let start = u.fog.x;
+  let end = u.fog.y;
+  let near = u.fog.z;
+  let far = u.fog.w;
+  if (start == end || near == far) { return 0.0; }
+  let z = near * far / (far - (1.0 - d) * (far - near));
+  return clamp((z - start) / (end - start), 0.0, 1.0);
+}
+// What the colours are multiplied with. The occlusion takes light from the surface, not from the fog in front of it. What the game draws without fog can be darker than
+// the fog at its place; then it stays as it is.
+@fragment fn darken(in: Corner) -> @location(0) vec4f {
+  let px = vec2i(in.pos.xy);
+  let d = depth_at(px);
+  if (d <= 0.000001 || is_done(px, d)) { return vec4f(1.0); }
+  let c = textureLoad(source, px, 0).rgb;
+  let of_surface = max(c - u.fog_colour.rgb * fog_at(d), vec3f(0.0));
+  let hidden = (1.0 - textureSampleLevel(occlusion, linear, in.uv, 0.0).r) * u.occlusion;
+  return vec4f(1.0 - hidden * of_surface / max(c, vec3f(0.001)), 1.0);
+}
+
 fn corners(uv: vec2f, t: vec2f) -> vec3f {
   return colour_at(uv - t) + colour_at(uv + vec2f(t.x, -t.y)) + colour_at(uv + vec2f(-t.x, t.y)) + colour_at(uv + t);
 }
@@ -145,26 +176,28 @@ fn coloured(c: vec3f) -> vec3f {
     let w = textureLoad(source, inside(px - vec2i(1, 0)), 0).rgb;
     c = clamp(c + (c - (n + s + e + w) * 0.25) * u.sharpening * 1.2, min(min(n, s), min(e, w)) * 0.9, max(max(n, s), max(e, w)) * 1.1 + 0.02);
   }
-  c = c * mix(1.0, textureSampleLevel(occlusion, linear, in.uv, 0.0).r, u.occlusion) + textureSampleLevel(glow, linear, in.uv, 0.0).rgb * u.bloom;
+  c = c + textureSampleLevel(glow, linear, in.uv, 0.0).rgb * u.bloom;
   c = mix(c, coloured(c), u.colour);
   return vec4f(clamp(c, vec3f(0.0), vec3f(1.0)), old.a);
 }
 )";
 
-struct Uniforms { float size[4], view[4], proj[4], shift[2], radius, occlusion, bloom, bright, sharpening, colour, step[2], mode, pad; };
+struct Uniforms { float size[4], view[4], proj[4], shift[2], radius, occlusion, bloom, bright, sharpening, colour, step[2], mode, again, fog[4], fog_colour[4]; };
 
 const int kLevels = 4;                  // of the glow; the first has half the size of the picture
-enum Pass { kOcclude, kSmooth, kBright, kHalve, kDouble = kHalve + kLevels - 1, kTogether = kDouble + kLevels - 1, kPasses };
+enum Pass { kOcclude, kSmooth, kDarken, kBright, kHalve, kDouble = kHalve + kLevels - 1, kTogether = kDouble + kLevels - 1, kPasses };
 
-// One view of one picture. Aurora's drawing thread uses it up to two pictures after the game's thread has filled it in.
+// One round for one view of one picture. Aurora's drawing thread uses it up to two pictures after the game's thread has filled it in.
 struct View {
-    wgpu::TextureView colour, depth;
+    bool darkens;                       // with the occlusion; otherwise all the rest
+    wgpu::TextureView colour, depth, depth_before;
     uint32_t width, height, left, top, right, bottom;
     bool glows;
     gfx::Range uniforms[kPasses];
 };
-View sViews[16];
+View sViews[64];                        // three rounds for each of two views, also in the pictures in between
 uint32_t sNext;
+wgpu::TextureView sSolidDepth;          // of the first round for the present view
 gfx::EncoderTaskId sTask;
 gfx::DrawTypeId sDraw;
 
@@ -175,7 +208,7 @@ struct Made {
     wgpu::PipelineLayout pipeline_layout;
     wgpu::Sampler sampler;
     wgpu::RenderPipeline passes[kPasses];                           // kHalve and kDouble only at their first place
-    std::unordered_map<uint64_t, wgpu::RenderPipeline> together;    // for each kind of picture that Aurora draws to
+    std::unordered_map<uint64_t, wgpu::RenderPipeline> darken, together;    // for each kind of picture that Aurora draws to
     wgpu::TextureView white, black;
     uint32_t width = 0, height = 0;
     wgpu::TextureView occlusion, smoothed, glow[kLevels];
@@ -236,16 +269,16 @@ void Make(const gfx::EncoderTaskContext& c)
     WGPUShaderModuleDescriptor module = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
     module.nextInChain = &source.chain;
     sMade.shader = wgpu::ShaderModule::Acquire(wgpuDeviceCreateShaderModule(c.device.Get(), &module));      // not by the C++ name, which Aurora's files have for gx_lighting.cpp
-    wgpu::BindGroupLayoutEntry entries[6] = {};
-    for (uint32_t i = 0; i < 6; i++) {
+    wgpu::BindGroupLayoutEntry entries[7] = {};
+    for (uint32_t i = 0; i < 7; i++) {
         entries[i].binding = i;
         entries[i].visibility = wgpu::ShaderStage::Fragment;
-        if (i > 0 && i < 5) entries[i].texture.sampleType = i == 2 ? wgpu::TextureSampleType::UnfilterableFloat : wgpu::TextureSampleType::Float;
+        if (i > 0 && i != 5) entries[i].texture.sampleType = i == 2 || i == 6 ? wgpu::TextureSampleType::UnfilterableFloat : wgpu::TextureSampleType::Float;
     }
     entries[0].buffer.type = wgpu::BufferBindingType::Uniform;
     entries[5].sampler.type = wgpu::SamplerBindingType::Filtering;
     wgpu::BindGroupLayoutDescriptor layout;
-    layout.entryCount = 6;
+    layout.entryCount = 7;
     layout.entries = entries;
     sMade.layout = c.device.CreateBindGroupLayout(&layout);
     wgpu::PipelineLayoutDescriptor pipeline;
@@ -266,10 +299,10 @@ void Make(const gfx::EncoderTaskContext& c)
 }
 
 wgpu::BindGroup Bind(const wgpu::Device& device, const wgpu::Buffer& uniforms, gfx::Range range, const wgpu::TextureView& source, const wgpu::TextureView& depth,
-    const wgpu::TextureView& occlusion, const wgpu::TextureView& glow)
+    const wgpu::TextureView& depth_before, const wgpu::TextureView& occlusion, const wgpu::TextureView& glow)
 {
-    wgpu::BindGroupEntry entries[6] = {};
-    for (uint32_t i = 0; i < 6; i++) entries[i].binding = i;
+    wgpu::BindGroupEntry entries[7] = {};
+    for (uint32_t i = 0; i < 7; i++) entries[i].binding = i;
     entries[0].buffer = uniforms;
     entries[0].offset = range.offset;
     entries[0].size = sizeof(Uniforms);
@@ -278,12 +311,17 @@ wgpu::BindGroup Bind(const wgpu::Device& device, const wgpu::Buffer& uniforms, g
     entries[3].textureView = occlusion;
     entries[4].textureView = glow;
     entries[5].sampler = sMade.sampler;
+    entries[6].textureView = depth_before;
     wgpu::BindGroupDescriptor d;
     d.layout = sMade.layout;
-    d.entryCount = 6;
+    d.entryCount = 7;
     d.entries = entries;
     return device.CreateBindGroup(&d);
 }
+
+// A texture that is not read may be any that fits; the colours fit where no depth was copied.
+const wgpu::TextureView& DepthOf(const View& v) { return v.depth ? v.depth : v.colour; }
+const wgpu::TextureView& DepthBefore(const View& v) { return v.depth_before ? v.depth_before : v.colour; }
 
 // Between two passes of Aurora: everything but the draw into the picture.
 void Prepare(const gfx::EncoderTaskContext& c, const wgpu::CommandEncoder& commands, const void* payload, size_t, void*)
@@ -297,8 +335,6 @@ void Prepare(const gfx::EncoderTaskContext& c, const wgpu::CommandEncoder& comma
         sMade.smoothed = NewTexture(c.device, v.width / 2, v.height / 2, wgpu::TextureFormat::RGBA8Unorm);
         for (int i = 0; i < kLevels; i++) sMade.glow[i] = NewTexture(c.device, v.width >> (i + 1), v.height >> (i + 1), wgpu::TextureFormat::RGBA16Float);
     }
-    // The depth of a texture that is not read may be any that fits; the colours fit where no depth was copied.
-    const wgpu::TextureView& depth = v.depth ? v.depth : v.colour;
     auto pass = [&](int pipeline, int uniforms, const wgpu::TextureView& to, const wgpu::TextureView& source, const wgpu::TextureView& occlusion) {
         wgpu::RenderPassColorAttachment target;
         target.view = to;
@@ -310,13 +346,14 @@ void Prepare(const gfx::EncoderTaskContext& c, const wgpu::CommandEncoder& comma
         d.colorAttachments = &target;
         wgpu::RenderPassEncoder p = commands.BeginRenderPass(&d);
         p.SetPipeline(sMade.passes[pipeline]);
-        p.SetBindGroup(0, Bind(c.device, c.uniformBuffer, v.uniforms[uniforms], source, depth, occlusion, sMade.black));
+        p.SetBindGroup(0, Bind(c.device, c.uniformBuffer, v.uniforms[uniforms], source, DepthOf(v), DepthBefore(v), occlusion, sMade.black));
         p.Draw(3);
         p.End();
     };
-    if (v.depth) {
+    if (v.darkens) {
         pass(kOcclude, kOcclude, sMade.occlusion, sMade.black, sMade.white);
         pass(kSmooth, kSmooth, sMade.smoothed, sMade.black, sMade.occlusion);
+        return;
     }
     if (!v.glows) return;
     pass(kBright, kBright, sMade.glow[0], v.colour, sMade.white);
@@ -328,16 +365,21 @@ void Prepare(const gfx::EncoderTaskContext& c, const wgpu::CommandEncoder& comma
 void Draw(const gfx::DrawContext& c, const wgpu::RenderPassEncoder& pass, const void* payload, size_t, void*)
 {
     const View& v = sViews[*(const uint32_t*)payload];
-    wgpu::RenderPipeline& pipeline = sMade.together[c.layout.key];
+    wgpu::RenderPipeline& pipeline = (v.darkens ? sMade.darken : sMade.together)[c.layout.key];
     if (!pipeline) {
+        // Darkened by a factor, so that each sample of an edge keeps its own colour for what is drawn over it.
+        wgpu::BlendState multiply;
+        multiply.color = { wgpu::BlendOperation::Add, wgpu::BlendFactor::Zero, wgpu::BlendFactor::Src };
+        multiply.alpha = { wgpu::BlendOperation::Add, wgpu::BlendFactor::Zero, wgpu::BlendFactor::One };
         wgpu::ColorTargetState targets[gfx::MaxColorAttachments];
         for (uint32_t i = 0; i < c.layout.colorAttachmentCount; i++) {
             targets[i].format = c.layout.colorAttachments[i].format;
             targets[i].writeMask = i == gfx::SceneColorAttachmentIndex ? wgpu::ColorWriteMask::All : wgpu::ColorWriteMask::None;
+            if (v.darkens && i == gfx::SceneColorAttachmentIndex) targets[i].blend = &multiply;
         }
         wgpu::FragmentState fragment;
         fragment.module = sMade.shader;
-        fragment.entryPoint = "together";
+        fragment.entryPoint = v.darkens ? "darken" : "together";
         fragment.targetCount = c.layout.colorAttachmentCount;
         fragment.targets = targets;
         wgpu::DepthStencilState depth;
@@ -357,7 +399,7 @@ void Draw(const gfx::DrawContext& c, const wgpu::RenderPassEncoder& pass, const 
     pass.SetViewport(0, 0, v.width, v.height, 0, 1);
     pass.SetScissorRect(v.left, v.top, v.right - v.left, v.bottom - v.top);
     pass.SetPipeline(pipeline);
-    pass.SetBindGroup(0, Bind(c.device, c.uniformBuffer, v.uniforms[kTogether], v.colour, v.depth ? v.depth : v.colour, v.depth ? sMade.smoothed : sMade.white,
+    pass.SetBindGroup(0, Bind(c.device, c.uniformBuffer, v.uniforms[v.darkens ? kDarken : kTogether], v.colour, DepthOf(v), DepthBefore(v), v.darkens ? sMade.smoothed : sMade.white,
         v.glows ? sMade.glow[0] : sMade.black));
     pass.Draw(3);
 }
@@ -369,13 +411,14 @@ void gx_look::Forget()
     if (sDraw) gfx::unregister_draw_type(sDraw);
     sTask = sDraw = 0;
     for (View& v : sViews) v = View();
+    sSolidDepth = nullptr;
     sMade = Made();
 }
 
-void gx_look::SceneDrawn(const float* view, const float* p)
+namespace {
+// Takes the picture so far for one round. nullptr: there is nothing to do, or nothing to do it with.
+View* Begin(const float* view, bool darkens)
 {
-    const gx_main::Look& look = gx_main::CurrentLook();
-    if (look.occlusion <= 0 && look.bloom <= 0 && look.sharpening <= 0 && look.colour_strength <= 0) return;
     if (!sTask) {
         gfx::EncoderTaskDescriptor task;
         task.label = "Look";
@@ -388,10 +431,11 @@ void gx_look::SceneDrawn(const float* view, const float* p)
     }
     gfx::ResolvedTargets now;       // waits until all commands so far are read
     gfx::ResolveDesc wanted;
-    wanted.depth = look.occlusion > 0 && gfx::uses_reversed_z();
-    if (!gfx::resolve_pass(wanted, now) || !now.color) return;
-    uint32_t number = sNext++ % (sizeof sViews / sizeof *sViews);
-    View& v = sViews[number];
+    wanted.depth = darkens;
+    if (!gfx::resolve_pass(wanted, now) || !now.color || (darkens && !now.depth)) return nullptr;
+    View& v = sViews[sNext];
+    v = View();
+    v.darkens = darkens;
     v.colour = now.color;
     v.depth = now.depth;
     v.width = now.width;
@@ -400,28 +444,66 @@ void gx_look::SceneDrawn(const float* view, const float* p)
     v.top = std::min(uint32_t(lroundf(view[1] * now.height)), now.height);
     v.right = std::min(uint32_t(lroundf((view[0] + view[2]) * now.width)), now.width);
     v.bottom = std::min(uint32_t(lroundf((view[1] + view[3]) * now.height)), now.height);
-    v.glows = look.bloom > 0;
-    if (v.left >= v.right || v.top >= v.bottom) return;
+    return v.left < v.right && v.top < v.bottom ? &v : nullptr;
+}
 
+Uniforms NewUniforms(const View& v, const float* p)
+{
     const float w = v.width, h = v.height;
-    Uniforms u = { { w, h, 1 / w, 1 / h }, { v.left / w, v.top / h, v.right / w, v.bottom / h }, { p[0], p[2], p[4], p[5] }, { p[1], p[3] } };
+    return { { w, h, 1 / w, 1 / h }, { v.left / w, v.top / h, v.right / w, v.bottom / h }, { p[0], p[2], p[4], p[5] }, { p[1], p[3] } };
+}
+void Push(View& v, Uniforms& u, int pass, float pixels)         // pixels of the picture between two samples
+{
+    u.step[0] = pixels / v.width;
+    u.step[1] = pixels / v.height;
+    v.uniforms[pass] = gfx::push_uniform((const uint8_t*)&u, sizeof u);
+}
+void End()
+{
+    const uint32_t number = sNext;
+    sNext = (sNext + 1) % (sizeof sViews / sizeof *sViews);
+    if (gfx::push_encoder_task(sTask, &number, sizeof number)) gfx::push_custom_draw(sDraw, &number, sizeof number);
+}
+}
+
+void gx_look::SolidDrawn(const float* view, const float* p, const GxSceneFog& fog, bool again)
+{
+    const gx_main::Look& look = gx_main::CurrentLook();
+    if (!again) sSolidDepth = nullptr;
+    if (look.occlusion <= 0 || !gfx::uses_reversed_z() || (again && !sSolidDepth)) return;
+    View* v = Begin(view, true);
+    if (!v) return;
+    v->depth_before = sSolidDepth;
+    sSolidDepth = again ? nullptr : v->depth;
+    Uniforms u = NewUniforms(*v, p);
     u.radius = 0.55f;               // in the units of the levels
     u.occlusion = look.occlusion * 0.85f;
+    u.again = again;
+    const float numbers[4] = { fog.start, fog.end, fog.nearZ, fog.farZ };
+    memcpy(u.fog, numbers, sizeof numbers);
+    memcpy(u.fog_colour, fog.color, sizeof fog.color);
+    Push(*v, u, kOcclude, 1);
+    Push(*v, u, kSmooth, 2);
+    Push(*v, u, kDarken, 1);
+    End();
+}
+
+void gx_look::SceneDrawn(const float* view, const float* p)
+{
+    const gx_main::Look& look = gx_main::CurrentLook();
+    if (look.bloom <= 0 && look.sharpening <= 0 && look.colour_strength <= 0) return;
+    View* v = Begin(view, false);
+    if (!v) return;
+    v->glows = look.bloom > 0;
+    Uniforms u = NewUniforms(*v, p);
     u.bloom = look.bloom * 0.7f;
     u.bright = 0.8f;
     u.sharpening = look.sharpening;
     u.colour = look.colour_strength;
     u.mode = look.colour;
-    auto push = [&](int pass, float pixels) {       // pixels of the picture between two samples
-        u.step[0] = pixels / w;
-        u.step[1] = pixels / h;
-        v.uniforms[pass] = gfx::push_uniform((const uint8_t*)&u, sizeof u);
-    };
-    push(kOcclude, 1);
-    push(kSmooth, 2);
-    push(kBright, 1);
-    for (int i = 1; i < kLevels; i++) push(kHalve + i - 1, 1 << i);
-    for (int i = 1; i < kLevels; i++) push(kDouble + i - 1, 2 << i);
-    push(kTogether, 1);
-    if (gfx::push_encoder_task(sTask, &number, sizeof number)) gfx::push_custom_draw(sDraw, &number, sizeof number);
+    Push(*v, u, kBright, 1);
+    for (int i = 1; i < kLevels; i++) Push(*v, u, kHalve + i - 1, 1 << i);
+    for (int i = 1; i < kLevels; i++) Push(*v, u, kDouble + i - 1, 2 << i);
+    Push(*v, u, kTogether, 1);
+    End();
 }

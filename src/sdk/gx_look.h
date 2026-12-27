@@ -1,10 +1,13 @@
 #pragma once
 // Inside src/sdk/gx_*.cpp only: what gx_main.h's Look is made of.
 #include "gx_main.h"
+#include "../include/port/scene_fog.h"      // by its place: the folder also has headers with names of Aurora
 #include <string>
 
 namespace gx_look {                     // gx_look.cpp
-void SceneDrawn(const float* view, const float* projection);       // as Gx__SceneDrawn (port/sdk.h), for the picture that is open
+// As Gx__SolidDrawn and Gx__SceneDrawn (port/sdk.h), for the picture that is open.
+void SolidDrawn(const float* view, const float* projection, const GxSceneFog& fog, bool again);
+void SceneDrawn(const float* view, const float* projection);
 void Forget();                          // before the graphics card goes
 }
 

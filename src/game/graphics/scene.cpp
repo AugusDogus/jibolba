@@ -12,15 +12,29 @@
 
 #if __GNUC__ >= 3
 #include "port/sdk.h"
-// Tells the host that the view of a scene on the screen is complete.
-static void SceneDrawn(const Scene* scene)
+// Tells the host how far the view of a scene on the screen is drawn.
+enum Drawn { kDrawn_Solid, kDrawn_MoreSolid, kDrawn_All };
+static void SceneDrawn(const Scene* scene, Drawn what)
 {
     if (scene->type != kSceneScreen) return;
     const View& view = scene->view;
     static const F32 whole[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+    const F32* part = view.useViewport ? &view.viewport.x : whole;
     const F32 (*m)[4] = view.projection.m;      // the columns of GX are rows here
     const F32 projection[6] = { m[0][0], m[2][0], m[1][1], m[2][1], m[2][2], m[3][2] };
-    Gx__SceneDrawn(view.useViewport ? &view.viewport.x : whole, projection);
+    if (what == kDrawn_All) {
+        Gx__SceneDrawn(part, projection);
+        return;
+    }
+    GxSceneFog fog;
+    RenderState__GetFog(&fog);
+    if (!view.fogOn) fog.start = fog.end;
+    Gx__SolidDrawn(part, projection, &fog, what == kDrawn_MoreSolid);
+}
+static int IsBucketEmpty(const Scene* scene, int bucket)
+{
+    for (int i = 0; i < scene->sliceCount[bucket]; i++) if (gSceneMgr.buckets[bucket][i]) return 0;
+    return 1;
 }
 #endif
 
@@ -179,7 +193,14 @@ extern "C" void Scene__Render(Scene* scene, int keepCamera)
     Scene__RenderBucket(scene, kBucket_Normal);
     if (Scene__HasOverlay(scene) && !(Scene__GetOverlayFlags(scene) & kOverlay_UnderBucket)) Scene__RenderBucket(scene, kBucket_OverOverlay);
     Scene__RenderBucket(scene, kBucket_Transparent);
+#if __GNUC__ >= 3
+    // Avatars and creatures are in the transparent bucket and write depth. The late one has water and glows, and plants and rocks between them.
+    if (!keepCamera) SceneDrawn(scene, kDrawn_Solid);
+#endif
     Scene__RenderBucket(scene, kBucket_PresortedLate);
+#if __GNUC__ >= 3
+    if (!keepCamera && !IsBucketEmpty(scene, kBucket_PresortedLate)) SceneDrawn(scene, kDrawn_MoreSolid);
+#endif
     Profiler__Stop(PROFILE_RENDER_BUCKETS);
     Profiler__Start(PROFILE_RENDER_SHADOWS);
     ShadowMgr__ProjectShadows(scene);
@@ -187,7 +208,7 @@ extern "C" void Scene__Render(Scene* scene, int keepCamera)
 #if __GNUC__ >= 3
     // The loading screen draws its texts in this hook.
     const int textsFollow = gFrameHooks[kFrameHook_AfterScene].enabled;
-    if (textsFollow && !keepCamera) SceneDrawn(scene);
+    if (textsFollow && !keepCamera) SceneDrawn(scene, kDrawn_All);
 #endif
     if (gFrameHooks[kFrameHook_AfterScene].enabled) gFrameHooks[kFrameHook_AfterScene].func(gFrameHooks[kFrameHook_AfterScene].arg);
 
@@ -205,7 +226,7 @@ extern "C" void Scene__Render(Scene* scene, int keepCamera)
     }
     SceneLights__RenderProjectedLights(scene);
 #if __GNUC__ >= 3
-    if (!textsFollow && !keepCamera) SceneDrawn(scene);
+    if (!textsFollow && !keepCamera) SceneDrawn(scene, kDrawn_All);
 #endif
 
     RenderState__Unlock(0);

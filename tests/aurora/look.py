@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""look.py [LEVEL...]: the Look (src/sdk/gx_main.h) in the levels of PLACES. Exit code 0: all good.
+"""look.py [LEVEL...]: the Look (src/sdk/gx_main.h) in the levels of PLACES and HIDDEN. Exit code 0: all good.
 
   - it changes nothing in the course of the game
   - it can be switched on and off in a run: the pictures behind the change have the same bytes as those of a run that had this Look from the start
   - the pictures in between two of the game have it too, and leave the game's own as they are
   - each part of it changes the picture, but not the black bars and not much: that is where a broken pass shows
+  - the occlusion does not show through fog and glows: where the original is even, it is as bright with it
   - every shader that lights could be made to light by the pixel
   - each vertex array is copied once a picture (src/sdk/gx_arrays.cpp)
 Whether it is beautiful has to be seen: build/pictures/look/LEVEL.png has the pictures side by side.
@@ -23,7 +24,7 @@ from places import BUILD, ISO, REF, ROOT
 
 OUT = ROOT + "/build/pictures/look"
 JOBS = int(os.environ.get("JOBS", "3"))       # with several samples each needs about 300 MB on the graphics card
-SHOT, CHANGE, LAST = 2700, 1900, 2710
+SHOT, CHANGE = 2700, 1900
 # name: the Look, another Look from CHANGE on, how far the mean of all colours may lie from that of the original (least, most)
 RUNS = {
     "original": ("original", None, 0, 0),
@@ -49,17 +50,20 @@ PLACES = {
     "ST2RAB": ["original", "anisotropy", "full", "switched on", "switched off"],
     "D_KrashKourse": ["original", "light", "occlusion", "full", "full msaa", "60 pictures", "switched on", "switched off"],
 }
+# Far mountains that are nothing but fog, and a white glow of particles in front of a corner: the retrace of the picture.
+HIDDEN = {"PLNTRM1A": 2700, "ST2MJINT": 2800}
+EVEN = 8                # pixels of the edge of a square in which the original has one colour
 SAME = {"60 pictures": "full", "switched on": "full", "switched off": "original"}
 
 
-def play(level, name):
+def play(level, name, shot=SHOT):
     look, later = RUNS[name][:2]
     out = f"{OUT}/{level}/{name.replace(' ', '_')}"
     cache = f"{ROOT}/build/pictures/cache/look_{level}_{name.replace(' ', '_')}"
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
     os.makedirs(cache, exist_ok=True)
-    command = [BUILD + "/picture_run", ISO, REF + "/tapes/ST1D1.t2rec", str(LAST), out, "--goto", level, "1500", "--shots", str(SHOT), "--size", "960", "720", "--cache", cache, "--look", look]
+    command = [BUILD + "/picture_run", ISO, REF + "/tapes/ST1D1.t2rec", str(shot + 10), out, "--goto", level, "1500", "--shots", str(shot), "--size", "960", "720", "--cache", cache, "--look", look]
     if name == "60 pictures":
         command.append("--60")
     if later:
@@ -107,14 +111,33 @@ def check(level, faults):
     return not any(faults.values())
 
 
+def check_hidden(level, faults):
+    if any(faults.values()):
+        print("BAD ", level, "; ".join(f for f in faults.values() if f))
+        return False
+    original, occlusion = (np.asarray(Image.open(f"{OUT}/{level}/{name}/f{HIDDEN[level]:05d}.ppm")).astype(int) for name in ("original", "occlusion"))
+    Image.fromarray(np.concatenate([original, occlusion], 1).astype(np.uint8)).save(f"{OUT}/{level}.png")
+
+    def squares(p):
+        return p.reshape(p.shape[0] // EVEN, EVEN, p.shape[1] // EVEN, EVEN, 3)
+    of = squares(original)
+    even = ((of.max((1, 3)) - of.min((1, 3))).max(2) <= 2) & (of.mean((1, 3, 4)) > 30)
+    darker = squares(original - occlusion).max((1, 3, 4))[even]
+    bad = (darker > 8).mean() * 100 if even.any() else 100
+    good = bad <= 1 and (original != occlusion).any()
+    print("good" if good else "BAD ", level, f"{even.mean() * 100:.0f} % of the picture is even, {bad:.2f} % of that is darker with the occlusion")
+    return good
+
+
 def main():
-    levels = sys.argv[1:] or list(PLACES)
-    if any(level not in PLACES for level in levels):
-        sys.exit("look.py: only these levels: " + " ".join(PLACES))
+    levels = sys.argv[1:] or [*PLACES, *HIDDEN]
+    if any(level not in PLACES and level not in HIDDEN for level in levels):
+        sys.exit("look.py: only these levels: " + " ".join([*PLACES, *HIDDEN]))
     with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
-        runs = {(level, name): pool.submit(play, level, name) for level in levels for name in PLACES[level]}
-        faults = {level: {name: runs[level, name].result() for name in PLACES[level]} for level in levels}
-    good = [check(level, faults[level]) for level in levels]
+        runs = {(level, name): pool.submit(play, level, name) for level in levels if level in PLACES for name in PLACES[level]}
+        runs.update({(level, name): pool.submit(play, level, name, HIDDEN[level]) for level in levels if level in HIDDEN for name in ("original", "occlusion")})
+        faults = {level: {name: run.result() for (of, name), run in runs.items() if of == level} for level in levels}
+    good = [(check if level in PLACES else check_hidden)(level, faults[level]) for level in levels]
     return 0 if all(good) else 1
 
 
