@@ -33,6 +33,7 @@ void RunFirst()
 
 InterruptScope::InterruptScope() { sInterrupts++; }
 InterruptScope::~InterruptScope() { sInterrupts--; }
+bool InterruptScope::IsActive() { return sInterrupts != 0; }
 
 WaitingCall::WaitingCall() { sWaits++; }
 WaitingCall::~WaitingCall()

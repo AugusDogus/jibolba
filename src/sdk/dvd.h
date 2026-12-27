@@ -8,6 +8,7 @@
 std::string Disc__TryOpen(const char* path);
 void Disc__Open(const char* path);                      // the same, but leaves the program with the message
 const std::vector<std::string>& Disc__Names();          // all files, in lower case, with /
+void Disc__HideMovies();                                // the game then finds none and goes on without, as the reference does
 std::vector<char> Disc__Read(const std::string& name);
 int Disc__ReadFile(int entry, unsigned offset, void* to, unsigned size);    // bytes read, less than size at the end of the file, -1 if the image cannot be read
 std::vector<unsigned char> Disc__ReadProgram(unsigned address, unsigned size);  // from the sections of main.dol; empty if they do not have it

@@ -17,6 +17,7 @@ struct WaitingCall {
 struct InterruptScope {
     InterruptScope();
     ~InterruptScope();
+    static bool IsActive();     // whether one is running: no thread may wait or change then
 };
 
 enum class CallbackSource { kDisc, kAram };

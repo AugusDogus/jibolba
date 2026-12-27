@@ -132,3 +132,4 @@ jibolba_program(level_run tests/levels/level_run.cpp tests/levels/probes.cpp tes
 jibolba_program(tape_run tests/tape/tape_run.cpp)
 jibolba_program(tape_test tests/tape/tape_test.cpp)
 jibolba_program(disc_run tests/disc/disc_run.cpp)
+jibolba_program(thread_test tests/threads/thread_test.cpp)

@@ -114,6 +114,10 @@ void Disc__Open(const char* path)
     exit(1);
 }
 
+void Disc__HideMovies()
+{
+    std::erase_if(sEntries, [](const auto& entry) { return entry.first.ends_with(".bik"); });
+}
 const std::vector<std::string>& Disc__Names()
 {
     static std::vector<std::string> names;

@@ -7,6 +7,9 @@
 //   --goto LEVEL RETRACE    changes to a level at this retrace, as the reference does; a warp is not on the tape
 //   --record FILE           writes what the game got from the controllers as a new tape
 //   --hash EVERY            OUT/hash.tsv: a hash of the arena every so many retraces. Equal only without address randomisation (setarch -R)
+//   --retrace-every POLLS   retraces also come in the middle of things, after so many polls (sdk/os_time.h), so that threads change there
+//   --real                  the clock of the host instead of the counted one: the run takes as long as on the console and is never the same twice
+//   --gaps MS               prints each stretch of this length in which no thread could change and no callback come
 #include "game/functions.h"
 #include "game/avatar.h"
 #include "game/engine.h"
@@ -19,6 +22,8 @@
 #include "probe/unit_order.h"
 #include "sdk/dvd.h"
 #include "sdk/null_functions.h"
+#include "sdk/os_thread.h"
+#include "sdk/os_time.h"
 #include "sdk/pad.h"
 #include "sdk/vi.h"
 #include <stdio.h>
@@ -40,6 +45,9 @@ struct Options {
     int warp = -1;
     const char* record = 0;
     int hashEvery = 0;
+    int retraceEvery = 0;
+    bool real = false;
+    double gaps = 0;
 } sOptions;
 InputTape sTape, sRecorded;
 U32 sSeed;
@@ -59,6 +67,9 @@ void Parse(int argc, char** argv)
         else if (a == "--goto") { o.level = next(); o.warp = atoi(next()); }
         else if (a == "--record") o.record = next();
         else if (a == "--hash") o.hashEvery = atoi(next());
+        else if (a == "--retrace-every") o.retraceEvery = atoi(next());
+        else if (a == "--real") o.real = true;
+        else if (a == "--gaps") o.gaps = atof(next());
         else if (a[0] == '-') Fail("unknown option " + a);
         else if (place == 0) { o.image = argv[i]; place++; }
         else if (place == 1) { o.tape = argv[i]; place++; }
@@ -66,7 +77,7 @@ void Parse(int argc, char** argv)
         else if (place == 3) { o.out = argv[i]; place++; }
         else Fail("one argument too many: " + a);
     }
-    if (!o.out || o.last <= 0) Fail("usage: tape_run IMAGE TAPE LAST_RETRACE OUT [--level LEVEL] [--goto LEVEL RETRACE] [--record FILE] [--hash EVERY]");
+    if (!o.out || o.last <= 0) Fail("usage: tape_run IMAGE TAPE LAST_RETRACE OUT [--level LEVEL] [--goto LEVEL RETRACE] [--record FILE] [--hash EVERY]\n       [--retrace-every POLLS] [--real] [--gaps MS]");
 }
 
 // Another direction and other buttons every 15 readings, START now and then.
@@ -172,6 +183,7 @@ int main(int argc, char** argv)
         Pad__Play(&sTape);
     }
     Disc__Open(sOptions.image);
+    Disc__HideMovies();
     sState = Create("state.tsv", "retrace\tframe\tnow\tms\tgRandom\trand\tlevel\tx\ty\tz");
     DiscLog__Open(Create("files.tsv", DISC_LOG_HEAD));
     if (sOptions.hashEvery > 0) sHash = Create("hash.tsv", "retrace\tarena");
@@ -181,7 +193,13 @@ int main(int argc, char** argv)
         gSkipTitle = 1;
         gLevelRequest.level = FindLevel(sOptions.start);
     }
-    char* game[] = { argv[0], 0 };
-    Game__Main(1, game);
+    if (sOptions.retraceEvery) Time__RetraceEvery(sOptions.retraceEvery);
+    if (sOptions.real) Time__UseHostClock();
+    if (sOptions.gaps > 0) Threads__WatchGaps(sOptions.gaps);
+    Threads__Run([] {
+        static char name[] = "tak2";
+        char* arguments[] = { name, 0 };
+        Game__Main(1, arguments);
+    });
     Fail("the game has left its main or asked for a reset, before the last retrace");
 }

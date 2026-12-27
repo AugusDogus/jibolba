@@ -14,4 +14,10 @@ GameEnd Threads__Run(void (*game)());
 StackContext* Threads__CurrentStack();
 void Threads__SwitchStack(StackContext* to);
 
+// Lets in what is due: a retrace with the real clock (os_time.h), then threads of higher priority. The functions of this library call it, and the game
+// does while it loads (LoadIdleCallback). A function of another library that the game calls while it waits, or often, calls it as well.
+void Threads__Poll();
+void Threads__OnPoll(void (*function)());                       // called at every poll like an interrupt: it must not wait. For the sound
+void Threads__WatchGaps(double leastMilliseconds);              // for tests: prints each stretch of this length without a poll; 0 ends it
+
 void Threads__Print();                                          // each thread and what it waits for, to stderr
