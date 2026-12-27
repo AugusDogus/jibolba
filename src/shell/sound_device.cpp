@@ -31,15 +31,19 @@ void SDLCALL Feed(void*, SDL_AudioStream* stream, int, int total)
 
 bool OpenDevice()
 {
-    SDL_AudioSpec device;
-    int piece = 0;
-    if (!SDL_GetAudioDeviceFormat(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &device, &piece) || device.freq <= 0) return false;
-    sQueue.Start((double)piece / device.freq);
     const SDL_AudioSpec game = { SDL_AUDIO_F32, 2, SoundQueue::kPairsPerSecond };
     sStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &game, Feed, 0);
     if (!sStream) return false;
-    SDL_ResumeAudioStreamDevice(sStream);
-    printf("Sound: %s, %d a second, %d at a time\n", SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(sStream)), device.freq, piece);
+    const SDL_AudioDeviceID id = SDL_GetAudioStreamDevice(sStream);
+    SDL_AudioSpec device;
+    int piece;
+    if (!SDL_GetAudioDeviceFormat(id, &device, &piece) || device.freq <= 0 || piece <= 0) {
+        device.freq = 48000;
+        piece = 1024;
+    }
+    sQueue.Start((double)piece / device.freq);
+    printf("Sound: %s, %d a second, %d at a time\n", SDL_GetAudioDeviceName(id), device.freq, piece);
+    SDL_ResumeAudioStreamDevice(sStream);       // it was opened silent
     return true;
 }
 }
