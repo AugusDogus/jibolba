@@ -39,14 +39,14 @@ Nothing of this has been posted. The patches in `docs/aurora/` are for commit f7
    - The indices of strips are written straight into the buffer; the thread that reads the commands is woken for each 16 KB, not for each draw; the thread that draws sets only what is new for a draw, and sleeps while there is nothing to do, where it woke up 1,000 times a second; a clear before the first draw becomes the begin of the pass.
    - It also repairs two faults: draws that are joined to more than 65,535 vertices got wrong indices, and `ByteBuffer` forgot its size when it was asked for no more room.
 
-   Milliseconds of the processor for a picture, all threads, best of several runs on a busy Ryzen 9 5950X (`tests/aurora/speed.sh`), all but the first with the same pictures to the last bit. The older app's are the difference of two runs of different length:
+   Milliseconds of the processor for a picture of 960x720, all threads, on a quiet Ryzen 9 5950X (`tests/aurora/speed.sh`), without the Look and without a window; in brackets on the clock, when nothing waits. All rows but the first draw the same pictures to the last bit. The older app's numbers are the difference of two runs of different length, in a hidden window and with its sound.
 
    | | ST1D1 | ST2RAA | D_KrashKourse | d_Vine |
    |---|---:|---:|---:|---:|
-   | the older app, which runs the console's program | 17.7 | 19.6 | 46 | 16.3 |
-   | the port before both | 7.1 | 6.6 | 13.1 | 3.2 |
-   | the port with Aurora as it is | 5.2 | 4.4 | 9.1 | 2.0 |
-   | the same with 0005 | 2.4 | 1.5 | 3.6 | 1.1 |
+   | the older app, which runs the console's program | 17.3 (12.7) | 11.8 (8.1) | 25.3 (20.4) | 7.9 (5.6) |
+   | the port before its lists were joined | 4.9 (3.4) | 3.1 (2.2) | 9.6 (7.0) | 1.9 (1.3) |
+   | the port with Aurora as it is | 3.0 (1.8) | 1.9 (1.2) | 5.2 (3.2) | 1.2 (0.8) |
+   | the same with 0005 | 1.9 (1.1) | 1.3 (0.7) | 2.8 (1.5) | 0.9 (0.5) |
 
 To report without a patch:
 

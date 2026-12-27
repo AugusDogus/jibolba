@@ -2,7 +2,7 @@
 # the port needs otherwise is below, and docs/aurora.md says what Aurora could offer in its place.
 set(AURORA_REV f77492f74b0a81895511220bafa6bdc7e8bb9734)
 set(AURORA_SHA256 516201035e9ba621f4e363461e0f85f5d212100d8f17061aef2d0f1cc76e4c7d)
-option(JIBOLBA_FAST_AURORA "Change Aurora with 0004 and 0005 of docs/aurora: no long stops when something is drawn for the first time, and half the work for a picture (docs/aurora.md)" OFF)
+option(JIBOLBA_FAST_AURORA "Change Aurora with 0004 and 0005 of docs/aurora: no long stops when something is drawn for the first time, and a third to a half less work for a picture (docs/aurora.md)" OFF)
 set(AURORA_DIR "" CACHE PATH "Your own checkout of Aurora, used in place of the pinned one")
 if(AURORA_DIR)
   set(aurora ${AURORA_DIR})
