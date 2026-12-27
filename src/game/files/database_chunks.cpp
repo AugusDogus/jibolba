@@ -12,7 +12,13 @@ extern "C" {
 // Takes the next chunk header out of the buffer into gDBFileMgr.chunk. *data is the chunk's data.
 int Database__ReadChunkHeader(GP(char)* data)
 {
+#if __GNUC__ >= 3
+    // The header can lie at an odd place in the buffer: it is copied first and swapped in the copy.
+    DatabaseChunk* chunk = &gDBFileMgr.chunk;
+    memcpy(chunk, gDBFileMgr.cur, 0xA);
+#else
     DatabaseChunk* chunk = (DatabaseChunk*)gDBFileMgr.cur;
+#endif
     if (gSwapDatabase) {
         SwapHeader(chunk->type);
         SwapHeader(chunk->flags);
@@ -22,7 +28,11 @@ int Database__ReadChunkHeader(GP(char)* data)
     unsigned size;
     if (chunk->flags & kChunkAligned) size = chunk->flags & kChunkNamed ? 0x40 : 0x20;
     else size = chunk->flags & kChunkNamed ? 0x2A : 0xA;
+#if __GNUC__ >= 3
+    memcpy(chunk->name, gDBFileMgr.cur + 0xA, size - 0xA);
+#else
     memcpy(&gDBFileMgr.chunk, chunk, size);
+#endif
     if (!(gDBFileMgr.flags & kDbFileKeepAlignment) || (size & 0xA)) Database__DiscardBufferBytes(size);
     else Database__SkipBufferBytes(size);
     *data = gDBFileMgr.cur;
