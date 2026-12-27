@@ -13,6 +13,7 @@
 #include "game/game_mgr.h"
 #include "game/world.h"
 #include "data/chunk_converter.h"
+#include "input.h"
 #include "pace.h"
 #include "probe/unit_order.h"
 #include "sdk/ai.h"
@@ -38,6 +39,7 @@ const char* sStart;
 const char* sLevel;
 int sWarp = -1, sLast = -1;
 InputTape sTape;
+bool sInput;
 FILE* sLog;
 
 [[noreturn]] void Fail(const std::string& why)
@@ -57,6 +59,7 @@ int FindLevel(const char* name)
 void CloseAll()
 {
     sound::Close();
+    if (sInput) input::Stop();
     window::Close();
     if (!SoundFile__Close()) fprintf(stderr, "The file of --sound-file could not be written to its end.\n");
     if (sLog) fclose(sLog);
@@ -140,6 +143,13 @@ int main(int argc, char** argv)
         app::End(1);
     }
     window::OnQuit(Quit);
+    if (!settings.headless && sTape.records.empty()) {
+        input::Start();
+        input::Connect();
+        window::OnEvent(input::OnEvent);
+        window::OnRest(input::Rest);
+        sInput = true;
+    }
     window::OnFullScreen([](bool on) { app::PlayerSettings().Set("fullscreen", on ? "on" : "off"); });
     if (!mute && (!settings.headless || soundDriver)) {
         sound::Open(soundDriver);          // without a device now, there may be one later

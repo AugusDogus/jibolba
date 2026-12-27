@@ -29,6 +29,7 @@
 #   pictures  not in m1, needs a graphics card and the reference, no window: boot, menu, title and about six places in each of the 44 levels, drawn by the game and compared with the
 #             reference (tests/aurora/places.py), 1 to 2 minutes, the first time on a computer 5 more; and pictures recorded from the reference, drawn by Aurora
 #             (tests/aurora/check.sh; PLACES=none leaves these out)
+#   program   not in m1, needs a graphics card, no window: the player's program from outside (tests/start/program.sh)
 #   sound     not in m1, needs the reference: the music of nine tapes, sample by sample (tests/sound/music.sh); and what waits between the game and
 #             the sound device, with clocks, delays and speeds that differ
 #   options   not in m1, needs a graphics card, no window: every page of the Options menu and every value on it, from the main menu and from the pause menu
@@ -239,6 +240,7 @@ options() {
     tests/options/check.sh "$ISO" "$L/options"
 }
 input() { build_one san && build_one opt && iso && TAK2_ISO=$ISO tests/input/check.sh; }
+program() { build_one opt && iso && tests/start/program.sh build/native/opt/jibolba "$ISO"; }
 stubs() { JOBS=$J tools/stubs --prototypes | sed "s/; not used by a unit:.*//"; return "${PIPESTATUS[0]}"; }
 single_functions() {    # a short run of "functions", for quick
     local o=$L/functions/quick.txt
@@ -253,7 +255,7 @@ quick() {
 }
 
 PARTS="console source stubs build libc disc start heap levels memory strict tape threads functions menus creatures saves scripts state systems"
-MORE="options pictures sound input"
+MORE="options pictures sound input program"
 [ $# -gt 0 ] && [ "$*" != m1 ] || set -- $PARTS
 fail=0 table=
 for part in "$@"; do
