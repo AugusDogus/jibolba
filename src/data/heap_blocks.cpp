@@ -293,6 +293,12 @@ U32 SizeOf(const void* memory) { return At(BlockOf(memory, "size"))->size; }
 U32 AlignOf(const void* memory) { return 1u << (At(BlockOf(memory, "align"))->ownerAndAlign & 31); }
 U32 Extent() { return gExtent; }
 U32 MostExtent() { return gMostExtent; }
+U32 Top()
+{
+    if (!gReady) return 0;
+    U32 last = kEnd - kUnit - At(kEnd)->before;
+    return At(last)->state == kFree ? last : (U32)kEnd;
+}
 void ResetMost(Owner owner) { gUse[owner].most = gUse[owner].live; }
 
 void Check()

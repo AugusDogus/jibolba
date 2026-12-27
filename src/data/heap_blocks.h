@@ -24,6 +24,7 @@ U32 AlignOf(const void* memory);
 // The bytes of the arena in use with everything around them, and their high-water mark.
 U32 Extent();
 U32 MostExtent();
+U32 Top();                                          // the offset behind the last block in use: no address of the game lies above it
 void ResetMost(Owner owner);
 // Looks at every block and stops the program if one is damaged.
 void Check();

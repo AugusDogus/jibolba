@@ -7,7 +7,7 @@ extern S32 gLiveBytes;          // bytes of both heaps in use, as they were aske
 // 0 to 255, or -1 for whatever was there.
 extern int gHeapFill;
 
-// Prints the use of both heaps, of the stacks and of the arena, with the high-water marks.
+// Prints the use of both heaps, of the stacks and of the arena, with the high-water marks, and the size of the table of script cells.
 void Heap__Report();
 // Looks at every block and at every stack. Stops the program with a message if one was damaged.
 void Heap__Check();

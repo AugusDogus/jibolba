@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #if defined(__unix__) || defined(__APPLE__)
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #define CAN_FORK 1
@@ -78,6 +79,7 @@ void Joins()
 #endif
     char* p = (char*)MemAlloc(100, 8);
     EXPECT(MemResize(p, 50) == p);
+    EXPECT(HeapBlocks::Top() > p - gArena && HeapBlocks::Top() < kArenaSize / 4);
     MemFree(p);
     static int notFromHeap;
     EXPECT(MemFree(0) == 0 && MemFree(&notFromHeap) == 0);
@@ -136,7 +138,13 @@ void Stops(const char* what, const char* message, void (*f)())
     fflush(stdout);
     if (pipe(ends)) { EXPECT(!"pipe"); return; }
     pid_t child = fork();
-    if (!child) { dup2(ends[1], 2); close(ends[0]); close(ends[1]); f(); _exit(0); }
+    if (!child) {
+        rlimit none = { 0, 0 };
+        setrlimit(RLIMIT_CORE, &none);
+        dup2(ends[1], 2);
+        f();
+        _exit(0);
+    }
     close(ends[1]);
     std::string text;
     char part[4096];

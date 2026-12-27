@@ -2,6 +2,7 @@
 // of the console share one block of memory (heap_blocks.h), so that a script cell can name any place in it. Each keeps its own count.
 #include "game/functions.h"
 #include "game/heap.h"
+#include "cell.h"
 #include "heap.h"
 #include "heap_blocks.h"
 #include <stdio.h>
@@ -53,6 +54,7 @@ void Heap__Report()
         virt->live / 1e6, virt->blocks, virt->most / 1e6);
     GameStacks__Report();
     printf("arena: %.1f of %.1f MB, at most %.1f MB\n", HeapBlocks::Extent() / 1e6, kArenaSize / 1e6, HeapBlocks::MostExtent() / 1e6);
+    printf("script cells for constants, statics and functions: %d\n", gOutsideCount);
 }
 
 extern "C" {
