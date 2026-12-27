@@ -190,7 +190,7 @@ extern "C" int AvatarRoamGoTo__ComputeSteering(AvatarRoamGoTo* self, float* yaw,
     *speed = num / den;
     float limit = self->speedLimit * self->mode->tuning.air->TargetSpeedBuffer;
     if (*speed > limit) *speed = limit;
-    else if (*speed < -limit) *speed = -limit;
+    else if (!(*speed >= -limit)) *speed = -limit;     // also without gravity, where t can be 0 / 0
     *yaw = Yaw(d);
     return 1;
 }
@@ -241,6 +241,11 @@ extern "C" int AvatarRoamGoTo__Launch(AvatarRoamGoTo* self, AvatarGoal* to)
     }
     float square = up * up + 2.0f * self->avatar->tuning.Gravity * (self->avatar->pos.y - to->pos.y);
     if (square < 0.0f) return 0;
+#if __GNUC__ >= 3
+    // AvatarArenaUpdraft leaves the avatar without gravity. A throw to a height has no speed then and takes 0 / 0 seconds: on the console the
+    // place of the avatar is not a number from here on.
+    if (self->avatar->tuning.Gravity == 0.0f && !(up > 0.0f)) return 0;
+#endif
     // The time of the flight first, then its inverse.
     float perSecond = (up + sqrtf(square)) / self->avatar->tuning.Gravity;
     if (!IsZero(perSecond, 1.0f)) perSecond = 1.0f / perSecond;
