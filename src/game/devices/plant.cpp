@@ -544,6 +544,11 @@ void Plant__ReleaseReference(CPlant* plant)
             PlantParams__RemoveUser(params, plant);
             if (params->userCount > 0) return;
             if (params == gPlantParams) gPlantParams = params->next;
+#if __GNUC__ >= 3
+            // The console leaves the others in the list and goes on reading them after they are deleted.
+            for (PlantParams* before = gPlantParams; before; before = before->next)
+                if (before->next == params) before->next = params->next;
+#endif
             if (params) PlantParams__dtor(params, 3);
             return;
         }
@@ -733,6 +738,11 @@ void PlantParams__RemoveUser(PlantParams* params, CPlant* plant)
     for (PlantUser* user = params->users; user; user = user->next) {
         if (user->plant == plant) {
             if (user == params->users) params->users = user->next;
+#if __GNUC__ >= 3
+            // As above; PlantParams__dtor would then delete the record a second time.
+            for (PlantUser* before = params->users; before; before = before->next)
+                if (before->next == user) before->next = user->next;
+#endif
             if (user->prev) user->prev->next = user->next;
             if (user->next) user->next->prev = user->prev;
             delete user;
