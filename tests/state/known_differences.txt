@@ -114,6 +114,22 @@ AvatarBoardState.soundTimer	*	*	set to 0 on the host; the console does not set i
 AvatarBoardState.boostStrength	*	*	set to 0 on the host; the console does not set it before it is needed
 AvatarBoardState.boostTime	*	*	set to 0 on the host; the console does not set it before it is needed
 AvatarTrickTracker.labelTime	*	*	set to 0 on the host; the console does not set it before it is needed
+FollowCamera.crumb	*	*	the host sets it to no index; the console has old memory there until the first detour
+FollowCamera.crumbRaw.*	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarModeRope.swingState	*	*	the host sets it to no RopeSwing; the console has old memory there until the avatar takes a rope
+AvatarModeRope.shownSegment	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarModeRope.retrieveState	*	*	set to 0 on the host; the console counts old memory down to 0
+AvatarModeRoam.forwardSpeed	*	*/loaded_*,*/update_*	set to 0 on the host; the console does not set it before it is needed
+AvatarRoamState.speedFixed	*	*	set to 0 on the host; the console does not set it before it is needed
+AvatarWeapons.hasTarget	*	*	set to 0 on the host; the console does not set it before it is needed
+CAvatar.nearbyKinds	*	*/loaded_*,*/update_*	set to 0 on the host; the console does not set it before it is needed
+CFighter.firePower	*	*	set to 0 on the host; the console does not set it before it is needed
+CFighter.fireLob	*	*	set to 0 on the host; the console does not set it before it is needed
+CMover.groundY	*	*	the host sets it to no height; the console has old memory there until the mover first looks for the ground
+CSimple.scaled	*	*	set to 0 on the host; the console has old memory there until a scale is set
+PauseMenu.messageAnswered	*	*	set to 0 on the host; the console has 1 there, left from the message before the level
+CutscenePlayer.scriptEnd	*	*	set to 0 on the host; the console never sets it, and nobody reads it
+CutsceneCommand.scriptEnd	*	*	set to 0 on the host; the console never sets it, and nobody reads it
 CRigidBody.energyLoss	*	*	set to 0 on the host; the console does not set it before it is needed
 CPowerCannon.gunnerVelocity.*	*	*	set to 0 on the host; the console does not set it at all
 DinkyTemple.*	*	*	set to 0 on the host; the console does not set it before it is needed

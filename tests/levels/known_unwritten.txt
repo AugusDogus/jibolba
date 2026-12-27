@@ -1,27 +1,2 @@
 # Functions of the game that read memory which nobody has written, found by MemorySanitizer. The list is made by tools/levels --runs memory --accept; it may only become shorter.
-# Why they may stay for now: the run "filled" (205 in each new byte in place of 0) is the same run as opt in all levels and inputs, so nothing of the course depends on them.
-include/game/inline/helpers.h: reads unwritten memory in Same(Vec3f const&, Vec3f const&)
-include/game/inline/surface_map.h: reads unwritten memory in SurfaceMap::GetSurfaceType(Vec3f const&, Vec3f const&, int)
-src/game/actors/fighter.cpp: reads unwritten memory in CFighter::UpdateModel()
-src/game/actors/mover_motion.cpp: reads unwritten memory in CMover::PostUpdate()
-src/game/actors/shatter_pieces.cpp: reads unwritten memory in CShatterPieces::AdjustInstanceMatrix()
-src/game/actors/simple_update.cpp: reads unwritten memory in CSimple::AdjustInstanceMatrix()
-src/game/avatar/avatar_weapons.cpp: reads unwritten memory in AvatarWeapons__UpdateWeapon
-src/game/avatar/roam_boom_dust.cpp: reads unwritten memory in AvatarRoamBoomDust__FindBarrel
-src/game/avatar/roam_contact.cpp: reads unwritten memory in JumpLaunch
-src/game/avatar/roam_movement.cpp: reads unwritten memory in BoneHeight(CAvatar*, int)
-src/game/avatar/roam_state_base.cpp: reads unwritten memory in AvatarRoamState__SteerFromStick
-src/game/avatar/rope_mode.cpp: reads unwritten memory in AvatarModeRope__AfterSteps
-src/game/avatar/rope_mode.cpp: reads unwritten memory in AvatarModeRope::Update(float)
-src/game/avatar/rope_mode.cpp: reads unwritten memory in AvatarModeRope__UpdateRopeNodes
-src/game/avatar/script_functions.cpp: reads unwritten memory in AvatarSetScriptVarFloat
-src/game/avatar/sheep_state.cpp: reads unwritten memory in CAvatar__FindSheepToPickUp
-src/game/camera/follow_camera.cpp: reads unwritten memory in FollowCamera::ComputeMatrix(Mtx44*)
-src/game/dinky/dinky_temple.cpp: reads unwritten memory in DinkyTemple::Update()
-src/game/effects/particle_emitter.cpp: reads unwritten memory in Emitter__Update
-src/game/effects/swoosh.cpp: reads unwritten memory in SwooshStreak__Advance
-src/game/files/save_game.cpp: reads unwritten memory in SaveGame__FreeUnpacked
-src/game/graphics/matrix_stack.cpp: reads unwritten memory in MatrixStack__Upload
-src/game/level/cutscene_player.cpp: reads unwritten memory in ReadCommand(CutsceneCommand*, char const*, char const*, CutsceneCommand*, CutscenePlayer*)
-src/game/math/matrix.cpp: reads unwritten memory in Matrix__Invert
-src/game/models/anim_player.cpp: reads unwritten memory in AnimPlayer__FinishBlend
+# It is empty: every member that is read before the game sets it gets a value on the host, with the reason beside it in the source.
