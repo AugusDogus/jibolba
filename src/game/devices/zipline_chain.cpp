@@ -220,7 +220,7 @@ int ZiplineChain__LoadAtEnd(ZiplineChain* self)
     float t = self->loadPos;
     if (t == 0.0f) return 1;
     S32 count = self->count;
-    return (S32)((float)count * t) >= count - 1;
+    return ToS32((float)count * t) >= count - 1;
 }
 
 // A tenth of the velocity of the swing, in the world: what the load keeps when it lets go.
@@ -252,7 +252,7 @@ Vec3f* ZiplineChain__ClosestPoint(ZiplineChain* self, const Vec3f* point)
 // Point of the hanging rope at t, 0 to 1.
 Vec3f* ZiplineChain__GetPoint(ZiplineChain* self, float t)
 {
-    int i = (int)((float)self->count * t);
+    int i = ToS32((float)self->count * t);
     if (i < 0) {
         i = 0;
         t = 0.0f;

@@ -185,7 +185,7 @@ void CEnemy__UpdateEyeGlow(CEnemy* self)
         static Vec3f eyes[2] = { Vec3f(0.06f, 0.89f, 0.18f), Vec3f(-0.06f, 0.89f, 0.18f) };
         Particle__SetOwnedWorldPosition(self->eyeGlow[i], &(const Vec3f&)head.TransformOnce(eyes[i]));
         Particle__SetOwnedDirection(self->eyeGlow[i], &dir);
-        gEyeGlowOn.a = (U8)(int)(alpha * __builtin_fabsf(sinf(self->eyeGlowPhase)));
+        gEyeGlowOn.a = (U8)ToS32(alpha * __builtin_fabsf(sinf(self->eyeGlowPhase)));
         Particle__SetOwnedColor(self->eyeGlow[i], gEyeGlowOn);
     }
     self->eyeGlowShown = 1;

@@ -70,7 +70,7 @@ int CZipline::Setup()
         char* attachName = Attr__ReadString(&gAttrReader, "zipline_attach_name", "attach_name");
         if (attachType && *attachType && attachName && *attachName) {
             if (strcasecmp(attachType, "point") == 0) {
-                Vec3f* point = &NamedPoint__FindByName(&gDataPath, attachName, 0)->pos;
+                Vec3f* point = (Vec3f*)NamedPoint__FindByName(&gDataPath, attachName, 0);
                 if (point) to = *point;
             } else if (strcasecmp(attachType, "instance") == 0) {
                 Instance* instance = LoadContext__FindInstanceByName(&gDataPath, attachName, 0, 0);
@@ -176,7 +176,7 @@ void CZipline__Release(CZipline* self)
 // Runs the AI script and offers the rope to every avatar whose box touches it.
 void CZipline::PreUpdate()
 {
-    if (ts->threads[TS_THREAD_AI]) ts_Advance(ts, TS_THREAD_AI, (U16)(gTime.dt * (float)kScriptTicksPerSecond));
+    if (ts->threads[TS_THREAD_AI]) ts_Advance(ts, TS_THREAD_AI, (U16)ToS32(gTime.dt * (float)kScriptTicksPerSecond));
     if (ts->flags & kInstanceHidden) return;
     for (int i = 0; i < NumPlayers(gWorld); i++) {
         CAvatar* avatar = gWorld->GetPlayer(i);

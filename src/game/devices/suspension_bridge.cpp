@@ -341,7 +341,7 @@ void CSuspensionBridge__UpdateUserBone(CSuspensionBridge* bridge)
     {
         int count = bridge->boardCount;
         float t = bridge->loadPosition;
-        i = (int)(t * (float)count);
+        i = ToS32(t * (float)count);
         if (i >= count)
             pos = bridge->cables[side].curve.farEnd;
         else {
@@ -356,7 +356,7 @@ void CSuspensionBridge__UpdateUserBone(CSuspensionBridge* bridge)
     {
         int count = bridge->postCount;
         float t = bridge->loadPosition;
-        i = (int)(t * (float)count);
+        i = ToS32(t * (float)count);
         if (i >= count - 1)
             pos += bridge->modelInfo->railOffsets[side][count - 1];
         else {
@@ -473,7 +473,7 @@ static inline float Interpolate(float t, int i, int next, float a, float b)
 // Degrees by which a load turns the end of the cables that is t away from it (1: the whole length).
 static inline float SagAngle(float t)
 {
-    int i = (int)(t * 10.0f);
+    int i = ToS32(t * 10.0f);
     if (i > 9) return kBridgeSagAngles[10];
     int next = i + 1;
     return Interpolate(t, i, next, kBridgeSagAngles[i], kBridgeSagAngles[next]);
@@ -489,7 +489,7 @@ void CSuspensionBridge__ApplyLoad(CSuspensionBridge* bridge, const Vec3f& load)
         float angle = SagAngle(t) + bridge->sagAngle;
         if (i == 0) bridge->cables[0].goalAngle[0] = Rad(angle) + bridge->cables[0].restAngle[0];
         else bridge->cables[0].goalAngle[1] = bridge->cables[0].restAngle[1] - Rad(angle);
-        int n = (int)(t * 10.0f);
+        int n = ToS32(t * 10.0f);
         if (n > 8)
             bridge->cables[0].goalLength[i] = kBridgeStretch[9];
         else {

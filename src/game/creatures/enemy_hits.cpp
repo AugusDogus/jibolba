@@ -51,7 +51,7 @@ void Enemy_SetStateByName(CEnemy* self, const char* name, CEnemy* partner, const
         self->partner = partner;
         state = ENEMY_STATE_ATTACK_ACTOR;
     } else if (strcasecmp(name, "jumptopoint") == 0) {
-        Vec3f* pos = &NamedPoint__FindByName(&gDataPath, point, 0)->pos;
+        Vec3f* pos = (Vec3f*)NamedPoint__FindByName(&gDataPath, point, 0);
         state = ENEMY_STATE_JUMP_TO_POINT;
         if (pos != 0) self->effectPos = *pos;
         else state = -1;
@@ -501,6 +501,7 @@ int CEnemy__BlockWithShield(CEnemy* self, Vec3f* point, Vec3f* normal)
         WaitForAnimation(self);
         return 1;
     }
+    return 1;       // never reached; the console's code has only the two returns of 1 above
 }
 
 // Reaction to a hit by another enemy. Returns 1 if the hit has no further effect. Puffers and spawners hurt no enemy, and an

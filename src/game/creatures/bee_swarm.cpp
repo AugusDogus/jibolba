@@ -116,7 +116,7 @@ static inline int BeesPerFrame(CBeeSwarm* self, float dt)
 {
     float full = (float)self->maxBees;
     float part = dt * 0.66f;
-    return (int)(full * part);
+    return ToS32(full * part);
 }
 
 // Lets bees arrive or leave, then moves the others: their goals move with the swarm, and a bee that has reached its goal

@@ -66,7 +66,7 @@ int CRope::Setup()
                 char* name = Setting("attach_name");
                 if (type && *type && name && *name) {
                     if (!strcasecmp(type, "point")) {
-                        Vec3f* point = &NamedPoint__FindByName(&gDataPath, name, 0)->pos;
+                        Vec3f* point = (Vec3f*)NamedPoint__FindByName(&gDataPath, name, 0);
                         if (point) { attachPoint = *point; attachFlags = kRopeAttached; }
                     } else if (!strcasecmp(type, "instance")) {
                         Instance* instance = LoadContext__FindInstanceByName(&gDataPath, name, 0, 1);
@@ -101,7 +101,7 @@ int CRope::Setup()
                 char* name = Setting("rope_target_name");
                 if (type && *type && name && *name) {
                     if (!strcasecmp(type, "point")) {
-                        Vec3f* point = &NamedPoint__FindByName(&gDataPath, name, 0)->pos;
+                        Vec3f* point = (Vec3f*)NamedPoint__FindByName(&gDataPath, name, 0);
                         if (point) { target = *point; hasSwingTarget = 1; }
                     } else if (!strcasecmp(type, "instance")) {
                         Instance* instance = LoadContext__FindInstanceByName(&gDataPath, name, 0, 0);
@@ -337,7 +337,7 @@ static inline void StopForces(RopeChain& chain)
 // come.
 void CRope::PreUpdate()
 {
-    if (ts->threads[TS_THREAD_AI]) ts_Advance(ts, TS_THREAD_AI, (U16)(int)(gTime.dt * (float)kScriptTicksPerSecond + 0.5f));
+    if (ts->threads[TS_THREAD_AI]) ts_Advance(ts, TS_THREAD_AI, (U16)ToS32(gTime.dt * (float)kScriptTicksPerSecond + 0.5f));
     if (!CProtagonist__IsUnattached(this) || attachState == kRopeHeld) {
         motion = kRopeMoving;
     } else if (motion != kRopeResting && motion != kRopeSwinging) {

@@ -124,7 +124,7 @@ int CTrampoline::Setup()
             char* targetName = Attr__ReadString(&gAttrReader, "tramp_target_name", "tramp_target_name");
             if (type && *type && targetName && *targetName) {
                 if (strcasecmp(type, "point") == 0) {
-                    Vec3f* point = &NamedPoint__FindByName(&gDataPath, targetName, 0)->pos;
+                    Vec3f* point = (Vec3f*)NamedPoint__FindByName(&gDataPath, targetName, 0);
                     if (point) {
                         target->Target = *point;
                         target->HasTarget = 1;
@@ -454,7 +454,7 @@ extern "C" void CTrampoline__GetRebound(CTrampoline* self, F32* height, F32* spe
     float y = Y((Cross(self->angVel, arm) + self->axis * self->impactSpeed) * self->rot + self->vel);
     *speed = y;
     EventHandler& handler = *self;
-    CEventDispatcher__Send(&gEvents, kEventTrampolineSpeed, (void*)(IdBits)(int)y, self, &handler);
+    CEventDispatcher__Send(&gEvents, kEventTrampolineSpeed, (void*)(IdBits)ToS32(y), self, &handler);
 }
 
 void CTrampoline::DebugDraw(Contact* contact)

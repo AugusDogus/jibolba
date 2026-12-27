@@ -159,7 +159,7 @@ void EnemyGroup__SurroundTak(ts_Actor* ts, int thread) {
         CAvatar* avatar = gWorld->GetPlayer(0);
         char name[0x20];
         sprintf(name, "Wave%d_StartPositions", wave);
-        Vec3f* center = &NamedPoint__FindByName(&gDataPath, name, 0)->pos;
+        Vec3f* center = (Vec3f*)NamedPoint__FindByName(&gDataPath, name, 0);
         for (int i = 0; i < group->members.Count(); i++) {
             CEnemy* enemy = group->members.At(i).enemy;
             Vec3f offset;

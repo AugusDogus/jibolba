@@ -32,7 +32,7 @@ extern "C" void ZiplineChain__UpdateLinks(ZiplineChain* self)
             }
         }
     } else {
-        int loadLink = (int)((float)self->count * self->loadPos);
+        int loadLink = ToS32((float)self->count * self->loadPos);
         if (loadLink > self->count - 1) loadLink = self->count - 1;
         float step = 1.0f / (float)self->count;
         float twoSteps = 2.0f * step;

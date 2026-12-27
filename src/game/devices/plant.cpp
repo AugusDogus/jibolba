@@ -268,7 +268,7 @@ void CPlant::UpdateModel()
             BoneChainSet__SetStepTime(chains, gTime.dt);
             if (WindMgr__CollectActive(0, 0x10)) WindMgr__TransformForces(0, 0);
         }
-        if (ts->mixer) AnimMixer__Update(ts->mixer, (S16)(gTime.dt * 300.0f), 1);
+        if (ts->mixer) AnimMixer__Update(ts->mixer, (S16)ToS32(gTime.dt * 300.0f), 1);
         ts->UpdateBounds();
         firstUpdate = 0;
         return;
@@ -347,7 +347,7 @@ void CPlant::UpdateModel()
                 }
             }
         }
-        AnimMixer__Update(ts->mixer, (S16)(gTime.dt * 300.0f), 1);
+        AnimMixer__Update(ts->mixer, (S16)ToS32(gTime.dt * 300.0f), 1);
     }
     Hide(0);
 }

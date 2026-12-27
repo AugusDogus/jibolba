@@ -448,7 +448,7 @@ void CCatapult::UpdateModel()
     CActor__AdvanceAnimation(this, 1, 0);
     Weapon* weapon = CurrentWeapon(this);
     if (weapon) {
-        short ticks = (short)(int)(gTime.dt * 300.0f);
+        short ticks = (short)ToS32(gTime.dt * 300.0f);
         float power = 0.7f / tension;
         if (CurrentLevel(gWorld) == LEVEL_D_PULT) power = 1.0f;
         if (jujuShot) power = power * tuning.jujuFireMultiplier;
