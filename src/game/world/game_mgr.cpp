@@ -27,6 +27,7 @@ struct HeapPool {
 
 #include "game/data/built_in_files.h"
 
+#if __GNUC__ < 3     // the port has its own, filled from the disc when the program starts
 // Their contents come from the owner's main.dol at build time ("extract" in config.yml).
 U8 kKaravanDatabase[sizeof(PackedKaravanDatabase)] __attribute__((aligned(32))) = {
 #include "game/data/karavan_dbl.inc"
@@ -37,6 +38,7 @@ U8 kKaravanFont[sizeof(FontFile)] __attribute__((aligned(32))) = {
 U8 kSaveIcon[sizeof(SaveBannerFile)] __attribute__((aligned(32))) = {
 #include "game/data/jjgcn_ico.inc"
 };
+#endif
 
 extern "C" {
 // The levels, by LevelId. The bits 1, 2 and 4 of the flags have no known use.
