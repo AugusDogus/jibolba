@@ -7,7 +7,7 @@
 A native port of *Tak 2: The Staff of Dreams* (GameCube, 2004): the C++ source of the game, reconstructed by the matching decompilation [tak2](https://github.com/AugusDogus/tak2), compiled for the systems of today. No emulator and no translated machine code. [Aurora](https://github.com/encounter/aurora) takes the place of the console's graphics library.
 
 > [!IMPORTANT]
-> **This is not finished, and you cannot play it yet.** The game starts from its own `main` and runs all 44 levels with recorded or random input, compared with the console's program step by step. It draws its pictures, plays its music and saves on a memory card file, but voices and movies are still missing.
+> **This is not finished, and you cannot play it yet.** The game starts from its own `main` and runs all 44 levels with recorded or random input, compared with the console's program step by step. It draws its pictures, plays its music, voices and movies, and saves on a memory card file.
 
 > [!IMPORTANT]
 > The game itself is not included, and none of its models, textures, sounds or movies. You need your own copy: a disc image of the USA version (`G2FE78`) as an `.iso` or `.rvz`.
