@@ -1,6 +1,7 @@
 #include "sound_device.h"
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_timer.h>
 #include <algorithm>
@@ -45,9 +46,10 @@ bool OpenDevice()
 
 namespace sound {
 
-bool Open()
+bool Open(const char* driver)
 {
     if (sWanted) return sStream;
+    if (driver) SDL_SetHint(SDL_HINT_AUDIO_DRIVER, driver);
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         fprintf(stderr, "The game has no sound, because the system's sound could not be started: %s\n", SDL_GetError());
         return false;

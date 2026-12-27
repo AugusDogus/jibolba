@@ -7,7 +7,7 @@ union SDL_Event;
 namespace sound {
 // The device that the system uses for everything; it follows when the player chooses another one. false: there is none. The game goes on in silence, and a device
 // that is plugged in later is opened then.
-bool Open();
+bool Open(const char* driver = nullptr);                // of SDL, for tests; else SDL chooses
 void Close();
 void Play(const short (*pairs)[2], int count);          // for Ai__AddSink. Does nothing without a device
 void Rest(bool on);                                     // while the game is stopped on purpose, for instance behind a hidden window

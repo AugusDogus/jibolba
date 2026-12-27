@@ -2,12 +2,15 @@
 //   --full-screen           starts without a frame
 //   --size WIDTH HEIGHT     of the window, default 960 720
 //   --cache FOLDER          for compiled pipelines; must exist
+//   --mute                  no sound
 // For tests:
 //   --headless              no window and no sound; everything else is the same
+//   --sound-driver NAME     SDL's driver for the sound, also with --headless: dummy, or disk, which writes to $SDL_AUDIO_DISK_OUTPUT_FILE what the device gets
+//   --sound-file FILE       a .wav file of what the game plays
 //   --tape FILE             plays recorded input (sdk/input_tape.h) in place of the controllers
 //   --level LEVEL           starts in this level instead of with the title
 //   --goto LEVEL RETRACE    changes to a level at this retrace
-//   --until RETRACE         ends there, and prints how the pictures came
+//   --until RETRACE         ends there, and prints how the pictures and the sound came
 //   --pace-log FILE         a line for each picture (pace.h)
 #include "game/functions.h"
 #include "game/game_mgr.h"
@@ -21,6 +24,7 @@
 #include "sdk/vi.h"
 #include "sound_device.h"
 #include "tests/scripts/silent_voices.h"
+#include "tests/tape/sound_file.h"
 #include "window.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,6 +55,7 @@ int FindLevel(const char* name)
 {
     sound::Close();
     window::Close();
+    if (!SoundFile__Close()) fprintf(stderr, "The file of --sound-file could not be written to its end.\n");
     if (sLog) fclose(sLog);
     fflush(stdout);
     _exit(0);
@@ -69,6 +74,8 @@ void OnRetrace()
     if (gRetraces == sLast) {
         pace::Counts c = pace::Read();
         printf("%lld pictures, %lld late, delay %.1f ms, %.1f ms lost, %.1f ms at rest\n", c.pictures, c.late, c.delay, c.lost / 1e6, c.rested / 1e6);
+        SoundQueue::Counts s = sound::Read();
+        printf("%.1f s of sound, %d gaps, %d ticks left out, %.1f ms wait, %.1f ms shall, speed %.4f\n", (double)s.played / SoundQueue::kPairsPerSecond, s.gaps, s.dropped, s.waiting * 1000, s.aim * 1000, s.speed);
         Threads__OnHostStack(Quit);
     }
 }
@@ -82,12 +89,17 @@ int main(int argc, char** argv)
     settings.width = 960;
     settings.height = 720;
     settings.wait_for_pipelines = true;
+    bool mute = false;
+    const char* soundDriver = 0;
     for (int i = 2; i < argc; i++) {
         std::string a = argv[i];
         auto next = [&] { if (++i == argc) Fail("a value is missing behind " + a); return argv[i]; };
         if (a == "--full-screen") settings.full_screen = true;
         else if (a == "--size") { settings.width = atoi(next()); settings.height = atoi(next()); }
         else if (a == "--cache") settings.folder = next();
+        else if (a == "--mute") mute = true;
+        else if (a == "--sound-driver") soundDriver = next();
+        else if (a == "--sound-file") { if (!SoundFile__Open(next())) Fail(std::string(argv[i]) + " cannot be written"); }
         else if (a == "--headless") settings.headless = true;
         else if (a == "--tape") {
             std::string error = sTape.Load(next());
@@ -104,7 +116,8 @@ int main(int argc, char** argv)
     Disc__HideMovies();
     if (!window::Open(settings)) return 1;
     window::OnQuit(Quit);
-    if (!settings.headless && sound::Open()) {
+    if (!mute && (!settings.headless || soundDriver)) {
+        sound::Open(soundDriver);          // without a device now, there may be one later
         Ai__AddSink(sound::Play);
         window::OnEvent(sound::OnEvent);
         window::OnRest(sound::Rest);
