@@ -29,6 +29,8 @@ Measured with all caches empty, that of the graphics driver too, by a program th
 | title, then ST1D1 (tape `ST1D1`, 2,700 retraces), three times | 82 to 84 times, 16.3 to 29.1 s | never |
 | ST1D1 at once, as only a test starts it (500 retraces) | 54 times, 18.0 s | 33 times, 16.2 s |
 
+The player's program itself on the way of the second line, two starts each, at a load of 20 to 75: the longest time between two pictures was 1.6 and 2.8 s without the list, 0.17 and 0.19 s with it.
+
 - The last line is the limit of this way: Aurora has one thread for compiling, and the list is of use only if something comes before the level. What the game needs at once goes to the front of the queue.
 - With four samples for each pixel Aurora compiles each pipeline twice, also for pictures with one sample: 610 in all, 20 to 24 s of one processor core at that load, beside the game and once for a computer.
 - A pipeline that is not in the list costs one short stop, once. The list was made with two kinds of input; a third in all levels needed one that it did not have.
