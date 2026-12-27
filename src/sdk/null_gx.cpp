@@ -71,6 +71,7 @@ void GXPosition3f32(float x, float y, float z) { NULL_CALL(x, y, z); }
 void GXColor4u8(unsigned char r, unsigned char g, unsigned char b, unsigned char a) { NULL_CALL(r, g, b, a); }
 void Gx__ForgetCopy(const void* image) { NULL_CALL(image); }
 void Gx__EndPicture() { NULL_CALL(); }
+void Gx__PictureDrawn() { NULL_CALL(); }
 void GXSetLineWidth(int width, int texOffsets) { NULL_CALL(width, texOffsets); }
 void GXSetCullMode(int mode) { NULL_CALL(mode); }
 

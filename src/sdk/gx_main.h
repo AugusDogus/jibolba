@@ -10,6 +10,7 @@ namespace gx_main {
 struct Settings {
     const char* title = "Jibolba";
     const char* folder = nullptr;       // for compiled pipelines and the settings of controllers; must exist. nullptr: Aurora's own folder of the user
+    bool full_screen = false;
     bool headless = false;              // no window, no picture on a screen, no controllers; pictures are read with EndPictureAndRead
     unsigned width = 640, height = 480; // of the window, or of the headless picture
     bool wait_for_pipelines = false;    // draw everything even if a pipeline must be compiled first. Otherwise its draws are left out until it is ready
@@ -19,6 +20,11 @@ struct Settings {
 struct Picture {
     unsigned width = 0, height = 0;
     std::vector<uint8_t> rgba;          // rows from top to bottom
+};
+struct Shown {                          // times of the steady clock in nanoseconds
+    long long due;                      // when the picture was to be shown
+    long long ready;                    // when the graphics card had all its commands
+    long long shown;                    // when it was handed to the screen, `due` or later
 };
 struct Counters {                       // of the last picture that was finished
     uint32_t draws, merged_draws, pipelines_waiting, pipelines_made;
@@ -31,8 +37,11 @@ const char* Backend();                  // "Vulkan", "Metal", "D3D12", ...
 
 bool BeginPicture();                    // false: Aurora takes no picture now (the window is hidden); send nothing and try again at the next retrace
 void EndPicture();                      // hands the picture to the thread that draws
+void EndPictureAt(long long due);        // the same; it is shown at this time of the steady clock in nanoseconds, or as soon as it is ready
+std::vector<Shown> TakeShown();         // the pictures of EndPictureAt that were shown since the last call
 bool EndPictureAndRead(Picture* out);   // the same, and waits until the graphics card has drawn it. false: it could not be read
 void OnEndPicture(void (*function)());     // called where the game has drawn a picture to its end: the place for EndPicture and the next BeginPicture
+void OnPictureDrawn(void (*function)());   // called earlier, where nothing more is drawn for a picture and only its retraces are left to wait for. Not for every picture
 void WaitUntilDrawn();                  // everything handed over so far has gone to the graphics card
 
 void Commands(const void* bytes, size_t length);    // commands in the console's format, as GXCallDisplayList takes them, of any length

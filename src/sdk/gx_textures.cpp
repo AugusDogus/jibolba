@@ -40,6 +40,9 @@ void Gx__ForgetCopy(const void* image)
 }
 
 static void (*sOnEndPicture)();
+static void (*sOnPictureDrawn)();
 void Gx__EndPicture() { if (sOnEndPicture) sOnEndPicture(); }
+void Gx__PictureDrawn() { if (sOnPictureDrawn) sOnPictureDrawn(); }
 }
 void gx_main::OnEndPicture(void (*function)()) { sOnEndPicture = function; }
+void gx_main::OnPictureDrawn(void (*function)()) { sOnPictureDrawn = function; }

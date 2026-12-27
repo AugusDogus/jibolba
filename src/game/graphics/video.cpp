@@ -300,6 +300,9 @@ extern "C" int Gfx__EndFrame(int waitForThis)
         drawn->frees.DeleteAll();
         drawn->current = 0;
     }
+#if __GNUC__ >= 3
+    if (!waitForThis) Gx__PictureDrawn();
+#endif
     Profiler__Start(PROFILE_VSYNC);
     if (gRenderSettings.frameRetraces) {
         do VIWaitForRetrace(); while (gRetracesThisFrame < gRenderSettings.frameRetraces);

@@ -64,7 +64,9 @@ void Gd__LoadTexture(int unit, const void* image, int width, int height, int for
 void Gd__LoadPalette(int slot, const void* colors, int count, int format, unsigned content);
 // The memory at `image` no longer holds what GXCopyTex put there.
 void Gx__ForgetCopy(const void* image);
-// The game has drawn a picture to its end.
+// The game has drawn a picture to its end, and its retraces have passed.
 void Gx__EndPicture();
+// Nothing more is drawn for this picture, but its retraces have still to come. Not called where they come before the last command.
+void Gx__PictureDrawn();
 }
 #endif

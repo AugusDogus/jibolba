@@ -5,7 +5,9 @@
 #include <dolphin/gx.h>
 #include <dolphin/gx/GXAurora.h>
 #include <dolphin/vi.h>
+#include <SDL3/SDL_timer.h>
 #include <chrono>
+#include <mutex>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
@@ -15,6 +17,25 @@ namespace {
 bool sRunning, sStopping;
 AuroraReadbackStream sPictures;
 uint64_t sPicture;      // the number of the last picture that was asked for; a stream still has the one before until the new one is there
+
+long long Now() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+// EndPictureAt: a task of the picture that has nothing to draw. Aurora calls it on its drawing thread between the commands of the picture and handing it
+// to the screen, which is the place to wait.
+aurora::gfx::EncoderTaskId sTimer;
+std::mutex sShownMutex;
+std::vector<gx_main::Shown> sShown;
+void NothingToDraw(const aurora::gfx::EncoderTaskContext&, const wgpu::CommandEncoder&, const void*, size_t, void*) {}
+void WaitForDueTime(const aurora::gfx::EncoderTaskCompletionContext&, const void* payload, size_t, void*)
+{
+    gx_main::Shown times;
+    times.due = *(const long long*)payload;
+    times.ready = Now();
+    if (times.due > times.ready) SDL_DelayPrecise(times.due - times.ready);
+    times.shown = Now();
+    std::lock_guard lock(sShownMutex);
+    sShown.push_back(times);
+}
 
 void Log(AuroraLogLevel level, const char* module, const char* message, unsigned int length)
 {
@@ -38,6 +59,8 @@ bool Start(const Settings& s)
     config.maxTextureAnisotropy = 16;
     config.windowWidth = s.width;
     config.windowHeight = s.height;
+    config.windowPosX = config.windowPosY = -1;     // where the system likes it
+    config.startFullscreen = s.full_screen;
     config.logCallback = Log;
     config.logLevel = s.verbose ? LOG_INFO : LOG_WARNING;
     if (s.headless) {
@@ -56,6 +79,7 @@ bool Start(const Settings& s)
     AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT);
     AuroraSetDrawsBlocking(s.wait_for_pipelines);
     sPictures = AuroraReadbackCreateStream();
+    sTimer = aurora::gfx::register_encoder_task_type({ .label = "time of the picture", .callback = NothingToDraw, .afterSubmit = WaitForDueTime });
     aurora_update();
     return sRunning = true;
 }
@@ -65,6 +89,7 @@ void Stop()
     if (!sRunning) return;
     aurora::gfx::synchronize();
     AuroraReadbackDestroyStream(sPictures);
+    aurora::gfx::unregister_encoder_task_type(sTimer);
     sStopping = true;
     aurora_shutdown();
     sRunning = sStopping = false;
@@ -86,6 +111,18 @@ const char* Backend()
 
 bool BeginPicture() { return aurora_begin_frame(); }
 void EndPicture() { aurora_end_frame(); }
+void EndPictureAt(long long due)
+{
+    aurora::gfx::push_encoder_task(sTimer, &due, sizeof(due));
+    aurora_end_frame();
+}
+
+std::vector<Shown> TakeShown()
+{
+    std::lock_guard lock(sShownMutex);
+    return std::move(sShown);
+}
+
 void WaitUntilDrawn() { aurora::gfx::synchronize(); }
 
 bool EndPictureAndRead(Picture* out)
