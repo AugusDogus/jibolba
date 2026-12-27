@@ -215,7 +215,11 @@ struct _AXVPB {
     AxVoiceAddr addr;           // 0x1A6, pb.addr
     char unk_1B6[0x76];
 
+#if __GNUC__ >= 3
+    U32 Position() const { return (U32)addr.curHi << 16 | addr.curLo; }
+#else
     U32 Position() { return *(U32*)&addr.curHi; }
+#endif
 };
 SIZE_CHECK(_AXVPB, 0x22C);
 OFFSET_CHECK(_AXVPB, state, 0x146);

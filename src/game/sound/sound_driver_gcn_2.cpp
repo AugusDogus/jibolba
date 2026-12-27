@@ -244,11 +244,6 @@ extern "C" void SoundDriver__LinkActiveChannel(SoundDriverRef* ref, SoundChannel
     ref->driver->channels.AddTail(channel);
 }
 
-#if __GNUC__ >= 3
-// _AXVPB::Position in any byte order.
-static inline U32 VoicePosition(const _AXVPB* voice) { return (U32)voice->addr.curHi << 16 | voice->addr.curLo; }
-#endif
-
 // Called by the AX library for each audio frame (5 ms). Refills the half of the stream buffer that the voice has left
 // and counts how far the voice has come, in nibbles.
 extern "C" void SoundDriver__AxFrameCallback()
@@ -261,7 +256,7 @@ extern "C" void SoundDriver__AxFrameCallback()
             _AXVPB* voice = stream->voice;
             int state = 0;
 #if __GNUC__ >= 3
-            U32 pos = voice ? VoicePosition(voice) : 0;      // no voice: it was lost or none was free
+            U32 pos = voice ? voice->Position() : 0;      // no voice: it was lost or none was free
 #else
             U32 pos = voice->Position();
 #endif

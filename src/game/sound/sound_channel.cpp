@@ -45,11 +45,7 @@ extern "C" int SoundChannel__Resume(SoundChannel* self)
         self->paused = 0;
         _AXVPB* voice = self->node->voice;
         if (voice) {
-#if __GNUC__ >= 3
-            if (VoicePosition(voice) >= self->sample->start)
-#else
             if (voice->Position() >= self->sample->start)
-#endif
                 AXSetVoiceState(voice, kAxVoiceRun);
         }
     }
