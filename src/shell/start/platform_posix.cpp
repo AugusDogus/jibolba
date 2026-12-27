@@ -37,6 +37,7 @@ std::string FindSelf()
 #endif
 }
 
+#ifdef CAN_START_PROGRAMS
 // The program's own arguments for exec and posix_spawn. They have to be there before anything goes wrong.
 void Prepare(const std::vector<std::string>& arguments)
 {
@@ -48,7 +49,6 @@ void Prepare(const std::vector<std::string>& arguments)
     sArgumentPointers.push_back(0);
 }
 
-#ifdef CAN_START_PROGRAMS
 void Print(const char* text) { (void)!write(2, text, strlen(text)); }
 void PrintNumber(unsigned long long number, int base)
 {
@@ -123,7 +123,7 @@ std::string TimeAndSystem()
     return std::string(text) + ", " + system.sysname + " " + system.release + " " + system.machine;
 }
 
-void OnCrash(const std::vector<std::string>& arguments)
+void OnCrash([[maybe_unused]] const std::vector<std::string>& arguments)
 {
 #ifdef CAN_START_PROGRAMS
     Prepare(arguments);
@@ -143,7 +143,7 @@ void OnCrash(const std::vector<std::string>& arguments)
 #endif
 }
 
-void StartAgain(const std::vector<std::string>& arguments)
+void StartAgain([[maybe_unused]] const std::vector<std::string>& arguments)
 {
 #ifdef CAN_START_PROGRAMS
     Prepare(arguments);

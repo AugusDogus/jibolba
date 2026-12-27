@@ -25,6 +25,7 @@ import struct, sys
 records = [struct.pack('<I', r) + struct.pack('>H', 0x1600 if r >= 1300 else 0) + bytes(12) for r in range(1, 1700)]
 open(sys.argv[1], 'wb').write(b'T2REC2\n' + struct.pack('<I', len(records)) + b''.join(records))
 EOF
-timeout 60 "$P" --folder "$F" --headless --verbose --tape "$D/reset.t2rec" > "$D/reset" 2>&1
+"$P" --folder "$F" --headless --verbose --tape "$D/reset.t2rec" > "$D/reset" 2>&1 & reset=$!      # it keeps its number when it starts anew
+for _ in $(seq 240); do [ "$(grep -c "^Jibolba, 20" "$D/reset")" -lt 2 ] && kill -0 $reset 2> /dev/null || break; sleep 1; done; kill -KILL $reset; wait $reset 2> /dev/null
 is "$(grep -c "the game was reset" "$D/reset" | sed 's/[1-9][0-9]*/some/')" some "a reset"; is "$(grep -c "^Jibolba, 20" "$D/reset" | sed 's/^[2-9]$/again/')" again "starts the program anew"
 exit $bad
