@@ -6,7 +6,7 @@ The game's C++ source from [tak2](https://github.com/AugusDogus/tak2), compiled 
 |---|---|
 | `src/data` | conversion of the disc's data, script cells, the game's heap and stacks |
 | `src/sdk` | the console's libraries, one file for each; `null_*.cpp` are stubs for what is still missing (`null_functions.h` says how they work) |
-| `src/libc` | names that C and C++ parts of the game share, the console's C library where its results matter |
+| `src/libc` | names that C and C++ parts of the game share; the console's maths, printing, reading and sorting, with its results to the last bit |
 | `src/probe` | check of the order in which the game's units start |
 | `tests` | programs and data of the checks |
 | `tools/check` | builds and checks everything |
@@ -24,3 +24,5 @@ tools/check quick
 Threads and tasks of the game have stacks of their own in the arena and take turns on one thread of the host (`src/sdk/os_thread.h`). A program starts the game with `Threads__Run`. Time is counted, not measured, until `Time__UseHostClock` (`src/sdk/os_time.h`): every run is then the same. `tape_run` has `--real` for the clock of the host, `--retrace-every N` to let threads change in the middle of things, and `--gaps MS` to find stretches in which they cannot.
 
 The build looks for tak2 in `extern/tak2`, then beside this folder (`../tak2`), or at `-DTAK2_DIR=`. It needs clang and nothing from the disc: the program reads the image when it starts.
+
+The game never calls the host's `sinf`, `sprintf` or `atof`: `src/libc/game_libc.h` gives it the console's under names of their own, and `tools/check libc` fails if a unit uses the host's. `libc_test` compares the results with recorded sums and needs nothing of the game, so it is the first thing to run on a new system. The sums come from `tests/libc/reference.sh`, which compares 5 million calls of each function with the translated program.

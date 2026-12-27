@@ -60,7 +60,7 @@ set(TAK2_DEFINES BUILD_VERSION=0 VERSION_G2FE78)
 
 # Flags of everything that is written in the C++ of the game.
 set(GAME_FLAGS -std=gnu++98 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fwritable-strings -fno-exceptions -fno-rtti -fno-threadsafe-statics
-  "SHELL:-include ${TAK2_DIR}/include/port/game_new.h" -Wno-everything -Werror=class-varargs -Werror=int-conversion
+  "SHELL:-include ${TAK2_DIR}/include/port/game_new.h" "SHELL:-include ${CMAKE_SOURCE_DIR}/src/libc/game_libc.h" -Wno-everything -Werror=class-varargs -Werror=int-conversion
   -Werror=int-to-pointer-cast -Werror=int-to-void-pointer-cast)
 
 # ---- The units of the game, in the console's order ----
@@ -93,7 +93,7 @@ foreach(unit IN LISTS TAK2_UNITS)
   endif()
 endforeach()
 add_library(game_units OBJECT ${sources})
-target_include_directories(game_units PRIVATE ${TAK2_INCLUDES})
+target_include_directories(game_units PRIVATE src/libc/instead ${TAK2_INCLUDES})
 target_compile_definitions(game_units PRIVATE ${TAK2_DEFINES} main=Game__Main)
 target_compile_options(game_units PRIVATE ${GAME_FLAGS} "SHELL:-include ${CMAKE_SOURCE_DIR}/src/probe/unit_probe.h")
 
@@ -103,18 +103,20 @@ target_include_directories(game_glue PRIVATE ${TAK2_INCLUDES})
 target_compile_definitions(game_glue PRIVATE ${TAK2_DEFINES})
 target_compile_options(game_glue PRIVATE ${GAME_FLAGS})
 
-# The console's maths functions and qsort: those of the host give other results in the last digit, or another order, and the game runs differently.
-file(GLOB libm CONFIGURE_DEPENDS ${TAK2_DIR}/src/libm/*.c)
-add_library(console_libm OBJECT ${libm} ${TAK2_DIR}/src/libc/qsort.c src/libc/exp2f.c)
-target_include_directories(console_libm PRIVATE ${TAK2_DIR}/include/newlib ${TAK2_DIR}/src/libm ${TAK2_DIR}/src/libc)
-target_compile_options(console_libm PRIVATE -O2 -w -fno-builtin -fsigned-char -fwrapv -fno-strict-aliasing -ffp-contract=off)
-set_source_files_properties(${TAK2_DIR}/src/libm/s_infconst.c PROPERTIES COMPILE_DEFINITIONS __IEEE_LITTLE_ENDIAN)
-add_library(console_libc OBJECT ${TAK2_DIR}/src/xml/xml.c ${TAK2_DIR}/src/libc/ctype_.c)
+# Files of the console's C library that are used as they are: qsort leaves equal elements in another order than the host's.
+add_library(console_libc OBJECT ${TAK2_DIR}/src/xml/xml.c ${TAK2_DIR}/src/libc/ctype_.c ${TAK2_DIR}/src/libc/qsort.c)
 target_compile_options(console_libc PRIVATE ${COMMON_FLAGS} ${BUILD_FLAGS} -w)
-set_source_files_properties(${TAK2_DIR}/src/libc/ctype_.c PROPERTIES COMPILE_OPTIONS "-include;stddef.h" INCLUDE_DIRECTORIES ${TAK2_DIR}/include/newlib)
+set_source_files_properties(${TAK2_DIR}/src/libc/ctype_.c ${TAK2_DIR}/src/libc/qsort.c PROPERTIES COMPILE_OPTIONS "-include;stddef.h;-Dqsort=Game__Qsort"
+  INCLUDE_DIRECTORIES ${TAK2_DIR}/include/newlib)
+
+# The console's C library alone, without the game: its results are the same on every system.
+add_executable(libc_test tests/libc/libc_test.cpp src/libc/console_math.cpp src/libc/console_text.cpp ${TAK2_DIR}/src/libc/qsort.c)
+target_include_directories(libc_test PRIVATE ${CMAKE_SOURCE_DIR}/src ${TAK2_DIR}/include)
+target_compile_options(libc_test PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++20> ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -w)
+target_link_options(libc_test PRIVATE ${SANITIZE_FLAGS})
 
 # ---- The port ----
-file(GLOB port_sources CONFIGURE_DEPENDS src/data/*.cpp src/sdk/*.cpp src/libc/console_libc.cpp src/probe/*.cpp)
+file(GLOB port_sources CONFIGURE_DEPENDS src/data/*.cpp src/sdk/*.cpp src/libc/console_*.cpp src/probe/*.cpp)
 list(FILTER port_sources EXCLUDE REGEX "/(gx_main|null_)[^/]*$")
 add_library(port OBJECT ${port_sources})
 target_include_directories(port PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR} ${TAK2_INCLUDES} ${CMAKE_BINARY_DIR}/gen)
@@ -133,7 +135,7 @@ target_compile_options(null_sdk PRIVATE $<FILTER:$<TARGET_PROPERTY:port,INTERFAC
 find_package(ZLIB REQUIRED)
 function(jibolba_program name)
   add_executable(${name} ${ARGN})
-  target_link_libraries(${name} PRIVATE port game_units game_glue console_libm console_libc ZLIB::ZLIB null_sdk)
+  target_link_libraries(${name} PRIVATE port game_units game_glue console_libc ZLIB::ZLIB null_sdk)
   target_link_options(${name} PRIVATE ${SANITIZE_FLAGS})
 endfunction()
 

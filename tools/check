@@ -3,6 +3,7 @@
 #   console   tak2 still gives the console's program: SHA-1 of main.dol, and the objects of the 35 units are those of the last accepted build
 #   source    no more compiler warnings of the kinds that hide 64-bit faults than tools/warnings_known.txt allows
 #   build     both variants: build/native/san (sanitizers) and build/native/opt; no name of a class stands for two
+#   libc      the console's maths, printing and reading give the recorded results, 5 million calls each; no unit of the game uses the host's
 #   disc      the drive, its callbacks and the auxiliary memory, against the reference if it is there; every chunk of the disc converted, put back into the console's layout and compared
 #   heap      the game's heap, its stacks and the table of script cells: random calls, and faults that have to be found
 #   levels    44 levels under the sanitizers, 1,500 pictures without input and 3,000 with random input
@@ -10,8 +11,8 @@
 #             and with the reference's tapes also the way from the start through the menus,
 #             which has to be the reference's own run up to a retrace that is written down there
 #   threads   order, messages, mutexes and tasks, both clocks, the game's own tasks in a level, and a level whose retraces come in the middle of its loading
-#   quick     source, build of san, names of classes, disc, heap and 300 pictures of each level with random input
-# Without a part: console, source, build, disc, heap, levels, tape, threads.
+#   quick     source, build of san, names of classes, libc with 200,000 calls, disc, heap and 300 pictures of each level with random input
+# Without a part: console, source, build, libc, disc, heap, levels, tape, threads.
 # Environment: TAK2_DIR (default extern/tak2 or ../tak2), TAK2_ISO (default orig/G2FE78/game.iso of tak2), JOBS (default 6), INPUT (seed, default 7),
 #   LEVELS (default all). Output of the runs: build/native/levels. REF_TAPES (default ../../../reference/tapes, if it is there): more tapes to read and write.
 set -u
@@ -59,6 +60,14 @@ build_one() {
 }
 names() { find build/native/san -path "*src/game/units/*.o" -print0 | xargs -0 tools/doubled_classes.py; }
 build() { build_one san && names && build_one opt; }
+
+HOST_LIBC='a?(sin|cos|tan)h?f?|atan2f?|sincosf?|(exp|log)(2|10|1p|m1)?f?|powf?|fmodf?|(floor|ceil|trunc|round|rint|nearbyint)f?|v?sn?printf|v?sscanf|ato[fil]|(__isoc23_)?strto(d|f|l|ul)|strn?casecmp|qsort|s?rand'
+libc() {        # [san]
+    local v=${1:-opt} n=5000000 used; [ "$v" = san ] && n=200000
+    used=$(find "build/native/$v" -path "*src/game/units/*.o" -print0 | xargs -0 nm -A -u | sed 's#.*/units/##' | grep -E "[ _]($HOST_LIBC)$")
+    [ -z "$used" ] || { echo "$used" | head -10; echo "these units use functions of the host whose results differ between systems: add the console's to src/libc/game_libc.h"; return 1; }
+    "build/native/$v/libc_test" tests/libc/sums.txt $n
+}
 
 iso() { [ -r "$ISO" ] || { echo "no disc image at $ISO: set TAK2_ISO to your own image"; return 1; }; }
 disc() {
@@ -128,15 +137,15 @@ threads() {
 export -f one_level one_tape clean; export L T ISO
 levels() { iso || return 1; run_levels idle 1500; local a=$?; run_levels "input${INPUT:-7}" 3000 --input "${INPUT:-7}" && [ $a = 0 ]; }
 quick() {
-    source_ && build_one san && names && iso || return 1
+    source_ && build_one san && names && libc san && iso || return 1
     heap san || return 1
     disc & local d=$!; run_levels quick 300 --input "${INPUT:-7}"; local a=$?; wait $d && [ $a = 0 ]
 }
 
-[ $# -gt 0 ] || set -- console source build disc heap levels tape threads
+[ $# -gt 0 ] || set -- console source build libc disc heap levels tape threads
 fail=0
 for part in "$@"; do
-    case $part in console|build|disc|heap|levels|tape|threads|quick) f=$part;; source) f=source_;; *) echo "check: no part $part (console, source, build, disc, heap, levels, tape, threads, quick)"; exit 2;; esac
+    case $part in console|build|libc|disc|heap|levels|tape|threads|quick) f=$part;; source) f=source_;; *) echo "check: no part $part (console, source, build, libc, disc, heap, levels, tape, threads, quick)"; exit 2;; esac
     s=$(date +%s); echo "== $part"
     if $f; then echo "== $part: good, $(( $(date +%s)-s )) s"; else echo "== $part: BAD, $(( $(date +%s)-s )) s"; fail=1; [ "$part" = build ] && break; fi
 done
