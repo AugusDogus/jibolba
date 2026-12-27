@@ -15,6 +15,7 @@ RUNNER (what starts the program, for instance an emulator), LIMIT (seconds for o
 Output: build/pictures/places/result.tsv, NAME/log, and for what is not good NAME/bad_RETRACE.png: the reference, this run, the difference times 8."""
 import concurrent.futures
 import fcntl
+import hashlib
 import os
 import re
 import shutil
@@ -23,6 +24,8 @@ import sys
 
 import numpy as np
 from PIL import Image
+
+import tapes
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.realpath(os.path.join(HERE, "../.."))
@@ -83,11 +86,19 @@ def read_state(path):
     return {int(cells[0]): [cells[w] for w in where] for cells in lines if len(cells) == len(head)}
 
 
+def tape(place):
+    """The file of a tape: of the reference, or one that tapes.py makes."""
+    if "-" not in place.tape:
+        return f"{REF}/tapes/{place.tape}.t2rec"
+    return f"{STORE}/tapes/{place.tape}.t2rec"
+
+
 def record(place):
     """The pictures and the state of the reference, once. Returns what went wrong."""
     folder = place.reference
     program = open(REF + "/bin/tak2.sha1").read().split()[0]
-    made_from = f"{FORMAT} {program} {place.tape} {place.warp} {place.retraces}"
+    digest = hashlib.sha1(open(tape(place), "rb").read()).hexdigest()
+    made_from = f"{FORMAT} {program} {place.tape} {place.warp} {place.retraces}" + (f" {digest}" if "-" in place.tape else "")
     try:
         if open(folder + "/made_from").read() == made_from:
             return None
@@ -95,7 +106,7 @@ def record(place):
         pass
     shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder)
-    command = [ROOT + "/reference/shots.sh", folder, ",".join(map(str, place.retraces)), "--replay", f"{REF}/tapes/{place.tape}.t2rec",
+    command = [ROOT + "/reference/shots.sh", folder, ",".join(map(str, place.retraces)), "--replay", tape(place),
                "--frames", str(place.retraces[-1] + 10), "--msaa", "1", "--aniso", "0", "--look", "off", "--ref-out", folder]
     if place.warp:
         command += ["--goto-level", *place.warp, "--ref-dumps", "loaded:" + place.warp[0]]
@@ -123,7 +134,7 @@ def play(place, shots):
     program = [*RUNNER, BUILD + "/place_run"]
     if os.path.exists(program[0] + ".exe"):         # a Windows build, under Wine; cmd, because Wine kills a program whose graphics driver takes long to end
         program = ["wine", "cmd", "/c", program[0] + ".exe"]
-    command = [*program, ISO, f"{REF}/tapes/{place.tape}.t2rec", str(max(shots) + AFTER + 2), place.out, "--size", "960", "720", "--cache", cache,
+    command = [*program, ISO, tape(place), str(max(shots) + AFTER + 2), place.out, "--size", "960", "720", "--cache", cache,
                "--shots", ",".join(f"{s}-{s + AFTER}" for s in shots)]
     if place.warp:
         command += ["--goto", *place.warp]
@@ -226,7 +237,12 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
         with open(STORE + "/lock", "w") as lock:        # several clones share the folder
             fcntl.flock(lock, fcntl.LOCK_EX)
-            faults = [f for f in pool.map(record, places) if f]
+            os.makedirs(STORE + "/tapes", exist_ok=True)
+            for place in places:
+                if "-" in place.tape:
+                    tapes.make(place.tape, REF + "/tapes/ST1D1.t2rec", tape(place))
+            with concurrent.futures.ThreadPoolExecutor(min(JOBS, 4)) as few:        # each takes up to 2 GB
+                faults = [f for f in few.map(record, places) if f]
         if faults:
             sys.exit("\n".join(faults))
         rows = [row for result in pool.map(check, places) for row in result]

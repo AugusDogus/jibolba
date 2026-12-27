@@ -19,6 +19,16 @@ d_Vine      | ST1D1   | d_Vine 1500 | 1600,1650,1750,1850,1950,2050
 # ST2RR3 parts at 2193 by old memory: the surface under the avatar before he has stood on one, 0 there and none here (src/game/avatar/roam_mode.cpp).
 ST2RR3      | ST1D1   | ST2RR3 1500 | 1650,1750,1850,1950,2050,2150
 
+# Tapes of tapes.py: pages of the menus that the other tapes leave out, and riding, flying and driving.
+menus_2       | menus-2 | | 1480,1640,2180,3780,4420
+menus_3       | menus-3 | | 1540,2820,3140,3460,4420
+ST1D1_pause   | pause-1 | ST1D1 1500 | 2560,3200,4320
+ST2RAA_pause  | pause-2 | ST2RAA 1500 | 3360,4160
+d_SandAir_ride | ride-1 | d_SandAir 1500 | 1840,2320,3000,3700,4400
+d_Flea_ride   | ride-1 | d_Flea 1500 | 1840,2320,3000,3700,4400
+d_Pult_ride   | ride-1 | d_Pult 1500 | 1840,2320,3000,3700
+ST2RWB_ride   | ride-1 | ST2RWB 1500 | 1840,2320,3000,3700,4400
+
 # Where the picture of the reference is wrong: known | name | retraces, * for all | left, top, right, bottom in a picture of 960 x 720. Nothing is compared there.
 # The second player's half: clearing the first half wipes the whole picture, while the console clears only the rectangle that it copies.
 known | d_Vine        | *    | 480,0,960,720
