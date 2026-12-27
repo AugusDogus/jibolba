@@ -1,4 +1,5 @@
 // Windows. The program has no console of its own; started from one it prints there with --verbose.
+#define _WIN32_WINNT 0x0A00
 #include "platform.h"
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
@@ -83,6 +84,17 @@ LONG WINAPI OnException(EXCEPTION_POINTERS* e)
     Report(e->ExceptionRecord->ExceptionCode, e->ExceptionRecord->ExceptionAddress);
     return EXCEPTION_EXECUTE_HANDLER;
 }
+// The threads of the game are coroutines on the first thread, with stacks of their own. From there Windows does not find the way to OnException: it would end the
+// program without a word. This one is asked first, for every exception, also for those that somebody handles; so it only takes the faults on such a stack.
+DWORD sFirstThread;
+ULONG_PTR sStackLow, sStackHigh;
+LONG WINAPI OnGameException(EXCEPTION_POINTERS* e)
+{
+    ULONG_PTR here = (ULONG_PTR)__builtin_frame_address(0);
+    if (GetCurrentThreadId() == sFirstThread && (here < sStackLow || here >= sStackHigh) && e->ExceptionRecord->ExceptionCode >> 28 == 0xC)
+        Report(e->ExceptionRecord->ExceptionCode, e->ExceptionRecord->ExceptionAddress);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
 void OnAbort(int) { Report(0, __builtin_return_address(0)); }
 }
 
@@ -153,6 +165,9 @@ void OnCrash(const std::vector<std::string>& arguments)
 {
     GetModuleFileNameW(0, sSelf, sizeof(sSelf) / sizeof(*sSelf));
     sCrashCommand = CommandLine(arguments);
+    sFirstThread = GetCurrentThreadId();
+    GetCurrentThreadStackLimits(&sStackLow, &sStackHigh);
+    AddVectoredExceptionHandler(1, OnGameException);
     SetUnhandledExceptionFilter(OnException);
     signal(SIGABRT, OnAbort);
 }
