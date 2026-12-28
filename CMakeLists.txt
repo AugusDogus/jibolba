@@ -169,7 +169,7 @@ target_compile_options(null_sdk PRIVATE $<FILTER:$<TARGET_PROPERTY:port,INTERFAC
 # dies in the dynamic loader (seen with glibc on Arch).
 function(jibolba_program name)
   add_executable(${name} ${ARGN})
-  target_link_libraries(${name} PRIVATE port game_units game_glue console_libc null_sdk)
+  target_link_libraries(${name} PRIVATE port game_units game_glue console_libc null_sdk ${CMAKE_DL_LIBS})
   target_link_options(${name} PRIVATE ${SANITIZE_FLAGS})
 endfunction()
 
