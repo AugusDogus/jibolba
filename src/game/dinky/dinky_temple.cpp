@@ -7,6 +7,7 @@
 #include "game/menu.h"
 #include "game/script.h"
 #include "game/world.h"
+#include "port/menu_pointer.h"
 
 // Bits of the persistent value "dinky_1" to "dinky_18", one for each mini game.
 enum DinkyUnlockBits {
@@ -73,6 +74,7 @@ DinkyTemple::DinkyTemple() {
 #if __GNUC__ >= 3
     // The console leaves all members as they were in memory until Reset. A mini game that is started without the temple reads them.
     memset(unlocked, 0, (char*)(&idleTime + 1) - (char*)unlocked);
+    arrows[0] = arrows[1] = 0;
 #endif
 }
 
@@ -152,6 +154,9 @@ int DinkyTemple__CheckButtonA() { return 0; }
 // Event 0x145 is sent after 30 seconds without input.
 void DinkyTemple::Update() {
     int selection = ts_GetVarInt(&gWorld->script->script, TS_THREAD_AI, "currentSelection");
+#if __GNUC__ >= 3
+    MenuPointer__ShowTempleArrows(selection);
+#endif
     if (gWorld->hud->templeMessageOpen) {
         if (DinkyTemple__CheckButtonA()) {
             MenuPanel__Transition(&gWorld->hud->messageBox, 0.2f, 0);
@@ -202,6 +207,13 @@ void DinkyTemple::Update() {
             SendToLevel(0x145, i);
             idleTime = 0.0f;
         }
+#if __GNUC__ >= 3
+        switch (MenuPointer__PollTemple(i, selection)) {
+        case kGadgetY: OnButtonY(i); continue;
+        case kGadgetA: OnButtonA(i); continue;
+        case kGadgetX: OnButtonX(i); continue;
+        }
+#endif
         if (MenuInput__LeftPressed(i)) OnLeft(i);
         else if (MenuInput__RightPressed(i)) OnRight(i);
         else if (device->IsPressed(PADKEY_Y)) OnButtonY(i);
@@ -222,6 +234,10 @@ void DinkyTemple::DestroyText() {
     DELETE_ITEM(gGame->dinkyTemple->backText);
     DELETE_ITEM(gGame->dinkyTemple->nextText);
     DELETE_ITEM(gGame->dinkyTemple->helpText);
+#if __GNUC__ >= 3
+    DELETE_ITEM(gGame->dinkyTemple->arrows[0]);
+    DELETE_ITEM(gGame->dinkyTemple->arrows[1]);
+#endif
 }
 
 // Back to the main menu.

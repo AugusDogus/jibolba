@@ -31,6 +31,9 @@ struct Place {
     Where now, play;                            // play: what it is when the menu closes
     Control back;                               // what leads back in this menu
     Control backInPlay = kB;                    // the same for play, where that is a menu itself
+    bool goesOn = false;                        // a menu in which there is nothing to point at: any click goes on, and no pointer is shown
+    float shape = 4 / 3.0f;                     // width : height of the picture, for the place of the pointer
+    bool sideways = false;                      // a menu that is gone through to the left and right: the wheel does that
 };
 struct Port {
     bool connected;
@@ -38,6 +41,10 @@ struct Port {
     int stickX, stickY, cX, cY; // -100 to 100, as far as a stick of the console goes; up and right are positive
     int triggerL, triggerR;     // 0 to 255
     int lookX, lookY;           // how far the mouse has turned the view since the last reading, 65536 for a full turn; right and up are positive
+    // The pointer in a menu, since the last reading; where it is, or was at the click, in sixteenths of 1/480 of the height of the picture, from the upper left corner of
+    // the 4:3 screen that is the middle of the picture
+    bool moved, clicked, held;
+    int pointX, pointY;
 };
 
 // Behind the start of SDL (window::Open). Finds the controllers that are there already.
@@ -60,7 +67,7 @@ void SetMotors(unsigned ports);             // the motors that shall run from no
 void Swap(int port, int other);             // the controllers of two ports change places
 // SDL's name of a key on a US keyboard ("Return", "W", "Left Shift") or one of key_names.h. false: no such key. An action that had the key loses it.
 // Beside these keys, always: the arrows are the D-pad; Escape goes back in a menu and pauses the game; Return is A, and START on the title; in a menu the left button of
-// the mouse is A, the right one and Backspace go back, Delete is Y, and the wheel goes up and down. While the wheel has no action it changes the weapon, and zooms the telescope.
+// the mouse is a click at what the pointer is at (Port::clicked), the right one and Backspace go back, Delete is Y, and the wheel goes up and down. While the wheel has no action it changes the weapon, and zooms the telescope.
 bool SetKey(Action action, const char* key);
 std::string Key(Action action);             // that name, "" if there is none
 void CatchKey(void (*function)(const char* key));   // the next key goes there by its name, "" for Escape, and not into the game; 0: no longer
@@ -70,6 +77,8 @@ void SetMouse(float speed, bool inverted);  // 0 to 1, at first 0.5: 0.07 degree
 // Whether the pointer belongs to the game now (window.cpp): while somebody plays by keyboard and mouse. It is free in menus, without the focus until the next key or
 // click, and as soon as somebody plays by controller, until he moves the mouse or clicks.
 bool CatchesPointer();
+bool HidesPointer();                        // it is free, but there is nothing to point at
+bool ShowsPointer();                        // it can point at something, and nobody plays by controller: it stays in sight also while it rests, because a click counts where it is
 
 // The ports whose controller was pulled out while somebody played with it, as bits, until one takes its place or he plays on by keyboard or touch. The game itself does
 // not notice; options/hints.h pauses it and tells the player.

@@ -3,6 +3,7 @@
 //   input_test                                      everything but the game
 //   input_test IMAGE TAPE LAST_RETRACE OUT DEVICE   plays the first controller of a tape on DEVICE: "controller", "third" (the last of three),
 //                                                   "keyboard", "mouse" (with the arrow keys) or "touch", as events of SDL, and writes OUT/state.tsv and what the game got, OUT/tape.t2rec
+//   input_test IMAGE TAPE LAST_RETRACE OUT pointer  another way through the menus, by moving and clicking the mouse only; the tape is not used
 //   input_test IMAGE TAPE LAST_RETRACE OUT two      the tape on a controller; behind it a game for two, in which only the second player moves, whose controller is
 //                                                   pulled out, which pauses the game, and put back, and the first player goes on by START. OUT/players.tsv: retrace, ports without their
 //                                                   controller, number of players, of each player the place and whether the motor runs, and whether the pause menu is open
@@ -10,6 +11,7 @@
 #include "game/engine.h"
 #include "game/game_mgr.h"
 #include "game/level.h"
+#include "game/main_menu.h"
 #include "game/menu.h"
 #include "game/world.h"
 #include "sdk/dvd.h"
@@ -420,12 +422,13 @@ static void TestMouse()
     // a menu: a free pointer, clicks that choose and go back, the wheel entry by entry
     Move(50, 0); Go(kMenu); Next(); EXPECT(!CatchesPointer() && p[0].lookX == 0);
     Move(50, 0); Next(); EXPECT(p[0].lookX == 0);
-    Click(SDL_BUTTON_LEFT, true); Next(); EXPECT(p[0].buttons == 1u << kA); Click(SDL_BUTTON_LEFT, false); Wait();
-    Click(SDL_BUTTON_RIGHT, true); Next(); EXPECT(p[0].buttons == 1u << kB); Click(SDL_BUTTON_RIGHT, false); Wait();
+    SetTouchScreen({ 640, 480 });
+    Click(SDL_BUTTON_LEFT, true); Next(); EXPECT(p[0].buttons == 0 && p[0].clicked); Click(SDL_BUTTON_LEFT, false); Wait();
+    Click(SDL_BUTTON_RIGHT, true); Next(); EXPECT(p[0].buttons == 1u << kB && !p[0].clicked); Click(SDL_BUTTON_RIGHT, false); Wait();
     Turn(-1); Turn(-2); EXPECT(Count(kDown, 30) == 3); Turn(2); EXPECT(Count(kUp, 30) == 2 && !Pressed(0, kUp)); Turn(100); EXPECT(Count(kUp, 60) == 4);
     // the click that closes it stays what it was, and the pointer is caught again at once
-    Click(SDL_BUTTON_LEFT, true); Next(); Go(kFoot); Move(100, 0); Next(); EXPECT(p[0].buttons == 1u << kA && CatchesPointer() && p[0].lookX == 0);
-    Move(100, 0); Click(SDL_BUTTON_LEFT, false); Next(); EXPECT(p[0].lookX == 1274); Wait();
+    Click(SDL_BUTTON_RIGHT, true); Next(); Go(kFoot); Move(100, 0); Next(); EXPECT(p[0].buttons == 1u << kB && CatchesPointer() && p[0].lookX == 0);
+    Move(100, 0); Click(SDL_BUTTON_RIGHT, false); Next(); EXPECT(p[0].lookX == 1274); Wait();
     Go(kElsewhere); Next(); EXPECT(CatchesPointer()); Go(kTitle); Next(); EXPECT(!CatchesPointer()); Go(kElsewhere); Next(); EXPECT(!CatchesPointer()); Go(kFoot); Next(); EXPECT(CatchesPointer());
 
     // the window goes away with a button down
@@ -461,6 +464,78 @@ static void TestMouse()
     const auto keep = [](const char* key) { caught = key; };
     CatchKey(keep); Click(SDL_BUTTON_X1, true); Next(); EXPECT(caught == "Mouse 4" && p[0].buttons == 0); Click(SDL_BUTTON_X1, false);
     CatchKey(keep); Turn(-1); Next(); EXPECT(caught == "Wheel Down"); Wait();
+}
+
+static float sShape = 4 / 3.0f;
+static bool sGoesOn, sSideways;
+static void MoveTo(float x, float y)
+{
+    SDL_Event e = {};
+    e.type = SDL_EVENT_MOUSE_MOTION;
+    e.motion.which = 1;
+    e.motion.x = x;
+    e.motion.y = y;
+    SDL_PushEvent(&e);
+}
+static void ClickAt(float x, float y, bool down = true)
+{
+    SDL_Event e = {};
+    e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+    e.button.which = 1;
+    e.button.button = SDL_BUTTON_LEFT;
+    e.button.down = down;
+    e.button.x = x;
+    e.button.y = y;
+    SDL_PushEvent(&e);
+}
+static bool IsAt(float x, float y) { return fabsf(p[0].pointX / 16.0f - x) < 0.1f && fabsf(p[0].pointY / 16.0f - y) < 0.1f; }
+
+static void TestPointer()
+{
+    OnPlace([] {
+        Place place = sWhere;
+        place.goesOn = sGoesOn;
+        place.shape = sShape;
+        place.sideways = sSideways;
+        return place;
+    });
+    Go(kMenu); Next(); EXPECT(!p[0].moved && !p[0].clicked && !p[0].held && ShowsPointer() && !HidesPointer());
+    // where it is on the 4:3 screen, in windows of every shape and size, with bars at the sides or above and below, and in wide pictures
+    const struct { float width, height, shape, x, y, atX, atY; } kPlaces[] = {
+        { 640, 480, 4 / 3.0f, 100, 50, 100, 50 }, { 1280, 960, 4 / 3.0f, 100, 50, 50, 25 }, { 320, 240, 4 / 3.0f, 100, 50, 200, 100 },
+        { 1920, 1080, 4 / 3.0f, 240, 0, 0, 0 }, { 1920, 1080, 4 / 3.0f, 1680, 1080, 640, 480 }, { 1920, 1080, 4 / 3.0f, 0, 540, -106.67f, 240 },
+        { 1920, 1080, 16 / 9.0f, 960, 540, 320, 240 }, { 1920, 1080, 16 / 9.0f, 240, 270, 0, 120 }, { 1920, 1080, 16 / 9.0f, 0, 0, -106.67f, 0 },
+        { 1000, 1000, 4 / 3.0f, 500, 125, 320, 0 }, { 1000, 1000, 4 / 3.0f, 1000, 875, 640, 480 }, { 2100, 1200, 21 / 9.0f, 1050, 150, 320, 0 }, { 2100, 1200, 21 / 9.0f, 2100, 1050, 880, 480 },
+    };
+    for (const auto& place : kPlaces) {
+        SetTouchScreen({ place.width, place.height });
+        sShape = place.shape;
+        MoveTo(place.x, place.y); Next(); EXPECT(p[0].moved && !p[0].clicked && p[0].buttons == 0 && IsAt(place.atX, place.atY));
+        Next(); EXPECT(!p[0].moved);
+        ClickAt(place.x, place.y); Next(); EXPECT(p[0].moved && p[0].clicked && p[0].held && p[0].buttons == 0 && IsAt(place.atX, place.atY));
+        Next(); EXPECT(!p[0].clicked && p[0].held); ClickAt(place.x, place.y, false); Next(); EXPECT(!p[0].held);
+    }
+    SetTouchScreen({ 640, 480 });
+    sShape = 4 / 3.0f;
+    // a click counts where it was, whatever came behind it, and however short it was
+    ClickAt(100, 100); ClickAt(100, 100, false); MoveTo(300, 300); Next(); EXPECT(p[0].clicked && !p[0].held && IsAt(100, 100)); Next(); EXPECT(!p[0].clicked);
+    // behind a key a push against the table is nothing, a movement is
+    MoveTo(200, 200); Next(); EXPECT(p[0].moved); Key(SDL_SCANCODE_DOWN, true); Next(); Key(SDL_SCANCODE_DOWN, false); Wait();
+    for (int i = 0; i < 50; i++) { MoveTo(200.0f + i % 4, 200); Next(); EXPECT(!p[0].moved); }
+    MoveTo(210, 200); Next(); EXPECT(p[0].moved && IsAt(210, 200)); MoveTo(211, 200); Next(); EXPECT(p[0].moved);
+    Turn(-1); Next(); MoveTo(212, 200); Next(); EXPECT(!p[0].moved); ClickAt(212, 200); Next(); EXPECT(p[0].clicked); ClickAt(212, 200, false); Wait();
+    // where one thing is beside the other the wheel goes sideways
+    sSideways = true; Turn(-1); EXPECT(Count(kRight, 30) == 1); Turn(1); EXPECT(Count(kLeft, 30) == 1); sSideways = false;
+    // a page that only wants to be read: any click goes on
+    sGoesOn = true; Next(); EXPECT(HidesPointer() && !ShowsPointer()); MoveTo(300, 300); Next(); EXPECT(!p[0].moved);
+    ClickAt(300, 300); Next(); EXPECT(p[0].buttons == 1u << kA && !p[0].clicked); ClickAt(300, 300, false); Wait(); sGoesOn = false;
+    // a click in play is none in the menu that opens then, and the other way round
+    Go(kFoot); Wait(); ClickAt(10, 10); Next(); EXPECT(Pressed(0, kB)); Go(kMenu); Next(); EXPECT(!p[0].clicked && !p[0].held); ClickAt(10, 10, false); Wait();
+    ClickAt(10, 10); Pump(); Go(kFoot); Next(); EXPECT(!p[0].clicked && p[0].buttons == 0); ClickAt(10, 10, false); Wait();
+    // a key for an action is listened for: the click is that key
+    Go(kMenu); CatchKey([](const char*) {}); MoveTo(100, 100); Next(); EXPECT(!p[0].moved); ClickAt(100, 100); Next(); EXPECT(!p[0].clicked); ClickAt(100, 100, false); Wait();
+    Go(kFoot);
+    SetTouchScreen({});
 }
 
 // F9 changes between the original look and what the player had.
@@ -541,9 +616,9 @@ void End()
     fclose(sRun.state);
     const std::string error = sRun.got.Save((sRun.out + "/tape.t2rec").c_str());
     if (!error.empty()) { printf("%s\n", error.c_str()); _exit(2); }
-    printf("finished\n");
+    if (!sBad) printf("finished\n");
     fflush(stdout);
-    _exit(0);
+    _exit(sBad != 0);
 }
 
 const struct { unsigned bit; Control control; SDL_GamepadButton button; SDL_Scancode key; const char* label; } kButtonTable[] = {
@@ -584,9 +659,43 @@ void ActForTwo(int n)
     if (gRetraces == sRun.last - 1) fclose(out);
 }
 
+// Through the menus with the mouse alone, in a window of 1000 x 500, which has bars at the sides. Places are those of the 4:3 screen.
+const char* Selected()
+{
+    if (gWorld && gWorld->mainMenu && gWorld->mainMenu->IsVisible()) return gWorld->mainMenu->list.GetSelected()->label.text.GetString();
+    if (!gWorld || !gWorld->hud || !gWorld->hud->audioOptions.IsOpen()) return "";
+    return gWorld->hud->audioOptions.list.selected->text.text.GetString();
+}
+const struct { int retrace; float x, y; bool clicks; const char* selected; } kPointerWay[] = {      // selected: 20 retraces later
+    { 560, 320, 290, true, 0 },             // "Continue Without Save"
+    { 805, 320, 240, true, 0 },             // the title
+    { 910, 320, 200, true, "New Adventure" },   // beside everything
+    { 940, 524, 331, false, "Options" }, { 970, 503, 69, false, "Load Game" }, { 1000, 97, 331, true, 0 },
+    { 1100, 360, 370, false, "Credits" }, { 1130, 556, 420, true, 0 },      // "Cancel"
+    { 1230, 524, 331, true, 0 }, { 1320, 130, 210, false, "Music Volume" }, { 1350, 320, 20, true, "Music Volume" }, { 1380, 497, 431, true, 0 },       // "Cancel"
+    { 1480, 97, 69, false, "New Adventure" }, { 1500, 320, 406, true, 0 },  // "Dinky Games"
+    { 2300, 432, 220, true, 0 },            // two players
+};
+void ActWithPointer()
+{
+    const auto to = [](void (*what)(float, float), float x, float y) { what((x - 320) * 500 / 480 + 500, y * 500 / 480); };
+    for (const auto& step : kPointerWay) {
+        if (gRetraces == step.retrace) to(step.clicks ? [](float x, float y) { ClickAt(x, y); } : MoveTo, step.x, step.y);
+        if (gRetraces == step.retrace + 3 && step.clicks) to([](float x, float y) { ClickAt(x, y, false); }, step.x, step.y);
+        if (gRetraces == step.retrace + 20 && step.selected && strcmp(Selected(), step.selected)) { printf("retrace %d: \"%s\" is selected and not \"%s\"\n", step.retrace, Selected(), step.selected); sBad++; }
+    }
+    if (gRetraces == 2280 && (!gWorld || gWorld->setup->level != LEVEL_D_TMPL || gGame->twoPlayers)) { printf("this is not the start of the temple\n"); sBad++; }
+    if (gRetraces == 2400 && !gGame->twoPlayers) { printf("a click at the figure on the right has not chosen two players\n"); sBad++; }
+}
+
 // The record of the tape for this retrace, as events.
 void Act()
 {
+    if (sRun.device == "pointer") {
+        ActWithPointer();
+        Pump();
+        return;
+    }
     static unsigned before;
     PadState pads[InputTape::kPorts];
     sRun.tape.Read((U32)gRetraces, pads);
@@ -594,8 +703,8 @@ void Act()
     for (const auto& b : kButtonTable) {
         if (!((now ^ before) & b.bit)) continue;
         const bool down = now & b.bit;
-        // In the menus, where this tape stays, the left button of the mouse is A, or START on the title, and the right one goes back.
-        const int click = sRun.device != "mouse" ? 0 : b.control == kA || b.control == kStart ? SDL_BUTTON_LEFT : b.control == kB ? SDL_BUTTON_RIGHT : 0;
+        // Where this tape stays the left button of the mouse is START on the title, and the right one goes back. What it does in the menus no controller can do: "pointer"
+        const int click = sRun.device != "mouse" ? 0 : b.control == kStart ? SDL_BUTTON_LEFT : b.control == kB ? SDL_BUTTON_RIGHT : 0;
         if (click) Click(click, down);
         else if (sRun.device == "keyboard" || sRun.device == "mouse") Key(b.key, down);
         else if (sRun.device == "touch") {
@@ -619,6 +728,7 @@ void Play(char** a)
     for (int i = 0; i < count; i++) sRun.pads[i].Plug(i == 1 ? 0x054c : 0x045e, i == 1 ? 0x0ce6 : 0x02ea, "Controller");
     Start();
     Connect();
+    if (sRun.device == "pointer") SetTouchScreen({ 1000, 500 });
     if (sRun.device == "touch") {
         SetKeyboardPort(-1);
         SetTouchScreen({ 1334, 750, 0, 0, 0, 0, 326 });
@@ -654,6 +764,7 @@ int main(int argc, char** argv)
     TestControllers();
     TestKeyboard();
     TestMouse();
+    TestPointer();
     TestShortcut();
     TestTouch();
     printf(sBad ? "input: %d things are not so\n" : "input: good\n", sBad);

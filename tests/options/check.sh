@@ -4,12 +4,13 @@
 set -u
 cd "$(dirname "$0")/../.." || exit 1
 iso=$1 out=$2 b=${3:-build/native/san} a=0
-mkdir -p "$out/pages" "$out/hints" "$out/controls" "$out/few" || exit 1
+mkdir -p "$out/pages" "$out/hints" "$out/controls" "$out/pointer" "$out/few" || exit 1
 play() {    # SCRIPT [options]
     timeout 1200 "$b/options_run" "$iso" "tests/options/$1.txt" "$out/$1" --cache "$out/$1" "${@:2}" > "$out/$1.txt" 2>&1; local rc=$?
     if [ $rc = 0 ] && ! grep -q 'runtime error:' "$out/$1.txt"; then echo "$1: $(tail -1 "$out/$1.txt")"; return 0; fi
     grep -m5 -E '^wrong|options_run:|ERROR: Add|runtime error:' "$out/$1.txt" | cut -c1-200; echo "$1: exit code $rc, all of it is in $out/$1.txt"; return 1
 }
+new_card() { echo "$(mktemp -d "$out/pointer/card.XXXXXX")/card.raw"; }
 play pages || a=1
 play hints || a=1
 play controls || a=1
@@ -23,6 +24,7 @@ same_course() {     # TAPE RETRACES LEVEL
 same_course "$out/hints/tape.t2rec" 3500 ST1RR1 || a=1
 # the first level, where the player reads how to walk and then walks
 mkdir -p "$out/first" && "$b/tape_run" "$iso" random:4 2400 "$out/first" --level ST1N1 --record "$out/first/tape.t2rec" > "$out/first.txt" 2>&1 && same_course "$out/first/tape.t2rec" 2400 ST1N1 || a=1
+play pointer --card "$(new_card)" || a=1
 play few --only lighting,specular,occlusion,bloom,colour,sharpening || a=1
 tests/options/program.sh "$b" "$iso" "$out/player" > "$out/player.txt" 2>&1 && echo "player: $(grep -c ^good "$out/player.txt") of 8 good" || { grep -E '^wrong|^BAD|^the ' "$out/player.txt"; a=1; }
 exit $a

@@ -10,6 +10,7 @@
 #include "game/sound.h"
 #include "game/world.h"
 #include "port/hints.h"
+#include "port/menu_pointer.h"
 #include "port/options.h"
 
 // Ids of the entries of the pause menu and of the answers to its questions.
@@ -167,7 +168,12 @@ void PauseMenu::PollInput() {
         }
         // With two players only the one who opened the menu can use it.
         if (alchemy.IsOpen() && (numPlayers != 2 || gGame->menuDevice == i)) {
+#if __GNUC__ >= 3
+            const int clicked = MenuPointer__PollAlchemy(&alchemy, i);
+            if (pad->IsPressed(PADKEY_Y) || clicked == kGadgetY) {
+#else
             if (pad->IsPressed(PADKEY_Y)) {
+#endif
                 if (alchemy.DismissMessage()) {
                     CWorld__ShowAlchemyCards(gWorld, 0);
                     Audio__Pause(gSound, 0);
@@ -183,6 +189,10 @@ void PauseMenu::PollInput() {
                 REPEAT_DIRECTION(MenuInput__RightPressed, MenuInput__RightHeld, OnRight, repeatRight, !IsMixing(&alchemy))
                 if (pad->IsPressed(PADKEY_A)) alchemy.OnSelect();
                 if (pad->IsPressed(PADKEY_X)) alchemy.OnHelp();
+#if __GNUC__ >= 3
+                if (clicked == kGadgetSelect) alchemy.OnSelect();
+                if (clicked == kGadgetX) alchemy.OnHelp();
+#endif
             }
         }
         if (start && gWorld->setup->state == SETUP_LEVEL && !messageOpen && !gDinkyModalShown && gWorld->setup->level != LEVEL_D_TMPL &&
@@ -237,6 +247,12 @@ void PauseMenu::PollInput() {
             }
             MenuInput__SelectKeyPressed(i);
             if (MenuInput__SelectPressed(i)) list->OnSelect();
+#if __GNUC__ >= 3
+            switch (MenuPointer__Poll(list, i)) {
+            case kGadgetSelect: list->OnSelect(); break;
+            case kGadgetBack: list->OnCancel(); break;
+            }
+#endif
         } else if (continueBox.isOpen) {
             if (MenuInput__SelectPressed(i)) {
                 CloseContinueBox();
@@ -254,8 +270,21 @@ void PauseMenu::PollInput() {
         } else if (messageBox.IsOpen() && GetBoxId(messageBox) == kAutosaveBox) {
             MenuList* list = &messageBox;
             if (MenuInput__SelectPressed(i)) list->OnSelect();
+#if __GNUC__ >= 3
+            if (MenuPointer__Poll(list, i) == kGadgetSelect) list->OnSelect();
+#endif
         } else if (warpDialog.isOpen) {
+#if __GNUC__ >= 3
+            const int clicked = MenuPointer__PollWarp(this, i);
+            if (clicked == kGadgetStick) {
+                warpIndex = (warpIndex + 1) % warpCount;
+                PauseMenu__SetupWarpDialog(this, warpHere);
+            } else if (clicked == kGadgetBack) {
+                CloseWarpDialog();
+            } else if (MenuInput__SelectPressed(i) || clicked == kGadgetSelect) {
+#else
             if (MenuInput__SelectPressed(i)) {
+#endif
                 if (warps) PersistentData__WarpTo(&gGame->persistentData, warps[warpIndex]->level, warps[warpIndex]->key, WARP_SHRINE);
                 CloseWarpDialog();
             } else if (MenuInput__UpPressed(i) || MenuInput__LeftPressed(i)) {

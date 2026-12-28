@@ -3,6 +3,7 @@
 #include "game/actor_types.h"
 #include "game/avatar.h"
 #include "game/avatar_modes.h"
+#include "game/gfx.h"
 #include "game/dinky_hud.h"
 #include "game/level.h"
 #include "game/menu.h"
@@ -11,6 +12,8 @@
 #include "input.h"
 #include "options/hints.h"
 #include "options/options.h"
+#include "port/menu_pointer.h"
+#include "sdk/bink.h"
 #include "sdk/pad.h"
 #include <algorithm>
 #include <stdlib.h>
@@ -26,6 +29,7 @@ unsigned PadButtons(unsigned buttons)
 using namespace input;
 
 int sLooks[kPorts][2];          // of the last reading
+PadPoint sPoint;
 
 // Where a player on foot, or on something else, is.
 Where PlayingAt(const CAvatar* avatar)
@@ -57,9 +61,12 @@ Where PlayingAfter(Where play, int level)
     return level == LEVEL_D_FLEA ? kFlea : level == LEVEL_D_PULT || level == LEVEL_ST1N4 ? kCatapult : kFoot;
 }
 
-Place FindPlace()
+Place FindMenu()
 {
-    if (!gWorld || !gWorld->hud) return { kElsewhere, kElsewhere, kB };
+    if (!Movies__Progress().path.empty()) return { kElsewhere, kElsewhere, kB };        // the main menu shows some as well
+    if (!gWorld || !gWorld->hud) {
+        return { MenuPointer__IsShown() ? kMenu : kElsewhere, kElsewhere, kB };         // the message about the saved games at the start
+    }
     PauseMenu& hud = *gWorld->hud;
     const GameSetup& setup = *gWorld->setup;
     if (setup.state == SETUP_TITLE) return { kTitle, kTitle, kB };
@@ -68,12 +75,19 @@ Place FindPlace()
     const Where now = PlayingAt(gWorld->GetPlayer(port > 0 && (U32)port < setup.numPlayers ? port : 0)), play = PlayingAfter(now, setup.level);
     const bool isTemple = setup.level == LEVEL_D_TMPL;
     const Control backInPlay = isTemple ? kY : kB;
-    if (hud.alchemy.IsOpen()) return { kMenu, play, kY };
+    if (hud.alchemy.IsOpen()) return { .now = kMenu, .play = play, .back = kY, .sideways = !hud.alchemy.mixing };
     if (hud.pauseList.isOpen) return { kMenu, play, kStart };
     // Whatever takes A or B in place of the player on the screen. What is only shown for a while does not.
-    if (hud.messageOpen || hud.continueBox.isOpen || hud.warpDialog.isOpen || gDinkyModalShown) return { kMenu, play, kB, backInPlay };
-    if (isTemple) return { kMenu, play, backInPlay, backInPlay };
+    if (hud.messageOpen || hud.warpDialog.isOpen) return { kMenu, play, kB, backInPlay };
+    if (hud.continueBox.isOpen || gDinkyModalShown) return { .now = kMenu, .play = play, .back = kB, .backInPlay = backInPlay, .goesOn = true };       // a page that tells something before a game
+    if (isTemple) return { .now = kMenu, .play = play, .back = backInPlay, .backInPlay = backInPlay, .sideways = true };
     return { now, gDinkyMenu && gDinkyMenu->back ? play : now, kB };         // the page before a Dinky Game says what the buttons will do
+}
+Place FindPlace()
+{
+    Place place = FindMenu();
+    place.shape = (float)PICTURE_WIDTH / (float)gDisplay.height;
+    return place;
 }
 }
 
@@ -83,10 +97,13 @@ void input::Connect()
     gPadSource = [](PadState* pads) {
         Port ports[kPorts];
         Read(ports);
+        sPoint = PadPoint();
         for (int i = 0; i < kPorts; i++) {
             const Port& p = ports[i];
             sLooks[i][0] = p.lookX;
             sLooks[i][1] = p.lookY;
+            if (const int did = p.moved * PadPoint::kMoved | p.clicked * PadPoint::kClicked | p.held * PadPoint::kHeld)
+                sPoint = { (S16)p.pointX, (S16)p.pointY, (U8)did, (U8)i };
             pads[i] = PadState();
             if (!p.connected) { pads[i].error = -1; continue; }
             pads[i].button = PadButtons(p.buttons);
@@ -103,6 +120,7 @@ void input::Connect()
         auto limited = [](int units) { return (S16)std::clamp(units, -0x7FFF, 0x7FFF); };       // half a turn in a retrace
         for (int i = 0; i < kPorts; i++) looks[i] = { limited(sLooks[i][0]), limited(sLooks[i][1]) };
     };
+    gPointSource = [](PadPoint* point) { *point = sPoint; };
     gPadMotors = SetMotors;
     OnPlace(FindPlace);
     GameHints__Start();

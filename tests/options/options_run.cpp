@@ -1,5 +1,5 @@
 // Plays a script of button presses through the Options menu, draws without a window, and compares the settings with what the script expects.
-//   options_run IMAGE SCRIPT OUT [--size WIDTH HEIGHT] [--cache FOLDER] [--only KEY,KEY,...]
+//   options_run IMAGE SCRIPT OUT [--size WIDTH HEIGHT] [--cache FOLDER] [--only KEY,KEY,...] [--card FILE]
 // This program provides every setting, or those behind --only: it notes what it is told to carry out and to keep. OUT must exist and gets NAME.ppm for
 // each picture and tape.t2rec, the buttons as a tape. Exit code 0: everything was as expected.
 //
@@ -11,9 +11,16 @@
 //   info ON           "Control Information" is open, and an entry has the picture of the mouse as what turns the view: on, off
 //   in_menu NAME KEY  this button of the console is this key in the menu that is open, _ for a space
 //   in_play NAME KEY  the same for the pictures that say what it does when the player goes on
+//   point LABEL       the pointer of the mouse goes to the text that reads so and is on the screen, _ for a space; point X Y: to this place on a screen of 640 x 480
+//   click LABEL       the same, with a click there; click X Y
+//   hold ON           the button stays down after the click: on, off
+//   selected LABEL    this entry is selected in the menu that is open
+//   ingredients N     so many of each of the three for the potions
+//   warp              the menu of a shrine
+//   text ON TEXT      whether this text can be read somewhere in the menus: on, off
 //   to LABEL          moves down to the entry with this label, _ for a space
 //   level NAME        goes to this level
-//   shot NAME         writes the next picture
+//   shot NAME         writes the next picture, with a cross where the pointer is, if there was one
 //   key NAME          this key of the keyboard is pressed, _ for a space; - for Escape.
 //   listens ON        whether the menu waits for a key: on, off
 //   page NAME         this page is open: menu picture look controls game quit button_keys stick_keys, note (what an action says), sound (the game's own screen), pause (the pause menu), none
@@ -35,12 +42,14 @@
 #include "game/engine.h"
 #include "game/game_mgr.h"
 #include "game/level.h"
+#include "game/main_menu.h"
 #include "game/world.h"
 #include "options/hints.h"
 #include "options/option_table.h"
 #include "port/hints.h"
 #include "port/mouse_look.h"
 #include "probe/unit_order.h"
+#include "sdk/card.h"
 #include "sdk/dvd.h"
 #include "sdk/gx_main.h"
 #include "sdk/os_thread.h"
@@ -62,6 +71,7 @@
 
 extern "C" int Game__Main(int argc, char** argv);
 extern "C" const char* kHintTexts[];
+extern "C" MemoryCardMenu* gMemoryCardMenus;
 
 namespace {
 struct Command { int line; std::string name, a, b; };
@@ -123,7 +133,7 @@ void ReadScript(const char* path)
 void Check(const Command& c, const std::string& found)
 {
     sChecks++;
-    const std::string& expected = c.b.empty() ? c.a : c.b;
+    const std::string& expected = c.b.empty() || c.name == "text" ? c.a : c.b;
     if (WithSpaces(found) == WithSpaces(expected)) return;
     printf("wrong: line %d, retrace %lld: %s %s %s, but it is \"%s\"\n", c.line, gRetraces, c.name.c_str(), c.a.c_str(), c.b.c_str(), found.c_str());
     sWrong++;
@@ -142,8 +152,20 @@ std::string ShownPage()
 
 std::string Selected()
 {
-    if (gWorld && gWorld->hud && gWorld->hud->pauseList.isOpen && gWorld->hud->pauseList.selected) return gWorld->hud->pauseList.selected->text.text.GetString();
-    return options::SelectedLabel();
+    const auto of = [](MenuList& list) { return std::string(list.selected ? list.selected->text.text.GetString() : ""); };
+    if (options::OpenPanel()) return options::SelectedLabel();
+    for (MemoryCardMenu* menu = gMemoryCardMenus; menu; menu = menu->nextMenu) {
+        if (menu->confirmList.IsOpen()) return of(menu->confirmList);
+        if (menu->games.IsOpen()) return of(menu->games.games);
+        if (menu->errorList.IsOpen()) return of(menu->errorList);
+    }
+    if (!gWorld || !gWorld->hud) return "";
+    PauseMenu& hud = *gWorld->hud;
+    if (hud.audioOptions.IsOpen()) return of(hud.audioOptions.list);
+    if (hud.optionsList.IsOpen()) return of(hud.optionsList);
+    if (hud.pauseList.IsOpen()) return of(hud.pauseList);
+    if (gWorld->mainMenu && gWorld->mainMenu->IsVisible() && gWorld->mainMenu->list.GetSelected()) return gWorld->mainMenu->list.GetSelected()->label.text.GetString();
+    return "";
 }
 
 // Of the view, in degrees
@@ -193,6 +215,77 @@ float Outside()
     return most;
 }
 
+// ---- The pointer ----
+
+PadPoint sPoint;
+bool sHoldsButton, sIsPointing;
+
+template <class F> void ForAllTexts(MenuItem* item, F function)
+{
+    static const TextItem kText;
+    if (!item || item->props.treeColor.a == 0) return;
+    if (*(void* const*)item == *(void* const*)&kText && item->props.visible && item->props.color.a > 0 && ((TextItem*)item)->text.GetLength()) function((TextItem*)item);
+    for (MenuItem* child = item->firstChild; child; child = child->next) ForAllTexts(child, function);
+}
+// The text with these words in the menus that are open, the last one that was drawn, which lies in front of the others
+TextItem* FindText(const std::string& words)
+{
+    TextItem* found = 0;
+    int layer = -1;
+    const auto look = [&](TextItem* text) {
+        if (words != text->text.GetString() || text->GetAccumulatedLayer() < layer) return;
+        found = text;
+        layer = text->GetAccumulatedLayer();
+    };
+    for (MemoryCardMenu* menu = gMemoryCardMenus; menu; menu = menu->nextMenu) ForAllTexts(menu, look);
+    if (!gWorld || !gWorld->hud) return found;
+    ForAllTexts(gWorld->hud, look);
+    if (gWorld->mainMenu && gWorld->mainMenu->IsVisible()) {
+        ForAllTexts(&gWorld->mainMenu->list, look);
+        ForAllTexts(&gWorld->mainMenu->hints, look);
+    }
+    if (DinkyTemple* temple = gGame->dinkyTemple; temple && gWorld->setup->level == LEVEL_D_TMPL)
+        for (MenuItem* item : { temple->backText, temple->nextText, temple->helpText, temple->gameName, temple->modeTexts[0], temple->modeTexts[1] }) ForAllTexts(item, look);
+    return found;
+}
+void PointAt(const Command& c, U8 did)
+{
+    float x = (float)atof(c.a.c_str()), y = (float)atof(c.b.c_str());
+    if (c.b.empty()) {
+        TextItem* text = FindText(WithSpaces(c.a));
+        if (!text) { Check(c, "nothing that reads so"); return; }
+        TextBounds b;
+        text->GetTextBounds(&b);
+        const float left = (b.left + b.right) / 2, top = (b.top + b.bottom) / 2;
+        const F32 (*m)[4] = text->props.matrix.m;
+        x = left * m[0][0] + top * m[1][0] + m[3][0];
+        y = left * m[0][1] + top * m[1][1] + m[3][1];
+    }
+    sPoint = { (S16)lroundf(x * 16), (S16)lroundf(y * 16), did, 0 };
+    sIsPointing = true;
+    printf("%lld: the pointer %s %.0f %.0f\n", gRetraces, did & PadPoint::kClicked ? "clicks at" : "goes to", x, y);
+}
+void ReadPoint(PadPoint* point)
+{
+    if (sHoldsButton) sPoint.did |= PadPoint::kHeld;
+    *point = sPoint;
+    sPoint.did = 0;
+}
+
+// The 4:3 screen is the middle of the picture.
+void DrawPointer(gx_main::Picture& picture)
+{
+    const int width = (int)picture.width, height = (int)picture.height;
+    const float unit = (float)height / 480;
+    const int x = (int)lroundf((sPoint.x / 16.0f - 320) * unit) + width / 2, y = (int)lroundf(sPoint.y / 16.0f * unit), size = (int)(8 * unit);
+    for (int i = -size; i <= size; i++) for (int k = -1; k <= 1; k++) for (const auto& [px, py] : { std::pair(x + i, y + k), std::pair(x + k, y + i) }) {
+        if (px < 0 || py < 0 || px >= width || py >= height) continue;
+        uint8_t* at = &picture.rgba[(size_t)(py * width + px) * 4];
+        at[0] = 255;
+        at[1] = at[2] = k ? 0 : 255;
+    }
+}
+
 // Runs the commands up to the next one that takes time.
 void RunScript()
 {
@@ -221,6 +314,16 @@ void RunScript()
         const auto button = kButtons.find(c.a);
         if (c.name == "wait") sWait = atoi(c.a.c_str());
         else if (c.name == "walk") sWait = sWalks = atoi(c.a.c_str());
+        else if (c.name == "point" || c.name == "click") {
+            PointAt(c, c.name == "click" ? PadPoint::kMoved | PadPoint::kClicked : PadPoint::kMoved);
+            sWait = 4;                  // until the game has taken it, and shown it
+        }
+        else if ((c.name == "ingredients" || c.name == "warp") && (!gWorld || !gWorld->GetPlayer(0))) Check(c, "no level");
+        else if (c.name == "ingredients") for (int i = 15; i <= 17; i++) gWorld->GetPlayer(0)->inventory->slots[i].amount = (float)atoi(c.a.c_str());
+        else if (c.name == "warp") PauseMenu__OpenWarpDialog(gWorld->hud, 0);
+        else if (c.name == "hold") sHoldsButton = c.a == "on";
+        else if (c.name == "selected") Check(c, Selected());
+        else if (c.name == "text") Check(c, FindText(WithSpaces(c.b)) ? "on" : "off");
         else if (c.name == "press" && button != kButtons.end()) { sButton = button->second; sPresses = c.b.empty() ? 1 : atoi(c.b.c_str()); }
         else if (c.name == "inside") {
             sWatches = !sWatches;
@@ -320,6 +423,7 @@ void OnEndPicture()
     else {
         gx_main::Picture picture;
         if (!gx_main::EndPictureAndRead(&picture)) Fail("a picture could not be read");
+        if (sIsPointing) DrawPointer(picture);
         const std::string name = sOut + "/" + sShot + ".ppm";
         FILE* out = fopen(name.c_str(), "wb");
         if (!out) Fail(name + " cannot be written. The folder has to be there.");
@@ -351,7 +455,7 @@ int main(int argc, char** argv)
 {
     UnitOrder__Check();
     setvbuf(stdout, 0, _IOLBF, 0);
-    if (argc < 4) Fail("usage: options_run IMAGE SCRIPT OUT [--size WIDTH HEIGHT] [--cache FOLDER] [--only KEY,KEY,...]");
+    if (argc < 4) Fail("usage: options_run IMAGE SCRIPT OUT [--size WIDTH HEIGHT] [--cache FOLDER] [--only KEY,KEY,...] [--card FILE]");
     ReadScript(argv[2]);
     sOut = argv[3];
     std::string only;
@@ -362,6 +466,7 @@ int main(int argc, char** argv)
         auto next = [&] { if (++i == argc) Fail("a value is missing behind " + a); return argv[i]; };
         if (a == "--size") { settings.width = atoi(next()); settings.height = atoi(next()); }
         else if (a == "--cache") settings.folder = next();
+        else if (a == "--card") { if (const std::string error = Card__Insert(next()); !error.empty()) Fail(error); }
         else if (a == "--only") only = "," + std::string(next()) + ",";
         else Fail("unknown option " + a);
     }
@@ -374,6 +479,7 @@ int main(int argc, char** argv)
     hints::Use({ [](int) { return sFamily; }, ButtonName, [] { return sLost; }, [](int) { return sFamily == hints::kKeyboard; }, [] { return strcmp(options::Get("mouse_speed"), "off") != 0; } });
     gPadSource = ReadPads;
     gLookSource = ReadLooks;
+    gPointSource = ReadPoint;
     Pad__Record(&sTape);
     Disc__Open(argv[1]);
     Disc__HideMovies();

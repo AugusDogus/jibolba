@@ -4,7 +4,7 @@
 #   1. Everything but the game, in both builds.
 #   2. The game from its start through the menus, the way of the reference's tape "menu": the same presses on a controller, on the last of three, on the
 #      keyboard, with the mouse and on the touch screen. Each has to be the reference's own run, and what the game got has to be the tape.
-#   3. What the game got, played by tape_run, is this run again.
+#   3. What the game got, played by tape_run, is this run again; also of a way through the menus with nothing but the pointer of the mouse.
 #   4. A Dinky Game for two: the second controller moves the second player, is pulled out, which pauses the game, and put back, and shakes when the game wants it.
 # Environment: TAK2_ISO, REF as in tools/check. Exit code 0: all good.
 set -u
@@ -30,15 +30,19 @@ two() {     # FILE: the second player walks from 1500 on, has no controller from
             else if (shake1 != 0 || shake2 < 20 || shake2 > 40) why = "the motors run for " shake1 + 0 " and " shake2 + 0 " retraces"
             print why == "" ? "good two" : "BAD  two: " why; exit why != "" }' "$1"
 }
+again() {   # DEVICE
+    local o=$O/$1; mkdir -p "$o/again"
+    timeout 300 build/native/opt/tape_run "$ISO" "$o/tape.t2rec" $LAST "$o/again" > "$o/again/log" 2>&1 && cmp -s "$o/state.tsv" "$o/again/state.tsv" && echo "good $1 again" || { echo "BAD  $1 again: the tape is not the same run"; return 1; }
+}
 play() {    # DEVICE
     local o=$O/$1 last=$LAST; mkdir -p "$o"; [ "$1" != two ] || last=$TWO
-    box build/native/opt/input_test "$ISO" "$tape" $last "$o" "$1" > "$o/log" 2>&1 && grep -q '^finished$' "$o/log" || { echo "BAD  $1: $(grep -m1 -E 'Threads:|cannot|ERROR|has left' "$o/log" | cut -c1-200)"; return 1; }
+    box build/native/opt/input_test "$ISO" "$tape" $last "$o" "$1" > "$o/log" 2>&1 && grep -q '^finished$' "$o/log" || { echo "BAD  $1: $(grep -m1 -E 'Threads:|cannot|ERROR|has left|^retrace|^this is|^a click' "$o/log" | cut -c1-200)"; return 1; }
     [ "$1" != two ] || { two "$o/players.tsv"; return; }
+    [ "$1" != pointer ] || { again pointer; return; }
     cmp -s <(head -$((LAST + 1)) "$state" | cut -f1-5,8,9) <(head -$((LAST + 1)) "$o/state.tsv" | cut -f1-7) || { echo "BAD  $1: not the run of the reference"; return 1; }
     cmp -s <(tail -c +12 "$tape" | head -c $((18 * (LAST - 1)))) <(tail -c +12 "$o/tape.t2rec") || { echo "BAD  $1: the game got something else than the tape"; return 1; }
     echo "good $1"
 }
-pids=(); for d in controller third keyboard mouse touch two; do play $d & pids+=($!); done; for p in "${pids[@]}"; do wait "$p" || fail=1; done
-o=$O/controller; mkdir -p "$o/again"
-timeout 300 build/native/opt/tape_run "$ISO" "$o/tape.t2rec" $LAST "$o/again" > "$o/again/log" 2>&1 && cmp -s "$o/state.tsv" "$o/again/state.tsv" && echo "good again" || { fail=1; echo "BAD  again: the tape is not the same run"; }
+pids=(); for d in controller third keyboard mouse pointer touch two; do play $d & pids+=($!); done; for p in "${pids[@]}"; do wait "$p" || fail=1; done
+again controller || fail=1
 exit $fail

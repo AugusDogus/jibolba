@@ -307,6 +307,9 @@ public:
     GP(TextItem) nextText;        // 0xB8, "Next Option" or "Start Dinky Game"
     GP(TextItem) helpText;        // 0xBC, "Help"
     F32 idleTime;                 // 0xC0
+#if __GNUC__ >= 3
+    MenuItem* arrows[2];          // for the pointer of a mouse: the character or game before and behind
+#endif
     // vtable pointer at 0xC4
 
     DinkyTemple();                                // 0x8004E568

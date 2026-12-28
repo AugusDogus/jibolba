@@ -8,6 +8,7 @@
 #include "game/inline/helpers.h"
 #include "game/tasks.h"
 #include "port/host_words.h"
+#include "port/menu_pointer.h"
 
 static inline InputDevice* GetPlayerPad(int player) {
     if (gInput->HasDevice(player)) return gInput->GetPlayerDevice(player);
@@ -67,7 +68,26 @@ void MemoryCardMenu::Update() {
         list->OnCancel();
         return;
     }
+#if __GNUC__ >= 3
+    int clicked = 0;
+    if (list != &games.games) clicked = MenuPointer__Poll(list, 0);
+    else if (MenuPointer__Begin(list, 0)) {
+        if (MenuPointer__Choose(list, 0.0f)) clicked = kGadgetSelect;
+        else clicked = MenuPointer__PressHints(&games.hints);
+    }
+    if (clicked == kGadgetBack) {
+        list->OnCancel();
+        return;
+    }
+    if (clicked == kGadgetSelect) {
+        if (oldGame != games.games.GetSelectedId()) DescribeGame();     // it takes over the slot
+        list->OnSelect();
+        return;
+    }
+    if (list == &games.games && (pad->IsPressed(PADKEY_Y) || clicked == kGadgetY)) {
+#else
     if (list == &games.games && pad->IsPressed(PADKEY_Y)) {
+#endif
         int slot = list->MenuList::GetSelectedId() - kGame1;
 #if __GNUC__ >= 3
         if (slot >= 0 && slot <= 2 && !gGame->saveGame->slotErrors[slot]) {     // "New Game" has no slot

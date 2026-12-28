@@ -4,6 +4,7 @@
 #include "game/level.h"
 #include "game/main_menu.h"
 #include "game/world.h"
+#include "port/menu_pointer.h"
 
 // Buttons of the cheat codes, as bits of the recorded input.
 enum CheatButton {
@@ -128,6 +129,25 @@ void MainMenuBase::AddItem(const char* label, int id) { list.AddItem(label, id);
         }                                                                                                          \
     }
 
+#if __GNUC__ >= 3
+// The entry under the pointer, or null: its stone on the first screen, its line on the others. They come into sight one after the other.
+static MainMenuItem* FindPointedAt(MainMenuBase* menu) {
+    const float kSeen = 0.3f;
+    static const struct { F32 left, top, right, bottom; } kEmpty[5] = {         // what the pictures of the stones have around them
+        { 0.0f, 4.0f, 25.0f, 6.0f }, { 25.0f, 4.0f, 0.0f, 6.0f }, { 48.0f, 5.0f, 0.0f, 6.0f }, { 24.0f, 7.0f, 46.0f, 18.0f }, { 0.0f, 5.0f, 48.0f, 6.0f }
+    }, kNothing = { 0.0f, 0.0f, 0.0f, 0.0f };
+    int i = 0;
+    for (MainMenuItem* item = menu->list.GetItem(0); item; item = item->GetNextItem(), i++) {
+        if (item->place.props.treeColor.a < kSeen || item->glow.props.treeColor.a < kSeen) continue;
+        F32 x, y;
+        const auto& empty = gGame->menuScreen == kScreenMain && i < 5 ? kEmpty[i] : kNothing;
+        if (MenuPointer__Find(&item->icon, &x, &y) && x >= empty.left && x < item->icon.GetWidth() - empty.right && y >= empty.top && y < item->icon.GetHeight() - empty.bottom)
+            return item;
+    }
+    return 0;
+}
+#endif
+
 // Reads the pads of the players. While a chosen entry waits, it is selected again on every update,
 // which counts its delay down.
 void MainMenuBase::PollInput() {
@@ -168,6 +188,22 @@ void MainMenuBase::PollInput() {
             if (pad->IsPressed(PADKEY_X)) OnButtonX();
             if (pad->IsPressed(PADKEY_START)) OnButtonStart();
             if (pad->IsPressed(PADKEY_SELECT)) OnButtonSelect();
+#if __GNUC__ >= 3
+            if (gMainMenuChoicePending || !visible || !MenuPointer__Begin(list.GetItem(0), i)) continue;     // another screen has other entries
+            MainMenuItem* item = MenuPointer__HasMoved() ? FindPointedAt(this) : 0;
+            if (item && item != list.GetSelected()) {
+                list.previous = list.GetSelected();
+                list.selected = item;
+                Sfx__Play2D("menu_down", 1.0f, 0, 0.0f);
+                SelectionChanged();
+            }
+            if (MenuPointer__PressHints(&hints) == kGadgetBack) OnButtonB();
+            else if (item && MenuPointer__TakeClick()) {
+                const int id = item->GetId();
+                if (id == kPlayMusic || id == kPlaySounds1 || id == kPlaySounds2) OnStickRight();       // the next piece; the arrow keys choose one without playing it
+                OnButtonA();
+            }
+#endif
         }
     } else {
         OnButtonA();

@@ -5,6 +5,7 @@
 #include "game/main_menu.h"
 #include "game/sound.h"
 #include "game/world.h"
+#include "port/menu_pointer.h"
 #include "port/options.h"
 
 // Ids of the entries.
@@ -201,6 +202,53 @@ void AudioOptionsMenu::LayoutBars() {
     }
 }
 
+#if __GNUC__ >= 3
+// The step of a volume bar at which the pointer is, 1 to 10, or 0.
+static int FindStep(MenuItem* lit, MenuItem* unlit) {
+    for (int i = 0; i < AudioOptionsMenu::kBars; i++) {
+        F32 x, y;
+        MenuItem* step = lit[i].props.visible ? &lit[i] : &unlit[i];
+        if (MenuPointer__IsAt(step) && MenuPointer__Find(step, &x, &y) && x >= 0.0f && x < step->GetWidth()) return i + 1;
+    }
+    return 0;
+}
+
+// Puts a volume where the pointer is, also while the button is held. A click at the first step of a bar with one step switches it off.
+static void SetVolume(AudioOptionsMenu* menu, F32* volume, int step, int isClick) {
+    if (!step || (!isClick && !MenuPointer__Holds())) return;
+    if (isClick && step == 1 && VolumeSteps(*volume) == 1) step = 0;
+    if (step == VolumeSteps(*volume) || (!isClick && step == 1 && *volume == 0.0f)) return;
+    *volume = (float)step * 0.1f;
+    menu->LayoutBars();
+    Sfx__Play2D("menu_right", 1.0f, 0, 2.0f);
+}
+
+static void PollPointer(AudioOptionsMenu* menu, int player) {
+    if (!menu->IsOpen() || !MenuPointer__Begin(menu, player)) return;
+    if (MenuPointer__PressHints(&menu->hints) == kGadgetBack) {
+        menu->OnCancel();
+        return;
+    }
+    const int isClick = MenuPointer__Choose(&menu->list, menu->GetWidth() - 48.0f);
+    const int id = menu->list.GetSelectedId();
+    if (id == kSoundVolume) SetVolume(menu, &menu->soundVolume, FindStep(menu->soundOn, menu->soundOff), isClick);
+    if (id == kMusicVolume) SetVolume(menu, &menu->musicVolume, FindStep(menu->musicOn, menu->musicOff), isClick);
+    if (!isClick) return;
+    if (id == kOutputMode) {        // at one of the two: that one, at the name: the other one
+        if (MenuPointer__IsAt(&menu->stereo) ? !menu->isStereo : MenuPointer__IsAt(&menu->mono) ? menu->isStereo : 1) {
+            menu->ToggleStereo();
+            Sfx__Play2D("menu_right", 1.0f, 0, 2.0f);
+        }
+    } else if (id == kRumble1 || id == kRumble2) {
+        const int i = id == kRumble2;
+        if (MenuPointer__IsAt(&menu->rumbleBoxes[i]) ? !menu->rumble[i] : MenuPointer__IsAt(&menu->rumbleLabels[i]) ? menu->rumble[i] : 1) {
+            menu->ToggleRumble(i);
+            Sfx__Play2D("menu_right", 1.0f, 0, 2.0f);
+        }
+    } else menu->OnSelect();
+}
+#endif
+
 // In a mini game for two only the player who opened the menu can use it.
 void AudioOptionsMenu::PollInput() {
     if (!IsOpen()) return;
@@ -225,6 +273,9 @@ void AudioOptionsMenu::PollInput() {
         if (MenuInput__RightPressed(i)) OnRight();
         if (MenuInput__CancelPressed(i)) OnCancel();
         if (MenuInput__SelectPressed(i)) OnSelect();
+#if __GNUC__ >= 3
+        PollPointer(this, i);
+#endif
     }
 }
 

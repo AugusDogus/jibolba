@@ -3,6 +3,7 @@
 #include "game/functions.h"
 #include "game/engine.h"
 
+#include "port/menu_pointer.h"
 #include "port/mouse_look.h"
 
 extern "C" void PADReset(U32 mask);
@@ -192,6 +193,7 @@ void CInputMgr::BeginFrame() {
     *(PadStates*)pads = *(PadStates*)gEngine->pads;
 #if __GNUC__ >= 3
     Pad__TakeLooks();
+    MenuPointer__OnPicture();
 #endif
     resetMask = 0;
     for (unsigned int i = 0; i < kNumDevices; i++) {

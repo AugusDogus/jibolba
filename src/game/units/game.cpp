@@ -43,6 +43,9 @@
 #include "game/menus/menu_tables.cpp"
 #include "game/menus/boot_states.cpp"
 #include "game/menus/menu_input.cpp"
+#if __GNUC__ >= 3
+#include "game/menus/menu_pointer.cpp"
+#endif
 #include "game/menus/main_menu_list.cpp"
 #include "game/menus/main_menu_base.cpp"
 #include "game/menus/main_menu_setup.cpp"

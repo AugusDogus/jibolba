@@ -3,6 +3,7 @@
 #include "game/effect.h"
 #include "game/gfx.h"
 #include "game/text.h"
+#include "port/menu_pointer.h"
 #include "port/picture_place.h"
 
 static inline void SetU(Vec2f& texCoord, float u) { texCoord.x = u; }
@@ -120,6 +121,12 @@ void TextItem::Layout(int measure, TextBounds* bounds)
         tint.g *= item->props.treeColor.g;
         tint.b *= item->props.treeColor.b;
     }
+#if __GNUC__ >= 3
+    if (MenuPointer__IsLit(this)) {     // yellow
+        tint.g *= 0.8f;
+        tint.b *= 0.3f;
+    }
+#endif
     if ((!props.visible || tint.a == 0.0f) && !bounds) {
         ReleaseSprites();
         return;

@@ -1,0 +1,289 @@
+# Every menu with the pointer of a mouse: what it is at is highlighted, a click chooses exactly that, and a click beside it nothing. With a new memory card.
+device keyboard
+wait 700
+press START
+wait 100
+selected New_Adventure
+point Load_Game
+selected Load_Game
+point Options
+selected Options
+point Dinky_Games
+selected Dinky_Games
+shot main
+click 320 200           # the hole in the middle
+click 460 410           # beside "Dinky Games"
+wait 60
+selected Dinky_Games
+press LEFT              # the arrow keys go on from there, and the pointer that rests does not take it back
+wait 30
+selected Extras
+click Extras
+wait 60
+point Credits
+selected Credits
+shot extras
+click 320 440           # "Select" is no entry
+wait 60
+selected Credits
+click Tak_2_Story
+wait 60
+click More_Goodies
+wait 60
+text on Locked_Feature
+click Cancel
+wait 60
+click Cancel
+wait 60
+click Cancel
+wait 60
+selected New_Adventure
+
+# Options: a row, or a part of its value
+click Options
+wait 60
+page menu
+click 320 100           # the title
+wait 30
+page menu
+point Look
+selected Look
+click Controls
+wait 60
+page controls
+click 480 125           # a step of the bar
+wait 4
+selected Rumble_Power
+is rumble 0.9
+hold on
+click 400 125
+point 450 150           # pulls the bar, also when it leaves the row
+hold off
+wait 4
+selected Rumble_Power
+shot bar
+click Keyboard
+wait 4
+selected Keyboard
+is keyboard 2
+click Invert_Mouse
+wait 4
+is mouse_invert on
+click Action_Keys
+wait 60
+page button_keys
+click Attack
+wait 4
+listens on
+key C
+is key_attack C
+click Cancel
+wait 60
+page controls
+is key_attack Mouse_Left
+click Done
+wait 60
+page menu
+kept rumble 0.7
+click Quit_Game
+wait 60
+page quit
+selected No
+point Yes
+click 320 380
+wait 30
+done nothing
+click No
+wait 60
+page menu
+click Sound_and_Rumble
+wait 60
+page sound
+click 463 152           # "Mono"
+wait 4
+selected Audio_Setting
+shot sound
+point Music_Volume
+selected Music_Volume
+click Done
+wait 60
+page menu
+click Back
+wait 60
+
+click Load_Game
+wait 300
+selected Game_1
+point Game_3
+wait 4
+selected Game_3
+text on No_game_file_to_load.
+shot load
+click Back
+wait 90
+selected New_Adventure
+
+level ST1D1
+wait 900
+press START
+wait 60
+page pause
+selected Continue
+click 320 420           # "Select"
+click 560 240           # beside the window
+wait 30
+page pause
+point Save_Game
+selected Save_Game
+shot pause
+click Control_Information
+wait 60
+text on Control_Information
+click Back
+wait 60
+page pause
+click Quit
+click 320 225           # a second click right behind it is not for the question
+wait 60
+text on End_Game?
+selected No
+point Yes
+selected Yes
+click 60 60
+wait 30
+selected Yes
+shot question
+click No
+wait 60
+page pause
+click Options
+wait 60
+page menu
+click Done
+wait 60
+page pause
+
+# Saving, saving over it, deleting
+click Save_Game
+wait 250
+click Game_2
+wait 60
+text on Save_in_Game_2?
+click Save_in_Game_2?
+wait 30
+selected No
+click Yes
+wait 600
+page pause
+click Save_Game
+wait 250
+click Game_2
+wait 60
+text on Overwrite_Game_2?
+click No
+wait 60
+text on Saved_Game
+shot saved
+click Delete
+wait 60
+text on Delete_Game_2
+click Yes
+wait 700
+text on File_Not_Found  # a message without an entry
+click Cancel
+wait 100
+page pause
+
+# The potions
+click Juju_Potions
+wait 90
+text on Universal_Card
+click Next_Card
+wait 4
+text off Universal_Card
+click Help
+wait 4
+text on Cancel_Help
+click 100 300           # closes it
+wait 4
+text off Cancel_Help
+click Previous_Card
+wait 4
+text on Universal_Card
+ingredients 40
+click Use
+wait 4
+text on Exit_Card
+hold on
+click 209 215           # the arrow over the bugs
+wait 140
+hold off
+wait 4
+text on 30
+shot potions
+click 320 264           # the crystals
+wait 4
+click 320 215
+wait 4
+text on 1
+click Exit_Card
+wait 4
+click Back
+wait 60
+page pause
+click Continue
+wait 60
+page none
+warp
+wait 60
+text on Warp?
+click Cancel
+wait 30
+text off Warp?
+
+# The temple: the pointer moves the choice to a figure, and a click takes it
+press START
+wait 60
+click Quit
+wait 60
+click Yes
+wait 600
+press START
+wait 100
+selected New_Adventure
+click Dinky_Games
+wait 700
+text on Exit_Dinky_Temple
+point 432 220
+wait 20
+shot two_players
+click 320 330           # no figure
+wait 60
+text on Exit_Dinky_Temple
+click 213 220
+wait 200
+text on Dinky_Challenge
+click 432 220
+wait 220
+text on Previous_Option
+click 600 240           # the next character
+wait 60
+shot character
+click Next_Option
+wait 300
+text on Start_Dinky_Game
+shot game
+click 40 240
+wait 60
+click Previous_Option
+wait 220
+click Previous_Option
+wait 220
+click Previous_Option
+wait 220
+click Exit_Dinky_Temple
+wait 60
+text on Leave_the_Temple
+click Stay
+wait 60
+text off Leave_the_Temple

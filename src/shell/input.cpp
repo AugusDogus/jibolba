@@ -165,7 +165,7 @@ unsigned PressingKey(int key)
     }
     if (key == SDL_SCANCODE_ESCAPE) return Bit(place.now == kMenu || place.now == kTitle ? place.back : kStart);
     if (place.now == kMenu) {
-        if (key == kMouseLeft) return Bit(kA);
+        if (key == kMouseLeft) return place.goesOn ? Bit(kA) : 0;               // else it is a click at something
         if (key == kMouseRight || key == SDL_SCANCODE_BACKSPACE) return Bit(place.back);
         if (key == SDL_SCANCODE_DELETE) return Bit(kY);                         // deletes a saved game
     }
@@ -200,6 +200,61 @@ const Uint64 kSameTurn = 250 * SDL_NS_PER_MS;        // by the clock and not by 
 int sNotches;                               // of the wheel, that a menu has not had; up is positive
 int sWheelWait;                             // readings until a menu gets the next one
 Uint64 sTurnedAt;                           // when the last notch came that was not for a menu
+
+// ---- The pointer in menus ----
+
+bool IsAfterController();
+void Played(int port, Device device);
+
+// It does not take the selection away from the keys because of a push against the table: behind a key it has to go this far.
+const float kStirs = 6;
+struct Spot { float x, y; };                // in the window
+struct Pointer {
+    Spot at, clickedAt, restsAt;
+    bool moved, clicked, held, rests;
+} sPointer;
+
+bool IsPointing()
+{
+    const Place place = PlaceNow();
+    return place.now == kMenu && !place.goesOn && !sOnKey;
+}
+
+void Point(Spot at, bool clicks)
+{
+    sPointer.at = at;
+    if (!IsPointing() || IsAfterController()) return;
+    if (sPointer.rests && !clicks && std::hypot(at.x - sPointer.restsAt.x, at.y - sPointer.restsAt.y) < kStirs) return;
+    sPointer.rests = false;
+    sPointer.moved = true;
+    Played(KeyboardPort(), kKeyboard);
+    if (!clicks) return;
+    sPointer.clicked = sPointer.held = true;
+    sPointer.clickedAt = at;
+}
+void RestPointer()
+{
+    if (!sPointer.rests) sPointer.restsAt = sPointer.at;
+    sPointer.rests = true;
+}
+
+void ReadPointer(Port* port)
+{
+    if (!IsPointing()) sPointer.moved = sPointer.clicked = sPointer.held = false;
+    const bool does = sPointer.moved || sPointer.clicked || sPointer.held;
+    if (port && does && sScreen.width > 0 && sScreen.height > 0) {
+        // The picture is as large as the window lets it be, in its middle.
+        const float units = 480 / std::min(sScreen.height, sScreen.width / PlaceNow().shape);
+        const Spot at = sPointer.clicked ? sPointer.clickedAt : sPointer.at;
+        const auto sixteenths = [](float v) { return (int)std::lround(std::clamp(v * 16, -32767.0f, 32767.0f)); };
+        port->moved = sPointer.moved;
+        port->clicked = sPointer.clicked;
+        port->held = sPointer.held;
+        port->pointX = sixteenths((at.x - sScreen.width / 2) * units + 320);
+        port->pointY = sixteenths((at.y - sScreen.height / 2) * units + 240);
+    }
+    sPointer.moved = sPointer.clicked = false;
+}
 
 void SetHeld()
 {
@@ -373,6 +428,7 @@ void OnKey(const SDL_KeyboardEvent& key)
         if ((!alone || !sOnKey) && IsShortcut(key.mod)) return;
         if (Catch(key.scancode)) return;
         sWantsPointer = true;
+        RestPointer();
     }
     Press(key.scancode, key.down);
 }
@@ -387,8 +443,15 @@ void OnMouseButton(const SDL_MouseButtonEvent& button)
 {
     if (!IsMouse(button.which) || button.button < 1 || button.button > kMouseButtons) return;
     const int key = kMouse + button.button - 1;
+    if (key == kMouseLeft && !button.down) sPointer.held = false;
     if (button.down) {
         if (Catch(key)) return;
+        if (key == kMouseLeft && IsPointing()) {
+            sWantsPointer = true;
+            Played(KeyboardPort(), kKeyboard);
+            Point({ button.x, button.y }, true);
+            return;
+        }
         // A click that only gives the pointer back to the game is no blow.
         const bool isFree = IsPlay(PlaceNow().now) && !CatchesPointer() && !IsAfterController();
         sWantsPointer = true;
@@ -403,6 +466,7 @@ void OnWheel(const SDL_MouseWheelEvent& wheel)
     if (!IsMouse(wheel.which) || !notches || Catch(kMouse + (notches > 0 ? kWheelUp : kWheelDown))) return;
     const Where where = PlaceNow().now;
     if (where == kMenu) {
+        RestPointer();
         if (notches > 0 != sNotches > 0) sNotches = 0;
         sNotches = std::clamp(sNotches + notches, -(int)kMostNotches, (int)kMostNotches);
         return;
@@ -427,6 +491,7 @@ void OnMotion(const SDL_MouseMotionEvent& motion)
         sPushY += motion.yrel;
         if (std::hypot(sPushX, sPushY) >= kTakesOver) Played(KeyboardPort(), kKeyboard);
     }
+    if (!sCaught) Point({ motion.x, motion.y }, false);
     if (!sCaught) return;
     const float units = kDegreesPerCount * kUnitsPerDegree * sMouseSpeed;
     sWayX += motion.xrel * units;
@@ -446,6 +511,7 @@ void ForgetMouse()
 {
     sWayX = sWayY = 0;
     sNotches = sWheelWait = 0;
+    sPointer.moved = sPointer.clicked = sPointer.held = false;
 }
 void LetGo()            // keys, mouse and fingers; SDL itself lets go of the controllers when the window loses them
 {
@@ -502,12 +568,14 @@ void ReadMouse(Port* port)
     if (!catches || !sCaught) sWayX = sWayY = 0;            // what moved the free pointer does not turn the view
     sCaught = catches;
     if (sWheelWait) sWheelWait--;
-    if (PlaceNow().now != kMenu) sNotches = 0;
+    const Place place = PlaceNow();
+    if (place.now != kMenu) sNotches = 0;
     else if (sNotches && !sWheelWait) {
-        Tap(Bit(sNotches > 0 ? kUp : kDown), kShortestPress);
+        Tap(Bit(place.sideways ? (sNotches > 0 ? kLeft : kRight) : sNotches > 0 ? kUp : kDown), kShortestPress);
         sNotches += sNotches > 0 ? -1 : 1;
         sWheelWait = kNotchEvery;
     }
+    ReadPointer(port);
     if (!port) return;
     port->lookX = Take(&sWayX);
     port->lookY = Take(&sWayY);
@@ -699,6 +767,19 @@ bool CatchesPointer()
     if (!sStarted || sRests || !sWantsPointer || port == kNoPort || sLast[port] != kKeyboard) return false;
     const Where where = PlaceNow().now;
     return where == kElsewhere ? sCaught : IsPlay(where);       // between two levels it stays as it is, so that the pointer does not flicker
+}
+
+bool HidesPointer()
+{
+    if (!sStarted || sRests || !sWantsPointer || CatchesPointer()) return false;
+    const Place place = PlaceNow();
+    return place.now == kElsewhere || (place.now == kMenu && place.goesOn);
+}
+
+bool ShowsPointer()
+{
+    const int port = KeyboardPort();
+    return sStarted && !sRests && port != kNoPort && (sLast[port] == kKeyboard || sLast[port] == kNobody) && IsPointing();
 }
 
 unsigned Lost()

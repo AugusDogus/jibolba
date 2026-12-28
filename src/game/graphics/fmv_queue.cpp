@@ -3,6 +3,7 @@
 #include "game/gfx.h"
 #include "game/engine.h"
 #include "game/sound.h"
+#include "port/menu_pointer.h"
 
 S32 gMoviesInSubdirs = 0;               // movies lie in directories named by their first letter
 
@@ -14,6 +15,9 @@ static inline int IsAnyButtonPressed()
         InputDevice* device = gInput->GetPlayerDevice(i);
         if (device && InputDevice__IsAnyButtonPressed(device)) pressed = 1;
     }
+#if __GNUC__ >= 3
+    if (MenuPointer__TakeClick()) pressed = 1;
+#endif
     gInput->EndFrame();
     return pressed;
 }

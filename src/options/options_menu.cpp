@@ -8,6 +8,7 @@
 #include "game/world.h"
 #include "option_table.h"
 #include "port/hints.h"
+#include "port/menu_pointer.h"
 #include "port/options.h"
 #include <string.h>
 
@@ -62,6 +63,7 @@ struct OptionsMenu : MenuList {
     ValueGadgets values[kMaxRows];
     int rows[kMaxRows];             // the settings, places in the table
     int rowCount;
+    float valuesLeft;               // in the window
     Page page;
     bool fresh;                     // opened in this picture: the button that opened it is still down
 
@@ -71,6 +73,8 @@ struct OptionsMenu : MenuList {
     void ShowValues();
     void Change(int by, bool around);
     void Close();
+    void PollPointer(int player);
+    bool PointAtValue(int n, bool isClick);
     virtual void Update();
     virtual void PollInput();
     virtual void OnUp();
@@ -209,7 +213,8 @@ void OptionsMenu::Show(Page p, int select)
     hints.SetHintOffset(1, middle - 65.0f, 3.0f);
     hints.SetHintOffset(2, middle + (isList ? 62.0f : 75.0f), 3.0f);
 
-    PlaceValues(listWidth + 32.0f, listTop, rowHeight);
+    valuesLeft = listWidth + 32.0f;
+    PlaceValues(valuesLeft, listTop, rowHeight);
     if (page == kQuitPage) select = kRefuse;
     if (select) list.SelectItem(select);
     if (!list.selected) list.SelectFirst();
@@ -374,7 +379,61 @@ void OptionsMenu::PollInput()
         if (MenuInput__RightPressed(i)) OnRight();
         if (MenuInput__CancelPressed(i)) OnCancel();
         else if (MenuInput__SelectPressed(i)) OnSelect();
+        PollPointer(i);
     }
+}
+
+void OptionsMenu::PollPointer(int player)
+{
+    if (!IsOpen() || !MenuPointer__Begin(this, player)) return;
+    if (MenuPointer__PressHints(&hints) == kGadgetBack) {
+        StopListening();
+        OnCancel();
+        return;
+    }
+    const float listLeft = list.props.pos.x - list.props.width * 0.5f;
+    const bool isClick = MenuPointer__Choose(&list, rowCount && page != kQuitPage ? valuesLeft + kValueWidth - listLeft : 0.0f);
+    if (isClick) StopListening();
+    for (int n = 0; n < rowCount; n++) if (list.GetSelectedId() == kFirstOption + rows[n] && PointAtValue(n, isClick)) return;
+    if (isClick) OnSelect();
+}
+
+// Changes the value of a row to what the pointer is at. false: that is no part of the value, or a click there does what the button for "Select" does.
+bool OptionsMenu::PointAtValue(int n, bool isClick)
+{
+    const int i = rows[n];
+    ValueGadgets& v = values[n];
+    F32 x, y;
+    if (!MenuPointer__Find(&frame, &x, &y)) return false;
+    x -= valuesLeft;
+    switch (At(i).kind) {
+    case kSwitch: {
+        const bool atOn = MenuPointer__IsAt(&v.on), atOff = MenuPointer__IsAt(&v.off);
+        if (!isClick || (!atOn && !atOff)) return false;
+        if (IsOn(i) != atOn) Change(atOn ? -1 : 1, false);
+        return true;
+    }
+    case kChoice: {
+        const float arrow = v.less.GetWidth() * v.less.props.scale.x + 6.0f;
+        if (!isClick || (x >= arrow && x <= kValueWidth - arrow) || x < 0.0f) return false;
+        Change(x < arrow ? -1 : 1, false);
+        return true;
+    }
+    case kBar: {
+        const float step = v.bar[0].GetWidth();
+        if ((!isClick && !MenuPointer__Holds()) || x < 0.0f || x >= step * kBarSteps) return false;
+        int steps = ToS32(x / step) + 1;
+        if (isClick && steps == 1 && BarSteps(i) == 1) steps = 0;       // the only way to "off"
+        if (!isClick && !BarSteps(i) && steps == 1) return true;        // and not back while the button of that click is still down
+        const int by = steps - BarSteps(i);
+        if (by && !IsUsable(i)) { if (isClick) Change(by, false); return true; }
+        for (int k = 1; k < by || k < -by; k++) Try(i, by < 0 ? -1 : 1, false);
+        if (by) Change(by < 0 ? -1 : 1, false);
+        return true;
+    }
+    case kKey: case kLink: case kAction: return false;
+    }
+    return false;
 }
 
 void OptionsMenu::OnUp() { list.OnUp(); }

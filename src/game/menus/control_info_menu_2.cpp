@@ -6,6 +6,7 @@
 #include "game/menu.h"
 #include "game/world.h"
 #include "port/hints.h"
+#include "port/menu_pointer.h"
 
 // Ids of the list entries, each gets the picture of one control.
 enum ControlId {
@@ -362,6 +363,9 @@ void ControlInfoMenu::PollInput() {
         if (MenuInput__RightPressed(i)) OnRight();
         if (MenuInput__CancelPressed(i)) OnCancel();
         if (MenuInput__SelectPressed(i)) OnSelect();
+#if __GNUC__ >= 3
+        if (IsOpen() && MenuPointer__Begin(this, i) && MenuPointer__PressHints(&hints) == kGadgetBack) OnCancel();
+#endif
     }
 }
 

@@ -493,6 +493,20 @@ void DinkyTemple__InitializeText() {
     gGame->dinkyTemple->helpText->SetPos(450.0f, 110.0f);
     Text(gGame->dinkyTemple->helpText)->SetText("Help");
     gGame->dinkyTemple->helpText->Hide();
+
+#if __GNUC__ >= 3
+    for (int i = 0; i < 2; i++) {
+        MenuItem* arrow = new MenuItem;
+        gGame->dinkyTemple->arrows[i] = arrow;
+        arrow->Init(gWorld->hud->hudTextures, kImageArrow, 0, 1, 1);
+        arrow->UseImageSize();
+        arrow->SetPivot(0.5f, 0.5f);
+        arrow->SetPos(i ? 600.0f : 40.0f, 240.0f);
+        arrow->SetRotation(i ? 90.0f : -90.0f);
+        arrow->SetLayer(0x1000);
+        arrow->Hide();
+    }
+#endif
 }
 
 void DinkyTemple__DestroyText() { gGame->dinkyTemple->DestroyText(); }
