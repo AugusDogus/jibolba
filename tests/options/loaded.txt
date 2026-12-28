@@ -1,0 +1,77 @@
+# After loading a saved game of the first level its name is shown while the player can already walk: the hint on walking and looking waits until the name has faded out,
+# in the same place. With a new memory card.
+device keyboard
+wait 700
+press START
+wait 100
+level ST1N1
+wait 700
+press A             # ends the first scene
+wait 300
+press START
+wait 60
+click Save_Game
+wait 250
+click Game_1
+wait 60
+click Yes
+wait 600
+page pause
+click Quit
+wait 60
+click Yes
+wait 600
+press START
+wait 100
+click Load_Game
+wait 300
+click Game_1
+wait 240
+text on Tak's_Dream
+reads -
+wait 60
+text on Tak's_Dream
+reads -
+shot name
+press START         # a pause holds the name, and the hint with it
+wait 400
+page pause
+reads -
+press START
+wait 20
+text on Tak's_Dream
+reads -
+wait 60
+text on Tak's_Dream
+reads -
+shot fading
+wait 180
+text off Tak's_Dream
+reads Use_W,_A,_S_and_D_to_walk_and_the_mouse_to_look
+shot hint
+press START         # the name does not come back after a pause
+wait 60
+press START
+wait 60
+text off Tak's_Dream
+reads Use_W,_A,_S_and_D_to_walk_and_the_mouse_to_look
+
+# Who walks while the name is there needs no hint
+press START
+wait 60
+click Quit
+wait 60
+click Yes
+wait 600
+press START
+wait 100
+click Load_Game
+wait 300
+click Game_1
+wait 260
+text on Tak's_Dream
+walk 60
+hint 0              # that of the cage in front of him
+wait 300
+text off Tak's_Dream
+reads -

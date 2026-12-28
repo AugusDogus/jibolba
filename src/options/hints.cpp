@@ -123,9 +123,10 @@ void UpdateFirstSteps()
     const float kFarEnough = 3.0f;
     const Vec3f way = player->CActor::pos - sFirst.from;
     const bool isDone = way.x * way.x + way.z * way.z > kFarEnough * kFarEnough;
+    const bool isNameShown = hud.levelTitle.props.treeColor.a > 0;          // the level's name fades out in the same place, over the first five seconds
     if (gGame->hints.current) sFirst.text.clear();
     else if (isDone && !sFirst.text.empty()) hud.CloseHintBox();
-    else if (const std::string text = FirstStepsText(); !isDone && !text.empty() && (text != sFirst.text || !hud.hintBox.isOpen)) {
+    else if (const std::string text = FirstStepsText(); !isDone && !isNameShown && !text.empty() && (text != sFirst.text || !hud.hintBox.isOpen)) {
         sFirst.text = text;
         PauseMenu__OpenHintBox(&hud, text.c_str());
     }
