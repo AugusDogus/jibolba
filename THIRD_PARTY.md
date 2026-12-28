@@ -3,6 +3,8 @@
 This project's own files are licensed under the GNU General Public License v3.0 (see `LICENSE`). The components below keep their own
 licenses; the GPL-3.0 is compatible with each license named here.
 
+The source of every release is at https://github.com/AugusDogus/jibolba, under the tag of its version.
+
 ## The game's source and the console's program
 
 | Component | Where | License |
@@ -35,7 +37,7 @@ licenses; the GPL-3.0 is compatible with each license named here.
 | [emoose/re4](https://github.com/emoose/re4), `src/game/vfprintf.c` | `FormatFloat` in `src/clib/console_text.cpp`, rewritten after it | CC0 1.0 |
 | [minicoro](https://github.com/edubart/minicoro), commit 02dad0f8 | `src/third_party/minicoro.h`, unchanged | public domain / MIT No Attribution (Eduardo Bart) |
 | [Aurora](https://github.com/encounter/aurora) | downloaded by CMake (`extern/CMakeLists.txt` names the commit), used without changes; `docs/aurora/*.patch` are proposals for it and quote lines of it | MIT (Luke Street) |
-| [nod](https://github.com/encounter/nod) v2.0.0-alpha.12, with the Rust libraries in it | built by its author, downloaded by CMake (`src/shell/start/start.cmake`); linked into the player's program, reads packed disc images | MIT or Apache License 2.0 (Luke Street): `src/shell/start/licence_nod.txt` |
+| [nod](https://github.com/encounter/nod) v2.0.0-alpha.12, with the Rust libraries in it | built by its author, downloaded by CMake (`src/shell/start/start.cmake`); linked into the player's program, reads packed disc images | MIT or Apache License 2.0 (Luke Street). The libraries in it have permissive licences. All of them: `src/shell/start/licence_nod.txt` |
 | [Dawn](https://dawn.googlesource.com/dawn) (WebGPU) | downloaded by Aurora's CMake; for Windows built from its sources (`extern/build_dawn.sh`) with `patches/dawn/0001-mingw.patch`, together with Abseil, SPIRV-Tools and SPIRV-Headers (Apache License 2.0, MIT) and the Vulkan headers (Apache License 2.0) | BSD 3-Clause (The Dawn & Tint Authors) |
 | [Abseil](https://github.com/abseil/abseil-cpp) | the same | Apache License 2.0 (Google Inc.) |
 | [{fmt}](https://github.com/fmtlib/fmt) | the same | MIT (Victor Zverovich and contributors) |
@@ -47,6 +49,7 @@ licenses; the GPL-3.0 is compatible with each license named here.
 | [SDL 3](https://libsdl.org) | the system's, or downloaded by Aurora's CMake | zlib license (Sam Lantinga and contributors) |
 | FreeType, libpng, SQLite, zstd, zlib | the system's, or downloaded by Aurora's CMake (zlib-ng for zlib) | their own licenses: FreeType License or GPL 2.0; libpng license; public domain; BSD 3-Clause or GPL 2.0; zlib license |
 | GCC's C++ library 13 and support library | in the program for Linux that `tools/package_linux.sh` makes; `tools/linux_sysroot.py` fetches them from AlmaLinux, together with headers of glibc and of the desktop's libraries, which are only used to build | GNU GPL 3.0 with the GCC Runtime Library Exception |
+| [mingw-w64](https://www.mingw-w64.org) with winpthreads, and LLVM's libc++, libunwind and compiler-rt | in the program for Windows and its DLLs; they come with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) | permissive notices of the mingw-w64 project and others; Apache License 2.0 with LLVM Exceptions. `tools/package_windows.py` puts them into the package |
 | [uruntime](https://github.com/VHSgunzo/uruntime) 0.8.5 | downloaded by `tools/package_linux.sh`, unchanged; the beginning of the AppImage, a program of its own that mounts or unpacks the rest and starts it | MIT (VHSgunzo). In it are squashfuse (BSD 2-Clause), libfuse (GNU LGPL 2.1), squashfs-tools (GNU GPL 2.0 or later) and zstd (BSD 3-Clause): who gives the AppImage away gives their sources or the address above with it |
 | [appimagetool](https://github.com/AppImage/appimagetool) 1.9.1 | downloaded by `tools/package_linux.sh` for the `mksquashfs` in it, if this computer has none; not a part of the package | MIT; squashfs-tools GNU GPL 2.0 or later |
 | The icon, `assets/icon.svg` | drawn for this project; nothing of it is from the game | GNU GPL 3.0 (`LICENSE`) |

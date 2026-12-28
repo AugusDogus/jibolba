@@ -74,6 +74,10 @@ def main():
     with open(f"{folder}/README.txt", "w", newline="\r\n") as f:
         f.write(README)
     without = licences(build, f"{folder}/licences")
+    runtime = f"{os.environ['LLVM_MINGW']}/x86_64-w64-mingw32/share/mingw32"        # the compiler's libraries, which are in the program and the DLLs
+    for source, name in ((f"{runtime}/COPYING.MinGW-w64-runtime.txt", "mingw-w64_COPYING.txt"), (f"{runtime}/COPYING.winpthreads.txt", "winpthreads_COPYING.txt"),
+                         (f"{os.environ['LLVM_MINGW']}/LICENSE.TXT", "llvm_LICENSE.txt")):
+        shutil.copy(source, f"{folder}/licences/{name}")
     archive = f"{out}/Jibolba-windows-x86_64.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for path, _, files in os.walk(folder):
