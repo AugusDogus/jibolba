@@ -25,7 +25,6 @@ enum StepKind {
     AT_ENTRY,   // waits until the script of the level has come to this entry
     WAIT,       // so many retraces, and then until the player has control again
     EVENT,      // the script of the level gets this event
-    NOT_HERE,   // "triggers" leaves this box out: Tak cannot come there at that time
     HIDE,       // the actors of this name with a number behind it, from `number` to `last`, are hidden, as if they had been beaten
     REMOVE,     // the actor is removed, and those who wait for its death hear of it
     PIECES,     // so many pieces of the rift have been found
@@ -85,9 +84,7 @@ void ListBoxes()
         if (!IsType(n->actor, kClass_TriggerBox)) continue;
         CTriggerBox* box = (CTriggerBox*)(CActor*)n->actor;
         if (!box->ts || !(box->flags & kTriggerAvatar) || !strcasecmp(box->name, "fall to death") || CTriggerBox__GetKind(box) == kTriggerKindCheckPoint) continue;
-        bool here = true;
-        for (const Step& s : kSteps) if (s.kind == NOT_HERE && !strcasecmp(s.level, gLevels[gWorld->setup->level].name) && !strcasecmp(s.name, box->ts->Name())) here = false;
-        if (here) sBoxes.push_back(box->ts->Name());
+        sBoxes.push_back(box->ts->Name());
     }
     std::sort(sBoxes.begin(), sBoxes.end());
 }
@@ -118,7 +115,7 @@ void Do(const Step& s, CAvatar* tak, int reading)
     case REMOVE: if (CSimple* a = CActorMgr__FindSimpleByName(s.name)) CActor__MarkForDeath(a, 0.0f); else printf("exits: no actor %s\n", s.name); break;
     case PIECES: PersistentData__SetValue(&gGame->persistentData, "riftPieces", "", gWorld->setup->level, s.number); break;
     case WAIT: sSince = reading + s.number; break;
-    case AT_ENTRY: case NOT_HERE: break;
+    case AT_ENTRY: break;
     case QUIT: CWorld__QuitLevel(gWorld); break;
     }
 }
@@ -179,7 +176,7 @@ void Exits__Step(int reading, PadState& pad, bool allTriggers)
     static const Step kQuit = { "", QUIT, "", 0, 0 };
     const Step* step = 0;
     int n = 0;
-    for (const Step& s : kSteps) if (s.kind != NOT_HERE && !strcasecmp(s.level, gLevels[level].name) && (s.kind != ENTRY || !s.last || s.last == sVisits[level]) && n++ == sNext) step = &s;
+    for (const Step& s : kSteps) if (!strcasecmp(s.level, gLevels[level].name) && (s.kind != ENTRY || !s.last || s.last == sVisits[level]) && n++ == sNext) step = &s;
     if (!step && n == 0 && sNext == 0) step = &kQuit;
     if (!step || (step->kind == AT_ENTRY && ScriptEntry() != step->number)) return;
     sNext++;

@@ -19,9 +19,6 @@
 { "ST1N4", ENTRY, "Pretend to exit", 9, 0 },
 { "PLNTRM1A", BOX, "CUTSCENE_JB_s_HOUSE", 0, 0 },
 { "PLNTRM1B", HIDE, "gunk", 131, 148 },
-{ "DRMTWR", NOT_HERE, "Level_Trigger01", 0, 0 },
-{ "DRMTWR", NOT_HERE, "Level_Trigger02", 0, 0 },
-{ "DRMTWR", NOT_HERE, "Level_Trigger03", 0, 0 },
 { "DRMTWR", BOX, "Level_Trigger01", 0, 0 },     // on top of the tower
 { "DRMTWR", WAIT, "the fall begins, with a flight of the camera", 400, 0 },
 { "DRMTWR", EVENT, "crystals broken", 0xA0070, 0 },

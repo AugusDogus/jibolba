@@ -163,6 +163,9 @@ void CEventDispatcher__SendTo(CEventDispatcher* self, int id, void* data, CActor
         CEventDispatcher__Send(self, id, data, sender, 0);
         return;
     }
+#if __GNUC__ >= 3
+    if (Heap__IsFreed(receiver)) return;        // a script sent it to an actor that is gone, as the one of DRMTWR can do before the second fight
+#endif
     if (IsType(receiver, kClass_Simple)) {
         EventHandler& handler = *(CSimple*)receiver;
         CEventDispatcher__Send(self, id, data, sender, &handler);
