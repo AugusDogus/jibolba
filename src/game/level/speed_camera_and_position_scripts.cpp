@@ -111,6 +111,9 @@ void SwingingBlock__RammedActor(ts_Actor* ts, int thread) {
     }
     CAvatar* avatar = (CAvatar*)actor;
     CAvatar__JumpToWithHeight(avatar, goal, 3.0f);
+#if __GNUC__ >= 3
+    if (avatar->mode != AVATAR_MODE_ROAM) return;       // the console takes any mode for the roam mode, and finds no sheep in the others
+#endif
     if (AvatarModeRoam__GetStateId((AvatarModeRoam*)avatar->modes[avatar->mode]) != AVATAR_ROAM_SHEEP) return;
     if (!avatar->held) return;
     angles = Angles(self);

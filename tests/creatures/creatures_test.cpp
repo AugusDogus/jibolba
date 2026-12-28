@@ -1,5 +1,5 @@
 // The enemies and devices on ways that a level does not reach by itself: records of saved games, the list of drivers that a script gives to the
-// catapults, and plants that leave in another order than they came.
+// catapults, plants that leave in another order than they came, and a swinging block that hits the avatar in each of its modes.
 //   creatures_test IMAGE [LEVEL...]        exit code 0: all is good
 #include "game/functions.h"
 #include "game/actor_mgr.h"
@@ -212,6 +212,26 @@ template <class F> bool Supports(F run)
     Check(!mover->support, "a mover forgets what it stood on when that is deleted", mover->ts->Name());
     return true;
 }
+
+// The avatar loses the sheep that it holds only while it walks with it. The block's script asks for that in every mode.
+void SwingingBlock(CActor* block, CAvatar* avatar, CMover* sheep)
+{
+    ts_Actor* ts = block->ts;
+    AvatarModeRoam* roam = (AvatarModeRoam*)(AvatarMode*)avatar->modes[AVATAR_MODE_ROAM];
+    avatar->held = sheep;
+    for (int mode = 0; mode < (int)(sizeof(avatar->modes) / sizeof(avatar->modes[0])); mode++) {
+        for (int sheepState = 0; sheepState < 2; sheepState++) {
+            if (!avatar->modes[mode]) continue;
+            avatar->mode = mode;
+            roam->state = sheepState ? (AvatarRoamState*)&roam->sheep : &roam->standard;
+            sheep->vel.Set(0.0f, 0.0f, 0.0f);
+            for (int i = 0; i < 3; i++) ts_PushFloat(ts, TS_THREAD_AI, 1.0f);
+            ts_PushInt(ts, TS_THREAD_AI, (int)(ScriptBits)(CActor*)avatar);
+            SwingingBlock__RammedActor(ts, TS_THREAD_AI);
+            Check((sheep->vel.y != 0.0f) == (mode == AVATAR_MODE_ROAM && sheepState), "a swinging block and a sheep that is held", ("mode " + std::to_string(mode)).c_str());
+        }
+    }
+}
 }
 
 int main(int argc, char** argv)
@@ -249,6 +269,13 @@ int main(int argc, char** argv)
         if (IsType(a, kClass_Enemy) || IsType(a, kClass_Plant)) CActor__MarkForDeath(a, 0.0f);
     run(30);
     if (Supports(run)) seen["movers on another"]++;
+    CActor* block = 0;
+    CMover* sheep = 0;
+    for (CActor* a : Actors()) {
+        if (IsType(a, kClass_Simple) && a->ts->threads[TS_THREAD_AI] && ((CSimple*)a)->actorType == ACTOR_SWINGING_BLOCK) block = a;
+        if (IsType(a, kClass_Mover) && ((CSimple*)a)->actorType == ACTOR_SHEEP) sheep = (CMover*)a;
+    }
+    if (block && sheep) { seen["swinging blocks"]++; SwingingBlock(block, world->players[0], sheep); }
     int left = 0;
     for (CActor* a : Actors()) if (IsType(a, kClass_Plant)) left++;
     Check(left == 0 && !gPlantParams, "all plants are gone with their settings", "world");
