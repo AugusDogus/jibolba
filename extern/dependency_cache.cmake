@@ -76,11 +76,32 @@ function(jibolba_dependency name url hash out)
   file(REMOVE_RECURSE "${new}")
 endfunction()
 
+# Aurora downloads these without a checksum. These are the sums of the archives with which the port was tested.
+set(JIBOLBA_SUMS
+  https://github.com/libsdl-org/SDL/archive/refs/tags/release-3.4.20.tar.gz 5cb56d4223a41283f3c2baf6f1263fba171692409ae405a50417a7c8e7e28deb
+  https://github.com/abseil/abseil-cpp/archive/refs/tags/20240722.0.tar.gz f50e5ac311a81382da7fa75b97310e4b9006474f9560ac46f54a9967f07d4ae3
+  https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz 42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
+  https://github.com/encounter/dawn/releases/download/v20260807.225922/dawn-linux-x86_64.tar.gz 2a4523426ab9b3a8970b4e151c3b005304ad37c2c01bcff80c78fffe486fc768
+  https://github.com/encounter/dawn/releases/download/v20260807.225922/dawn-linux-aarch64.tar.gz 581794bf00ae8dcd437ca092df126b1663617b546899cb4945ca7efdbf7a6e1e
+  https://github.com/encounter/dawn/releases/download/v20260807.225922/dawn-darwin-arm64.tar.gz c36e2ef9c7b9d395462973dbb62076c246b9e550ec7bcfc224171e8d42b02b83
+  https://github.com/encounter/dawn/releases/download/v20260807.225922/dawn-darwin-x86_64.tar.gz 50372516823ae5d701249bd0c21f0b1a0f18c1d568b21c068fdc202deea00dc4)
+
 # Every FetchContent_MakeAvailable with an address comes through here first. It then finds its sources in the folder above and downloads nothing.
 macro(jibolba_provide method name)
   cmake_parse_arguments(JIBOLBA_FETCH "DOWNLOAD_NO_EXTRACT;EXCLUDE_FROM_ALL;SYSTEM;OVERRIDE_FIND_PACKAGE" "URL;URL_HASH;SOURCE_SUBDIR;DOWNLOAD_EXTRACT_TIMESTAMP;SOURCE_DIR;BINARY_DIR" "PATCH_COMMAND" ${ARGN})
   string(TOUPPER "${name}" JIBOLBA_FETCH_NAME)
   if(JIBOLBA_FETCH_URL AND NOT DEFINED FETCHCONTENT_SOURCE_DIR_${JIBOLBA_FETCH_NAME})
+    if(NOT JIBOLBA_FETCH_URL_HASH)
+      list(FIND JIBOLBA_SUMS "${JIBOLBA_FETCH_URL}" JIBOLBA_FETCH_SUM)
+      if(JIBOLBA_FETCH_SUM EQUAL -1 AND NOT AURORA_DIR)
+        message(FATAL_ERROR "${name} has no checksum, so nobody can say whether ${JIBOLBA_FETCH_URL} is the right archive. Nothing was downloaded. "
+          "Add the address and its SHA-256 to JIBOLBA_SUMS in extern/dependency_cache.cmake.")
+      elseif(NOT JIBOLBA_FETCH_SUM EQUAL -1)
+        math(EXPR JIBOLBA_FETCH_SUM "${JIBOLBA_FETCH_SUM} + 1")
+        list(GET JIBOLBA_SUMS ${JIBOLBA_FETCH_SUM} JIBOLBA_FETCH_SUM)
+        set(JIBOLBA_FETCH_URL_HASH SHA256=${JIBOLBA_FETCH_SUM})
+      endif()
+    endif()
     string(REPLACE ";COMMAND;" ";&&;" JIBOLBA_FETCH_PATCH_COMMAND "${JIBOLBA_FETCH_PATCH_COMMAND}")
     if(JIBOLBA_FETCH_PATCH_COMMAND MATCHES "&&" AND NOT CMAKE_HOST_WIN32)
       string(REPLACE ";" " " JIBOLBA_FETCH_PATCH_COMMAND "${JIBOLBA_FETCH_PATCH_COMMAND}")
