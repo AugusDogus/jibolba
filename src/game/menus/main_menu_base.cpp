@@ -141,8 +141,9 @@ static MainMenuItem* FindPointedAt(MainMenuBase* menu) {
         if (item->place.props.treeColor.a < kSeen || item->glow.props.treeColor.a < kSeen) continue;
         F32 x, y;
         const auto& empty = gGame->menuScreen == kScreenMain && i < 6 ? kEmpty[i] : kNothing;
-        if (MenuPointer__Find(&item->icon, &x, &y) && x >= empty.left && x < item->icon.GetWidth() - empty.right && y >= empty.top && y < item->icon.GetHeight() - empty.bottom)
-            return item;
+        if (!MenuPointer__Find(&item->icon, &x, &y) || x < empty.left || y < empty.top || y >= item->icon.GetHeight() - empty.bottom) continue;
+        // a line goes on to the right edge of the picture, however wide that is
+        if (gGame->menuScreen != kScreenMain || x < item->icon.GetWidth() - empty.right) return item;
     }
     return 0;
 }

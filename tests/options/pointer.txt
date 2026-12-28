@@ -66,6 +66,17 @@ wait 60
 point Credits
 selected Credits
 shot extras
+shape 1.7778
+wait 20
+point 700 257           # the bar of a line goes on to the edge of a wide picture
+selected Other_Cutscenes
+point 700 373
+selected Credits
+shot extras_wide
+point 780 257           # beside that one
+selected Credits
+shape 1.3333
+wait 20
 click 320 440           # "Select" is no entry
 wait 60
 selected Credits
