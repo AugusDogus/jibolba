@@ -34,8 +34,8 @@ export -f play
         [ -f "$way" ] || continue
         d=$(dirname "$way"); name=$(basename "$d"); card=$OUT/$name.raw; rm -f "$card"      # as tests/routes/check.sh started them
         [ "$name" != load ] || cp "$d/../save/card.raw" "$card"
-        level=; [ ! -f "$R/tests/routes/levels/$name.txt" ] || level="--level $name"
-        echo "way_$name $way $(tail -1 "$d/state.tsv" | cut -f1) --movies decoded --card $card $level"
+        level=; [ ! -f "$R/tests/routes/levels/$name.txt" ] || level=" --level $name"
+        echo "way_$name $way $(tail -1 "$d/state.tsv" | cut -f1) --movies decoded --card $card$level"
     done
 } | xargs -P "${JOBS:-6}" -L1 bash -c 'play "$@"' _ || echo "pipelines.sh: some runs failed; what they drew until then counts"
 if [ $seed = 2 ]; then python3 "$R/extern/pipelines.py" collect "$OUT"/runs/*/cache; else python3 "$R/extern/pipelines.py" missing "$OUT"/runs/*/cache; fi

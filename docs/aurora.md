@@ -24,7 +24,7 @@ All but the first two depend on names or texts inside Aurora. When a new version
 
 A pipeline is a program for the graphics card, made from the settings with which something is drawn. Compiling one takes 10 to 100 ms, and the picture waits for it. Aurora keeps the settings of all that a computer has ever needed and compiles them when the program starts, on a thread of its own. So only the first start stopped, at 50 to 80 places in the menus and the first level.
 
-Aurora also takes such settings from a file beside the program, `initial_pipeline_cache.db`, and needs no change for that. The build makes it from `extern/pipelines.txt`: the 305 pipelines of the menus, the movies, all 44 levels, wide pictures and the pictures in between, in the order in which a new player needs them. It is the same file for every system and every graphics card, because it says what is to be compiled and has nothing that was compiled. The packages for players take it along.
+Aurora also takes such settings from a file beside the program, `initial_pipeline_cache.db`, and needs no change for that. The build makes it from `extern/pipelines.txt`: the 327 pipelines of the menus, the movies, all 44 levels, the ways of the story, wide pictures and the pictures in between, in the order in which a new player needs them. It is the same file for every system and every graphics card, because it says what is to be compiled and has nothing that was compiled. The packages for players take it along.
 
 Measured with all caches empty, that of the graphics driver too, by a program that writes down each time the game waited for a pipeline. The computer was busy: about 100 programs wanted its 32 threads.
 
@@ -37,9 +37,9 @@ Measured with all caches empty, that of the graphics driver too, by a program th
 The player's program itself on the way of the second line, two starts each, at a load of 20 to 75: the longest time between two pictures was 1.6 and 2.8 s without the list, 0.17 and 0.19 s with it.
 
 - The last line is the limit of this way: Aurora has one thread for compiling, and the list is of use only if something comes before the level. What the game needs at once goes to the front of the queue.
-- With four samples for each pixel Aurora compiles each pipeline twice, also for pictures with one sample: 610 in all, 20 to 24 s of one processor core at that load, beside the game and once for a computer.
-- A pipeline that is not in the list costs one short stop, once. The list was made with two kinds of input; a third in all levels needed one that it did not have.
-- `extern/pipelines.sh` plays everything and makes the list anew. That is needed when Aurora changes the settings of its pipelines (the build stops and says so), and worth it when the game draws something in a new way; `extern/pipelines.sh --missing` tells.
+- With four samples for each pixel Aurora compiles each pipeline twice, also for pictures with one sample: more than 600 in all, 20 to 24 s of one processor core at that load, beside the game and once for a computer.
+- A pipeline that is not in the list costs one short stop, once. Input by chance does not find them all: the 305 that two kinds of it had needed in the levels lacked 22 of those on the ways of `tools/check routes`, 14 of them in the story. So these ways are played for the list, too.
+- `extern/pipelines.sh` plays everything and makes the list anew. That is needed when Aurora changes the settings of its pipelines (the build stops and says so), and worth it when the game draws something in a new way; `extern/pipelines.sh --missing` tells, and `extern/pipelines.py add` puts what is missing at the end.
 - The Look (below) has seven pipelines of its own, which cannot be in the list. The drawing thread makes them before the first picture (`gx_look::Start`): 0.14 s of a processor at the first start, less than 0.02 s later. They must not wait for the first scene. The sound broke off there at every start, because Aurora clears its cache folder of all that was not used by the time its list is compiled.
 
 ## The Look
