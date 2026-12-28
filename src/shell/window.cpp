@@ -187,10 +187,10 @@ bool Open(const gx_main::Settings& settings)
         screen::BeforePicture();
     });
     SDL_AddEventWatch(Watch, nullptr);
-    // While the mouse turns the view the pointer belongs to the game. Where there is nothing to point at it is out of sight, in a menu it is always seen, and
+    // In play the pointer belongs to the game. Where there is nothing to point at it is out of sight, in a menu it is always seen, and
     // elsewhere for two seconds after its last move.
     (void)aurora::input::register_layer({ .label = "the game", .onEvent = [](const aurora::input::InputEvent&, void*) { return aurora::input::EventResult::Pass; },
-        .pointerMode = [](void*) { return input::CatchesPointer() ? aurora::input::PointerMode::Relative : input::HidesPointer() ? aurora::input::PointerMode::Hidden
+        .pointerMode = [](void*) { return input::HoldsPointer() ? aurora::input::PointerMode::Relative : input::HidesPointer() ? aurora::input::PointerMode::Hidden
             : input::ShowsPointer() ? aurora::input::PointerMode::Visible : aurora::input::PointerMode::AutoHide; } });
     return true;
 }

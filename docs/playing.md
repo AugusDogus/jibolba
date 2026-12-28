@@ -64,7 +64,7 @@ All but the arrows, `Escape`, `F9`, `F11` and what the menus use can be changed 
 
 In a menu a bar can be pulled, a click at one of two values or at an arrow takes that one, and a click at the name goes on to the next value. The entry that is lit is the one that a click takes. After keys or a controller have moved the light, a click without a move of the mouse only lights what the pointer is at. In the Dinky Temple a figure is chosen by a click at it. Your character comes to the front then, and a click at him there goes on; the arrows at the sides go through the characters and the games. On a page that only has something to read there is no pointer, and any click goes on.
 
-The pointer belongs to the game while you play by keyboard and mouse. It is free in the menus, after you have switched to another window until the next key or click, and as soon as somebody plays with a controller. Move the mouse, however slowly, and you play with it again; a table that shakes is not enough. On some computers the trackpad rests while keys are held: that is a setting of the system, and `I` `J` `K` `L` still work.
+The pointer belongs to the game while you play, also with a controller. It is free in the menus, and after you have switched to another window until you play on. After a controller, move the mouse, however slowly, and you play with it again, wherever the pointer was; a table that shakes is not enough. With *Mouse Speed* off the pointer is free beside a controller. On some computers the trackpad rests while keys are held: that is a setting of the system, and `I` `J` `K` `L` still work.
 
 The voices in the game still speak of the buttons of a GameCube controller. What you have to press stands at the foot of the screen.
 

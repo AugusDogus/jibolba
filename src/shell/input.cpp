@@ -189,7 +189,7 @@ float sMouseSpeed = 0.5f;
 bool sInverted;
 float sWayX, sWayY;                         // units of Port::lookX that no reading has had
 bool sWantsPointer;                         // somebody has played, with whatever, since the window got the focus
-bool sCaught;                               // at the last reading
+bool sHeldFast, sCaught;                    // HoldsPointer and CatchesPointer at the last reading
 // After a controller the mouse takes over when it has gone this far, in counts. A table that shakes moves it to and fro, which adds up to nothing. In play the way fades, half
 // of it in a second, so that a push now and then does not add up either, but a slow hand does. In a menu one sees the pointer go, and nothing fades.
 const float kTakesOver = 50, kTakesOverInMenu = 20;
@@ -573,6 +573,7 @@ void ReadMouse(Port* port)
     const bool catches = CatchesPointer();
     if (!catches || !sCaught) sWayX = sWayY = 0;            // what moved the free pointer does not turn the view
     sCaught = catches;
+    sHeldFast = HoldsPointer();
     if (sWheelWait) sWheelWait--;
     const Place place = PlaceNow();
     if (place.now != kMenu) sNotches = 0;
@@ -767,19 +768,22 @@ void SetMouse(float speed, bool inverted)
     sInverted = inverted;
 }
 
-bool CatchesPointer()
+bool HoldsPointer()
 {
     const int port = KeyboardPort();
-    if (!sStarted || sRests || !sWantsPointer || port == kNoPort || sLast[port] != kKeyboard) return false;
+    if (!sStarted || sRests || !sWantsPointer || port == kNoPort) return false;
+    // After a controller too: a free pointer that nobody sees would leave the window, or come to its edge, behind which its motion no longer arrives here.
+    if (sLast[port] != kKeyboard && !(sLast[port] == kController && sMouseSpeed > 0)) return false;
     const Where where = PlaceNow().now;
-    return where == kElsewhere ? sCaught : IsPlay(where);       // between two levels it stays as it is, so that the pointer does not flicker
+    return where == kElsewhere ? sHeldFast : IsPlay(where);     // between two levels it stays as it is, so that the pointer does not flicker
 }
+
+bool CatchesPointer() { return HoldsPointer() && sLast[KeyboardPort()] == kKeyboard; }
 
 bool HidesPointer()
 {
-    if (!sStarted || sRests || !sWantsPointer || CatchesPointer()) return false;
+    if (!sStarted || sRests || !sWantsPointer || HoldsPointer()) return false;
     const Place place = PlaceNow();
-    if (IsPlay(place.now)) return IsAfterController() && sMouseSpeed > 0;       // until the mouse has gone far enough to turn the view
     return place.now == kElsewhere || (place.now == kMenu && place.goesOn);
 }
 

@@ -75,10 +75,11 @@ void CatchKey(void (*function)(const char* key));   // the next key goes there b
 void OnPlace(Place (*place)());             // asked for each press, which stays what it was until the key goes up. Without a function the player is on foot
 Where PlaceToPlay();                        // Place::play of now
 void SetMouse(float speed, bool inverted);  // 0 to 1, at first 0.5: 0.07 degrees for each count of the mouse. inverted: away from the player looks down
-// Whether the pointer belongs to the game now (window.cpp): while somebody plays by keyboard and mouse. It is free in menus, without the focus until the next key or
-// click, and as soon as somebody plays by controller, until he moves the mouse or clicks.
-bool CatchesPointer();
-bool HidesPointer();                        // it is free, but there is nothing to point at, or somebody plays by controller
+// Whether the window keeps the pointer now, out of sight (window.cpp): while somebody plays, by keyboard and mouse or by controller. It is free in menus, without the focus
+// until somebody plays on, and beside a controller if the mouse does not turn the view (SetMouse).
+bool HoldsPointer();
+bool CatchesPointer();                      // it does, and the mouse turns the view: not after a controller until the mouse has moved far enough, or clicks
+bool HidesPointer();                        // it is free, but there is nothing to point at
 bool ShowsPointer();                        // it can point at something, and nobody plays by controller: it stays in sight also while it rests, because a click counts where it is
 
 // The ports whose controller was pulled out while somebody played with it, as bits, until one takes its place or he plays on by keyboard or touch. The game itself does

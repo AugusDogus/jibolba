@@ -438,11 +438,14 @@ static void TestMouse()
     Click(SDL_BUTTON_LEFT, false); Key(SDL_SCANCODE_W, true); Next(); EXPECT(p[0].stickY == 100 && CatchesPointer()); Key(SDL_SCANCODE_W, false); Wait();
     Rest(true); EXPECT(!CatchesPointer()); Move(100, 0); Next(); Rest(false); Next(); EXPECT(p[0].lookX == 0 && CatchesPointer());
 
-    // who plays by controller has the pointer free until he moves the mouse, on a table that does not only shake
+    // who plays by controller has the view for himself until he moves the mouse, on a table that does not only shake
     Virtual v;
     const auto press = [&v] { v.Button(SDL_GAMEPAD_BUTTON_SOUTH, true); Next(); v.Button(SDL_GAMEPAD_BUTTON_SOUTH, false); Wait(); };
     v.Plug(0x045e, 0x02ea, "Xbox One Controller"); Next(); v.Button(SDL_GAMEPAD_BUTTON_SOUTH, true); Next(); EXPECT(!CatchesPointer());
     v.Button(SDL_GAMEPAD_BUTTON_SOUTH, false); Wait();
+    // The window keeps the pointer all the while: a free one comes to the edge of the screen, or leaves the window unseen, and what pushes it on never gets here.
+    EXPECT(HoldsPointer() && !HidesPointer() && !ShowsPointer());
+    Go(kElsewhere); Next(); EXPECT(HoldsPointer()); Go(kMenu); Next(); EXPECT(!HoldsPointer()); Go(kElsewhere); Next(); EXPECT(!HoldsPointer() && HidesPointer()); Go(kFoot); Next(); EXPECT(HoldsPointer());
     for (int i = 0; i < 200; i++) { Move(i % 2 ? 30 : -30, i % 3 ? 5 : -10, 1, 8); Next(); }
     EXPECT(p[0].lookX == 0 && !CatchesPointer() && LastDevice(0) == kController);
     for (int i = 0; i < 20; i++) Move(20, 0);       // now and then a push
@@ -454,13 +457,13 @@ static void TestMouse()
     Move(100, 0, 1, 8); Next(); EXPECT(p[0].lookX == 1274);
     // a slow hand does it as well; until then there is no pointer over the level
     press(); for (int i = 0; i < 10; i++) Move(4, 0, 1, 50);
-    Next(); EXPECT(LastDevice(0) == kController && HidesPointer()); for (int i = 0; i < 10; i++) Move(4, 0, 1, 50); Next(); EXPECT(LastDevice(0) == kKeyboard && CatchesPointer());
+    Next(); EXPECT(LastDevice(0) == kController && HoldsPointer()); for (int i = 0; i < 10; i++) Move(4, 0, 1, 50); Next(); EXPECT(LastDevice(0) == kKeyboard && CatchesPointer());
     // in a menu too, sooner and however slowly, but not on a table that shakes
-    Go(kMenu); press(); for (int i = 0; i < 200; i++) { Move(i % 2 ? 9 : -9, i % 3 ? 2 : -4, 1, 8); Next(); } EXPECT(LastDevice(0) == kController && !HidesPointer() && !ShowsPointer());
+    Go(kMenu); press(); for (int i = 0; i < 200; i++) { Move(i % 2 ? 9 : -9, i % 3 ? 2 : -4, 1, 8); Next(); } EXPECT(LastDevice(0) == kController && !HoldsPointer() && !HidesPointer() && !ShowsPointer());
     press(); for (int i = 0; i < 18; i++) Move(1, 0); Next(); EXPECT(LastDevice(0) == kController); Move(3, 0); Next(); EXPECT(LastDevice(0) == kKeyboard && ShowsPointer()); Go(kFoot);
     // not while the mouse turns nothing, nor in a window that has just come back
-    press(); SetMouse(0, false); Move(60, 0); Next(); EXPECT(LastDevice(0) == kController); SetMouse(0.5f, false);
-    Tell(SDL_EVENT_WINDOW_FOCUS_LOST); Tell(SDL_EVENT_WINDOW_FOCUS_GAINED); Move(60, 0); Next(); EXPECT(LastDevice(0) == kController && !CatchesPointer());
+    press(); SetMouse(0, false); Move(60, 0); Next(); EXPECT(LastDevice(0) == kController && !HoldsPointer()); SetMouse(0.5f, false);
+    Tell(SDL_EVENT_WINDOW_FOCUS_LOST); Tell(SDL_EVENT_WINDOW_FOCUS_GAINED); Move(60, 0); Next(); EXPECT(LastDevice(0) == kController && !HoldsPointer());
     // a click is a blow at once
     press(); Click(SDL_BUTTON_LEFT, true); Next(); EXPECT(p[0].buttons == 1u << kB && CatchesPointer()); Click(SDL_BUTTON_LEFT, false); Wait();
     v.Unplug(); Next();
