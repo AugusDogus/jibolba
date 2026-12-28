@@ -27,25 +27,54 @@ That is needed once for each version. A disc image that lies beside the app is f
 
 ## Controls
 
-Every controller that SDL knows works, also several at once. A button on it, pressed for the first time, makes it the next player's. The buttons go by their place: A is the lower one, B the left, X the right, Y the upper one, Z the right bumper, L and R the triggers. The game's own hints show the keys, or the buttons of an Xbox, PlayStation or Nintendo controller, whichever you used last.
+The game's own hints show the keys, the mouse buttons, or the buttons of an Xbox, PlayStation or Nintendo controller, whichever you used last. *Control Information* in the pause menu lists those of the level you are in.
 
-If a controller is pulled out in a level, the game pauses and says so. Connect it again, press a button on another one, or go on with the keyboard.
+### Keyboard and mouse
 
-| | Key |
+| | |
 |---|---|
-| Stick, C stick, D-pad | `W` `A` `S` `D`, `I` `J` `K` `L`, arrows |
-| A: jump, choose | `Return` |
-| B: use the weapon, back | `Backspace` |
-| X: use | `X` |
-| Y: throw | `C` |
-| Z: ready Jibolba | `V` |
-| L: juju, R: select a weapon | `Q`, `E` |
-| Start: pause | `Space`, on the title screen also `Return` |
-| Pause, or back in a menu | `Escape` |
+| Walk | `W` `A` `S` `D`; slowly with `Ctrl` |
+| Look around | Move the mouse, or `I` `J` `K` `L` |
+| Jump | `Space`; twice for a double jump, and hold it to glide |
+| Attack | Left click; hold it for a stronger blow |
+| Throw, special attacks | Right click; hold it to throw further |
+| Use, lift, ride | `E` |
+| Juju power: run faster, jump higher, hit harder | Hold `Shift` |
+| Change the weapon | `Q` or the wheel |
+| Ready Jibolba | `F` |
+| Pause | `Escape` or `P` |
+
+`Shift` does nothing until Tak has learned his first juju power, in the second level, and it uses up mana.
+
+| In other places | |
+|---|---|
+| Menus | Arrows, `W` `A` `S` `D` or the wheel move, `Enter` or left click chooses, `Escape` or right click goes back, `Delete` deletes a saved game |
+| River | `Ctrl` ducks, `Shift` hovers |
+| Catapult | `W` and `S` drive, left click fires, `Shift` is the boost |
+| Snowboard | Left click grabs, right click grinds, `Shift` is the turbo, `Q` and `E` drift in the air |
+| Jibolba | The mouse steers, left click throws him and lets him bite, right click puts him away, `E` puts an enemy to sleep |
+| Telescope | The wheel zooms, any click leaves |
+
+| Always | |
+|---|---|
 | The original look and yours | `F9` |
 | Full screen | `F11`, or `Alt` and `Enter` |
 
-All but the arrows, `Escape`, `F9` and `F11` can be changed under *Options*, *Controls*. The keyboard plays for player 1 unless you give it to another player there, and even then until somebody plays with a controller. X, B and Start held together start the game anew, as on the console: what you have not saved is lost.
+All but the arrows, `Escape`, `F9`, `F11` and what the menus use can be changed under *Options*, *Controls*: select an action, then press a key, a mouse button or the wheel. *Mouse Speed* and *Invert Mouse* are there too, and *Default* brings the standard of a page back.
+
+The pointer belongs to the game while you play by keyboard and mouse. It is free in the menus, after you have switched to another window until the next key or click, and as soon as somebody plays with a controller. On some computers the trackpad rests while keys are held: that is a setting of the system, and `I` `J` `K` `L` still work.
+
+The voices in the game still speak of the buttons of a GameCube controller. What you have to press stands at the foot of the screen.
+
+The keyboard plays for player 1 unless you give it to another player under *Controls*, and even then until somebody plays with a controller.
+
+### Controllers
+
+Every controller that SDL knows works, also several at once. A button on it, pressed for the first time, makes it the next player's. The buttons go by their place: A is the lower one, B the left, X the right, Y the upper one, Z the right bumper, L and R the triggers.
+
+If a controller is pulled out in a level, the game pauses and says so. Connect it again, press a button on another one, or go on with the keyboard.
+
+X, B and Start held together start the game anew, as on the console (`E`, left click and `P` on the keyboard): what you have not saved is lost.
 
 ## Options
 
@@ -53,12 +82,12 @@ The game's *Options* menu, in the main menu and in the pause menu, has pages of 
 
 - **Picture**: full screen, shape (4:3 to 21:9), resolution, 30 or 60 pictures a second, smooth edges
 - **Look**: light, shadows, glow, colours, sharpness. *Original* looks like the console, *Enhanced* is the default
-- **Controls**: rumble, keys, whose the keyboard is
+- **Controls**: rumble, whose the keyboard is, speed and direction of the mouse, keys and mouse buttons
 - **Game**: movies on or off, import a saved game, show where your saved games are
 
 They change only what you see and hear. The game takes the same course with every setting.
 
-The same settings and a few more, such as the graphics interface (`graphics`), are in the text file `settings.conf`, where each has a comment. `jibolba --help` lists the options of the command line.
+The same settings and a few more, such as the graphics interface (`graphics`), are in the text file `settings.conf`, where each has a comment. The first start of this version takes the keys of 0.1 out of it, because they meant the buttons of a controller, and writes the new ones into it. `jibolba --help` lists the options of the command line.
 
 ## Your files
 

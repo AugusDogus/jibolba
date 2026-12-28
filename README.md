@@ -13,7 +13,7 @@
 
 A native port of *Tak 2: The Staff of Dreams* (GameCube, 2004), compiled from the game's own source code. No emulator: the C++ that the decompilation [tak2](https://github.com/AugusDogus/tak2) has reconstructed becomes a program of your system, and [Aurora](https://github.com/encounter/aurora) draws in place of the console's graphics chip. Jibolba is a fork of tak2, and every system is a goal.
 
-It has 60 pictures a second, wide screen, high resolutions, better light, and controllers and keyboard, all of it in the game's own Options menu, or the look of 2004 at the press of a key.
+It has 60 pictures a second, wide screen, high resolutions, better light, keyboard and mouse or controllers, all of it in the game's own Options menu, or the look of 2004 at the press of a key.
 
 > [!IMPORTANT]
 > The game itself is not included, and none of its models, textures, sounds or movies. You need your own disc image of the USA version (`G2FE78`), as an `.iso` or `.rvz`.
@@ -59,7 +59,7 @@ The first time takes a few minutes. [Building](docs/building.md) has macOS, Wind
 build/native/opt/jibolba /path/to/Tak2.iso
 ```
 
-The game remembers the image. Plug in a controller, or use the keyboard: `W` `A` `S` `D` to walk, `Return` to jump, `Backspace` to fight, `Space` for the pause menu. `F9` shows the original look, `F11` fills the screen. [Playing](docs/playing.md) has all keys, the options and where your saved games are.
+The game remembers the image. Walk with `W` `A` `S` `D`, look around with the mouse, jump with `Space`, attack with the left mouse button, throw with the right one, and use things with `E`, or plug in a controller. `Escape` pauses. `F9` shows the original look, `F11` fills the screen. [Playing](docs/playing.md) has all controls, the options and where your saved games are.
 
 ## Finding your way
 

@@ -10,9 +10,22 @@
 
 ## First steps
 
-Put the disc image beside the program, or pick it in the window that opens. Plug in a controller, or use the keyboard: `W` `A` `S` `D` to walk, `Return` to jump and choose, `Backspace` to fight and go back, `Space` for the pause menu. Picture, look and keys are in the game's own *Options* menu. `F9` shows the original look, `F11` fills the screen.
+Put the disc image beside the program, or pick it in the window that opens. Then play with keyboard and mouse, or plug in a controller:
 
-*Options*, *Game*, *Show Saved Games* opens the folder with your memory card. [Playing](@SOURCE@/docs/playing.md) has all keys and folders.
+| | |
+|---|---|
+| Walk, look around | `W` `A` `S` `D`, mouse |
+| Jump | `Space` |
+| Attack, throw | Left click, right click |
+| Use | `E` |
+| Run faster, once Tak has learned it | `Shift` |
+| Pause | `Escape` |
+
+The game's hints show your own keys and buttons. Picture, look, keys and the speed of the mouse are in the game's own *Options* menu. `F9` shows the original look, `F11` fills the screen.
+
+*Options*, *Game*, *Show Saved Games* opens the folder with your memory card. [Playing](@SOURCE@/docs/playing.md) has all controls and folders.
+
+**If you have played version 0.1**: the controls are new, and keys that you had changed yourself are back at the standard. Change them again under *Options*, *Controls*. Everything else, and your saved games, stay as they are.
 
 ## Less tested
 
