@@ -44,6 +44,7 @@ struct Port {
     // The pointer in a menu, since the last reading; where it is, or was at the click, in sixteenths of 1/480 of the height of the picture, from the upper left corner of
     // the 4:3 screen that is the middle of the picture
     bool moved, clicked, held;
+    bool beside;                // that place is not in the picture, but in a black bar of the window
     int pointX, pointY;
 };
 

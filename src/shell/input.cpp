@@ -246,14 +246,16 @@ void ReadPointer(Port* port)
     const bool does = sPointer.moved || sPointer.clicked || sPointer.held;
     if (port && does && sScreen.width > 0 && sScreen.height > 0) {
         // The picture is as large as the window lets it be, in its middle.
-        const float units = 480 / std::min(sScreen.height, sScreen.width / PlaceNow().shape);
+        const float shape = PlaceNow().shape, height = std::min(sScreen.height, sScreen.width / shape), units = 480 / height;
         const Spot at = sPointer.clicked ? sPointer.clickedAt : sPointer.at;
         const auto sixteenths = [](float v) { return (int)std::lround(std::clamp(v * 16, -32767.0f, 32767.0f)); };
         port->moved = sPointer.moved;
         port->clicked = sPointer.clicked;
         port->held = sPointer.held;
-        port->pointX = sixteenths((at.x - sScreen.width / 2) * units + 320);
-        port->pointY = sixteenths((at.y - sScreen.height / 2) * units + 240);
+        const float right = at.x - sScreen.width / 2, down = at.y - sScreen.height / 2, kRounding = 0.5f;
+        port->beside = std::abs(right) > height * shape / 2 + kRounding || std::abs(down) > height / 2 + kRounding;
+        port->pointX = sixteenths(right * units + 320);
+        port->pointY = sixteenths(down * units + 240);
     }
     sPointer.moved = sPointer.clicked = false;
 }

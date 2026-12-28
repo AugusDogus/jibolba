@@ -506,18 +506,19 @@ static void TestPointer()
     });
     Go(kMenu); Next(); EXPECT(!p[0].moved && !p[0].clicked && !p[0].held && ShowsPointer() && !HidesPointer());
     // where it is on the 4:3 screen, in windows of every shape and size, with bars at the sides or above and below, and in wide pictures
-    const struct { float width, height, shape, x, y, atX, atY; } kPlaces[] = {
+    const struct { float width, height, shape, x, y, atX, atY; bool beside; } kPlaces[] = {
         { 640, 480, 4 / 3.0f, 100, 50, 100, 50 }, { 1280, 960, 4 / 3.0f, 100, 50, 50, 25 }, { 320, 240, 4 / 3.0f, 100, 50, 200, 100 },
-        { 1920, 1080, 4 / 3.0f, 240, 0, 0, 0 }, { 1920, 1080, 4 / 3.0f, 1680, 1080, 640, 480 }, { 1920, 1080, 4 / 3.0f, 0, 540, -106.67f, 240 },
+        { 1920, 1080, 4 / 3.0f, 240, 0, 0, 0 }, { 1920, 1080, 4 / 3.0f, 1680, 1080, 640, 480 }, { 1920, 1080, 4 / 3.0f, 0, 540, -106.67f, 240, true }, { 1920, 1080, 4 / 3.0f, 1700, 540, 648.89f, 240, true },
         { 1920, 1080, 16 / 9.0f, 960, 540, 320, 240 }, { 1920, 1080, 16 / 9.0f, 240, 270, 0, 120 }, { 1920, 1080, 16 / 9.0f, 0, 0, -106.67f, 0 },
-        { 1000, 1000, 4 / 3.0f, 500, 125, 320, 0 }, { 1000, 1000, 4 / 3.0f, 1000, 875, 640, 480 }, { 2100, 1200, 21 / 9.0f, 1050, 150, 320, 0 }, { 2100, 1200, 21 / 9.0f, 2100, 1050, 880, 480 },
+        { 1000, 1000, 4 / 3.0f, 500, 125, 320, 0 }, { 1000, 1000, 4 / 3.0f, 1000, 875, 640, 480 }, { 1000, 1000, 4 / 3.0f, 500, 100, 320, -16, true }, { 1000, 1000, 4 / 3.0f, 500, 900, 320, 496, true },
+        { 2100, 900, 16 / 9.0f, 260, 450, -101.33f, 240 }, { 2100, 900, 16 / 9.0f, 240, 450, -112, 240, true }, { 2100, 1200, 21 / 9.0f, 1050, 150, 320, 0 }, { 2100, 1200, 21 / 9.0f, 2100, 1050, 880, 480 },
     };
     for (const auto& place : kPlaces) {
         SetTouchScreen({ place.width, place.height });
         sShape = place.shape;
-        MoveTo(place.x, place.y); Next(); EXPECT(p[0].moved && !p[0].clicked && p[0].buttons == 0 && IsAt(place.atX, place.atY));
+        MoveTo(place.x, place.y); Next(); EXPECT(p[0].moved && !p[0].clicked && p[0].buttons == 0 && IsAt(place.atX, place.atY) && p[0].beside == place.beside);
         Next(); EXPECT(!p[0].moved);
-        ClickAt(place.x, place.y); Next(); EXPECT(!p[0].moved && p[0].clicked && p[0].held && p[0].buttons == 0 && IsAt(place.atX, place.atY));
+        ClickAt(place.x, place.y); Next(); EXPECT(!p[0].moved && p[0].clicked && p[0].held && p[0].buttons == 0 && IsAt(place.atX, place.atY) && p[0].beside == place.beside);
         Next(); EXPECT(!p[0].clicked && p[0].held); ClickAt(place.x, place.y, false); Next(); EXPECT(!p[0].held);
     }
     SetTouchScreen({ 640, 480 });
@@ -678,8 +679,10 @@ const struct { int retrace; float x, y; bool clicks; const char* selected; } kPo
     { 940, 524, 331, false, "Options" }, { 970, 503, 69, false, "Load Game" }, { 1000, 97, 331, true, 0 },
     { 1100, 360, 370, false, "Credits" }, { 1130, 556, 420, true, 0 },      // "Cancel"
     { 1230, 524, 331, true, 0 }, { 1320, 130, 210, false, "Music Volume" }, { 1350, 320, 20, true, "Music Volume" }, { 1380, 497, 431, true, 0 },       // "Cancel"
-    { 1480, 97, 69, false, "New Adventure" }, { 1500, 320, 406, true, 0 },  // "Dinky Games"
-    { 2300, 432, 220, true, 0 },            // two players
+    { 1480, 97, 69, false, "New Adventure" }, { 1505, 524, 331, false, "Options" },
+    { 1530, -60, 69, true, "Options" }, { 1560, 700, 69, false, "Options" },    // in the bars, where a wide picture would have more of "New Adventure" and "Load Game"
+    { 1590, 320, 406, true, 0 },            // "Dinky Games"
+    { 2390, 432, 220, true, 0 },            // two players
 };
 void ActWithPointer()
 {
@@ -689,8 +692,8 @@ void ActWithPointer()
         if (gRetraces == step.retrace + 3 && step.clicks) to([](float x, float y) { ClickAt(x, y, false); }, step.x, step.y);
         if (gRetraces == step.retrace + 20 && step.selected && strcmp(Selected(), step.selected)) { printf("retrace %d: \"%s\" is selected and not \"%s\"\n", step.retrace, Selected(), step.selected); sBad++; }
     }
-    if (gRetraces == 2280 && (!gWorld || gWorld->setup->level != LEVEL_D_TMPL || gGame->twoPlayers)) { printf("this is not the start of the temple\n"); sBad++; }
-    if (gRetraces == 2400 && !gGame->twoPlayers) { printf("a click at the figure on the right has not chosen two players\n"); sBad++; }
+    if (gRetraces == 2370 && (!gWorld || gWorld->setup->level != LEVEL_D_TMPL || gGame->twoPlayers)) { printf("this is not the start of the temple\n"); sBad++; }
+    if (gRetraces == 2490 && !gGame->twoPlayers) { printf("a click at the figure on the right has not chosen two players\n"); sBad++; }
 }
 
 // The record of the tape for this retrace, as events.

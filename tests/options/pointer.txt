@@ -13,6 +13,29 @@ selected Dinky_Games
 point Quit_Game
 selected Quit_Game
 shot main
+point Dinky_Games
+click -60 69            # in the black bar beside the picture, next to "New Adventure"
+wait 60
+selected Dinky_Games
+point 700 69
+selected Dinky_Games
+point -60 331
+click
+wait 60
+selected Dinky_Games
+shape 1.7778            # there a wide picture shows more of the stones
+point 700 69
+selected Load_Game
+point -60 69
+selected New_Adventure
+shot wide
+point 524 331
+click -120 69           # beside that one too
+wait 60
+selected Options
+shape 1.3333
+point Quit_Game
+selected Quit_Game
 click Quit_Game
 wait 60
 page quit
@@ -78,9 +101,18 @@ is rumble 0.9
 hold on
 click 400 125
 point 450 150           # pulls the bar, also when it leaves the row
+point 400 500           # and out of the picture, into a black bar below it
+is rumble 0.5
+point 450 150
 hold off
 wait 4
 selected Rumble_Power
+hold on
+click 400 500           # but not from there
+point 380 125
+hold off
+wait 4
+is rumble 0.7
 shot bar
 click Keyboard
 wait 4

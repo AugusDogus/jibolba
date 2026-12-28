@@ -31,6 +31,7 @@ const int kSeen = 200;                  // milliseconds. Who clicks so soon behi
 int sPicture;                           // counts them
 F32 sX, sY;                             // where the pointer was last
 int sPort;                              // whose it is
+int sIsBeside;                          // that is not in the picture
 int sIsNear;                            // to where it was in the picture before
 int sIsUsed;                            // the last thing that somebody did was with it
 const void* sWindow;                    // that called Begin last, and in which picture, and for how long it has done so
@@ -73,6 +74,7 @@ CSimple* FindFigure(int character)
 // The character whose figure is at the pointer, or -1: also at that of the other player, and when this one has picked his. The chosen ones stand before the others.
 int FindCharacter()
 {
+    if (sIsBeside) return -1;
     const DinkyTemple& temple = *gGame->dinkyTemple;
     if (temple.lockedTexts[sPort & 1] && temple.lockedTexts[sPort & 1]->props.visible) return -1;
     const Scene* scene = SceneMgr__GetScene(gWorld->views[0]);
@@ -180,13 +182,14 @@ void MenuPointer__OnPicture()
     sFollowedFor += gTime.delta;
     sHasMoved = (p.did & PadPoint::kMoved) != 0;
     sHasClicked = (p.did & PadPoint::kClicked) != 0;
-    if (!(p.did & PadPoint::kHeld) || sHasClicked) sIsPress = 1;
+    if (!(p.did & PadPoint::kHeld) || sHasClicked) sIsPress = !p.isBeside;
     if (p.did) {
         const F32 x = p.x * (1.0f / 16), y = p.y * (1.0f / 16);
         sIsNear = fabsf(x - sX) <= kSamePlace && fabsf(y - sY) <= kSamePlace;
         sX = x;
         sY = y;
         sPort = p.port;
+        sIsBeside = p.isBeside;
         sIsUsed = 1;
     } else if (gEngine->pads[sPort].button) sIsUsed = 0;
 }
@@ -242,8 +245,9 @@ const void* MenuPointer__Weigh(const void* lit, const void* under, int follows, 
     return entry;
 }
 
-int MenuPointer__Find(MenuItem* item, F32* x, F32* y)
+int MenuPointer__Find(MenuItem* item, F32* x, F32* y, int pulls)
 {
+    if (sIsBeside && !pulls) return 0;
     const F32 (*m)[4] = item->props.matrix.m;
     const float size = m[0][0] * m[1][1] - m[0][1] * m[1][0];
     if (!(size > 1e-4f || size < -1e-4f)) return 0;

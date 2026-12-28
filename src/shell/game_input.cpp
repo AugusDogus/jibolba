@@ -104,7 +104,7 @@ void input::Connect()
             sLooks[i][0] = p.lookX;
             sLooks[i][1] = p.lookY;
             if (const int did = p.moved * PadPoint::kMoved | p.clicked * PadPoint::kClicked | p.held * PadPoint::kHeld)
-                sPoint = { (S16)p.pointX, (S16)p.pointY, (U8)did, (U8)i };
+                sPoint = { (S16)p.pointX, (S16)p.pointY, (U8)did, (U8)i, p.beside };
             pads[i] = PadState();
             if (!p.connected) { pads[i].error = -1; continue; }
             pads[i].button = PadButtons(p.buttons);

@@ -406,7 +406,7 @@ bool OptionsMenu::PointAtValue(int n, bool isClick)
     const int i = rows[n];
     ValueGadgets& v = values[n];
     F32 x, y;
-    if (!MenuPointer__Find(&frame, &x, &y)) return false;
+    if (!MenuPointer__Find(&frame, &x, &y, 1)) return false;
     x -= valuesLeft;
     switch (At(i).kind) {
     case kSwitch: {

@@ -13,6 +13,7 @@
 //   in_play NAME KEY  the same for the pictures that say what it does when the player goes on
 //   point LABEL       the pointer of the mouse goes to the text that reads so and is on the screen, _ for a space; point X Y: to this place on a screen of 640 x 480
 //   click LABEL       the same, with a click there; click X Y; click alone: without a move, where the pointer rests
+//   shape N           the picture is N times as wide as it is high
 //   hold ON           the button stays down after the click: on, off
 //   selected LABEL    this entry is selected in the menu that is open
 //   character N       the first player of a Dinky Game has this one, by its row in gDinkyCharacters
@@ -221,6 +222,7 @@ float Outside()
 
 // ---- The pointer ----
 
+extern "C" void Gfx__SetPictureShape(float aspect);        // game/graphics/video.cpp
 PadPoint sPoint;
 bool sHoldsButton, sIsPointing;
 
@@ -269,7 +271,7 @@ void PointAt(const Command& c, U8 did)
         x = left * m[0][0] + top * m[1][0] + m[3][0];
         y = left * m[0][1] + top * m[1][1] + m[3][1];
     }
-    sPoint = { (S16)lroundf(x * 16), (S16)lroundf(y * 16), did, 0 };
+    sPoint = { (S16)lroundf(x * 16), (S16)lroundf(y * 16), did, 0, fabsf(x - 320) > 320 * WIDENING || fabsf(y - 240) > 240 };
     sIsPointing = true;
     printf("%lld: the pointer %s %.0f %.0f\n", gRetraces, did & PadPoint::kClicked ? "clicks at" : "goes to", x, y);
 }
@@ -329,6 +331,7 @@ void RunScript()
         else if ((c.name == "ingredients" || c.name == "warp") && (!gWorld || !gWorld->GetPlayer(0))) Check(c, "no level");
         else if (c.name == "ingredients") for (int i = 15; i <= 17; i++) gWorld->GetPlayer(0)->inventory->slots[i].amount = (float)atoi(c.a.c_str());
         else if (c.name == "warp") PauseMenu__OpenWarpDialog(gWorld->hud, 0);
+        else if (c.name == "shape") { Gfx__SetPictureShape((float)atof(c.a.c_str())); sWait = 4; }
         else if (c.name == "hold") sHoldsButton = c.a == "on";
         else if (c.name == "selected") Check(c, Selected());
         else if (c.name == "character") Check(c, std::to_string(gGame->dinkyTemple->characters[0]));

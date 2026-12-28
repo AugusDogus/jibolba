@@ -110,16 +110,16 @@ static void TestFiles()
     back.Read(4, got, looked); EXPECT(Same(got, pads) && looked[0].right == 0 && looked[3].up == 0);
     // and with its pointer in a menu
     InputTape menu;
-    const PadPoint point = { -300, 0x1234, PadPoint::kMoved | PadPoint::kClicked, 1 };
+    const PadPoint point = { -300, 0x1234, PadPoint::kMoved | PadPoint::kClicked, 1, 1 };
     PadPoint pointed;
     menu.Add(3, pads, looks, &point);
     menu.Add(4, pads);
     EXPECT(menu.Save(Path("menu.t2rec").c_str()).empty());
     const std::string more = Bytes(Path("menu.t2rec"));
-    EXPECT(more.substr(0, 7) == "T2REC5\n" && more.size() == 11 + 2 * 76 && more.substr(11, 68) == bytes.substr(11, 68) && more.substr(11 + 68, 8) == std::string("\xD4\xFE\x34\x12\3\1\0\0", 8));
+    EXPECT(more.substr(0, 7) == "T2REC5\n" && more.size() == 11 + 2 * 76 && more.substr(11, 68) == bytes.substr(11, 68) && more.substr(11 + 68, 8) == std::string("\xD4\xFE\x34\x12\3\1\1\0", 8));
     InputTape read;
     EXPECT(read.Load(Path("menu.t2rec").c_str()).empty());
-    read.Read(3, got, looked, &pointed); EXPECT(Same(got, pads) && !memcmp(looked, looks, sizeof looks) && !memcmp(&pointed, &point, sizeof point));
+    read.Read(3, got, looked, &pointed); EXPECT(Same(got, pads) && !memcmp(looked, looks, sizeof looks) && pointed.x == point.x && pointed.y == point.y && pointed.did == point.did && pointed.port == 1 && pointed.isBeside == 1);
     read.Read(4, got, looked, &pointed); EXPECT(!pointed.did);
     back.Read(3, got, looked, &pointed); EXPECT(!pointed.did);
     looked[0].up = 5;

@@ -45,12 +45,12 @@ void PutLook(std::vector<U8>& to, const PadLook& look)
 PadPoint GetPoint(const U8* p)
 {
     const PadLook at = GetLook(p);
-    return { at.right, at.up, p[4], (U8)(p[5] % InputTape::kPorts) };
+    return { at.right, at.up, p[4], (U8)(p[5] % InputTape::kPorts), p[6] };
 }
 void PutPoint(std::vector<U8>& to, const PadPoint& point)
 {
     PutLook(to, { point.x, point.y });
-    to.insert(to.end(), { point.did, point.port, 0, 0 });
+    to.insert(to.end(), { point.did, point.port, point.isBeside, 0 });
 }
 
 bool ReadFile(const char* path, std::vector<U8>& to)
