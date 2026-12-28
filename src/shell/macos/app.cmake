@@ -21,6 +21,7 @@ add_custom_target(app
   COMMAND ${CMAKE_COMMAND} -E rm -rf ${CMAKE_BINARY_DIR}/Jibolba.app
   COMMAND ${CMAKE_COMMAND} -E make_directory ${contents}/MacOS ${contents}/Resources
   COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_BINARY_DIR}/gen/Info.plist ${contents}
+  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/assets/icon.icns ${contents}/Resources/Jibolba.icns
   COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/LICENSE ${CMAKE_SOURCE_DIR}/THIRD_PARTY.md ${contents}/Resources
   COMMAND ${CMAKE_COMMAND} -E $<IF:$<BOOL:${JIBOLBA_PIPELINES}>,copy,true> ${CMAKE_BINARY_DIR}/initial_pipeline_cache.db ${contents}/Resources
   COMMAND strip -S -o ${contents}/MacOS/Jibolba $<TARGET_FILE:jibolba>      # without what a debugger needs; the names of functions stay for the log

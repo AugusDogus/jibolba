@@ -6,6 +6,8 @@
 	<string>Jibolba</string>
 	<key>CFBundleDisplayName</key>
 	<string>Jibolba</string>
+	<key>CFBundleIconFile</key>
+	<string>Jibolba</string>
 	<key>CFBundleIdentifier</key>
 	<string>@JIBOLBA_IDENTIFIER@</string>
 	<key>CFBundleExecutable</key>

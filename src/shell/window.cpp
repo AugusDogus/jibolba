@@ -45,6 +45,22 @@ void ChooseQueue()
     aurora_enable_vsync(true);
 }
 
+// Windows and macOS take the icon out of the program's file or its folder, in the size that they need. On X11 and Wayland the window brings it along.
+const uint8_t kIcon[] = {               // assets/icon.ico: a list of PNG files
+#include "icon.inc"
+};
+void SetIcon()
+{
+    auto number = [](const uint8_t* at) { return at[0] | at[1] << 8 | at[2] << 16 | at[3] << 24; };
+    for (const uint8_t* entry = kIcon + 6; entry < kIcon + 6 + 16 * kIcon[4]; entry += 16) {
+        if (entry[0] != 128) continue;  // pixels; the desktop makes it smaller
+        SDL_Surface* picture = SDL_LoadPNG_IO(SDL_IOFromConstMem(kIcon + number(entry + 12), number(entry + 8)), true);
+        // Some Wayland desktops do not let a window do this. They take the icon of the entry in the menu, if there is one.
+        if (picture && !SDL_SetWindowIcon(sWindow, picture)) SDL_ClearError();
+        SDL_DestroySurface(picture);
+    }
+}
+
 // Called at once, on any thread: a phone takes the graphics card away as soon as this returns.
 bool SDLCALL Watch(void*, SDL_Event* event)
 {
@@ -153,8 +169,9 @@ bool Open(const gx_main::Settings& settings)
     sWindow = aurora_get_window();
     if (!sWindow) return true;
     ChooseQueue();
-    gx_main::Show();
     sIsWayland = !strcmp(SDL_GetCurrentVideoDriver(), "wayland");
+    if (sIsWayland || !strcmp(SDL_GetCurrentVideoDriver(), "x11")) SetIcon();
+    gx_main::Show();
     SDL_AddEventWatch(Watch, nullptr);
     // The pointer of the mouse has no use in the game: out of sight two seconds after its last move.
     (void)aurora::input::register_layer({ .label = "the game", .onEvent = [](const aurora::input::InputEvent&, void*) { return aurora::input::EventResult::Pass; },
