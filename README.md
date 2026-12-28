@@ -24,7 +24,7 @@ It has 60 pictures a second, wide screen, high resolutions, better light, and co
 |---|---|---|
 | Windows 10 or newer | [Jibolba-windows-x86_64.zip](https://github.com/AugusDogus/jibolba/releases/latest/download/Jibolba-windows-x86_64.zip) | Unpack the whole folder and start `jibolba.exe`. Windows warns, because the program is not signed: *More info*, *Run anyway* |
 | macOS 13 or newer | [Jibolba-macos-universal.zip](https://github.com/AugusDogus/jibolba/releases/latest/download/Jibolba-macos-universal.zip) | Unpack it, move `Jibolba.app` to *Applications* and open it. It is signed for no Apple account and not notarized, so macOS refuses at first. Then go to *System Settings*, *Privacy & Security*, click *Open Anyway* and enter your password ([older versions](docs/playing.md#macos-asks-before-the-first-start)) |
-| Linux on x86-64 | [Jibolba-linux-x86_64.AppImage](https://github.com/AugusDogus/jibolba/releases/latest/download/Jibolba-linux-x86_64.AppImage) | `chmod +x Jibolba-linux-x86_64.AppImage`, then start it. It needs glibc 2.28 (2018) and a driver for Vulkan |
+| Linux on x86-64 | [Jibolba-linux-x86_64.AppImage](https://github.com/AugusDogus/jibolba/releases/latest/download/Jibolba-linux-x86_64.AppImage) | `chmod +x Jibolba-linux-x86_64.AppImage`, then start it. With `--add-to-menu` it puts itself into your launcher. It needs glibc 2.28 (2018) and a driver for Vulkan |
 
 Put your disc image beside the program, or pick it in the window that opens.
 
