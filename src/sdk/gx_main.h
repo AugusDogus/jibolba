@@ -34,7 +34,10 @@ struct Settings {
     unsigned width = 640, height = 480; // of the window, or of the headless picture
     const char* graphics = "auto";      // the first interface of the system's graphics driver to try: "d3d12", "d3d11", "vulkan", "metal", "opengles". If it fails, or with
                                         // "auto", all of them in Aurora's order
-    bool wait_for_pipelines = false;    // draw everything even if a pipeline must be compiled first. Otherwise its draws are left out until it is ready
+    enum Pipelines {                    // when something is drawn whose pipeline is not compiled yet
+        kWait,                          // the picture waits for it
+        kWaitForList,                   // the same as long as Aurora compiles its list of known ones at the start (docs/aurora.md); later the thing is left out until it is ready
+    } pipelines = kWait;
     bool screen_copies = false;         // GXCopyDisp copies to a picture that is kept, and clears, as on the console. false: Aurora leaves it out, the clearing too, and
                                         // shows what is drawn. The game clears with Gx__Clear, so only commands recorded from the console's program need the copies
     unsigned msaa = 4;                  // samples for each pixel, for smooth edges: 1 or 4
@@ -55,6 +58,7 @@ struct Shown {                          // times of the steady clock in nanoseco
 struct Counters {                       // of the last picture that was finished
     uint32_t draws, merged_draws, pipelines_waiting, pipelines_made;
     uint32_t vertex_bytes, index_bytes, uniform_bytes, storage_bytes, texture_bytes;
+    uint32_t unlisted;                  // pipelines since the start that the list did not have
     int pixel_shaders, unknown_shaders; // since the start: made for light by the pixel, and lit ones that could not be
 };
 

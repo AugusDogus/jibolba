@@ -30,7 +30,8 @@ int main(int argc, char** argv)
     settings.msaa = 1;
     settings.look = gx_main::OriginalLook();
     settings.look.resolution = 0;
-    settings.headless = settings.wait_for_pipelines = settings.screen_copies = true;    // the recorded commands clear by copies
+    settings.headless = settings.screen_copies = true;
+    settings.pipelines = gx_main::Settings::kWait;    // the recorded commands clear by copies
     int rounds = 0;
     if (argc < 3) { printf("play_pictures RECORD OUT [--size WxH] [--rounds N] [--folder DIR] [--show]\n"); return 2; }
     for (int i = 3; i < argc; i++) {

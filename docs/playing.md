@@ -107,7 +107,7 @@ The saved games lie on a memory card, the file `MemoryCardA.USA.raw`. It has the
 
 ## If something goes wrong
 
-- **Short stops the first time you see something**: the graphics card's programs are compiled then and kept. They are gone the next time.
+- **Short stops in the first minute**, or something that appears a moment late the first time you see it: the graphics card's programs are compiled then and kept. That is gone the next time.
 - **"The disc image cannot be read any more"**: the file lies on a drive that is gone, or it was changed or is damaged. Plug the drive in again, or put the file back, and the game goes on by itself.
 - **No picture, or a wrong one**: update the graphics driver, or try another interface: `jibolba --set graphics=opengles` on Linux (it needs `libEGL.so`, which is in `libegl-dev` on Debian and Ubuntu and in `libglvnd-devel` on Fedora), `d3d11` or `vulkan` on Windows. OpenGL ES draws through X11 only, on a Wayland desktop through Xwayland.
 - **"No graphics card was found" on Linux**: the driver for Vulkan is missing; the packages are `mesa-vulkan-drivers` on Debian, Ubuntu and Fedora, or NVIDIA's own driver. For a card without Vulkan try `--set graphics=opengles`.

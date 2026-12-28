@@ -31,6 +31,9 @@ bool sPrompt;           // Settings::prompt
 std::thread::id sFirst;
 GXRenderModeObj* sNextMode;
 gx_main::Look sLook;
+bool sLeavesOut;        // Settings::kWaitForList, and the list is through
+gx_main::Settings::Pipelines sPipelines;
+uint32_t sOfList;       // pipelines that were compiled by then
 unsigned sLargest;      // anisotropy that Aurora has for GX_ANISO_4; GX_ANISO_2 is half of it
 
 // A picture on its way back from the graphics card. One at a time.
@@ -236,7 +239,8 @@ bool Start(const Settings& s)
     }
     GXInit(nullptr, 0);
     AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT);
-    AuroraSetDrawsBlocking(s.wait_for_pipelines);
+    sPipelines = s.pipelines;
+    sLeavesOut = false;
     sTimer = aurora::gfx::register_encoder_task_type({ .label = "time of the picture", .callback = NothingToDraw, .afterSubmit = TakeDueTime });
     aurora::gfx::EncoderTaskDescriptor read;
     read.label = "Read a picture";
@@ -319,6 +323,12 @@ bool BeginPicture()
         sDrawn.wait(lock, [] { return sDrawing < kMostPictures; });
     }
     if (!aurora_begin_frame()) return false;
+    constexpr uint32_t kList = 100;     // without a list everything is new, and the first pictures would have holes
+    if (sPipelines == Settings::kWaitForList && !sLeavesOut && !aurora_get_stats()->queuedPipelines && aurora_get_stats()->createdPipelines > kList) {
+        sLeavesOut = true;
+        sOfList = aurora_get_stats()->createdPipelines;
+    }
+    AuroraSetDrawsBlocking(!sLeavesOut);
     gx_lighting::Load(sLook.light_by_pixel, sLook.highlights);      // each time, because the game's GXInit takes it away
     return true;
 }
@@ -402,7 +412,7 @@ Counters LastPicture()
 {
     const AuroraStats* s = aurora_get_stats();
     return { s->drawCallCount, s->mergedDrawCallCount, s->queuedPipelines, s->createdPipelines,
-        s->lastVertSize, s->lastIndexSize, s->lastUniformSize, s->lastStorageSize, s->lastTextureUploadSize,
+        s->lastVertSize, s->lastIndexSize, s->lastUniformSize, s->lastStorageSize, s->lastTextureUploadSize, sLeavesOut ? s->createdPipelines - sOfList : 0,
         gx_lighting::Changed(), gx_lighting::Unknown() };
 }
 }

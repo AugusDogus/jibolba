@@ -470,7 +470,8 @@ int main(int argc, char** argv)
     sOut = argv[3];
     std::string only;
     gx_main::Settings settings;
-    settings.headless = settings.wait_for_pipelines = true;
+    settings.headless = true;
+    settings.pipelines = gx_main::Settings::kWait;
     for (int i = 4; i < argc; i++) {
         std::string a = argv[i];
         auto next = [&] { if (++i == argc) Fail("a value is missing behind " + a); return argv[i]; };

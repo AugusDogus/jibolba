@@ -158,7 +158,8 @@ int main(int argc, char** argv)
     int exitCode;
     if (!app::Start(platform::Arguments(argc, argv), &options, &exitCode)) app::End(exitCode);
     gx_main::Settings settings;
-    settings.wait_for_pipelines = settings.prompt = true;
+    settings.pipelines = gx_main::Settings::kWaitForList;
+    settings.prompt = true;
     bool movies = false;
     bool mute = false;
     const char* soundDriver = 0;

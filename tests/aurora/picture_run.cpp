@@ -262,7 +262,8 @@ int main(int argc, char** argv)
     sOut = argv[4];
     gx_main::Settings settings;
     const char *card = 0, *oldMemory = "";
-    settings.headless = settings.wait_for_pipelines = true;
+    settings.headless = true;
+    settings.pipelines = gx_main::Settings::kWait;
     ReadLook("original", settings.look, settings.msaa);
     for (int i = 5; i < argc; i++) {
         std::string a = argv[i];

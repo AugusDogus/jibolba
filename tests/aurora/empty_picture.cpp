@@ -24,7 +24,8 @@ int main(int argc, char** argv)
     settings.msaa = 1;
     settings.look = gx_main::OriginalLook();
     settings.look.resolution = 0;
-    settings.headless = settings.wait_for_pipelines = settings.verbose = true;
+    settings.headless = settings.verbose = true;
+    settings.pipelines = gx_main::Settings::kWait;
     settings.folder = argc > 1 ? argv[1] : nullptr;
     if (!gx_main::Start(settings)) return 1;
 
