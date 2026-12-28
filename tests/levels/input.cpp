@@ -1,4 +1,5 @@
 #include "input.h"
+#include "exits.h"
 #include "game/functions.h"
 #include "game/avatar.h"
 #include "game/avatar_modes.h"
@@ -195,7 +196,8 @@ void Deaths(int reading)
 InputKind Input__Kind(const char* name)
 {
     return !strcmp(name, "idle") ? INPUT_IDLE : !strcmp(name, "random") ? INPUT_RANDOM : !strcmp(name, "walk") ? INPUT_WALK :
-        !strcmp(name, "mash") ? INPUT_MASH : !strcmp(name, "scenes") ? INPUT_SCENES : !strcmp(name, "tour") ? INPUT_TOUR : !strcmp(name, "deaths") ? INPUT_DEATHS : INPUT_NONE;
+        !strcmp(name, "mash") ? INPUT_MASH : !strcmp(name, "scenes") ? INPUT_SCENES : !strcmp(name, "tour") ? INPUT_TOUR : !strcmp(name, "deaths") ? INPUT_DEATHS :
+        !strcmp(name, "exits") ? INPUT_EXITS : !strcmp(name, "triggers") ? INPUT_TRIGGERS : INPUT_NONE;
 }
 
 void Input__Begin(InputKind kind, U32 seed)
@@ -214,6 +216,7 @@ void Input__Read(PadState* pads)
     else if (sKind == INPUT_TOUR) Tour(reading);
     else if (sKind == INPUT_DEATHS) Deaths(reading);
     else if (sKind == INPUT_SCENES) Scenes(reading);
+    else if (sKind == INPUT_EXITS || sKind == INPUT_TRIGGERS) Exits__Step(reading, sPads[0], sKind == INPUT_TRIGGERS);
     reading++;
     memcpy(pads, sPads, sizeof sPads);
 }

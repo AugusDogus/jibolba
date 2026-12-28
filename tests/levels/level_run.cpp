@@ -2,8 +2,8 @@
 //   level_run IMAGE LEVEL PICTURES [options]        prints Tak's place and the state of the actors (state.h) every 30 pictures
 //   level_run IMAGE --disc                          converts every chunk of the disc and compares it with the console's bytes
 // Options:
-//   --input KIND SEED       the game's own main, with its threads, from the start of the program: PICTURES counts retraces then. KIND is idle, random,
-//                           walk, mash, tour, scenes or deaths (input.h); a number alone is the seed of random. Without --input only the world is updated, picture by picture
+//   --input KIND SEED       the game's own main, with its threads, from the start of the program: PICTURES counts retraces then; exits and triggers end when the next level has run for a while, or there. KIND is idle, random,
+//                           walk, mash, tour, scenes, deaths, exits or triggers (input.h); a number alone is the seed of random. Without --input only the world is updated, picture by picture
 //   --actors FROM TO        every actor with all digits in these pictures, to find where two runs part
 //   --heap-fill BYTE        value of new memory
 //   --functions FILE        collision and animation of fixed inputs, for a comparison with the translated functions
@@ -30,6 +30,7 @@
 #include "sdk/vi.h"
 #include "tests/actors/save_records.h"
 #include "tests/data/disc_chunks.h"
+#include "tests/levels/exits.h"
 #include "tests/levels/input.h"
 #include "tests/levels/probes.h"
 #include "tests/levels/state.h"
@@ -80,7 +81,7 @@ Options Parse(int argc, char** argv)
         else if (a == "--input") {
             const char* kind = next();
             o.input = isdigit(*kind) ? INPUT_RANDOM : Input__Kind(kind);
-            if (o.input == INPUT_NONE) Usage(("there is no input " + std::string(kind) + ", only idle, random, walk, mash, tour, scenes and deaths").c_str());
+            if (o.input == INPUT_NONE) Usage(("there is no input " + std::string(kind) + ", only idle, random, walk, mash, tour, scenes, deaths, exits and triggers").c_str());
             o.seed = strtoul(isdigit(*kind) ? kind : next(), 0, 0);
         }
         else if (a == "--actors") { o.actorsFrom = atoi(next()); o.actorsTo = atoi(next()); }
@@ -121,6 +122,7 @@ double sStart;
     Heap__Check();
     if (sOptions.compare) DiscChunks__Compare(sOptions.compare);
     NullFunctions__Report();
+    if (*Exits__NotLeft()) printf("stuck in %s, whose scripts did not lead to another level\n", Exits__NotLeft());
     printf("finished\n");
     fflush(stdout);
     _exit(0);       // the game never destroys its global objects
@@ -136,7 +138,7 @@ void OnRetrace()
     if (now == sOptions.dumpPicture) Dump(sOptions.dumpFile);
     if (now % 30 == 0) State__Print(now);
     if (now >= sOptions.actorsFrom && now <= sOptions.actorsTo) State__PrintActors(now);
-    if (now >= sOptions.pictures) Finish(sStart);
+    if (now >= sOptions.pictures || ((sOptions.input == INPUT_EXITS || sOptions.input == INPUT_TRIGGERS) && Exits__Done(now))) Finish(sStart);
 }
 
 [[noreturn]] void Play(char* program)
