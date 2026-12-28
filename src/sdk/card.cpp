@@ -2,14 +2,19 @@
 #include "card.h"
 #include "card_image.h"
 #include "game/functions.h"
+#include "host_waits.h"
 #include "game/memory_card.h"
 #include "port/sdk.h"
 #include <chrono>
+#include <condition_variable>
 #include <errno.h>
 #include <filesystem>
+#include <mutex>
 #include <stdio.h>
 #include <string.h>
 #include <system_error>
+#include <thread>
+#include <utility>
 #ifdef _WIN32
 #include <io.h>
 #else
@@ -110,7 +115,83 @@ void SyncFolder(const fs::path& path)
     close(folder);
 #endif
 }
-fs::path Beside(const char* ending) { fs::path p = s.path; p += ending; return p; }
+fs::path Beside(const fs::path& path, const char* ending) { fs::path p = path; p += ending; return p; }
+fs::path Beside(const char* ending) { return Beside(s.path, ending); }
+
+// Puts a whole card into the place of the file. "", or why it could not be done; then the file is as it was.
+std::string Replace(const fs::path& path, const Bytes& bytes)
+{
+    const fs::path fresh = Beside(path, ".new");
+    std::error_code error;
+    errno = 0;
+    std::string why;
+    if (!WriteFile(fresh, bytes)) why = strerror(errno);
+    else if (fs::rename(fresh, path, error); error) why = error.message();
+    if (why.empty()) SyncFolder(path);
+    else fs::remove(fresh, error);
+    return why;
+}
+void SayNotSaved(const fs::path& path, const std::string& why)
+{
+    fprintf(stderr, "The game was not saved: the memory card %s cannot be written (%s). The file still has everything that was saved before.\n", Text(path).c_str(), why.c_str());
+}
+
+// ---- The thread that writes (Card__WriteBehind) ----
+constexpr std::chrono::milliseconds kPatience(33);
+constexpr std::chrono::seconds kTryAgain(3);
+struct Writer {
+    std::mutex mutex;
+    std::condition_variable news;
+    bool on = false;
+    fs::path path;
+    Bytes bytes;                            // still to be written, or the last ones
+    bool waits = false, writes = false;     // for the thread, and by it
+    bool isLate = false;                    // the game went on without the answer
+    std::string why;                        // of the last try; "" after a good one
+    Stamp stamp;                            // of the file after it
+    bool IsBusy() const { return waits || writes; }
+} sWriter;
+
+void WriteCards()
+{
+    Writer& w = sWriter;
+    std::unique_lock lock(w.mutex);
+    for (;;) {
+        w.news.wait(lock, [&] { return w.waits; });
+        w.waits = false;
+        w.writes = true;
+        const Bytes bytes = w.bytes;
+        const fs::path path = w.path;
+        lock.unlock();
+        const std::string why = Replace(path, bytes);
+        const Stamp stamp = why.empty() ? StampOf(path) : Stamp();
+        lock.lock();
+        w.writes = false;
+        if (!why.empty() && w.isLate && w.why.empty()) SayNotSaved(path, why);
+        w.why = why;
+        w.stamp = stamp;
+        w.news.notify_all();
+        if (why.empty() || !w.isLate || w.waits) continue;
+        w.news.wait_for(lock, kTryAgain, [&] { return w.waits; });
+        w.waits |= !w.why.empty();          // Card__Finish may have done it meanwhile
+    }
+}
+
+// Hands it to the thread. "": it is written, or will be.
+std::string WriteBehind(const fs::path& path, const Bytes& bytes)
+{
+    Writer& w = sWriter;
+    std::unique_lock lock(w.mutex);
+    w.path = path;
+    w.bytes = bytes;
+    w.waits = true;
+    w.isLate = false;
+    w.why.clear();
+    w.news.notify_all();
+    if (w.news.wait_for(lock, kPatience, [&] { return !w.IsBusy(); })) return std::exchange(w.why, {});
+    w.isLate = true;
+    return "";
+}
 
 // Seconds since the start of the year 2000.
 U32 Now()
@@ -131,25 +212,15 @@ void Use(CardImage card)
 bool Store()
 {
     if (!s.changed) return true;
-    fs::path fresh = Beside(".new");
-    std::error_code error;
-    errno = 0;
-    bool good = WriteFile(fresh, s.card.Bytes());
-    std::string why = strerror(errno);
-    if (good) {
-        fs::rename(fresh, s.path, error);
-        good = !error;
-        why = error.message();
-    }
+    host_waits::Scope wait(host_waits::kCard);
+    const std::string why = sWriter.on ? WriteBehind(s.path, s.card.Bytes()) : Replace(s.path, s.card.Bytes());
     s.changed = false;
-    if (good) {
-        SyncFolder(s.path);
+    if (why.empty()) {
         s.stored = s.card;
-        s.stamp = StampOf(s.path);
+        if (!sWriter.on) s.stamp = StampOf(s.path);
         return true;
     }
-    fs::remove(fresh, error);
-    fprintf(stderr, "The game was not saved: the memory card %s cannot be written (%s). The file still has everything that was saved before.\n", Text(s.path).c_str(), why.c_str());
+    SayNotSaved(s.path, why);
     if (s.stored.IsEmpty()) Use(CardImage::Formatted(kNewCardMegabits, NewCardTime()));
     else Use(s.stored);
     return false;
@@ -160,6 +231,11 @@ void Change() { s.changed = true; }
 int Load()
 {
     if (s.changed) return 0;
+    if (sWriter.on && !s.card.IsEmpty()) {
+        std::lock_guard lock(sWriter.mutex);
+        if (sWriter.IsBusy() || !sWriter.why.empty()) return 0;     // what the game has is newer than the file
+        if (sWriter.stamp.size) s.stamp = std::exchange(sWriter.stamp, {});
+    }
     std::error_code error;
     if (!fs::exists(s.path, error)) {
         if (error) return error.value();
@@ -235,8 +311,31 @@ std::string Card__Insert(const std::string& path)
 
 void Card__Remove()
 {
-    if (s.inserted) Store();
+    if (s.inserted) Card__Finish();
     s = Slot();
+}
+
+void Card__WriteBehind()
+{
+    if (sWriter.on) return;
+    sWriter.on = true;
+    std::thread(WriteCards).detach();       // the program leaves by _exit, after Card__Finish
+}
+
+std::string Card__Finish()
+{
+    if (s.inserted) Store();
+    if (!sWriter.on) return "";
+    Writer& w = sWriter;
+    std::unique_lock lock(w.mutex);
+    w.news.wait(lock, [&] { return !w.IsBusy(); });
+    if (w.why.empty()) return "";
+    w.why = Replace(w.path, w.bytes);
+    if (w.why.empty()) {
+        w.stamp = StampOf(w.path);
+        return "";
+    }
+    return "Your last save could not be written to " + Text(w.path) + " (" + w.why + "). The file still has everything that was saved before.";
 }
 
 std::string Card__Import(const std::string& gciPath)

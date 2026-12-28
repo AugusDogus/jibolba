@@ -14,6 +14,7 @@
 #ifndef _WIN32
 #include <signal.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -267,6 +268,39 @@ static void NoRoom()
     Card__Remove();
 }
 
+// As for a player, whose saves another thread writes. A pipe in the place of the new file is a drive that does nothing for a while and then fails: the game goes on, and the save is
+// written with the next try.
+static void Behind()
+{
+    std::string path = Path("behind.raw");
+    CHECK(Card__Insert(path).empty());
+    Card__WriteBehind();
+    CHECK(Save("Tak2a.sav", 1) == 0 && Save("Tak2b.sav", 2) == 0 && Save("Tak2a.sav", 3) == 0 && Value("Tak2a.sav") == 3 && Value("Tak2b.sav") == 2);
+    CHECK(Card__Finish().empty() && Image(path).Check() == CardImage::kGood);
+    Store(path, CardImage::Formatted(4, 7).Bytes());                // another card in its place
+    CHECK(FreeBlocks() == 59 && Value("Tak2b.sav") == -4 && Save("Tak2a.sav", 1) == 0 && Card__Finish().empty());
+    const Bytes before = Load(path);
+    signal(SIGXFSZ, SIG_IGN);
+    rlimit old, small;
+    getrlimit(RLIMIT_FSIZE, &old);
+    small = old;
+    small.rlim_cur = 1 << 16;
+    setrlimit(RLIMIT_FSIZE, &small);
+    const int full = Save("Tak2a.sav", 2);
+    setrlimit(RLIMIT_FSIZE, &old);
+    CHECK((full == -5 && Value("Tak2a.sav") == 1) || full == 0);    // 0: a busy computer, and the answer came too late
+    CHECK(Card__Finish().empty() && (full == 0 || Load(path) == before));
+    CHECK(!mkfifo((path + ".new").c_str(), 0600));
+    const auto from = std::chrono::steady_clock::now();
+    CHECK(Save("Tak2a.sav", 4) == 0 && Value("Tak2a.sav") == 4);
+    CHECK(std::chrono::steady_clock::now() - from < std::chrono::seconds(1));
+    if (FILE* f = fopen((path + ".new").c_str(), "rb")) { while (fread(sWork, 1, kSize, f)) {} fclose(f); }
+    CHECK(Card__Finish().empty() && Value("Tak2a.sav") == 4 && Image(path).Check() == CardImage::kGood && Load(path) != before && !fs::exists(path + ".new"));
+    Card__Remove();
+    CHECK(Card__Insert(path).empty() && Value("Tak2a.sav") == 4);
+    Card__Remove();
+}
+
 // A child saves without a pause and is killed at any moment. The file always is a whole card with whole saves, and never older than what the child had finished.
 static void Killed(int rounds)
 {
@@ -353,6 +387,7 @@ int main(int argc, char** argv)
 #ifndef _WIN32
     NoRoom();
     Killed(50);
+    Behind();       // the last: it stays so
 #endif
     for (int i = 2; i < argc; i++) OtherCard(argv[i]);
     printf("card: %d faults\n", sFaults);

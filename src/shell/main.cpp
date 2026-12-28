@@ -89,6 +89,7 @@ void CloseAll()
     if (sInput) input::Stop();
     window::Close();
     if (sRecord) if (const std::string error = sRecorded.Save(sRecord); !error.empty()) fprintf(stderr, "%s\n", error.c_str());
+    if (const std::string lost = Card__Finish(); !lost.empty()) app::Tell(lost);
     if (!SoundFile__Close()) fprintf(stderr, "The file of --sound-file could not be written to its end.\n");
     if (sLog) fclose(sLog);
     if (sState) fclose(sState);
@@ -209,6 +210,7 @@ int main(int argc, char** argv)
     if (sTape.records.empty()) Time__UseHostDate();
     if (!card.empty() || sTape.records.empty()) {
         if (card.empty()) card = app::CardFile();
+        Card__WriteBehind();
         std::string problem = Card__Insert(card);
         if (problem.empty() && !import.empty()) problem = Card__Import(import);
         if (!problem.empty()) app::Tell(problem);
@@ -234,11 +236,11 @@ int main(int argc, char** argv)
     SaveOptions__Start(card);
     PlayerOptions__Start(Quit);
     if (!mute && (!settings.headless || soundDriver || heard)) {
+        sound_ahead::Start();
+        sound::Lend(sound_ahead::Next);
         if (!heard) sound::Open(soundDriver);          // without a device now, there may be one later
         else if (!sound::OpenTest(heard)) Fail(std::string(heard) + " cannot be written.");
         Ai__AddSink(sound::Play);
-        sound_ahead::Start();
-        sound::Lend(sound_ahead::Next);
         window::OnEvent(sound::OnEvent);
         window::OnRest(sound::Rest);
     }
