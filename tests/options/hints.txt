@@ -142,14 +142,18 @@ press A
 wait 60
 level D_SNOW
 wait 600
-press A 3
+press A             # the way there
+wait 60
+press A             # the goal
 wait 60
 shot board_keyboard
-press A
+press A 2
 wait 60
 device xbox
 level D_ARENA
 wait 600
-press A 3
+press A             # the way there
+wait 60
+press A             # the goal
 wait 60
 shot arena_xbox
