@@ -245,10 +245,20 @@ static void TestKeyboard()
     Key(SDL_SCANCODE_RETURN, true, SDL_KMOD_LALT); Next(); EXPECT(p[0].buttons == 0);          // full screen
     Key(SDL_SCANCODE_RETURN, false); Next();
 
-    Connect(); options::Set("keyboard", "4"); Next(); EXPECT(Connected() == 8);
-    Key(SDL_SCANCODE_SPACE, true); Next(); EXPECT(p[3].buttons == 1u << kStart && p[0].buttons == 0); Key(SDL_SCANCODE_SPACE, false); Wait();
+    // Given to player 4 it is player 1 until a controller plays there, or nobody could move through the menus.
+    Connect(); options::Set("keyboard", "4"); Next(); EXPECT(Connected() == 1 && KeyboardPort() == 0);
+    Key(SDL_SCANCODE_SPACE, true); Next(); EXPECT(p[0].buttons == 1u << kStart && p[3].buttons == 0); Key(SDL_SCANCODE_SPACE, false); Wait();
+    {
+        Virtual first;
+        first.Plug(0x054c, 0x0ce6, "DualSense"); Next(); EXPECT(Connected() == 1);
+        first.Button(SDL_GAMEPAD_BUTTON_SOUTH, true); Next(); EXPECT(Connected() == 9 && p[0].buttons == 1u << kA && Name(3, kA) == "Return" && Name(0, kA) == "Cross");
+        first.Button(SDL_GAMEPAD_BUTTON_SOUTH, false); Wait();
+        Key(SDL_SCANCODE_SPACE, true); Next(); EXPECT(p[3].buttons == 1u << kStart && p[0].buttons == 0 && LastDevice(3) == kKeyboard); Key(SDL_SCANCODE_SPACE, false); Wait();
+        first.Unplug(); Next(); EXPECT(Connected() == 8 && Lost() == 1);          // player 4 does not become player 1 in the middle of a game
+    }
     // with a controller in the same port
     options::Set("keyboard", "1");
+    Key(SDL_SCANCODE_SPACE, true); Next(); EXPECT(Lost() == 0 && p[0].buttons == 1u << kStart); Key(SDL_SCANCODE_SPACE, false); Wait();
     Virtual v;
     v.Plug(0x045e, 0x02ea, "Xbox One Controller"); Next(); EXPECT(Connected() == 1);
     v.Button(SDL_GAMEPAD_BUTTON_SOUTH, true); v.Axis(SDL_GAMEPAD_AXIS_LEFTX, 0.3f); Key(SDL_SCANCODE_Q, true); Next();

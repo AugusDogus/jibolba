@@ -36,7 +36,7 @@ If a controller is pulled out in a level, the game pauses and says so. Connect i
 | The original look and yours | `F9` |
 | Full screen | `F11`, or `Alt` and `Enter` |
 
-All but the arrows, `Escape`, `F9` and `F11` can be changed under *Options*, *Controls*. The keyboard plays for player 1 unless you give it to another player there. X, B and Start held together start the game anew, as on the console: what you have not saved is lost.
+All but the arrows, `Escape`, `F9` and `F11` can be changed under *Options*, *Controls*. The keyboard plays for player 1 unless you give it to another player there, and even then until somebody plays with a controller. X, B and Start held together start the game anew, as on the console: what you have not saved is lost.
 
 ## Options
 

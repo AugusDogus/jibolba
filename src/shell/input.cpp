@@ -236,7 +236,7 @@ void OnKey(const SDL_KeyboardEvent& key)
         pressed = sKeyA;
     }
     sKeyboard.Set(key.down ? sKeyboard.down | pressed : sKeyboard.down & ~pressed);
-    if (key.down) Played(sKeyboardPort, kKeyboard);
+    if (key.down) Played(KeyboardPort(), kKeyboard);
 }
 
 void OnFinger(const SDL_TouchFingerEvent& finger, bool lifted)
@@ -351,7 +351,7 @@ void Read(Port* ports)
 {
     for (int i = 0; i < kPorts; i++) {
         ports[i] = {};
-        ports[i].connected = InPort(i) || i == sKeyboardPort || (i == sTouchPort && sLast[i] == kTouch);
+        ports[i].connected = InPort(i) || i == KeyboardPort() || (i == sTouchPort && sLast[i] == kTouch);
     }
     auto press = [ports](int port, unsigned seen) { if (port != kNoPort) ports[port].buttons |= seen & kButtonMask; };
     for (Pad& pad : sPads) {
@@ -367,9 +367,9 @@ void Read(Port* ports)
     }
     const unsigned keys = sKeyboard.Read(), fingers = sFingers.Read();
     if (sRests) return;
-    if (sKeyboardPort != kNoPort) {
-        Port& p = ports[sKeyboardPort];
-        press(sKeyboardPort, keys);
+    if (const int port = KeyboardPort(); port != kNoPort) {
+        Port& p = ports[port];
+        press(port, keys);
         SteerByKeys(&p.stickX, &p.stickY, keys, kStickLeft);
         SteerByKeys(&p.cX, &p.cY, keys, kCLeft);
     }
@@ -398,7 +398,12 @@ void Rest(bool on)
 }
 
 void SetKeyboardPort(int port) { sKeyboardPort = port >= 0 && port < kPorts ? port : kNoPort; }
-int KeyboardPort() { return sKeyboardPort; }
+int KeyboardPort()
+{
+    // Whoever has only the keyboard is player 1, whatever is set: the menus listen to him alone.
+    const bool taken = InPort(0) || sGone[0].lost || (sTouchPort == 0 && sLast[0] == kTouch);
+    return sKeyboardPort == kNoPort || taken ? sKeyboardPort : 0;
+}
 void SetTouchPort(int port) { sTouchPort = port >= 0 && port < kPorts ? port : kNoPort; }
 void SetRumble(float strength)
 {
@@ -498,7 +503,7 @@ static Device Named(int port, const Pad** pad)
     if (!*pad && device == kNobody && port == LowestFreePort()) for (const Pad& p : sPads) if (p.port == kNoPort) { *pad = &p; break; }    // the next who presses something
     if (device == kController || (device == kNobody && *pad)) return kController;
     *pad = 0;
-    return device == kNobody && port == sKeyboardPort ? kKeyboard : device;
+    return device == kNobody && port == KeyboardPort() ? kKeyboard : device;
 }
 
 Style StyleOf(int port)
@@ -517,7 +522,7 @@ std::string Name(int port, Control control)
         static const char* const kNames[kButtons] = { "Left", "Right", "Down", "Up", "Z", "R", "L", "A", "B", "X", "Y", "START" };
         return control < kButtons ? kNames[control] : "";
     }
-    if (port != sKeyboardPort) return "";
+    if (port != KeyboardPort()) return "";
     // the name on the player's own keyboard: the key W is Z on a French one
     const SDL_Keycode code = SDL_GetKeyFromScancode(sKeys[control], SDL_KMOD_NONE, false);
     const char* name = SDL_GetKeyName(code);

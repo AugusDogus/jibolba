@@ -39,7 +39,7 @@ void Rest(bool on);
 
 // Settings
 void SetKeyboardPort(int port);             // 0 to 3, or -1: the keyboard does not play. At first 0
-int KeyboardPort();
+int KeyboardPort();                         // where it plays now: in the first port as long as nobody else has played there
 void SetTouchPort(int port);                // the same for the touch screen
 void SetRumble(float strength);             // 0 to 1, at first 0.5. The game has its own switch for each player
 void SetMotors(unsigned ports);             // the motors that shall run from now on, bit 0 for the first port
