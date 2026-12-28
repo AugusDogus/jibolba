@@ -128,17 +128,18 @@ wait 30
 press START
 wait 30
 
+# ---- The camera of a script, which the mouse turns ----
 level ST2RWB
 wait 600
 press A 3
 wait 200
-mouse off
+mouse on
 press START
 wait 40
 to Control_Information
 press A
 wait 40
-info off
+info on
 shot ST2RWB
 press B
 wait 30

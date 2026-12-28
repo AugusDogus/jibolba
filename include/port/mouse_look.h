@@ -4,6 +4,7 @@
 #if __GNUC__ >= 3
 #include "port/types.h"
 class FollowCamera;
+class CCameraMgr;
 struct Mtx44;
 
 // How far a player has turned the view since the last reading of the controllers, 65536 for a full turn; right and up are positive.
@@ -21,6 +22,7 @@ int MouseLook__TurnsView(int player);           // whether a movement of his mou
 // For the follow camera
 int MouseLook__Holds(const FollowCamera* camera);
 void MouseLook__ComputeMatrix(FollowCamera* camera, Mtx44* out);
+void MouseLook__TurnView(const CCameraMgr* cameras, Mtx44* view);      // for the cameras of scripts, when they have made their view
 void MouseLook__OnReset(FollowCamera* camera);
 void MouseLook__TellBetween(const Mtx44* view);  // before the scene with this camera is drawn: how far the mouse has turned it (port/between.h)
 }

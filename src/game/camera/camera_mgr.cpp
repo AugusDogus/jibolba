@@ -2,6 +2,7 @@
 #include "game/functions.h"
 #include "game/camera.h"
 #include "game/engine.h"
+#include "port/mouse_look.h"
 
 CCameraMgr* gCameraMgr = 0;
 
@@ -134,6 +135,9 @@ extern "C" void CCameraMgr__Update(CCameraMgr* self)
     Mtx33 r;
     Vec3f p;
     if (self->stack.cur) self->stack.cur->ComputeMatrix(&self->view);
+#if __GNUC__ >= 3
+    MouseLook__TurnView(self, &self->view);
+#endif
     GetFrame(self->view, r, p);
     self->rot.SetTransposed(r);
     self->pos = -p * self->rot;

@@ -8,6 +8,9 @@
 // The view stays where the mouse has left it as long as the player goes by the view. Where left and right turn him or what he rides, the game's camera takes over again
 // when the mouse rests, and swings behind him. It also has the view in cutscenes, while a script shows something, and after the C stick was used.
 //
+// The rifts have a camera of a script that looks in a fixed direction (StickCamera). The mouse turns it around the player from there, and the script has it back as soon as
+// it wants another direction.
+//
 // Without a movement of a mouse nothing in here ever happens, so the runs of controllers and of older tapes are the same as without this file.
 #include "game/functions.h"
 #include "game/actor_types.h"
@@ -33,6 +36,12 @@ struct Look {
     float rise;             // degrees that the camera is higher than the level wants it; negative: it looks up
     float height, distance; // of the camera from the player as the level wants them, both positive
     float room;             // how far away from the player it is
+
+    // With a camera of a script
+    float heldYaw, heldRise;        // how far the mouse has turned it from where the script has it, degrees
+    float heldRoom;                 // how far away from the player it is then
+    StickCamera* held;              // which one, and the direction that the script wanted when the mouse turned it
+    float heldAngle;
 };
 Look sLooks[4];
 
@@ -47,13 +56,12 @@ Look& Of(const FollowCamera* camera) { return sLooks[camera->target->playerIndex
 
 // ---- When ----
 
-int IsCutscene() { return gGame->cutscenePlayer->IsRunning() || gGame->cutscenePlayer->bottomBar; }
-
-// The camera belongs to a script, or the level never lets go of it.
-int IsHeld(const FollowCamera* camera)
+// Whoever can walk or fight can look around as well, whatever a script has made of the follow camera: where he pulls himself up a ledge (kScriptCamTarget) the camera
+// still goes to the script's place, but the mouse turns it. Only a scene has the view for itself. Between black bars it is one as long as nobody can act.
+int IsScene(CAvatar* avatar)
 {
-    return (camera->target->ts->scriptFlags & kScriptCamTarget) || (camera->flags & kFollowUseTargetHeading)
-        || camera->mode != kFollowChase || (Level() == LEVEL_D_GLIDE && gWorld->GetPlayer(0)->cameraOverridden);
+    CutscenePlayer* scene = gGame->cutscenePlayer;
+    return scene->IsRunning() || (scene->bottomBar && !CAvatar__IsControlEnabled(avatar));
 }
 
 // Whether the stick means a direction on the screen. Otherwise left and right turn the player.
@@ -75,12 +83,26 @@ int GoesByView(const CAvatar* avatar)
     }
 }
 
-int IsTaken(const FollowCamera* camera) { return IsCutscene() || IsHeld(camera); }
+int IsGuardian(CAvatar* avatar)
+{
+    if (avatar->mode != AVATAR_MODE_ROAM || avatar->camera->stack.CurrentId() != kAttachedCam) return 0;
+    return AvatarModeRoam__GetStateId((AvatarModeRoam*)(AvatarMode*)avatar->modes[AVATAR_MODE_ROAM]) == AVATAR_ROAM_GUARDIAN;
+}
+
+// In the three rifts he walks and fights before a camera that looks in a fixed direction, and has room around him. That is the camera of a script that the mouse may
+// turn, 0 elsewhere: on the lifts and the barrel courses of Skyrock Crater and the Planetarium it would end between him and a wall, and at the vine he climbs up a wall.
+StickCamera* HeldCamera(CAvatar* avatar)
+{
+    const int level = Level();
+    if ((level != LEVEL_ST2RWA && level != LEVEL_ST2RWB && level != LEVEL_ST2RWC) || IsScene(avatar)) return 0;
+    CameraStack& cameras = avatar->camera->stack;
+    return cameras.CurrentId() == kStickCam ? (StickCamera*)(Camera*)cameras.cur : 0;
+}
 
 int WantsCamera(const FollowCamera* camera)
 {
     const Look& look = Of(camera);
-    return look.isUsed && !IsTaken(camera) && (look.rest < kReturnsAfter || GoesByView(camera->target));
+    return look.isUsed && !IsScene(camera->target) && (look.rest < kReturnsAfter || GoesByView(camera->target));
 }
 
 // ---- The arm from the player to the camera ----
@@ -180,13 +202,12 @@ float FreeOfWater(const Vec3f& from, const Vec3f& direction, float length)
 }
 
 // How far away from the player the camera can be. What is as thin as a post does not count: then one of two lines beside the middle one is free.
-float FindRoom(FollowCamera* camera, const Vec3f& pivot, const Vec3f& back, float length)
+float FindRoom(FollowCamera* camera, const Vec3f& pivot, const Vec3f& back, float length, float yaw)
 {
     const float water = FreeOfWater(pivot, back, length + kEyeSize) - kEyeSize;
     float room = FreeWay(camera, pivot, back, length + kEyeSize);
     if (room < length + kEyeSize) {
         const Vec3f eye = pivot + back * length;
-        const float yaw = Rad(Of(camera).yaw);
         const Vec3f side(cosf(yaw) * 0.4f, 0.0f, -sinf(yaw) * 0.4f);
         for (int i = 0; i < 2; i++) {
             const Vec3f from = i ? pivot + side : pivot - side;
@@ -202,6 +223,20 @@ float FindRoom(FollowCamera* camera, const Vec3f& pivot, const Vec3f& back, floa
         }
     }
     return Max(Min(room - kEyeSize, water), Clamp(room - 0.1f, 0.1f, kNearest));
+}
+
+// ---- The camera of a script ----
+
+void TurnHeld(Look& look, StickCamera* camera, float right, float up)
+{
+    if (camera != look.held || camera->angle != look.heldAngle) {
+        look.held = camera;
+        look.heldAngle = camera->angle;
+        look.heldYaw = look.heldRise = look.heldRoom = 0.0f;
+    }
+    look.heldYaw = Deg(WrapPiN(Rad(look.heldYaw - Deg(right))));
+    look.heldRise -= Deg(up);
+    camera->heading = WrapPi(camera->heading - right);          // the player goes by it
 }
 
 float Toward(float from, float to, float most) { return from < to ? Min(from + most, to) : Max(from - most, to); }
@@ -231,10 +266,16 @@ void MouseLook__Update()
         CameraStack& cameras = avatar->camera->stack;
         if (cameras.CurrentId() != kFollowCam) {
             look.holds = 0;
+            StickCamera* held = HeldCamera(avatar);
+            if (held && look.isUsed) TurnHeld(look, held, right, up);
+            else look.held = 0;
+            // The camera sits on the back of the guardian, who turns by the stick and not by the view, and throws straight ahead.
+            if (IsGuardian(avatar) && CAvatar__IsControlEnabled(avatar)) avatar->yaw = WrapPi(avatar->yaw - right);
             look.right = right;
             look.up = up;
             continue;
         }
+        look.held = 0;
         FollowCamera* camera = (FollowCamera*)(Camera*)cameras.cur;
         if (camera->target != avatar) continue;
         if (!WantsCamera(camera)) {
@@ -261,7 +302,7 @@ int MouseLook__TurnsView(int player)
     CameraStack& cameras = avatar->camera->stack;
     int camera = cameras.CurrentId();
     if (gGame->cutscenePlayer->IsRunning()) camera = gGame->cutscenePlayer->flags & CUTSCENE_FOLLOW_CAMERA ? kFollowCam : gGame->cutscenePlayer->oldCameraMode;       // afterwards
-    if (camera == kFollowCam) return !IsHeld((FollowCamera*)CameraStack__Find(&cameras, kFollowCam));
+    if (camera == kFollowCam || HeldCamera(avatar) || IsGuardian(avatar)) return 1;
     // what he aims, with cameras of their own: the cannon, Jibolba and the telescope
     if (avatar->mode == AVATAR_MODE_MOUNT) {
         const CSimple* mover = AvatarModeMount__GetMover((AvatarModeMount*)(AvatarMode*)avatar->modes[AVATAR_MODE_MOUNT]);
@@ -312,7 +353,7 @@ void MouseLook__ComputeMatrix(FollowCamera* camera, Mtx44* out)
     if (lift > 0.0f) lift = Max(FreeWay(camera, focus, Vec3f(0.0f, 1.0f, 0.0f), lift + kEyeSize) - kEyeSize, 0.0f);
     pivot.y += lift;
     const Vec3f direction = Direction(look), back = -direction;
-    const float room = FindRoom(camera, pivot, back, FullLength(look));
+    const float room = FindRoom(camera, pivot, back, FullLength(look), Rad(look.yaw));
     // In at once, or it would be behind the wall for some pictures; out slowly
     look.room = room < look.room ? room : Min(look.room + (1.5f + 3.0f * (room - look.room)) * dt, room);
     Vec3f eye = pivot + back * look.room;
@@ -346,6 +387,41 @@ void MouseLook__ComputeMatrix(FollowCamera* camera, Mtx44* out)
     Mtx44__LookAt(&eye, &at, &up, out);
 }
 
+// The view of the camera of a script, turned around the player as far as the mouse has gone.
+void MouseLook__TurnView(const CCameraMgr* cameras, Mtx44* view)
+{
+    for (unsigned i = 0; gWorld && i < gWorld->setup->numPlayers && i < 4; i++) {
+        Look& look = sLooks[i];
+        CAvatar* avatar = gWorld->GetPlayer(i);
+        if (!look.held || !avatar || avatar->camera != cameras || HeldCamera(avatar) != look.held || look.held->angle != look.heldAngle) continue;
+        if (look.heldYaw == 0.0f && look.heldRise == 0.0f) continue;
+        Mtx33 turned;
+        view->GetRot(turned);
+        Mtx33 rot;
+        rot.SetTransposed(turned);
+        const Vec3f place(view->m[3][0], view->m[3][1], view->m[3][2]);
+        const Vec3f eye = -place * rot, ahead = -rot.Row(2);
+
+        const float wantedYaw = Atan2(ahead.x, ahead.z), wantedRise = Atan2(-ahead.y, LenXZ(ahead));
+        look.heldRise = Clamp(look.heldRise, kLowest - Deg(wantedRise), kHighest - Deg(wantedRise));
+        look.held->heading = WrapPi(look.held->heading + Rad(look.heldYaw));
+        const float yaw = wantedYaw + Rad(look.heldYaw), rise = wantedRise + Rad(look.heldRise);
+        const Vec3f direction(sinf(yaw) * cosf(rise), -sinf(rise), cosf(yaw) * cosf(rise)), back = -direction;
+
+        // It goes around the point in front of it that is as far away as the player, so that he stays where he is in the picture.
+        Vec3f pivot = *avatar->GetPosition();
+        pivot.y += 0.5f;
+        const float length = Max(Dot(pivot - eye, ahead), kNearest);
+        const Vec3f aside = pivot - (eye + ahead * length);
+        const float room = FindRoom((FollowCamera*)CameraStack__Find(&avatar->camera->stack, kFollowCam), pivot, back, length, yaw);
+        look.heldRoom = look.heldRoom == 0.0f || room < look.heldRoom ? room : Min(look.heldRoom + (1.5f + 3.0f * (room - look.heldRoom)) * gTime.dt, room);
+        const float share = look.heldRoom / length;
+        const float side = aside.x * cosf(wantedYaw) - aside.z * sinf(wantedYaw);
+        const Vec3f at = pivot + Vec3f(-cosf(yaw) * side, -aside.y, sinf(yaw) * side) * share, from = at + back * look.heldRoom, up(0.0f, 1.0f, 0.0f);
+        Mtx44__LookAt(&from, &at, &up, view);
+    }
+}
+
 // The camera was put behind the player.
 void MouseLook__OnReset(FollowCamera* camera)
 {
@@ -371,11 +447,11 @@ void MouseLook__TellBetween(const Mtx44* view)
         if (!avatar || !avatar->camera || &avatar->camera->view != view) continue;
         CameraStack& cameras = avatar->camera->stack;
         const int camera = cameras.CurrentId();
-        const int isFree = camera == kFollowCam ? !IsTaken((FollowCamera*)(Camera*)cameras.cur) : !gGame->cutscenePlayer->IsRunning();
+        const int isFree = camera == kFollowCam ? !IsScene(avatar) : !gGame->cutscenePlayer->IsRunning();
         if (isFree && sBefore[i].isFree && sBefore[i].camera == camera) {
             const Look& look = sLooks[i];
             turned = Deg(sqrtf(look.right * look.right + look.up * look.up));
-            distance = camera == kFollowCam ? look.room : camera == kLinkCam ? 5.0f : 0.0f;
+            distance = camera == kFollowCam ? look.room : look.held ? look.heldRoom : camera == kLinkCam ? 5.0f : 0.0f;
         }
         sBefore[i].camera = camera;
         sBefore[i].isFree = isFree;
