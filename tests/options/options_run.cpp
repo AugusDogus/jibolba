@@ -33,7 +33,9 @@
 //   device NAME       the player holds this from now on: keyboard (with a mouse, and the keys that are set), xbox, playstation, nintendo, console
 //   lost PORTS        the controllers of these players are pulled out, as bits
 //   pictures N        so many pictures of the console's buttons are replaced
-//   hint N            the game shows this one of its hints (level/hint_table.cpp), 0 takes it away
+//   hint N [SECONDS]  the game shows this one of its hints (level/hint_table.cpp), 0 takes it away
+//   held HOW          the player cannot act: flight (as while a camera flies), voice (he stands and listens to a line), scene (a cutscene of the first day), lesson (he
+//                     is asked to look around), off (the end of a flight or a lesson; the others end by themselves)
 //   help ON           the sign that Jibolba has a hint is on the screen: on, off
 //   sign NAME         this button is on that sign, _ for a space; - for the console's own
 //   reads TEXT        the hint box is open and reads so, _ for a space; - for closed
@@ -47,6 +49,7 @@
 #include "game/game_mgr.h"
 #include "game/level.h"
 #include "game/main_menu.h"
+#include "game/sound.h"
 #include "game/world.h"
 #include "options/hints.h"
 #include "options/option_table.h"
@@ -374,7 +377,15 @@ void RunScript()
         else if (c.name == "lost") sLost = atoi(c.a.c_str());
         else if (c.name == "hint") {
             HintTable__Clear(&gGame->hints);
-            if (atoi(c.a.c_str())) HintTable__ShowCustom(&gGame->hints, 0, kHintTexts[atoi(c.a.c_str())], 1);     // locked, or the avatar takes it away
+            if (atoi(c.a.c_str())) HintTable__ShowCustom(&gGame->hints, (float)atof(c.b.c_str()), kHintTexts[atoi(c.a.c_str())], 1);     // locked, or the avatar takes it away
+        }
+        else if (c.name == "held" && gWorld && gWorld->GetPlayer(0) && c.a == "flight") Camera__DisableUserInputMaster();
+        else if (c.name == "held" && gWorld && gWorld->GetPlayer(0) && c.a == "lesson") { Camera__DisableUserInput(); Camera__EnableCamInput(); }
+        else if (c.name == "held" && gWorld && gWorld->GetPlayer(0) && c.a == "off") { Camera__EnableUserInputMaster(); Camera__EnableUserInput(); }
+        else if (c.name == "held" && gWorld && gWorld->GetPlayer(0) && c.a == "scene") CutscenePlayer__Play(gGame->cutscenePlayer, "honey", 0, 0, 1);
+        else if (c.name == "held" && gWorld && gWorld->GetPlayer(0) && c.a == "voice") {
+            VoiceOverDB__Play(&gVoiceOver, "DY1_1120", 1);
+            AvatarInteractState__Start(&gWorld->GetPlayer(0)->interactMode.state, AVATAR_INTERACT_LISTEN);
         }
         else if (c.name == "help") { if (c.a == "on") gWorld->hud->ShowHelpIcon(); else gWorld->hud->HideHelpIcon(); }
         else if (c.name == "sign") Check(c, *hints::ButtonOnSign() ? hints::ButtonOnSign() : "-");

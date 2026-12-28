@@ -143,6 +143,93 @@ wait 30
 reads -
 help off
 
+# ---- While the player cannot act, no hint tells him to press something, and he reads it afterwards ----
+hint 28 5
+wait 60
+reads Press_________to_attack
+held flight
+wait 2
+reads -
+shot held_flight
+press START         # a pause in it changes nothing
+wait 60
+reads -
+press START
+wait 600            # for the game its time is over
+reads -
+held off
+wait 4
+reads Press_________to_attack
+shot held_after
+wait 200            # the rest of the 5 seconds
+reads Press_________to_attack
+wait 60
+reads -
+hint 28             # one without a time, until the game takes it away
+held flight
+wait 400
+reads -
+held off
+wait 4
+reads Press_________to_attack
+held flight
+wait 60
+hint 0
+held off
+wait 10
+reads -
+hint 28 5           # taken away before its time
+held flight
+wait 60
+hint 0
+wait 60
+held off
+wait 10
+reads -
+device xbox
+held flight
+wait 10
+hint 30 2           # comes while he cannot act
+wait 200
+reads -
+held off
+wait 4
+reads Press_________to_Jump
+shot held_xbox
+wait 130
+reads -
+device keyboard
+held voice
+hint 54 6
+wait 2
+reads -
+wait 600
+reads -
+wait 1300
+reads Juju_Run:_Hold_down_________
+wait 400
+reads -
+hint 28
+wait 10
+held scene
+wait 200
+reads -
+wait 900
+reads Press_________to_attack
+hint 0
+held flight         # what asks for no button stays: it can be about what the camera shows
+hint 37
+wait 60
+reads Destroy_Nightmares_and_Tentacle_Towers
+hint 0
+held off
+held lesson         # and what the game waits for
+wait 60
+reads Move_the_mouse_to_look_at_the_Dream_Juju
+held off
+wait 10
+reads -
+
 # ---- A controller is pulled out ----
 device xbox
 lost 2              # that of somebody who does not play
@@ -245,6 +332,12 @@ reads Use_the_Left_Stick_to_walk_and_the_Right_Stick_to_look
 device keyboard
 press START
 wait 60
+reads Use_W,_A,_S_and_D_to_walk_and_the_mouse_to_look
+held flight
+wait 60
+reads -
+held off
+wait 4
 reads Use_W,_A,_S_and_D_to_walk_and_the_mouse_to_look
 walk 20             # a step
 wait 20
