@@ -19,6 +19,7 @@ void Release(void* memory);
 // Changes the size where the block lies. Making it smaller always works. False: it does not fit there, nothing was changed.
 bool Resize(void* memory, U32 size);
 bool Owns(const void* memory);                      // whether it is an address in the arena
+bool IsFreed(const void* memory);                   // whether a block began there that has been given back, until its memory is used again
 U32 SizeOf(const void* memory);
 U32 AlignOf(const void* memory);
 // The bytes of the arena in use with everything around them, and their high-water mark.

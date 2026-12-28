@@ -217,6 +217,13 @@ U32 BlockOf(const void* memory, const char* what)
 
 bool Owns(const void* memory) { return (unsigned long long)memory - (unsigned long long)gArena < kArenaSize; }
 
+bool IsFreed(const void* memory)
+{
+    const U32 block = (U32)((const char*)memory - gArena);
+    if (!Owns(memory) || block % kUnit || block < 2 * kUnit) return false;
+    return (At(block)->state == kWaits || At(block)->state == kFree) && At(block)->check == CheckOf(block);
+}
+
 void* Take(U32 size, U32 align, Owner owner)
 {
     if (!gReady) Prepare();

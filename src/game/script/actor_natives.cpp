@@ -456,6 +456,9 @@ void Actor__ShowBoneForActor(ts_Actor* ts, int thread)
 void Actor__MarkActorForDeath(ts_Actor* ts, int thread)
 {
     CActor* actor = ts_PopActor(ts, thread, 0);
+#if __GNUC__ >= 3
+    if (Heap__IsFreed(actor)) return;       // the level script of FINAL ends Tlaloc after he has gone; on the console he is dying there for good
+#endif
     if (actor && !IsDying(actor)) CActor__MarkForDeath(actor, 0.0f);
 }
 
@@ -465,6 +468,9 @@ void Actor__MarkActorForDeathDelay(ts_Actor* ts, int thread)
     int mode = ts_PopInt(ts, thread);
     float delay = ts_PopFloat(ts, thread);
     CActor* actor = ts_PopActor(ts, thread, 0);
+#if __GNUC__ >= 3
+    if (Heap__IsFreed(actor)) return;
+#endif
     if (actor) {
         if (!IsDying(actor)) {
             CActor__MarkForDeath(actor, delay);

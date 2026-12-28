@@ -46,6 +46,7 @@ void* Allocate(U32 size, U32 align)
 }
 }
 
+extern "C" int Heap__IsFreed(const void* object) { return HeapBlocks::IsFreed(object); }
 void Heap__Check() { HeapBlocks::Check(); GameStacks__CheckAll(); }
 void Heap__Report()
 {

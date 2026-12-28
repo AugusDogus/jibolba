@@ -66,7 +66,9 @@ void Joins()
     // Freed neighbours become one block again, and shrinking gives the rest back.
 #if !__has_feature(address_sanitizer)       // there each block has a guard behind it
     char* a = (char*)MemAlloc(1000, 8); char* b = (char*)MemAlloc(1000, 8); char* c = (char*)MemAlloc(1000, 8); char* end = (char*)MemAlloc(16, 8);
+    EXPECT(!Heap__IsFreed(a) && !Heap__IsFreed(a + 16) && !Heap__IsFreed(0) && !Heap__IsFreed(&a));
     MemFree(a); MemFree(c); MemFree(b);
+    EXPECT(Heap__IsFreed(a) && Heap__IsFreed(b) && Heap__IsFreed(c) && !Heap__IsFreed(end) && !Heap__IsFreed(b + 16));
     char* other = (char*)MemAlloc(1000, 8);
     EXPECT(other != a && other != b && other != c);         // freed memory waits
     MemFree(other);
