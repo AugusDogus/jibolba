@@ -14,7 +14,7 @@ The game looks for it in this order:
 
 ## The AppImage on Linux
 
-Make the file executable and start it. It needs no installation; where the system cannot mount it (FUSE), it unpacks itself for the time of the game. `./Jibolba-x86_64.AppImage --add-to-menu` puts the game with its icon into the menu of your desktop, `--remove-from-menu` takes it out again. After you have moved the file, add it once more.
+Make the file executable and start it. It needs no installation; where the system cannot mount it (FUSE), it unpacks itself for the time of the game. `./Jibolba-linux-x86_64.AppImage --add-to-menu` puts the game with its icon into the menu of your desktop, `--remove-from-menu` takes it out again. After you have moved the file, add it once more.
 
 ## Controls
 

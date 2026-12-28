@@ -1,0 +1,21 @@
+*Tak 2: The Staff of Dreams* as a program of your own computer: 60 pictures a second, wide screen, high resolutions and better light, or the look of 2004.
+
+**You need your own disc image of the USA version for the GameCube (`G2FE78`)**, as an `.iso` or `.rvz`. Nothing of the game is included.
+
+| System | File | Start |
+|---|---|---|
+| Windows 10 or newer | [Jibolba-windows-x86_64.zip](@DOWNLOAD@/Jibolba-windows-x86_64.zip) | Unpack the whole folder and start `jibolba.exe`. Windows warns, because the program is not signed: *More info*, *Run anyway* |
+| macOS 13 or newer | [Jibolba-macos-universal.zip](@DOWNLOAD@/Jibolba-macos-universal.zip) | Unpack it, move `Jibolba.app` to *Applications* and open it. It is not notarized by Apple, so macOS refuses at first: *System Settings*, *Privacy & Security*, *Open Anyway* ([older versions](@SOURCE@/docs/playing.md#macos-asks-before-the-first-start)) |
+| Linux on x86-64 | [Jibolba-linux-x86_64.AppImage](@DOWNLOAD@/Jibolba-linux-x86_64.AppImage) | `chmod +x Jibolba-linux-x86_64.AppImage`, then start it. It needs glibc 2.28 (2018) and a driver for Vulkan |
+
+## First steps
+
+Put the disc image beside the program, or pick it in the window that opens. Plug in a controller, or use the keyboard: `W` `A` `S` `D` to walk, `Return` to jump and choose, `Backspace` to fight and go back, `Space` for the pause menu. Picture, look and keys are in the game's own *Options* menu. `F9` shows the original look, `F11` fills the screen.
+
+*Options*, *Game*, *Show Saved Games* opens the folder with your memory card. [Playing](@SOURCE@/docs/playing.md) has all keys and folders.
+
+## Less tested
+
+Nobody has played the port from beginning to end, and 14 of the later levels have only been played with random input. It has not been played on a real Windows computer, with a disc image on Apple silicon, or with real controllers. Save often, and [report](@ISSUES@) what breaks.
+
+[SHA256SUMS](@DOWNLOAD@/SHA256SUMS) has the checksums of the three files. The source is in this tag, with its [licence](@SOURCE@/LICENSE) and [those of the parts of others](@SOURCE@/THIRD_PARTY.md); each package has them too.

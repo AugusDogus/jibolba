@@ -27,10 +27,10 @@ sudo apt install git curl clang make libx11-dev libxext-dev libxrandr-dev libxcu
 That build runs only on a computer like the one that made it. This one runs on every distribution on x86-64 with glibc 2.28 (2018) or newer and a Vulkan driver:
 
 ```sh
-uv run tools/package_linux.sh OUT/Jibolba-x86_64.AppImage         # or OUT/FOLDER for the same files in a folder
+uv run tools/package_linux.sh OUT/Jibolba-linux-x86_64.AppImage   # or OUT/FOLDER for the same files in a folder
 ```
 
-It also needs `lld`, `strip`, `objdump` and `wayland-scanner`. The first time it downloads the C library of AlmaLinux 8 and the headers of a desktop (`tools/linux_sysroot.py`), and the clang of your computer compiles against those (`cmake/toolchains/linux-x86_64.cmake`). All libraries go into the program but FFmpeg's, which lie beside it. SDL and Dawn load Wayland, X11, the sound and Vulkan from the player's system while the game runs. The script makes nothing if the program needs another library or a newer glibc, or if SDL was built without one of these.
+It also needs `lld`, `gcc` for a tool of FFmpeg's build, `strip`, `objdump` and `wayland-scanner`. clang 20 is new enough; `.github/workflows/build-linux.yml` has the packages for Ubuntu 24.04. The first time it downloads the C library of AlmaLinux 8 and the headers of a desktop (`tools/linux_sysroot.py`), and the clang of your computer compiles against those (`cmake/toolchains/linux-x86_64.cmake`). All libraries go into the program but FFmpeg's, which lie beside it. SDL and Dawn load Wayland, X11, the sound and Vulkan from the player's system while the game runs. The script makes nothing if the program needs another library or a newer glibc, or if SDL was built without one of these.
 
 `tools/package_linux.sh OUT build/native/opt` packs a build that is already there, for computers like yours.
 
@@ -63,6 +63,15 @@ uv run tools/package_windows.py OUT
 `tools/cross` also builds for Linux on ARM, and compiles the game for macOS and Android; `cmake/toolchains` says what each one needs. `tools/arm64_sysroot.py FOLDER` fetches what a build with pictures for 64-bit ARM needs of Debian; then `ARM64_SYSROOT=FOLDER tools/cross linux-arm64-debian` builds it.
 
 A new system needs a file `src/shell/start/platform_NAME.cpp`, a graphics interface that [Dawn](https://dawn.googlesource.com/dawn) knows, and SDL 3. Nothing in the game's source should have to change.
+
+## Releases
+
+GitHub makes them (`.github/workflows/release.yml`), with the scripts above and without a disc image:
+
+1. Put the new version into `VERSION`, and correct `.github/release-notes.md` if something in it has changed.
+2. Bring both to `main` and start the workflow *release* there with *publish*. It makes the tag, `v` and the version. Or push that tag yourself.
+
+Only if the checks, the three packages and their tests are all good, they are published together with `SHA256SUMS`. Without *publish* the same run only builds and tests; the packages are then in its artifacts for a week. `build-linux`, `build-windows` and `build-macos` can also be started alone.
 
 ## Options
 
