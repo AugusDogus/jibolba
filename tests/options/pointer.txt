@@ -51,7 +51,7 @@ done quit
 click No
 wait 90
 page none
-selected New_Adventure
+selected Quit_Game      # and not New_Adventure
 point Dinky_Games
 selected Dinky_Games
 click 320 200           # the hole in the middle

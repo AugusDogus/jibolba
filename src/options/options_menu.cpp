@@ -528,6 +528,11 @@ void OptionsMenu::Close()
     } else if (gGame->optionsFromMainMenu) {
         gGame->menuScreen = kScreenMain;
         gWorld->mainMenu->Setup();
+        if (sMenus->isOnlyQuestion) {       // after "No" the light stays on "Quit Game"
+            gWorld->mainMenu->list.MarkUnchanged();
+            gWorld->mainMenu->list.selected = gWorld->mainMenu->list.GetItem(5);
+            gWorld->mainMenu->SelectionChanged();
+        }
     } else {
         gWorld->hud->OpenPauseList();
     }

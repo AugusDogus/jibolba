@@ -63,8 +63,7 @@ shot main_quit
 press A
 wait 90
 page none
-selected New_Adventure
-press DOWN 3
+selected Quit_Game
 press A
 wait 60
 press UP
@@ -75,7 +74,7 @@ press B
 wait 90
 page none
 press RIGHT
-press DOWN          # Options
+selected Options
 wait 30
 press A
 wait 60
