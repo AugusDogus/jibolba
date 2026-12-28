@@ -11,6 +11,8 @@ extern int gBetweenOn;          // the picture that is drawn now gets one before
 // A camera from here on. `key` is the same in each picture. isCamera: the eye of a player; when it jumps, there is nothing in between.
 void Between__BeginView(const void* key, const float* worldToView, int isCamera);
 void Between__EndView();
+// Before BeginView: the player himself has turned the camera by so many degrees since the last picture, about a point so far in front of it. That is no jump.
+void Between__Turned(float degrees, float distance);
 
 // The next model matrix that is loaded belongs to this thing, whose matrix to the world this is. Without the call the thing stands still in the world.
 void Between__Place(const void* thing, const float* toWorld);

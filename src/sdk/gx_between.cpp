@@ -27,6 +27,8 @@ constexpr double kMostTurn = 25, kMostCameraMove = 12, kMostMove = 6, kMostVerte
 // Some cuts of the cutscenes are smaller (17 degrees, or 3 units). They start from a camera that stood still, which no camera of the game does so fast by itself.
 constexpr bool IsSudden(double now, double before, double least) { return now > least && now > 4 * before + least / 3; }
 constexpr double kSuddenTurn = 5, kSuddenMove = 1.5;
+// What the player himself turns by mouse does not count for these. Beyond this nobody can say in which direction it went.
+constexpr double kMostTurned = 120;
 constexpr float kMostOnScreen = 0.06f;      // of a quad on the screen, which is 1 wide
 constexpr float kMostScroll = 0.1f;         // of a texture
 
@@ -165,7 +167,7 @@ uint64_t Key(uint64_t a, uint64_t b = 0)
 }
 uint64_t Key(const void* a, uint64_t b = 0) { return Key((uint64_t)(uintptr_t)a, b); }
 
-struct View { float toView[16]; double turn, move; };        // in degrees and units since the picture before
+struct View { float toView[16]; double turn, move, distance; };     // in degrees and units since the picture before, without what the player has turned; and of the point he turns it about
 struct Thing { float toWorld[16]; std::vector<float> bones; };
 struct Vertices { const void* data; int count; std::shared_ptr<std::vector<float>> positions; };
 struct Quad { float corners[12]; };
@@ -222,6 +224,7 @@ void Normals(const Matrix& a, float* to)
 
 // ---- The present camera and thing ----
 bool sInView, sViewMoves;
+double sTurned, sDistance;          // of Between__Turned
 uint64_t sViewKey;
 Matrix sHalfView, sFromReal;        // world to the halfway camera; from the real camera to that one
 enum class Next { kStands, kPlaced, kOnScreen } sNext;
@@ -263,6 +266,7 @@ void Between__BeginView(const void* key, const float* worldToView, int isCamera)
     View now;
     memcpy(now.toView, worldToView, sizeof(now.toView));
     now.turn = now.move = 0;
+    now.distance = sDistance;
     const View* before = sViews.Before(sViewKey);
     View* added = sViews.Add(sViewKey, now);
     if (!before) added->turn = added->move = 1e9;       // not known: nothing after this is sudden
@@ -277,6 +281,13 @@ void Between__BeginView(const void* key, const float* worldToView, int isCamera)
     double cosine = (Dot(eye.m[0], eyeBefore.m[0]) + Dot(eye.m[1], eyeBefore.m[1]) + Dot(eye.m[2], eyeBefore.m[2]) - 1) / 2;
     double turn = acos(fmax(-1, fmin(1, cosine))) * (180 / M_PI);
     double move = Distance(eye.m[3], eyeBefore.m[3]);
+    const bool turnedByHand = isCamera && sTurned > 0;
+    const double nearer = before->distance - sDistance;
+    if (turnedByHand) {
+        if (turn > kMostTurned) { sJump = true; return; }
+        turn = fmax(0, turn - sTurned);
+        move = fmax(0, move - 2 * fmax(sDistance, before->distance) * sin(fmin(sTurned, 180) * (M_PI / 360)) - fabs(nearer));
+    }
     added->turn = turn;
     added->move = move;
     if (turn > kMostTurn || move > kMostCameraMove || (isCamera && (IsSudden(turn, before->turn, kSuddenTurn) || IsSudden(move, before->move, kSuddenMove)))) {
@@ -284,11 +295,18 @@ void Between__BeginView(const void* key, const float* worldToView, int isCamera)
         return;
     }
     HalfwayOfTurn(eyeBefore, eye, &halfEye);
+    if (turnedByHand && sDistance > 0 && before->distance > 0) {
+        // On the arc and not straight across it. When a wall has brought the camera nearer, at once, or it would be in the wall.
+        const double distance = nearer > 0.5 ? sDistance : (sDistance + before->distance) / 2;
+        for (int j = 0; j < 3; j++)
+            halfEye.m[3][j] = (eye.m[3][j] - eye.m[2][j] * sDistance + eyeBefore.m[3][j] - eyeBefore.m[2][j] * before->distance) / 2 + halfEye.m[2][j] * distance;
+    }
     if (!Invert(halfEye, &sHalfView)) { sHalfView = real; return; }
     sFromReal = eye * sHalfView;
     sViewMoves = true;
 }
 void Between__EndView() { sInView = false; }
+void Between__Turned(float degrees, float distance) { sTurned = degrees; sDistance = distance; }
 
 void Between__Place(const void* thing, const float* toWorld)
 {

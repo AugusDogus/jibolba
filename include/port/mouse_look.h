@@ -21,6 +21,7 @@ float MouseLook__Up(int player);
 int MouseLook__Holds(const FollowCamera* camera);
 void MouseLook__ComputeMatrix(FollowCamera* camera, Mtx44* out);
 void MouseLook__OnReset(FollowCamera* camera);
+void MouseLook__TellBetween(const Mtx44* view);  // before the scene with this camera is drawn: how far the mouse has turned it (port/between.h)
 }
 #endif
 #endif

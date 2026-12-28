@@ -20,6 +20,7 @@
 #include "game/water.h"
 #include "game/world.h"
 #include "game/inline/helpers.h"
+#include "port/between.h"
 #include "port/mouse_look.h"
 
 namespace {
@@ -336,5 +337,27 @@ void MouseLook__OnReset(FollowCamera* camera)
     look.rest = kReturnsAfter;
     look.holds = 1;
     TellHeading(camera);
+}
+
+// Only for the picture in between: nothing of the game goes by it. A turn counts if the same camera already belonged to the player in the last picture.
+void MouseLook__TellBetween(const Mtx44* view)
+{
+    static struct { int camera, isFree; } sBefore[4];
+    float turned = 0.0f, distance = 0.0f;
+    for (unsigned i = 0; gWorld && i < gWorld->setup->numPlayers && i < 4; i++) {
+        CAvatar* avatar = gWorld->GetPlayer(i);
+        if (!avatar || !avatar->camera || &avatar->camera->view != view) continue;
+        CameraStack& cameras = avatar->camera->stack;
+        const int camera = cameras.CurrentId();
+        const int isFree = camera == kFollowCam ? !IsTaken((FollowCamera*)(Camera*)cameras.cur) : !gGame->cutscenePlayer->IsRunning();
+        if (isFree && sBefore[i].isFree && sBefore[i].camera == camera) {
+            const Look& look = sLooks[i];
+            turned = Deg(sqrtf(look.right * look.right + look.up * look.up));
+            distance = camera == kFollowCam ? look.room : camera == kLinkCam ? 5.0f : 0.0f;
+        }
+        sBefore[i].camera = camera;
+        sBefore[i].isFree = isFree;
+    }
+    Between__Turned(turned, distance);
 }
 }

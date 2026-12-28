@@ -9,6 +9,7 @@
 #include "game/model.h"
 #include "game/scene.h"
 #include "port/between.h"
+#include "port/mouse_look.h"
 
 #if __GNUC__ >= 3
 #include "port/sdk.h"
@@ -156,6 +157,9 @@ extern "C" void Scene__Render(Scene* scene, int keepCamera)
         RenderStats__AddScene(scene);
         Matrix__InvertAffine(scene->camera, cameraToWorld);
         scene->pos = cameraToWorld->Pos();
+#if __GNUC__ >= 3
+        if (gBetweenOn) MouseLook__TellBetween(scene->camera);
+#endif
         ReflectionMgr__RenderAll(scene);
     }
     gSceneMgr.current = scene;

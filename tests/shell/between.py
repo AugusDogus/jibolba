@@ -3,6 +3,7 @@
 
 Each place is played twice by picture_run, with and without them. The game has to take the same course, its own pictures have to be the same in every byte, and what is
 drawn in between has to lie halfway: as far from the picture before as from the one behind, and with few pixels that neither of the two has nearby.
+"mouse" turns the view by a tape with a mouse, slowly, quickly and in jerks: that is no jump of the camera, so none may be missing.
 Environment: BUILD (default build/native/opt), TAK2_ISO, REF, JOBS as in tools/check; OUT (default build/pictures/between): pictures of a bad place stay there,
 red_*.png shows what neither neighbour has.
 """
@@ -11,6 +12,7 @@ import glob
 import os
 import shutil
 import statistics
+import struct
 import subprocess
 import sys
 import numpy as np
@@ -101,11 +103,38 @@ def check(name):
     return ""
 
 
+def check_mouse():
+    """Tak stands in ST1D1 at retrace 900. Each movement: retraces, degrees to the right and up in all of them."""
+    folder, records, now = f"{OUT}/mouse", [], 900
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder + "/cache")
+    moves = [(30, 0, 0), (60, 60, 0), (10, 0, 0), (10, 90, 10), (10, 0, 0), (10, -120, -10), (10, 0, 0)] + [(2, 45, 0), (6, 0, 0), (2, -70, 0), (6, 0, 0)] * 5
+    for count, right, up in moves:
+        for _ in range(count):
+            turn = struct.pack("<hh", *(round(v / count * 65536 / 360) for v in (right, up)))
+            records.append(struct.pack("<I", now) + bytes(12) + struct.pack(">10xbx", -1) * 3 + turn + bytes(12))
+            now += 1
+    with open(folder + "/tape.t2rec", "wb") as f:
+        f.write(b"T2REC4\n" + struct.pack("<I", len(records)) + b"".join(records))
+    with open(folder + "/log", "w") as log:
+        code = subprocess.run([BUILD + "/picture_run", ISO, folder + "/tape.t2rec", str(now), folder, "--level", "ST1D1", "--shots", f"920-{now - 4}", "--size", "64", "48", "--60",
+                               "--cache", folder + "/cache"], stdout=log, stderr=log).returncode
+    if code:
+        return f"picture_run ended with {code}, see {folder}/log"
+    own = glob.glob(folder + "/f?????.ppm")
+    missing = sum(not os.path.exists(p[:-4] + "b.ppm") for p in own)
+    if missing or not own:
+        return f"{missing} of {len(own)} pictures have none in between while the mouse turns the view"
+    shutil.rmtree(folder)
+    print(f"good mouse: {len(own)} in between, none is missing", flush=True)
+    return ""
+
+
 def main():
-    names = sys.argv[1:] or list(PLACES)
+    names = sys.argv[1:] or [*PLACES, "mouse"]
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(max(1, int(os.environ.get("JOBS", "6")) // 2)) as pool:
-        for name, error in zip(names, pool.map(check, names)):
+        for name, error in zip(names, pool.map(lambda name: check_mouse() if name == "mouse" else check(name), names)):
             if error:
                 bad += 1
                 print(f"BAD  {name}: {error}", flush=True)

@@ -7,6 +7,7 @@ extern "C" { __attribute__((weak)) int gBetweenOn; }
 NULL_FUNCTIONS_BEGIN
 void Between__BeginView(const void* key, const float* worldToView, int isCamera) { NULL_CALL(key, worldToView, isCamera); }
 void Between__EndView() { NULL_CALL(); }
+void Between__Turned(float degrees, float distance) { NULL_CALL(degrees, distance); }
 void Between__Place(const void* thing, const float* toWorld) { NULL_CALL(thing, toWorld); }
 void Between__PlaceOnScreen() { NULL_CALL(); }
 void Between__ModelLoaded(const float* toView) { NULL_CALL(toView); }
