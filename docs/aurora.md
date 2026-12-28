@@ -39,7 +39,7 @@ The player's program itself on the way of the second line, two starts each, at a
 - With four samples for each pixel Aurora compiles each pipeline twice, also for pictures with one sample: 610 in all, 20 to 24 s of one processor core at that load, beside the game and once for a computer.
 - A pipeline that is not in the list costs one short stop, once. The list was made with two kinds of input; a third in all levels needed one that it did not have.
 - `extern/pipelines.sh` plays everything and makes the list anew. That is needed when Aurora changes the settings of its pipelines (the build stops and says so), and worth it when the game draws something in a new way; `extern/pipelines.sh --missing` tells.
-- The Look (below) has six pipelines of its own, which are not in the list. They are made at the first scene.
+- The Look (below) has seven pipelines of its own, which cannot be in the list. The drawing thread makes them before the first picture (`gx_look::Start`): 0.14 s of a processor at the first start, less than 0.02 s later. They must not wait for the first scene. The sound broke off there at every start, because Aurora clears its cache folder of all that was not used by the time its list is compiled.
 
 ## The Look
 

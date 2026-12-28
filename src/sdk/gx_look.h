@@ -5,6 +5,7 @@
 #include <string>
 
 namespace gx_look {                     // gx_look.cpp
+void Start();                           // the drawing thread compiles all that the Look needs before it draws the first picture
 // As Gx__SolidDrawn and Gx__SceneDrawn (port/sdk.h), for the picture that is open.
 void SolidDrawn(const float* view, const float* projection, const GxSceneFog& fog, bool again);
 void SceneDrawn(const float* view, const float* projection);

@@ -157,6 +157,7 @@ bool Start(const Settings& s)
     read.callback = CopyPicture;
     read.afterSubmit = MapPicture;
     sReadTask = aurora::gfx::register_encoder_task_type(read);
+    gx_look::Start();
     sLook = s.look;
     VISetFrameBufferScale(sLook.resolution);
     if (!info.window) aurora_update();      // it would wait for an event while the window is hidden

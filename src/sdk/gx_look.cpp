@@ -14,7 +14,10 @@
 #include <math.h>
 #include <string.h>
 #include <algorithm>
+#include <functional>
 #include <unordered_map>
+
+namespace aurora::gfx::render_worker { void enqueue_work(std::function<void()> work); }     // for Aurora's drawing thread
 
 namespace {
 using namespace aurora;
@@ -227,20 +230,20 @@ wgpu::TextureView NewTexture(const wgpu::Device& device, uint32_t width, uint32_
     return device.CreateTexture(&d).CreateView();
 }
 
-wgpu::TextureView OneColour(const gfx::EncoderTaskContext& c, uint8_t value)
+wgpu::TextureView OneColour(const wgpu::Device& device, const wgpu::Queue& queue, uint8_t value)
 {
     wgpu::TextureDescriptor d;
     d.usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst;
     d.size = { 1, 1, 1 };
     d.format = wgpu::TextureFormat::RGBA8Unorm;
-    wgpu::Texture texture = c.device.CreateTexture(&d);
+    wgpu::Texture texture = device.CreateTexture(&d);
     const uint8_t pixel[4] = { value, value, value, 255 };
     wgpu::TexelCopyTextureInfo to;
     to.texture = texture;
     wgpu::TexelCopyBufferLayout from;
     from.bytesPerRow = 4;
     from.rowsPerImage = 1;
-    c.queue.WriteTexture(&to, pixel, sizeof pixel, &from, &d.size);
+    queue.WriteTexture(&to, pixel, sizeof pixel, &from, &d.size);
     return texture.CreateView();
 }
 
@@ -265,13 +268,13 @@ wgpu::RenderPipeline NewPipeline(const wgpu::Device& device, const char* functio
     return device.CreateRenderPipeline(&d);
 }
 
-void Make(const gfx::EncoderTaskContext& c)
+void Make(const wgpu::Device& device, const wgpu::Queue& queue)
 {
     WGPUShaderSourceWGSL source = WGPU_SHADER_SOURCE_WGSL_INIT;
     source.code = { kShader, sizeof kShader - 1 };
     WGPUShaderModuleDescriptor module = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
     module.nextInChain = &source.chain;
-    sMade.shader = wgpu::ShaderModule::Acquire(wgpuDeviceCreateShaderModule(c.device.Get(), &module));      // not by the C++ name, which Aurora's files have for gx_lighting.cpp
+    sMade.shader = wgpu::ShaderModule::Acquire(wgpuDeviceCreateShaderModule(device.Get(), &module));      // not by the C++ name, which Aurora's files have for gx_lighting.cpp
     wgpu::BindGroupLayoutEntry entries[7] = {};
     for (uint32_t i = 0; i < 7; i++) {
         entries[i].binding = i;
@@ -283,22 +286,55 @@ void Make(const gfx::EncoderTaskContext& c)
     wgpu::BindGroupLayoutDescriptor layout;
     layout.entryCount = 7;
     layout.entries = entries;
-    sMade.layout = c.device.CreateBindGroupLayout(&layout);
+    sMade.layout = device.CreateBindGroupLayout(&layout);
     wgpu::PipelineLayoutDescriptor pipeline;
     pipeline.bindGroupLayoutCount = 1;
     pipeline.bindGroupLayouts = &sMade.layout;
-    sMade.pipeline_layout = c.device.CreatePipelineLayout(&pipeline);
+    sMade.pipeline_layout = device.CreatePipelineLayout(&pipeline);
     wgpu::SamplerDescriptor sampler;
     sampler.magFilter = sampler.minFilter = wgpu::FilterMode::Linear;
-    sMade.sampler = c.device.CreateSampler(&sampler);
+    sMade.sampler = device.CreateSampler(&sampler);
     const wgpu::TextureFormat plain = wgpu::TextureFormat::RGBA8Unorm, wide = wgpu::TextureFormat::RGBA16Float;
-    sMade.passes[kOcclude] = NewPipeline(c.device, "occlude", plain, false);
-    sMade.passes[kSmooth] = NewPipeline(c.device, "smooth_occlusion", plain, false);
-    sMade.passes[kBright] = NewPipeline(c.device, "bright_places", wide, false);
-    sMade.passes[kHalve] = NewPipeline(c.device, "halve", wide, false);
-    sMade.passes[kDouble] = NewPipeline(c.device, "double", wide, true);
-    sMade.white = OneColour(c, 255);
-    sMade.black = OneColour(c, 0);
+    sMade.passes[kOcclude] = NewPipeline(device, "occlude", plain, false);
+    sMade.passes[kSmooth] = NewPipeline(device, "smooth_occlusion", plain, false);
+    sMade.passes[kBright] = NewPipeline(device, "bright_places", wide, false);
+    sMade.passes[kHalve] = NewPipeline(device, "halve", wide, false);
+    sMade.passes[kDouble] = NewPipeline(device, "double", wide, true);
+    sMade.white = OneColour(device, queue, 255);
+    sMade.black = OneColour(device, queue, 0);
+}
+
+// The pipeline of the draw into the picture, for one kind of picture.
+wgpu::RenderPipeline NewDraw(const wgpu::Device& device, const gfx::RenderTargetLayout& layout, bool darkens)
+{
+    // Darkened by a factor, so that each sample of an edge keeps its own colour for what is drawn over it.
+    wgpu::BlendState multiply;
+    multiply.color = { wgpu::BlendOperation::Add, wgpu::BlendFactor::Zero, wgpu::BlendFactor::Src };
+    multiply.alpha = { wgpu::BlendOperation::Add, wgpu::BlendFactor::Zero, wgpu::BlendFactor::One };
+    wgpu::ColorTargetState targets[gfx::MaxColorAttachments];
+    for (uint32_t i = 0; i < layout.colorAttachmentCount; i++) {
+        targets[i].format = layout.colorAttachments[i].format;
+        targets[i].writeMask = i == gfx::SceneColorAttachmentIndex ? wgpu::ColorWriteMask::All : wgpu::ColorWriteMask::None;
+        if (darkens && i == gfx::SceneColorAttachmentIndex) targets[i].blend = &multiply;
+    }
+    wgpu::FragmentState fragment;
+    fragment.module = sMade.shader;
+    fragment.entryPoint = darkens ? "darken" : "together";
+    fragment.targetCount = layout.colorAttachmentCount;
+    fragment.targets = targets;
+    wgpu::DepthStencilState depth;
+    depth.format = layout.depthStencilFormat;
+    depth.depthWriteEnabled = wgpu::OptionalBool::False;
+    depth.depthCompare = wgpu::CompareFunction::Always;
+    wgpu::RenderPipelineDescriptor d;
+    d.label = "Look";
+    d.layout = sMade.pipeline_layout;
+    d.vertex.module = sMade.shader;
+    d.vertex.entryPoint = "whole";
+    d.depthStencil = depth.format == wgpu::TextureFormat::Undefined ? nullptr : &depth;
+    d.multisample.count = layout.sampleCount;
+    d.fragment = &fragment;
+    return device.CreateRenderPipeline(&d);
 }
 
 wgpu::BindGroup Bind(const wgpu::Device& device, const wgpu::Buffer& uniforms, gfx::Range range, const wgpu::TextureView& source, const wgpu::TextureView& depth,
@@ -330,7 +366,6 @@ const wgpu::TextureView& DepthBefore(const View& v) { return v.depth_before ? v.
 void Prepare(const gfx::EncoderTaskContext& c, const wgpu::CommandEncoder& commands, const void* payload, size_t, void*)
 {
     const View& v = sViews[*(const uint32_t*)payload];
-    if (!sMade.shader) Make(c);
     if (sMade.width != v.width || sMade.height != v.height) {
         sMade.width = v.width;
         sMade.height = v.height;
@@ -369,36 +404,7 @@ void Draw(const gfx::DrawContext& c, const wgpu::RenderPassEncoder& pass, const 
 {
     const View& v = sViews[*(const uint32_t*)payload];
     wgpu::RenderPipeline& pipeline = (v.darkens ? sMade.darken : sMade.together)[c.layout.key];
-    if (!pipeline) {
-        // Darkened by a factor, so that each sample of an edge keeps its own colour for what is drawn over it.
-        wgpu::BlendState multiply;
-        multiply.color = { wgpu::BlendOperation::Add, wgpu::BlendFactor::Zero, wgpu::BlendFactor::Src };
-        multiply.alpha = { wgpu::BlendOperation::Add, wgpu::BlendFactor::Zero, wgpu::BlendFactor::One };
-        wgpu::ColorTargetState targets[gfx::MaxColorAttachments];
-        for (uint32_t i = 0; i < c.layout.colorAttachmentCount; i++) {
-            targets[i].format = c.layout.colorAttachments[i].format;
-            targets[i].writeMask = i == gfx::SceneColorAttachmentIndex ? wgpu::ColorWriteMask::All : wgpu::ColorWriteMask::None;
-            if (v.darkens && i == gfx::SceneColorAttachmentIndex) targets[i].blend = &multiply;
-        }
-        wgpu::FragmentState fragment;
-        fragment.module = sMade.shader;
-        fragment.entryPoint = v.darkens ? "darken" : "together";
-        fragment.targetCount = c.layout.colorAttachmentCount;
-        fragment.targets = targets;
-        wgpu::DepthStencilState depth;
-        depth.format = c.layout.depthStencilFormat;
-        depth.depthWriteEnabled = wgpu::OptionalBool::False;
-        depth.depthCompare = wgpu::CompareFunction::Always;
-        wgpu::RenderPipelineDescriptor d;
-        d.label = "Look";
-        d.layout = sMade.pipeline_layout;
-        d.vertex.module = sMade.shader;
-        d.vertex.entryPoint = "whole";
-        d.depthStencil = depth.format == wgpu::TextureFormat::Undefined ? nullptr : &depth;
-        d.multisample.count = c.layout.sampleCount;
-        d.fragment = &fragment;
-        pipeline = c.device.CreateRenderPipeline(&d);
-    }
+    if (!pipeline) pipeline = NewDraw(c.device, c.layout, v.darkens);
     pass.SetViewport(0, 0, v.width, v.height, 0, 1);
     pass.SetScissorRect(v.left, v.top, v.right - v.left, v.bottom - v.top);
     pass.SetPipeline(pipeline);
@@ -406,6 +412,17 @@ void Draw(const gfx::DrawContext& c, const wgpu::RenderPassEncoder& pass, const 
         v.glows ? sMade.glow[0] : sMade.black));
     pass.Draw(3);
 }
+}
+
+// Compiling takes 0.14 s, and in the first scene the sound would break off for that long. At each start, not only the first: when Aurora has compiled its list, it takes
+// everything out of the cache folder that the program has not used until then.
+void gx_look::Start()
+{
+    gfx::render_worker::enqueue_work([layout = gfx::scene_render_target_layout()] {
+        Make(gfx::device(), gfx::queue());
+        sMade.darken[layout.key] = NewDraw(gfx::device(), layout, true);
+        sMade.together[layout.key] = NewDraw(gfx::device(), layout, false);
+    });
 }
 
 void gx_look::Forget()
