@@ -44,7 +44,13 @@ uv run cmake --build build/native/opt --target app
 open build/native/opt/Jibolba.app
 ```
 
-The app is signed for the Mac that built it only.
+This app is for the processor of the Mac that built it. The one for all others, with Apple's and with Intel's processors, is made by
+
+```sh
+uv run tools/package_macos.sh OUT
+```
+
+`OUT/Jibolba-macos-universal.zip` has the app, built twice and joined. The script makes nothing if a program or library in it needs something that is neither in the app nor part of macOS, or a newer macOS than 13. The signature has no name in it, so macOS [asks](playing.md#macos-asks-before-the-first-start) before the first start.
 
 ## Windows
 

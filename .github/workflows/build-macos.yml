@@ -1,0 +1,48 @@
+# Jibolba.app for Apple's and Intel's processors, tested without a disc image, which no runner has: the arm64 half natively, the x86_64 half through Rosetta.
+# release.yml calls this; it can also be started by hand.
+name: build-macos
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: Universal macOS
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      JOBS: 3
+      TESTS: libc_test thread_test heap_test sound_test voice_test input_test card_test tape_test empty_picture
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/jibolba/deps
+          key: macos-deps-${{ hashFiles('extern/**', 'src/shell/start/start.cmake') }}
+      - name: Build both halves and pack the app
+        run: uv run tools/package_macos.sh dist
+      - name: Unpack the archive
+        run: ditto -x -k dist/Jibolba-macos-universal.zip unpacked
+      - name: Test on Apple silicon
+        run: |
+          uname -m; sw_vers
+          uv run cmake --build build/native/macos-arm64 -j "$JOBS" --target $TESTS
+          tests/start/macos.sh unpacked/Jibolba.app build/native/macos-arm64 arm64
+      - name: Test the Intel half with Rosetta
+        run: |
+          if ! arch -x86_64 /usr/bin/true; then echo "::warning::This runner has no Rosetta: the x86_64 half was built and checked, but not run"; exit; fi
+          uv run cmake --build build/native/macos-x86_64 -j "$JOBS" --target $TESTS
+          tests/start/macos.sh unpacked/Jibolba.app build/native/macos-x86_64 x86_64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-macos
+          path: dist/Jibolba-macos-universal.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

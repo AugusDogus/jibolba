@@ -16,6 +16,15 @@ The game looks for it in this order:
 
 Make the file executable and start it. It needs no installation; where the system cannot mount it (FUSE), it unpacks itself for the time of the game. `./Jibolba-linux-x86_64.AppImage --add-to-menu` puts the game with its icon into the menu of your desktop, `--remove-from-menu` takes it out again. After you have moved the file, add it once more.
 
+## macOS asks before the first start
+
+Unpack the archive and move `Jibolba.app` out of the downloads, for instance into *Applications*. Apple has not checked this app, so the first double click only says that it cannot be opened. Then:
+
+- **macOS 15 or newer**: *System Settings*, *Privacy & Security*, further down *Open Anyway*
+- **macOS 13 and 14**: click the app with the right button and choose *Open*
+
+That is needed once for each version. A disc image that lies beside the app is found only after the app was moved.
+
 ## Controls
 
 Every controller that SDL knows works, also several at once. A button on it, pressed for the first time, makes it the next player's. The buttons go by their place: A is the lower one, B the left, X the right, Y the upper one, Z the right bumper, L and R the triggers. The game's own hints show the keys, or the buttons of an Xbox, PlayStation or Nintendo controller, whichever you used last.

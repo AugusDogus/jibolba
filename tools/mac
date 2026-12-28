@@ -12,6 +12,7 @@
 #   app       Jibolba.app: whole, signed, without a library that only this Mac has; the program in it starts as for a player (tests/start/program.sh), shows the
 #             movies in front of the title in the run that this computer has, and plays ST1D1 for a minute with pictures at their time
 #   arm64     the app for Apple's processors, whole and signed; on an Intel Mac it cannot run
+#   package   the archive for players (tools/package_macos.sh), built there or, with PACKAGE=FILE.zip, a finished one: unpacked and checked, then the same as "app" with it
 # Without a part: build small runs routes saves movies pictures look speed app.
 # Nobody at the Mac sees or hears anything (tools/mac_quiet.sb), and its other programs go first. It needs Xcode, CMake, Ninja and timeout (coreutils).
 # Environment: MAC_DIR (folder there, default dev/jibolba-native), MAC_ISO (image there, default dev/tak2-disc/tak2.iso), both from the home folder;
@@ -153,28 +154,24 @@ done; uptime
 H
 }
 whole() {    # FOLDER ARCHITECTURE: the bundle has all that macOS has not, for this processor, and signatures that fit
-    far "$HOST" <<< "b=build/$1/Jibolba.app want=$2"$'\n'"$(cat <<'H'
-p=$b/Contents/MacOS/Jibolba f=$b/Contents/Frameworks bad=0
-codesign --verify --strict --deep $b && plutil -lint -s $b/Contents/Info.plist || exit 1
-for x in $p $f/*; do
-    [ "$(lipo -archs $x)" = $want ] || { echo "BAD  $x is for $(lipo -archs $x)"; bad=1; }
-    codesign --verify --strict $x || bad=1
-    for l in $(otool -L $x | tail -n +2 | awk '{ print $1 }' | grep -vE '^(/System/|/usr/lib/)'); do
-        case $l in @rpath/*) [ -f "$f/${l#@rpath/}" ] && continue;; esac; echo "BAD  $x needs $l, which is neither in the app nor part of macOS"; bad=1
-    done
-done
-r=$(otool -l $p | awk '/LC_RPATH/ { n = 3 } n && $1 == "path" { print $2 } n { n-- }'); [ "$r" = @executable_path/../Frameworks ] || { echo "BAD  the program looks for libraries in: $r"; bad=1; }
-ls $f | grep -q libavcodec || { echo "BAD  no decoder of the movies"; bad=1; }
-[ $bad = 0 ] && echo "$b: whole, for $want, $(du -sh $b | cut -f1 | tr -d ' '), with $(ls $f | tr '\n' ' ')"
-H
-)"
+    far "$HOST" <<< "src/tools/package_macos.sh --check build/$1/Jibolba.app $2"
 }
 app() {
-    make_there opt app && whole opt "$(ssh -o BatchMode=yes "$HOST" uname -m < /dev/null)" && make_here tape_run || return 1
+    make_there opt app && whole opt "$(ssh -o BatchMode=yes "$HOST" uname -m < /dev/null)" && play_app build/opt/Jibolba.app
+}
+package() {
+    if [ -n "${PACKAGE:-}" ]; then
+        far "$HOST" <<< 'rm -rf out/package; mkdir -p out/package' && rsync -a -e 'ssh -o BatchMode=yes' "$PACKAGE" "$HOST:$D/out/package/Jibolba-macos-universal.zip" || return 1
+    else far "$HOST" <<< 'rm -rf out/package; JOBS=$J src/tools/package_macos.sh out/package' || return 1; fi
+    far "$HOST" <<< 'cd out/package && ditto -x -k Jibolba-macos-universal.zip . && ../../src/tools/package_macos.sh --check Jibolba.app arm64 x86_64' || return 1
+    play_app out/package/Jibolba.app
+}
+play_app() {        # APP: a path there
+    make_here tape_run || return 1
     mkdir -p "$O/app/here"; tests/movies/press.py "$O/app/film.t2rec" 2400 $FILM; rsync -a -e 'ssh -o BatchMode=yes' "$O/app/film.t2rec" "$HOST:$D/tapes/" || return 1
     build/native/opt/tape_run "$ISO" "$O/app/film.t2rec" 2400 "$O/app/here" --movies decoded > "$O/app/here/log" 2>&1 || { tail -3 "$O/app/here/log"; return 1; }
-    far "$HOST" <<'H' || return 1
-p=build/opt/Jibolba.app/Contents/MacOS/Jibolba; mkdir -p out/app/tmp cache; bad=0
+    far "$HOST" <<< "p=$1/Contents/MacOS/Jibolba"$'\n'"$(cat <<'H'
+mkdir -p out/app/tmp cache; bad=0
 TMPDIR=$PWD/out/app/tmp quiet src/tests/start/program.sh $p "$ISO" > out/app/program.txt 2>&1 || { bad=1; grep -A5 BAD out/app/program.txt; }; echo "the start: $(grep -c ^good out/app/program.txt) good"
 quiet $p "$ISO" --folder out/app/player --headless --tape tapes/film.t2rec --movies --state out/app/state.tsv --until 2400 > out/app/log 2>&1 || { tail -3 out/app/log; bad=1; }
 for i in 1 2; do        # the first run makes the pipelines
@@ -182,6 +179,7 @@ for i in 1 2; do        # the first run makes the pipelines
 done
 python3 src/tests/shell/gaps.py out/app/pace --from 26 --least 95 && exit $bad
 H
+)" || return 1
     rsync -a -e 'ssh -o BatchMode=yes' "$HOST:$D/out/app/state.tsv" "$O/app/there.tsv" && cmp "$O/app/here/state.tsv" "$O/app/there.tsv" && echo "with movies the run of this computer"
 }
 arm64() { make_there arm64 "all app" -DCMAKE_OSX_ARCHITECTURES=arm64 && whole arm64 arm64; }
@@ -189,7 +187,7 @@ arm64() { make_there arm64 "all app" -DCMAKE_OSX_ARCHITECTURES=arm64 && whole ar
 [ $# -gt 0 ] || set -- build small runs routes saves movies pictures look speed app
 fail=0
 for part in "$@"; do
-    case $part in build|small|runs|routes|saves|movies|pictures|look|speed|app|arm64) ;; *) echo "mac: no part $part, see the head of tools/mac"; exit 2;; esac
+    case $part in build|small|runs|routes|saves|movies|pictures|look|speed|app|arm64|package) ;; *) echo "mac: no part $part, see the head of tools/mac"; exit 2;; esac
     s=$(date +%s); echo "== $part"; if $part; then w=good; else w=BAD; fail=1; fi; echo "== $part: $w, $(( $(date +%s) - s )) s"
     [ $w = good ] || [ $part != build ] || break
 done
