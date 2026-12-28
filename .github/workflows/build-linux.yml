@@ -15,6 +15,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known      # the newest one whose checksum the action has
+          require-checksums: true
       - name: Packages
         # The newest clang of Ubuntu 24.04. The folder has clang, clang++ and ld.lld without a number, in front of the older ones of the runner.
         run: |
