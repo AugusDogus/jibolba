@@ -370,9 +370,17 @@ void DiscErrorThread__Start(char* stack, unsigned int size)
     OSResumeThread(gDiscErrorThread);
 }
 
+#if __GNUC__ >= 3
+// The disc error thread is inside a picture. If it were cancelled there, the next Gfx__EndFrame would wait for a draw sync that is over, for ever.
+static bool gDiscErrorDraws;
+#endif
+
 // Stops the disc error thread. If it has drawn a message, the screen is black for two frames.
 void DiscErrorThread__Stop()
 {
+#if __GNUC__ >= 3
+    while (gDiscErrorDraws) VIWaitForRetrace();
+#endif
     OSCancelThread(gDiscErrorThread);
     if (gDiscErrorShown) {
         VISetBlack(1);
@@ -389,8 +397,14 @@ void* DiscErrorThread__Main(void*)
 {
     int lastError = 0;
     for (;;) {
+#if __GNUC__ >= 3
+        gDiscErrorDraws = false;
+#endif
         VIWaitForRetrace();
         int error = GetDiscError();
+#if __GNUC__ >= 3
+        gDiscErrorDraws = error || lastError;
+#endif
         if (error) {
             gDiscErrorShown = 1;
             DiscMessage_GameStartup* message = new DiscMessage_GameStartup;
