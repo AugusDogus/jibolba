@@ -6,6 +6,8 @@
 extern void (*gPadSource)(PadState* pads);
 // How far the mouse of each port has turned the view since the last call; asked behind gPadSource. May be 0.
 extern void (*gLookSource)(PadLook* looks);
+// What the pointer has done in the menus since the last call. May be 0.
+extern void (*gPointSource)(PadPoint* point);
 // The rumble motors that shall run from now on, bit 0 for the first port. Called whenever the game sends commands. May be 0.
 extern void (*gPadMotors)(unsigned ports);
 

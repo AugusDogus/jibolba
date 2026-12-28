@@ -1,7 +1,7 @@
 // Runs the game from its own main with an input tape in place of the controllers, without a window, and writes what the reference writes about itself
 // (reference/README.md), so that a run can be compared with it and with a second run.
 //   tape_run IMAGE TAPE LAST_RETRACE OUT [options]          OUT/state.tsv: a line for each retrace, OUT/files.tsv: for each operation of the disc
-// TAPE is a file, or random:SEED for sticks and buttons by chance, or mouse:SEED for these and a mouse that looks around.
+// TAPE is a file, or random:SEED for sticks and buttons by chance, or mouse:SEED for these and a mouse that looks around, and points and clicks in the menus.
 // Options:
 //   --level LEVEL           starts in this level instead of with the title
 //   --goto LEVEL RETRACE    changes to a level at this retrace, as the reference does; a warp is not on the tape
@@ -139,6 +139,17 @@ void RandomLooks(PadLook* looks)
     looks[0] = now;
 }
 
+// Goes to some place in the middle of the screen, where the windows are, and clicks there now and then.
+void RandomPoint(PadPoint* point)
+{
+    static int reading;
+    static U32 seed = sSeed ^ 0xA5A5;
+    auto next = [] { seed = seed * 1103515245u + 12345u; return (int)(seed >> 16 & 0x7FFF); };
+    *point = PadPoint();
+    if (reading++ % 12) return;
+    *point = { (S16)(16 * (120 + next() % 400)), (S16)(16 * (40 + next() % 420)), (U8)(next() % 2 ? PadPoint::kMoved : PadPoint::kMoved | PadPoint::kClicked), 0 };
+}
+
 int FindLevel(const char* name)
 {
     int level = CGameMgr__FindLevel(gGame, name);
@@ -226,7 +237,7 @@ int main(int argc, char** argv)
     if (withMouse || !strncmp(sOptions.tape, "random:", 7)) {
         sSeed = strtoul(strchr(sOptions.tape, ':') + 1, 0, 0);
         gPadSource = RandomPads;
-        if (withMouse) gLookSource = RandomLooks;
+        if (withMouse) { gLookSource = RandomLooks; gPointSource = RandomPoint; }
     } else {
         std::string error = sTape.Load(sOptions.tape);
         if (!error.empty()) Fail(error);

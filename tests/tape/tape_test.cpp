@@ -108,6 +108,20 @@ static void TestFiles()
     EXPECT(back.Load(Path("mouse.t2rec").c_str()).empty());
     back.Read(3, got, looked); EXPECT(Same(got, pads) && !memcmp(looked, looks, sizeof looks));
     back.Read(4, got, looked); EXPECT(Same(got, pads) && looked[0].right == 0 && looked[3].up == 0);
+    // and with its pointer in a menu
+    InputTape menu;
+    const PadPoint point = { -300, 0x1234, PadPoint::kMoved | PadPoint::kClicked, 1 };
+    PadPoint pointed;
+    menu.Add(3, pads, looks, &point);
+    menu.Add(4, pads);
+    EXPECT(menu.Save(Path("menu.t2rec").c_str()).empty());
+    const std::string more = Bytes(Path("menu.t2rec"));
+    EXPECT(more.substr(0, 7) == "T2REC5\n" && more.size() == 11 + 2 * 76 && more.substr(11, 68) == bytes.substr(11, 68) && more.substr(11 + 68, 8) == std::string("\xD4\xFE\x34\x12\3\1\0\0", 8));
+    InputTape read;
+    EXPECT(read.Load(Path("menu.t2rec").c_str()).empty());
+    read.Read(3, got, looked, &pointed); EXPECT(Same(got, pads) && !memcmp(looked, looks, sizeof looks) && !memcmp(&pointed, &point, sizeof point));
+    read.Read(4, got, looked, &pointed); EXPECT(!pointed.did);
+    back.Read(3, got, looked, &pointed); EXPECT(!pointed.did);
     looked[0].up = 5;
     back.Read(9, got, looked); EXPECT(looked[0].up == 0);
 
@@ -177,6 +191,18 @@ static void TestLibraries()
     for (int i = 0; i < 20; i++) PADRead(got);          // nobody has taken them for a long time, as while a level loads
     Pad__TakeLooks(); EXPECT(gPadLooks[0][0] == 0 && gPadLooks[0][1] == 0);
     gLookSource = 0;
+
+    // Of a click and what the pointer did behind it the place of the click counts, once.
+    static PadPoint now;
+    gPointSource = [](PadPoint* to) { *to = now; now = PadPoint(); };
+    const auto point = [&](S16 x, U8 did) { now = { x, 7, did, 0 }; PADRead(got); };
+    point(1, PadPoint::kMoved); point(2, PadPoint::kMoved); Pad__TakeLooks(); EXPECT(gPadPoint.x == 2 && gPadPoint.y == 7 && gPadPoint.did == PadPoint::kMoved);
+    point(3, PadPoint::kMoved | PadPoint::kClicked | PadPoint::kHeld); point(4, PadPoint::kMoved | PadPoint::kHeld); PADRead(got); Pad__TakeLooks();
+    EXPECT(gPadPoint.x == 3 && gPadPoint.did == (PadPoint::kMoved | PadPoint::kClicked));
+    Pad__TakeLooks(); EXPECT(!gPadPoint.did);
+    point(5, PadPoint::kClicked); for (int i = 0; i < 20; i++) PADRead(got);
+    Pad__TakeLooks(); EXPECT(!gPadPoint.did);
+    gPointSource = 0;
 
     gPadMotors = [](unsigned ports) { sMotors = ports; };
     U32 commands[4] = { 1, 0, 2, 1 };

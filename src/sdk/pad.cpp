@@ -6,10 +6,12 @@
 
 void (*gPadSource)(PadState* pads);
 void (*gLookSource)(PadLook* looks);
+void (*gPointSource)(PadPoint* point);
 void (*gPadMotors)(unsigned ports);
 static const InputTape* sPlayed;
 static InputTape* sRecorded;
 static S32 sLooks[InputTape::kPorts][2];        // since the game has taken them
+static PadPoint sPoint;                         // the same
 static int sReadings;
 enum { kOldAfter = 8 };                         // readings: the game takes them at every second one. After a longer break, as for the loading of a level, they are of no use
 
@@ -19,15 +21,26 @@ void Pad__Record(InputTape* tape) { sRecorded = tape; }
 extern "C" {
 void PADInit() {}
 void PADReset(U32) {}           // the console looks for a controller in these ports; here a source knows by itself what is there
+PadPoint gPadPoint;
+static void AddPoint(const PadPoint& next)
+{
+    const bool stays = sPoint.did & PadPoint::kClicked;             // where the click was
+    const U8 did = (sPoint.did & ~PadPoint::kHeld) | next.did;
+    if (next.did && !stays) sPoint = next;
+    sPoint.did = did;
+}
 int PADRead(PadState* pads)
 {
     PadLook looks[InputTape::kPorts] = {};
-    if (sPlayed) sPlayed->Read((U32)gRetraces, pads, looks);
+    PadPoint point = {};
+    if (sPlayed) sPlayed->Read((U32)gRetraces, pads, looks, &point);
     else if (gPadSource) gPadSource(pads);
     else Pads__SetIdle(pads);
     if (!sPlayed && gPadSource && gLookSource) gLookSource(looks);
-    if (sRecorded) sRecorded->Add((U32)gRetraces, pads, looks);
+    if (!sPlayed && gPadSource && gPointSource) gPointSource(&point);
+    if (sRecorded) sRecorded->Add((U32)gRetraces, pads, looks, &point);
     sReadings++;
+    AddPoint(point);
     for (int i = 0; i < InputTape::kPorts; i++) {
         sLooks[i][0] += looks[i].right;
         sLooks[i][1] += looks[i].up;
@@ -38,9 +51,14 @@ S32 gPadLooks[4][2];
 void Pad__TakeLooks()
 {
     static_assert(sizeof gPadLooks == sizeof sLooks);
-    if (sReadings > kOldAfter) memset(sLooks, 0, sizeof sLooks);
+    if (sReadings > kOldAfter) {
+        memset(sLooks, 0, sizeof sLooks);
+        sPoint = PadPoint();
+    }
     memcpy(gPadLooks, sLooks, sizeof sLooks);
     memset(sLooks, 0, sizeof sLooks);
+    gPadPoint = sPoint;
+    sPoint = PadPoint();
     sReadings = 0;
 }
 void PADControlAllMotors(void* commands)
