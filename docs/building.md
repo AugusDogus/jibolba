@@ -48,9 +48,10 @@ The app is signed for the Mac that built it only.
 
 ## Windows
 
-The program for Windows is built on Linux, with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw). A build on Windows itself has not been tried.
+The program for Windows is built on Linux, with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (tried: 20261215). A build on Windows itself has not been tried. `.github/workflows/build-windows.yml` has all the steps for a new Ubuntu 24.04.
 
 ```sh
+sudo apt install curl gcc git libc6-dev make python3 xz-utils        # Ubuntu; uv has an installer of its own
 export LLVM_MINGW=/path/to/llvm-mingw
 uv run tools/cross windows-x86_64
 uv run tools/package_windows.py OUT
