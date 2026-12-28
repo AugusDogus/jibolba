@@ -17,6 +17,7 @@ enum ButtonUse {
 };
 extern "C" {
 void Hints__FindPictures(DatabaseFile* gadgets);    // the database with the pictures of the menus was loaded; it stays
+void Hints__FindSign(DatabaseFile* pictures);       // the database with the pictures of the level's display was loaded: one of them, that Jibolba has a hint, shows a button
 void Hints__BeforePicture();                        // before the first command of a picture
 // An item that shows the picture of a button gets that of the player's device instead, and its corners come closer together, so that it is not stretched.
 void Hints__ShowButton(MenuItem* item, Vec3f* corners);
@@ -24,8 +25,8 @@ void Hints__SetKey(int row, const char* key);       // a key by its name in the 
 const char* Hints__StartText();                     // the text of the title screen, "Press START"
 const char* Hints__Text(const char* text);          // a hint in which the name of the console's stick is that of the player's device. Valid until the next call
 const char* Hints__WithoutSigns(const char* text);  // the text with spaces for the signs under the pictures of the buttons, if those are others. Valid until the next call
-// "Control Information": what else a player with keyboard and mouse needs. True if there is more than before.
-bool Hints__AddControls(MenuList* list, int walkId, int lookId, int powerId);
+// "Control Information": Jibolba's hint, and what else a player with keyboard and mouse needs. True if there is more than before.
+bool Hints__AddControls(MenuList* list, int walkId, int lookId, int powerId, int hintId);
 void Hints__ListControls(DinkyMenu* menu);          // the page with the console's controller becomes a list of the player's own buttons
 bool Hints__HasMouse();                             // whether the first player looks around with the mouse
 // The Dream Juju asks the player to rotate the C stick, and waits until he has. Whoever has no C stick reads what he has to do.

@@ -3,6 +3,7 @@
 #include "game/dinky_hud.h"
 #include "game/engine.h"
 #include "game/files.h"
+#include "game/gx.h"
 #include "game/level.h"
 #include "game/menu.h"
 #include "game/texture.h"
@@ -46,6 +47,13 @@ std::string sKeys[kKeysOfRows];
 
 bool AreTwo() { return gWorld && (gLevels[gWorld->setup->level].flags & LEVEL_DINKY_GAME) && gGame->twoPlayers; }
 
+// The sign that Jibolba has a hint, which has the console's X button in it. tiles 0: this program has not loaded it, or the disc has another one.
+struct {
+    int texture;
+    const unsigned char* tiles;             // the console's picture
+    std::string button;                     // whose picture is on it, "" for the console's
+} sSign;
+
 // The one the hints are for: in a game for two whoever has opened the menu, else the first player.
 int Reader() { return AreTwo() && gGame->menuDevice > 0 ? gGame->menuDevice : 0; }
 
@@ -71,6 +79,28 @@ const Shown& ShownFor(const Gadget* gadget, int use)
     if (use >= kKeyOfRow) return sShown[kFirstKey + use - kKeyOfRow];
     if (use == kLooksAround && sShown[kMouse].picture) return sShown[kMouse];
     return sShown[gadget - sGadgets + (use == kInMenu ? 0 : kGadgets)];
+}
+
+// As MenuItem::RebuildSprites finds the texture of an image that has one part. 0: there is none.
+int TextureOf(DatabaseFile* pictures, int image)
+{
+    TextureSet* set = pictures ? (TextureSet*)dblFindSection(kChunkTextures, "1000", pictures, 0) : 0;
+    if (!set && pictures) set = (TextureSet*)dblFindSection(kChunkTextures86, "1000", pictures, 0);
+    if (!set || (set->partCount && image >= set->partCount)) return 0;
+    const int index = set->partCount ? set->parts[image].texture : image;
+    return index < (int)set->count ? TextureSet__GetTexture(set, index) : 0;
+}
+
+const unsigned char* SignTiles(int texture) { return (const unsigned char*)TexBind__GetImage(texture, 128, 64, GX_TF_RGBA8); }      // as PictureOfSign needs them
+
+void ShowSign()
+{
+    if (!sSign.tiles || SignTiles(sSign.texture) != sSign.tiles) return;        // gone, until the next level loads it
+    const Family family = sSource.family(0);
+    const std::string name = family == kConsole ? "" : sSource.name(0, kX, true);
+    const HostPicture* button = name.empty() ? 0 : PictureOf(family, name);
+    sSign.button = button ? name : "";
+    TexBind__SetPicture(sSign.texture, button ? PictureOfSign(button, sSign.tiles) : 0);
 }
 
 bool HasKeyboard() { return sSource.family && sSource.family(0) == kKeyboard; }
@@ -133,6 +163,45 @@ void UpdateFirstSteps()
     if (isDone) sFirst.state = FirstSteps::kDone;
 }
 
+// ---- Jibolba's hint ----
+
+// The levels with a trigger that shows the sign and waits for the button; in the others he only speaks by himself.
+bool JibolbaAnswers()
+{
+    switch (gWorld->setup->level) {
+    case LEVEL_ST1D1: case LEVEL_ST1D2: case LEVEL_ST1D3: case LEVEL_ARENA: case LEVEL_PLNTRM1A: case LEVEL_PLNTRM1B: case LEVEL_ST2RAA: case LEVEL_ST2RAB:
+    case LEVEL_ANMLTMPL: case LEVEL_ANMLPZZL: return true;
+    default: return false;
+    }
+}
+
+// The hint box says once which button the sign means. It is for a new player, so it comes again after the main menu, where another game can be chosen.
+struct SignLine {
+    static constexpr float kSeconds = 8, kEnough = 3;       // shown for so long, all in all; if the sign goes away after kEnough, that was it
+    float left = kSeconds;
+    bool isShown = false;
+};
+SignLine sSignLine;
+
+// Past the game's own table of hints, as the first steps.
+void UpdateSignLine()
+{
+    if (gWorld->setup->state != SETUP_LEVEL) { sSignLine = SignLine(); return; }
+    PauseMenu& hud = *gWorld->hud;
+    if (gGame->hints.current || !hud.hintBox.isOpen) sSignLine.isShown = false;     // the game has its own hint, or has closed the box
+    if (gTime.mode == Clock::kPaused) return;
+    const bool isWanted = hud.helpIconShown && sSignLine.left > 0 && !sSign.button.empty() && !gGame->cutscenePlayer->IsRunning();
+    if (sSignLine.isShown && !isWanted) {
+        hud.CloseHintBox();
+        sSignLine.isShown = false;
+        if (sSignLine.left < SignLine::kSeconds - SignLine::kEnough) sSignLine.left = 0;
+    } else if (isWanted && !sSignLine.isShown && !gGame->hints.current && !hud.hintBox.isOpen) {
+        PauseMenu__OpenHintBox(&hud, "Press    @    for Jibolba's hint");
+        sSignLine.isShown = true;
+    }
+    if (sSignLine.isShown) sSignLine.left -= gTime.dt;
+}
+
 // ---- A lost controller ----
 
 std::string sMessage;           // both lines of the message
@@ -185,19 +254,14 @@ int PicturesShown()
     return count;
 }
 const char* Message() { return sMessage.c_str(); }
+const char* ButtonOnSign() { return sSign.button.c_str(); }
 }
 
 extern "C" {
 void Hints__FindPictures(DatabaseFile* gadgets)
 {
     sDatabase = gadgets;
-    TextureSet* set = gadgets ? (TextureSet*)dblFindSection(kChunkTextures, "1000", gadgets, 0) : 0;
-    if (!set && gadgets) set = (TextureSet*)dblFindSection(kChunkTextures86, "1000", gadgets, 0);
-    for (Gadget& g : sGadgets) {
-        // As MenuItem::RebuildSprites finds the texture of an image; each of these has one part.
-        const int index = set && set->partCount ? set->parts[g.image].texture : g.image;
-        g.texture = set && index < (int)set->count ? TextureSet__GetTexture(set, index) : 0;
-    }
+    for (Gadget& g : sGadgets) g.texture = TextureOf(gadgets, g.image);
     if (!sSource.family && !options::PagesShown()) return;
     static char white[4 * 4 * 4] __attribute__((aligned(32)));
     for (Shown& s : sShown) {
@@ -205,6 +269,12 @@ void Hints__FindPictures(DatabaseFile* gadgets)
         TexBind__CreateFromPixels(s.texture, 4, 4, 4, white);
         TexBind__AddFlags(s.texture, kTexBind_Persistent);
     }
+}
+
+void Hints__FindSign(DatabaseFile* pictures)
+{
+    const int texture = TextureOf(pictures, kImageHelpIcon);
+    sSign = { texture, SignTiles(texture), "" };
 }
 
 void Hints__BeforePicture()
@@ -216,6 +286,7 @@ void Hints__BeforePicture()
         const Family family = sSource.family(player);
         for (int i = 0; i < 2 * kGadgets; i++) sShown[i].picture = PictureFor(sGadgets[i % kGadgets], family, player, i >= kGadgets);
         sShown[kMouse].picture = family == kKeyboard && sSource.mouse() ? PictureOf(kKeyboard, "Mouse") : 0;
+        ShowSign();
     }
     for (const Shown& s : sShown) TexBind__SetPicture(s.texture, s.picture);
 }
@@ -275,10 +346,12 @@ const char* Hints__Text(const char* text)
 
 bool Hints__HasMouse() { return HasKeyboard() && sSource.mouse(); }
 
-bool Hints__AddControls(MenuList* list, int walkId, int lookId, int powerId)
+bool Hints__AddControls(MenuList* list, int walkId, int lookId, int powerId, int hintId)
 {
-    if (!HasKeyboard()) return false;
+    if (!sSource.family || sSource.family(0) == kConsole) return false;
     const int before = list->entries.GetChildCount();
+    if (JibolbaAnswers()) list->AddItem("Jibolba's Hint", hintId);
+    if (!HasKeyboard()) return list->entries.GetChildCount() != before;
     if (!list->FindItem(walkId)) list->AddItem("Walk", walkId);
     MenuListEntry* power = list->FindItem(powerId);
     if (power && !strcmp(power->text.text.GetString(), "Juju")) power->text.SetText("Juju/Run");
@@ -344,6 +417,7 @@ const char* Hints__WithoutSigns(const char* text)
 void Hints__UpdateMessage()
 {
     UpdateFirstSteps();
+    UpdateSignLine();
     const unsigned lost = LostPlayers();
     if (!lost) { DeleteMessage(); return; }
     const int player = lost & 1 ? 0 : 1;

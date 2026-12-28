@@ -20,7 +20,8 @@ enum ControlId {
     kControlL2 = 0x11E,             // L again, with a taller picture
     kControlStick = 0x120,
     kControlZ = 0x121,
-    kControlLook = 0x122            // the port's: the mouse
+    kControlLook = 0x122,           // the port's: the mouse
+    kControlHint = 0x123            // and X again
 };
 
 // Fills the list with the actions of the current level: one column, or two in a wider window.
@@ -303,7 +304,7 @@ void ControlInfoMenu::Setup() {
     }
 
 #if __GNUC__ >= 3
-    if (Hints__AddControls(&list, kControlStick, kControlLook, kControlL)) {
+    if (Hints__AddControls(&list, kControlStick, kControlLook, kControlL, kControlHint)) {
         const int count = list.entries.GetChildCount(), many = count > 5;
         list.SetSize(list.GetWidth(), Max(list.GetHeight(), 28.0f * (float)count + 8.0f));      // entries that do not fit in one column would not be shown in two either
         w = GetScreenWidthF() * (many ? 0.7f : 0.5f);
@@ -325,6 +326,7 @@ void ControlInfoMenu::Setup() {
     list.SetItemIcons(kControlZ, GetTextures(), kGadgetZ, -1);
 #if __GNUC__ >= 3
     list.SetItemIcons(kControlLook, GetTextures(), kGadgetControlStick, -1);
+    list.SetItemIcons(kControlHint, GetTextures(), kGadgetX, -1);
     for (MenuListEntry* e = (MenuListEntry*)list.entries.GetFirstChild(); e; e = (MenuListEntry*)e->GetNext()) e->icons[0].buttonUse = kInPlay;
     const int level = gWorld->setup->level;
     if (MenuListEntry* e = list.FindItem(level == LEVEL_D_SKEE || level == LEVEL_D_FLEA ? kControlStick : kControlLook)) e->icons[0].buttonUse = kLooksAround;

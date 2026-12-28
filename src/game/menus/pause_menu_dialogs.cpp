@@ -616,6 +616,9 @@ void PauseMenu::LoadTextures() {
     ReleaseTextures();
     textures = (void*)dblLoad("shell\\gadgets.dbl", 0, 0);
     hudTextures = (void*)dblLoad("fluff\\inventoryicons_gcn.dbl", 0, 0);
+#if __GNUC__ >= 3
+    Hints__FindSign((DatabaseFile*)hudTextures);
+#endif
 }
 
 void PauseMenu::ReleaseTextures() {}

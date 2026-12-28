@@ -80,6 +80,7 @@ void TexBind__ImageChanged(int id);
 // textures whose alpha is a second image.
 struct HostPicture { int width, height, levels; const void* pixels; const void* mask; };
 void TexBind__SetPicture(int id, const HostPicture* picture);
+const char* TexBind__GetImage(int id, int width, int height, int format);       // the texture's own image, if it has this size and format (GX_TF_RGBA8), else 0
 void EffectHandle__SetTexture(int id, int texture);     // graphics/screen_quads.cpp
 // The mode for the pictures from the next one on. The structure is read when that one begins.
 void Gx__SetNextMode(const _GXRenderModeObj* mode);

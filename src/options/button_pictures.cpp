@@ -276,21 +276,24 @@ struct Made {
 };
 
 // Each level has the mean of four texels of the one before; clear texels do not count for the colour.
-void Finish(Canvas& canvas, Made* made)
+void Finish(std::vector<Canvas::Texel> level, int width, int height, Made* made)
 {
-    std::vector<Canvas::Texel> level = std::move(canvas.texels);
-    made->picture = { Canvas::kSize, Canvas::kSize, 0, 0, 0 };
-    for (int size = Canvas::kSize;; size /= 2) {
+    made->picture = { width, height, 0, 0, 0 };
+    made->pixels.reserve(level.size() * 6);
+    made->mask.reserve(level.size() * 6);
+    const auto byte = [](float part) { return (unsigned char)(part * 255 + 0.5f); };
+    for (;; width /= 2, height /= 2) {
         for (const Canvas::Texel& t : level) {
-            const float parts[] = { t.r, t.g, t.b, t.a };
-            for (float part : parts) made->pixels.push_back((unsigned char)lroundf(part * 255));
-            made->mask.insert(made->mask.end(), 4, (unsigned char)lroundf(t.a * 255));
+            const unsigned char dot[] = { byte(t.r), byte(t.g), byte(t.b), byte(t.a) };
+            made->pixels.insert(made->pixels.end(), dot, dot + 4);
+            made->mask.insert(made->mask.end(), 4, dot[3]);
         }
         made->picture.levels++;
-        if (size == 1) break;
+        if (width == 1 || height == 1) break;
         std::vector<Canvas::Texel> next;
-        for (int y = 0; y < size; y += 2) for (int x = 0; x < size; x += 2) {
-            const Canvas::Texel* four[] = { &level[y * size + x], &level[y * size + x + 1], &level[(y + 1) * size + x], &level[(y + 1) * size + x + 1] };
+        next.reserve(level.size() / 4);
+        for (int y = 0; y < height; y += 2) for (int x = 0; x < width; x += 2) {
+            const Canvas::Texel* four[] = { &level[y * width + x], &level[y * width + x + 1], &level[(y + 1) * width + x], &level[(y + 1) * width + x + 1] };
             Canvas::Texel sum = {};
             for (const Canvas::Texel* t : four) { sum.r += t->r * t->a; sum.g += t->g * t->a; sum.b += t->b * t->a; sum.a += t->a; }
             if (sum.a > 0) next.push_back({ sum.r / sum.a, sum.g / sum.a, sum.b / sum.a, sum.a / 4 });
@@ -301,8 +304,92 @@ void Finish(Canvas& canvas, Made* made)
     made->picture.pixels = made->pixels.data();
     made->picture.mask = made->mask.data();
 }
+void Finish(Canvas& canvas, Made* made) { Finish(std::move(canvas.texels), Canvas::kSize, Canvas::kSize, made); }
 
 std::map<std::string, Made> sMade;          // by family and names; an entry without pixels: there is no picture
+
+// ---- The sign that Jibolba has a hint ----
+
+// The colour between the dots of a picture, as the graphics card finds it
+template <class Dot> Canvas::Texel Between(float x, float y, int width, int height, const Dot& dot)
+{
+    x = fminf(fmaxf(x - 0.5f, 0), (float)(width - 1));
+    y = fminf(fmaxf(y - 0.5f, 0), (float)(height - 1));
+    const int x0 = (int)x, y0 = (int)y, x1 = x0 + (x0 < width - 1), y1 = y0 + (y0 < height - 1);
+    const Canvas::Texel a = dot(x0, y0), b = dot(x1, y0), c = dot(x0, y1), d = dot(x1, y1);
+    const float right = x - x0, down = y - y0;
+    const auto mix = [=](float a, float b, float c, float d) { return (a + (b - a) * right) * (1 - down) + (c + (d - c) * right) * down; };
+    return { mix(a.r, b.r, c.r, d.r), mix(a.g, b.g, c.g, d.g), mix(a.b, b.b, c.b, d.b), mix(a.a, b.a, c.a, d.a) };
+}
+
+// The console's picture has his face, an arrow and a stone, with the X button painted on the stone. Places are in its dots.
+namespace sign {
+constexpr int kWidth = 128, kHeight = 64;
+constexpr int kFiner = 4;                               // so many texels of ours for a dot
+
+// The painted button with its dark edge: a thick line with a bend
+bool IsButton(int x, int y)
+{
+    static const Point kLine[] = { { 93.5f, 20 }, { 98, 34 }, { 98.5f, 46 } };
+    const float kHalf = 12.5f;
+    for (int i = 0; i < 2; i++) {
+        const Point a = kLine[i], b = kLine[i + 1];
+        const float dx = b.x - a.x, dy = b.y - a.y, t = fminf(fmaxf(((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy), 0), 1);
+        if (hypotf(x - a.x - t * dx, y - a.y - t * dy) < kHalf) return true;
+    }
+    return false;
+}
+
+// The console's picture without the button, in our texels
+std::vector<Canvas::Texel> Empty(const unsigned char* tiles)
+{
+    std::vector<Canvas::Texel> dots(kWidth * kHeight), all;
+    std::vector<int> button;
+    for (int y = 0; y < kHeight; y++) for (int x = 0; x < kWidth; x++) {
+        // The graphics chip has tiles of 4 by 4 dots: first alpha and red of all, then green and blue.
+        const unsigned char* dot = tiles + (y / 4 * (kWidth / 4) + x / 4) * 64 + (y % 4 * 4 + x % 4) * 2;
+        dots[y * kWidth + x] = { dot[1] / 255.0f, dot[32] / 255.0f, dot[33] / 255.0f, dot[0] / 255.0f };
+        if (IsButton(x, y)) button.push_back(y * kWidth + x);
+    }
+    // The stone goes on where the button was: each dot becomes the mean of its four neighbours, until nothing changes any more.
+    for (int round = 0; round < 400; round++) for (int at : button) {
+        const Canvas::Texel &l = dots[at - 1], &r = dots[at + 1], &u = dots[at - kWidth], &d = dots[at + kWidth];
+        dots[at] = { (l.r + r.r + u.r + d.r) / 4, (l.g + r.g + u.g + d.g) / 4, (l.b + r.b + u.b + d.b) / 4, 1 };
+    }
+    for (int j = 0; j < kHeight * kFiner; j++) for (int i = 0; i < kWidth * kFiner; i++)
+        all.push_back(Between((i + 0.5f) / kFiner, (j + 0.5f) / kFiner, kWidth, kHeight, [&](int x, int y) { return dots[y * kWidth + x]; }));
+    return all;
+}
+
+void Paint(std::vector<Canvas::Texel>& texels, const HostPicture& button)
+{
+    const float kLeft = 74.5f, kTop = 9, kSide = 46, kEdge = 1.8f;
+    const Colour kEdgeColour = { 0.19f, 0.07f, 0.10f };         // that of the lines around the face
+    static const Point kAround[] = { { 1, 0 }, { 0.7f, 0.7f }, { 0, 1 }, { -0.7f, 0.7f }, { -1, 0 }, { -0.7f, -0.7f }, { 0, -1 }, { 0.7f, -0.7f } };
+    const unsigned char* pixels = (const unsigned char*)button.pixels;
+    const auto buttonAt = [&](float x, float y) {
+        x = (x - kLeft) / kSide;
+        y = (y - kTop) / kSide;
+        if (x < 0 || y < 0 || x > 1 || y > 1) return Canvas::Texel {};
+        return Between(x * button.width, y * button.height, button.width, button.height, [&](int i, int j) {
+            const unsigned char* p = pixels + (j * button.width + i) * 4;
+            return Canvas::Texel { p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f, p[3] / 255.0f };
+        });
+    };
+    for (int j = (int)((kTop - kEdge) * kFiner); j < (kTop + kSide + kEdge) * kFiner; j++) for (int i = (int)((kLeft - kEdge) * kFiner); i < (kLeft + kSide + kEdge) * kFiner; i++) {
+        const float x = (i + 0.5f) / kFiner, y = (j + 0.5f) / kFiner;
+        Canvas::Texel& t = texels[j * kWidth * kFiner + i];
+        const auto cover = [&](const Colour& c, float part) { t = { t.r + (c.r - t.r) * part, t.g + (c.g - t.g) * part, t.b + (c.b - t.b) * part, t.a + (1 - t.a) * part }; };
+        float edge = 0;
+        for (const Point& p : kAround) edge = fmaxf(edge, buttonAt(x + p.x * kEdge, y + p.y * kEdge).a);
+        cover(kEdgeColour, edge);
+        const Canvas::Texel b = buttonAt(x, y);
+        cover({ b.r, b.g, b.b }, b.a);
+    }
+}
+}
+
+std::map<const HostPicture*, Made> sSigns;          // by the picture of the button on it
 }
 
 namespace hints {
@@ -338,5 +425,18 @@ const HostPicture* PictureOfKeys(const std::string (&names)[4])
         if (drawn) Finish(canvas, &made);
     }
     return made.pixels.empty() ? 0 : &made.picture;
+}
+
+const HostPicture* PictureOfSign(const HostPicture* button, const unsigned char* tiles)
+{
+    const auto [at, isNew] = sSigns.try_emplace(button);
+    Made& made = at->second;
+    if (isNew) {
+        static const std::vector<Canvas::Texel> empty = sign::Empty(tiles);
+        std::vector<Canvas::Texel> texels = empty;
+        sign::Paint(texels, *button);
+        Finish(std::move(texels), sign::kWidth * sign::kFiner, sign::kHeight * sign::kFiner, &made);
+    }
+    return &made.picture;
 }
 }

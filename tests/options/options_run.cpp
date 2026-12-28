@@ -28,11 +28,13 @@
 //   inside N          for so many retraces the border of the open page never leaves the screen; its movement begins again after 360
 //   is KEY VALUE      the setting has this value, _ for a space, and it was carried out
 //   kept KEY VALUE    this value was the last one to be kept; - for none
-//   set KEY VALUE     as if a key of the keyboard changed the setting
+//   set KEY VALUE     as if a key of the keyboard changed the setting, _ for a space
 //   device NAME       the player holds this from now on: keyboard (with a mouse, and the keys that are set), xbox, playstation, nintendo, console
 //   lost PORTS        the controllers of these players are pulled out, as bits
 //   pictures N        so many pictures of the console's buttons are replaced
 //   hint N            the game shows this one of its hints (level/hint_table.cpp), 0 takes it away
+//   help ON           the sign that Jibolba has a hint is on the screen: on, off
+//   sign NAME         this button is on that sign, _ for a space; - for the console's own
 //   reads TEXT        the hint box is open and reads so, _ for a space; - for closed
 //   message TEXT      the first line of the message about a lost controller, _ for a space; - for none
 //   done NAME         this action was chosen, since the last such line; nothing
@@ -346,7 +348,7 @@ void RunScript()
         else if (c.name == "page") Check(c, ShownPage());
         else if (c.name == "is") { Check(c, options::Get(c.a.c_str())); if (sApplied.count(c.a)) Check(c, sApplied[c.a]); }
         else if (c.name == "kept") Check(c, sKept.count(c.a) ? sKept[c.a] : "-");
-        else if (c.name == "set") options::Set(c.a.c_str(), c.b.c_str());
+        else if (c.name == "set") options::Set(c.a.c_str(), WithSpaces(c.b).c_str());
         else if (c.name == "listens") Check(c, sListens ? "on" : "off");
         else if (c.name == "key") { if (sListens) { sListens = false; options::Key(c.a == "-" ? "" : WithSpaces(c.a).c_str()); } }
         else if (c.name == "mouse") {
@@ -370,6 +372,8 @@ void RunScript()
             HintTable__Clear(&gGame->hints);
             if (atoi(c.a.c_str())) HintTable__ShowCustom(&gGame->hints, 0, kHintTexts[atoi(c.a.c_str())], 1);     // locked, or the avatar takes it away
         }
+        else if (c.name == "help") { if (c.a == "on") gWorld->hud->ShowHelpIcon(); else gWorld->hud->HideHelpIcon(); }
+        else if (c.name == "sign") Check(c, *hints::ButtonOnSign() ? hints::ButtonOnSign() : "-");
         else if (c.name == "reads") {
             const char* text = gWorld && gWorld->hud && gWorld->hud->hintBox.isOpen ? gWorld->hud->hintBox.message.text.GetString() : "-";
             Check(c, text ? text : "");

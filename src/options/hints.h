@@ -28,4 +28,5 @@ void PressPause(PadState* pads);
 // For tests
 int PicturesShown();                // how many of the game's pictures of buttons have been replaced
 const char* Message();              // the message that is shown now, "" if there is none
+const char* ButtonOnSign();         // the button on the sign that Jibolba has a hint, "" for the console's
 }

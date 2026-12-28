@@ -671,6 +671,12 @@ void TexBind__SetPicture(int id, const HostPicture* picture)
     WriteListsAgain(bind);
 }
 
+const char* TexBind__GetImage(int id, int width, int height, int format)
+{
+    const TexBind* bind = id && gTexBinds ? FindTexBind(gTexBinds, id) : 0;
+    return bind && bind->flags & kTexBind_Used && bind->width == width && bind->height == height && bind->gxFormat[0] == format ? bind->image : 0;
+}
+
 // The same for all textures, if the player has changed the anisotropy since the last picture.
 void TexBind__CheckAnisotropy()
 {

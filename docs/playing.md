@@ -38,7 +38,7 @@ The first level says how to walk and look around until you have walked. The game
 | Jump | `Space`; twice for a double jump, and hold it to glide |
 | Attack | Left click; hold it for a stronger blow |
 | Throw, special attacks | Right click; hold it to throw further |
-| Use, lift, ride | `E` |
+| Use, lift, ride; hear Jibolba's hint while his face is at the top right | `E` |
 | Juju power: run faster, jump higher, hit harder | Hold `Shift` |
 | Change the weapon | `Q` or the wheel |
 | Ready Jibolba | `F` |

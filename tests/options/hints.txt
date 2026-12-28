@@ -84,6 +84,65 @@ pictures 0
 shot juju_console
 hint 0
 
+# ---- The sign that Jibolba has a hint: the button on it, and once what it means ----
+device keyboard
+wait 4
+sign E
+reads -
+help on
+wait 30
+reads Press_________for_Jibolba's_hint
+shot sign_keyboard
+set key_use Right_Shift
+wait 4
+sign Right_Shift
+shot sign_right_shift
+set key_use Mouse_Middle
+wait 4
+sign Mouse_Middle
+shot sign_mouse
+set key_use E
+device xbox
+wait 4
+sign B
+reads Press_________for_Jibolba's_hint
+shot sign_xbox
+device playstation
+wait 4
+sign Circle
+shot sign_playstation
+device nintendo
+wait 4
+sign A
+shot sign_nintendo
+device console
+wait 4
+sign -
+reads -
+shot sign_console
+device keyboard
+wait 4
+reads Press_________for_Jibolba's_hint
+hint 28             # one of the game's own goes first
+wait 10
+reads Press_________to_attack
+hint 0
+wait 4
+reads Press_________for_Jibolba's_hint
+press START         # the time of a pause does not count
+wait 600
+press START
+wait 60
+reads Press_________for_Jibolba's_hint
+wait 500
+reads -
+help off
+wait 10
+help on             # once is enough
+wait 30
+reads -
+help off
+
 # ---- A controller is pulled out ----
 device xbox
 lost 2              # that of somebody who does not play
@@ -122,6 +181,7 @@ page pause
 press DOWN 3
 press A             # Control Information
 wait 60
+text on Jibolba's_Hint
 shot controls_keyboard
 device playstation
 wait 4
