@@ -32,6 +32,10 @@ bool Hints__HasMouse();                             // whether the first player 
 // The Dream Juju asks the player to rotate the C stick, and waits until he has. Whoever has no C stick reads what he has to do.
 void Hints__BeginLookLesson();
 void Hints__EndLookLesson();
+// The game's table of hints has opened the hint box, or closed it: because its time was up, or because it is not true any more. While the player cannot act, a hint that
+// names a button is hidden, and he reads it afterwards for as long as he has missed it. The table goes on as if it were shown.
+void Hints__OnOpened(const char* text, float seconds);
+void Hints__OnClosed(int isTimeUp);
 void Hints__UpdateMessage();                        // before the menus of the level are drawn
 void Hints__DeleteMessage();                        // these menus go away
 }

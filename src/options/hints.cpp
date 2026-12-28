@@ -120,6 +120,66 @@ bool AimsByStick() { return gWorld->setup->level == LEVEL_D_SKEE || gWorld->setu
 const char kLookHint[] = "Rotate the camera to look at the Dream Juju";       // Hints__Text says with what
 const PauseMenu* sLesson;           // the menus that show it
 
+// ---- While the player cannot act ----
+
+// The game's own hint, if it names a button or the stick. What the game itself keeps on the screen for a press while the avatar stands still are no hints of its table:
+// the lesson about looking around and the texts of the Dinky Temple, which open the box themselves, and message boxes.
+struct GameHint {
+    std::string text;           // "" if there is none
+    bool isTimed;
+    bool isNew;                 // not drawn yet
+    bool isHidden;
+    bool isOver;                // for the game's table, but the player has not seen all of it yet
+    float missed;               // seconds
+};
+GameHint sHint;
+float sOutOfControl;            // seconds
+
+bool GameHasHint() { return gGame->hints.current || sHint.isOver; }
+
+// A camera flight, a cutscene, a voice line that he stands and listens to, a script that holds him. His own animations take the controls away as well: that counts only if it
+// is for longer, or the hint would flicker with each blow. In a pause the hint stays as it was.
+bool IsHeld()
+{
+    const float kLonger = 0.5f;
+    if (gTime.mode == Clock::kPaused) return false;
+    if (gGame->cutscenePlayer->IsRunning()) return true;
+    const CAvatar* player = gWorld->GetPlayer(0);
+    // A hint can come together with the voice, one picture before he listens.
+    if (player && (player->mode == AVATAR_MODE_INTERACT || sHint.isNew) && player->interactMode.state.active && player->interactMode.state.step == AVATAR_INTERACT_LISTEN) return true;
+    return !CWorld__IsAnyPlayerControlled(gWorld) && (!gWorld->playerControl || gWorld->inputDisabled || sOutOfControl > kLonger);
+}
+
+bool NamesButton(const char* text) { return strpbrk(text, "^*+@{}[]") || strstr(text, "Control Stick"); }
+
+void UpdateHeld()
+{
+    if (gTime.mode == Clock::kPaused) return;
+    sOutOfControl = CWorld__IsAnyPlayerControlled(gWorld) ? 0 : sOutOfControl + gTime.dt;
+    if (sHint.text.empty()) return;
+    PauseMenu& hud = *gWorld->hud;
+    const bool isHeld = IsHeld();
+    sHint.isNew = false;
+    if (isHeld) {
+        // A cutscene closes the box too.
+        if (!sHint.isHidden && (hud.hintBox.isOpen || gGame->cutscenePlayer->IsRunning())) {
+            hud.CloseHintBox();
+            sHint.isHidden = true;
+        }
+        if (sHint.isHidden && !sHint.isOver) sHint.missed += gTime.dt;
+        return;
+    }
+    if (sHint.isHidden) {
+        sHint.isHidden = false;
+        PauseMenu__OpenHintBox(&hud, sHint.text.c_str());
+    }
+    if (!sHint.isOver) return;
+    sHint.missed -= gTime.dt;
+    if (sHint.missed > 0) return;
+    hud.CloseHintBox();
+    sHint = {};
+}
+
 // ---- The first steps ----
 
 struct FirstSteps {
@@ -145,7 +205,7 @@ void UpdateFirstSteps()
     PauseMenu& hud = *gWorld->hud;
     const CAvatar* player = gWorld->GetPlayer(0);
     const bool isShown = !sFirst.text.empty() && hud.hintBox.isOpen;        // then it follows the player's device in a pause too
-    if (!player || (!isShown && (gTime.mode == Clock::kPaused || gGame->cutscenePlayer->IsRunning() || !CWorld__IsAnyPlayerControlled(gWorld)))) return;
+    if (!player || (!isShown && (gTime.mode == Clock::kPaused || IsHeld() || !CWorld__IsAnyPlayerControlled(gWorld)))) return;
     if (sFirst.state == FirstSteps::kNotYet) {
         sFirst.state = FirstSteps::kWaits;
         sFirst.from = player->CActor::pos;
@@ -154,7 +214,8 @@ void UpdateFirstSteps()
     const Vec3f way = player->CActor::pos - sFirst.from;
     const bool isDone = way.x * way.x + way.z * way.z > kFarEnough * kFarEnough;
     const bool isNameShown = hud.levelTitle.props.treeColor.a > 0;          // the level's name fades out in the same place, over the first five seconds
-    if (gGame->hints.current) sFirst.text.clear();
+    if (GameHasHint()) sFirst.text.clear();
+    else if (isShown && IsHeld()) hud.CloseHintBox();                       // comes again
     else if (isDone && !sFirst.text.empty()) hud.CloseHintBox();
     else if (const std::string text = FirstStepsText(); !isDone && !isNameShown && !text.empty() && (text != sFirst.text || !hud.hintBox.isOpen)) {
         sFirst.text = text;
@@ -188,14 +249,18 @@ void UpdateSignLine()
 {
     if (gWorld->setup->state != SETUP_LEVEL) { sSignLine = SignLine(); return; }
     PauseMenu& hud = *gWorld->hud;
-    if (gGame->hints.current || !hud.hintBox.isOpen) sSignLine.isShown = false;     // the game has its own hint, or has closed the box
+    if (GameHasHint() || !hud.hintBox.isOpen) sSignLine.isShown = false;     // the game has its own hint, or has closed the box
     if (gTime.mode == Clock::kPaused) return;
-    const bool isWanted = hud.helpIconShown && sSignLine.left > 0 && !sSign.button.empty() && !gGame->cutscenePlayer->IsRunning();
+    if (IsHeld()) {
+        if (sSignLine.isShown) hud.CloseHintBox();
+        return;
+    }
+    const bool isWanted = hud.helpIconShown && sSignLine.left > 0 && !sSign.button.empty();
     if (sSignLine.isShown && !isWanted) {
         hud.CloseHintBox();
         sSignLine.isShown = false;
         if (sSignLine.left < SignLine::kSeconds - SignLine::kEnough) sSignLine.left = 0;
-    } else if (isWanted && !sSignLine.isShown && !gGame->hints.current && !hud.hintBox.isOpen) {
+    } else if (isWanted && !sSignLine.isShown && !GameHasHint() && !hud.hintBox.isOpen) {
         PauseMenu__OpenHintBox(&hud, "Press    @    for Jibolba's hint");
         sSignLine.isShown = true;
     }
@@ -396,6 +461,7 @@ void Hints__ListControls(DinkyMenu* menu)
 void Hints__BeginLookLesson()
 {
     if (!sSource.family || sSource.family(0) == kConsole || gGame->hints.current) return;
+    sHint = {};
     PauseMenu__OpenHintBox(gWorld->hud, kLookHint);
     sLesson = gWorld->hud;
 }
@@ -414,8 +480,23 @@ const char* Hints__WithoutSigns(const char* text)
     return changed.c_str();
 }
 
+void Hints__OnOpened(const char* text, float seconds)
+{
+    sHint = {};
+    if (!sSource.family || !NamesButton(text)) return;
+    sHint.text = text;
+    sHint.isTimed = seconds > 0;
+    sHint.isNew = true;
+}
+void Hints__OnClosed(int isTimeUp)
+{
+    if (isTimeUp && sHint.isTimed && sHint.missed > 0) sHint.isOver = true;
+    else sHint = {};
+}
+
 void Hints__UpdateMessage()
 {
+    UpdateHeld();
     UpdateFirstSteps();
     UpdateSignLine();
     const unsigned lost = LostPlayers();
@@ -433,5 +514,6 @@ void Hints__DeleteMessage()
 {
     DeleteMessage();
     sFirst = {};
+    sHint = {};
 }
 }

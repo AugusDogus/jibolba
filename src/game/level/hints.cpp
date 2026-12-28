@@ -3,6 +3,7 @@
 #include "game/events.h"
 #include "game/level.h"
 #include "game/world.h"
+#include "port/hints.h"
 
 enum { kCustomHint = 9 };               // stands for any text that is not in the table
 
@@ -54,8 +55,14 @@ void HintTable__Show(HintTable* self, int hint, float seconds, int locked) {
     }
     if (!hint) {
         gWorld->hud->CloseHintBox();
+#if __GNUC__ >= 3
+        Hints__OnClosed(self->timeLeft == 0.0f);
+#endif
     } else {
         PauseMenu__OpenHintBox(gWorld->hud, kHintTexts[hint]);
+#if __GNUC__ >= 3
+        Hints__OnOpened(kHintTexts[hint], seconds);
+#endif
         CEventDispatcher__Send(&gEvents, EVENT_TO_LEVEL | EVENT_HINT_SHOWN, &hint, 0, 0);
     }
     self->timeLeft = seconds;
@@ -67,6 +74,9 @@ extern "C" void HintTable__ShowCustom(HintTable* self, float seconds, const char
     if (self->locked) return;
     self->current = kCustomHint;
     PauseMenu__OpenHintBox(gWorld->hud, text);
+#if __GNUC__ >= 3
+    Hints__OnOpened(text, seconds);
+#endif
     self->timeLeft = seconds;
     self->locked = locked;
 }
@@ -76,4 +86,7 @@ extern "C" void HintTable__Clear(HintTable* self) {
     self->current = 0;
     self->locked = 0;
     gWorld->hud->CloseHintBox();
+#if __GNUC__ >= 3
+    Hints__OnClosed(0);
+#endif
 }
