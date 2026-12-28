@@ -2,6 +2,7 @@
 # tests/shell/check.sh: the player's program with its window (tests/shell/window.sh), then the pictures in between (between.py). Exit code 0: all good.
 # The window gets another size, goes to full screen and back, is minimized by the desktop, hidden, and put into the background as on a phone, with 30 and with 60
 # pictures. The game has to take the course of tape_run each time, and to stand still for as long as nobody can see it. Waiting threads have to sleep (wakes.py).
+# A slow disc may not stop the game while it plays.
 # Without a graphics card that can draw into the window the player has to be told, and OpenGL ES in the settings must not keep the game from Vulkan.
 # Environment: TAK2_ISO, REF as in tools/check. QUIET=1: nothing else runs on this computer, so the pictures also have to come evenly.
 set -u
@@ -39,6 +40,13 @@ wakes() {   # the threads sleep while they wait. On a busy computer they wait le
     else echo "BAD  wakes: the first or the drawing thread wakes more than 500 times a second"; cat "$o/wakes.txt"; fail=1; fi
     wait $p || { echo "BAD  wakes: the program failed, see $o/log"; fail=1; }
 }
+slow_disc() {   # each part of the image takes 0.1 s the first time: the game may wait so for the level and the begin of its music, and not again every two seconds
+    local o=$O/slow_disc waited; mkdir -p "$o"
+    timeout 280 "$B/jibolba" "$ISO" --headless --folder "$o/folder" --level ST1N1 --slow-disc 100 --until 3000 > "$o/log" 2>&1 || { echo "BAD  slow disc: the program failed, see $o"; return 1; }
+    waited=$(sed -n 's/.* waited for the disc, \([0-9]*\).*/\1/p' "$o/folder/jibolba.log")
+    [ "${waited:-9999}" -le 2000 ] || { echo "BAD  slow disc: the game waited ${waited:-?} ms for music and voices, although they should be read ahead"; return 1; }
+    echo "good slow disc: the game waited $waited ms for the first pieces of music and voices, and not for the later ones"
+}
 no_card() { # VIDEO: Vulkan has no driver, and OpenGL ES at most the processor. A zenity of our own takes the message and presses OK
     local o=$O/no_card.$1; rm -rf "$o"; mkdir -p "$o/bin"
     printf '#!/bin/bash\n[ "$1" = --version ] && echo 4.0.0 || printf "%%s\\n" "$@" >> %q\n' "$o/message" > "$o/bin/zenity"; chmod +x "$o/bin/zenity"
@@ -58,5 +66,6 @@ opengl || fail=1
 play 60 wayland || fail=1
 play 30 x11 || fail=1
 wakes
+slow_disc || fail=1
 JOBS=${JOBS:-6} BUILD=$B TAK2_ISO=$ISO REF=$REF tests/shell/between.py || fail=1
 exit $fail

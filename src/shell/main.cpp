@@ -15,6 +15,7 @@
 //   --goto LEVEL RETRACE    changes to a level at this retrace
 //   --state FILE            a line of state for each retrace, as tape_run writes it
 //   --at RETRACE ACTION     something happens to the window (window::Act): 800x600, full-screen, hide+1500+show (with 1500 ms in between), ...
+//   --slow-disc MS          each part of the image that was not read before takes so long, as on a drive that is asleep or busy
 //   --until RETRACE         ends there, and prints how the pictures and the sound came
 //   --pace-log FILE         a line for each picture (pace.h)
 #include "game/functions.h"
@@ -40,6 +41,7 @@
 #include "sdk/vi.h"
 #include "sound_device.h"
 #include "start/app.h"
+#include "tests/disc/slow_image.h"
 #include "tests/tape/sound_file.h"
 #include "tests/tape/state_line.h"
 #include "window.h"
@@ -137,6 +139,7 @@ void OnRetrace()
     if (gRetraces == sLast) {
         pace::Counts c = pace::Read();
         printf("%lld pictures, %lld in between, %lld late, delay %.1f ms, %.1f ms lost, %.1f ms at rest\n", c.pictures, c.between, c.late, c.delay, c.beat.lost / 1e6, c.rested / 1e6);
+        printf("%.1f ms waited for the disc, %.1f of them for music, voices, movies and cutscenes\n", gDiscTime / 1e6, gDiscPiecesTime / 1e6);
         SoundQueue::Counts s = sound::Read();
         printf("%.1f s of sound, %d gaps, %d ticks left out, %.1f ms wait, %.1f ms shall, speed %.4f\n", (double)s.played / SoundQueue::kPairsPerSecond, s.gaps, s.dropped, s.waiting * 1000, s.aim * 1000, s.speed);
         Threads__OnHostStack(Quit);
@@ -177,6 +180,11 @@ int main(int argc, char** argv)
         else if (a == "--movies") movies = true;
         else if (a == "--level") sStart = next();
         else if (a == "--goto") { sLevel = next(); sWarp = atoi(next()); }
+        else if (a == "--slow-disc") {
+            SlowImage::Use(atoi(next()));
+            const std::string error = Disc__TryOpen(std::string(Disc__Path()).c_str());
+            if (!error.empty()) Fail(error);
+        }
         else if (a == "--until") sLast = atoi(next());
         else if (a == "--pace-log") sLog = OpenForWriting(next());
         else if (a == "--state") { sState = OpenForWriting(next()); fputs(STATE_LINE_HEAD "\n", sState); }
@@ -228,6 +236,7 @@ int main(int argc, char** argv)
         window::OnRest(sound::Rest);
     }
     gHostWords = true;
+    Disc__StartReadingAhead();
     pace::Log(sLog);
     pace::Start();
     Retrace__On(kRetraceTest, OnRetrace);

@@ -5,10 +5,13 @@
 #include "game/functions.h"
 #include "game/files.h"
 #include "ar.h"
+#include "disc_ahead.h"
 #include "disc_image.h"
 #include "dvd.h"
 #include "os_thread.h"
 #include "vi.h"
+#include <algorithm>
+#include <chrono>
 #include <functional>
 #include <list>
 #include <map>
@@ -18,10 +21,11 @@
 
 int gDiscReads;
 long long gDiscBytes;
+long long gDiscTime, gDiscPiecesTime;
 DiscStream gDiscStream;
 
 namespace {
-struct DiscFile { std::string name; U32 offset, size; bool directory; };
+struct DiscFile { std::string name; U32 offset, size; bool directory; U32 ahead; };     // ahead: up to here it was read by disc_ahead
 std::unique_ptr<DiscImage> sDisc;
 std::mutex sDiscLock;                   // sound and movies may read on threads of their own
 std::map<std::string, int> sEntries;    // by path, in lower case, with /
@@ -156,6 +160,19 @@ void CancelWaitingReads(const void* file)
     }
 }
 
+// Music, voices and movies are read piece by piece while they play.
+void ReadAhead(DiscFile& file, U32 end)
+{
+    enum { kAhead = 512 << 10 };
+    if (end < file.ahead && file.ahead - end <= kAhead) {
+        if (file.ahead - end > kAhead / 2 || file.ahead == file.size) return;
+    }
+    else file.ahead = end;              // the first piece, or from somewhere else
+    const U32 size = std::min<U32>(kAhead, file.size - file.ahead);
+    disc_ahead::Want({ (long long)file.offset + file.ahead, size });
+    file.ahead += size;
+}
+
 // A level has 13 MB: with the real clock retraces, sound and other threads have to come in between.
 int ReadInPieces(int entry, unsigned offset, char* to, unsigned size)
 {
@@ -231,6 +248,7 @@ void Disc__HideMovies()
 {
     std::erase_if(sEntries, [](const auto& entry) { return entry.first.ends_with(".bik"); });
 }
+const std::string& Disc__Path() { return sPath; }
 const std::vector<std::string>& Disc__Names()
 {
     static std::vector<std::string> names;
@@ -241,10 +259,20 @@ const std::vector<std::string>& Disc__Names()
 int Disc__ReadFile(int entry, unsigned offset, void* to, unsigned size)
 {
     if (entry <= 0 || (size_t)entry >= sFiles.size() || sFiles[entry].directory) return kFatalError;
-    const DiscFile& file = sFiles[entry];
+    DiscFile& file = sFiles[entry];
     unsigned rest = offset < file.size ? file.size - offset : 0;
     if (size > rest) size = rest;
-    if (ReadDisc(to, file.offset + offset, size)) return size;
+    const auto from = std::chrono::steady_clock::now();
+    const bool good = ReadDisc(to, file.offset + offset, size);
+    const long long took = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - from).count();
+    enum { kStream = 256 << 10, kPieceOfLevel = 512 << 10, kLevel = 4 << 20 };
+    gDiscTime += took;
+    if (size < kPieceOfLevel) gDiscPiecesTime += took;
+    if (good) {
+        if (size < kStream && size < rest) ReadAhead(file, offset + size);
+        else if (offset + size == file.size && file.size > kLevel) disc_ahead::Again();
+        return size;
+    }
     if (sDriveStatus == kReady) {
         fprintf(stderr, "The disc image cannot be read (file %s, %u bytes from %u). It is damaged or was changed, or its drive is gone. The game waits until it can be read again.\n",
             file.name.c_str(), size, offset);
@@ -252,6 +280,24 @@ int Disc__ReadFile(int entry, unsigned offset, void* to, unsigned size)
         sDriveStatus = kNoDisc;
     }
     return kFatalError;
+}
+
+void Disc__StartReadingAhead()
+{
+    // The cutscenes and the first pieces of the voices: 25 and 80 MB. The game reads them at once when it needs them, in one retrace.
+    enum { kOfVoice = 256 << 10 };
+    std::vector<disc_ahead::Part> early;
+    for (const auto& [name, entry] : sEntries) {
+        const DiscFile& file = sFiles[entry];
+        if (name.ends_with(".cut")) early.push_back({ file.offset, file.size });
+        else if (name.ends_with(".dsp")) early.push_back({ file.offset, std::min<U32>(file.size, kOfVoice) });
+    }
+    std::sort(early.begin(), early.end(), [](const auto& a, const auto& b) { return a.offset < b.offset; });
+    disc_ahead::Start([] {
+        std::string problem;
+        bool packed;
+        return OpenImage(sPath, &packed, &problem);
+    }, std::move(early));
 }
 
 bool Disc__IsGone() { return sDriveStatus != kReady; }
