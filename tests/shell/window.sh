@@ -6,6 +6,7 @@
 set -u
 R=$(cd "$(dirname "$0")/../.." && pwd); [ $# -ge 2 ] || { sed -n '2,6s/^# //p' "$0"; exit 2; }
 mkdir -p "$1/user"; O=$(cd "$1" && pwd); shift
+case "$O/ $(realpath -m "$1")" in /tmp/*|*" /tmp/"*) echo "window.sh: OUT and the program must not lie in /tmp, because the desktop has a /tmp of its own"; exit 2;; esac
 unset DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS PULSE_SERVER XAUTHORITY SESSION_MANAGER
 printf '#!/bin/bash\nexport SDL_VIDEO_DRIVER=%q\n' "${VIDEO:-wayland}" > "$O/inner.sh"
 [ -z "${DURING:-}" ] || printf '%q %q > %q 2>&1 &\n' "$(realpath "$DURING")" "$O" "$O/during.log" >> "$O/inner.sh"
