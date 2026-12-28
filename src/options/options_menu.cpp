@@ -280,6 +280,20 @@ void Write(TextItem& item, const char* text)
     if (strcmp(old ? old : "", text)) item.SetText(text);
 }
 
+// The list gives its entries their full colour again with each picture, but not while their alpha moves. So that of a faint one moves, from kFaint to kFaint.
+const float kFaint = 0.35f;
+void SetFaint(TextItem& label, bool faint)
+{
+    UiAnimator& alpha = label.anims->color.a;           // MenuList::AddItem has made it
+    if (faint == (alpha.IsRunning() != 0)) return;
+    alpha.Stop();
+    alpha.ClearKeys();
+    if (!faint) return;
+    alpha.SetKey(0.0f, kFaint);
+    alpha.SetKey(1.0f, kFaint);
+    alpha.Restart(1);
+}
+
 // Draws the values that hold now, also when a key or another part of the port has changed one.
 void OptionsMenu::ShowValues()
 {
@@ -288,10 +302,10 @@ void OptionsMenu::ShowValues()
     for (int n = 0; n < rowCount; n++) {
         const int i = rows[n];
         const bool isSelected = selectedId == kFirstOption + i, usable = IsUsable(i) && !HasToWait(i);
-        const float alpha = usable ? 1.0f : 0.35f;
+        const float alpha = usable ? 1.0f : kFaint;
         const Colour& c = isSelected ? kSelected : kNormal;
         ValueGadgets& v = values[n];
-        if (MenuListEntry* entry = list.FindItem(kFirstOption + i)) entry->text.SetAlpha(alpha);
+        if (MenuListEntry* entry = list.FindItem(kFirstOption + i)) SetFaint(entry->text, !usable);
         if (isSelected) line = HasToWait(i) ? At(i).whilePlaying : ShowsAtNextStart(i) ? "Shows the next time you start the game" : At(i).help;
         switch (At(i).kind) {
         case kSwitch:
