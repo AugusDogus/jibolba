@@ -13,7 +13,8 @@
 #             run in every build and on Windows (Wine)
 #   memory    44 levels in which nothing new may read memory that nobody has written
 #   strict    the same levels, inputs and retraces with every check for undefined behaviour, with no exceptions
-#             (these three are tools/levels, which can also play single levels and find where two runs part)
+#   casts     44 levels in which no object may be used as one of a class that it does not have, but for what tests/levels/known_casts.txt explains
+#             (these four are tools/levels, which can also play single levels and find where two runs part)
 #   tape      a recorded run and its replays are the same run: state in opt and san, memory in san; six levels, 3,000 retraces each,
 #             and with the reference's tapes also the way from the start through the menus,
 #             which has to be the reference's own run; and what nine tapes read from the disc, against the reference
@@ -208,6 +209,7 @@ levels() {
 }
 memory() { matrix --runs memory --inputs "walk mash tour scenes" --pictures 1500; }
 strict() { matrix --runs strict; }
+casts() { matrix --runs casts --inputs "random tour deaths exits triggers"; }
 one_menu() {    # LEVEL
     local o=$L/menus.$1.txt rc found
     timeout 300 build/native/san/menu_run "$ISO" "$1" > "$o" 2>&1; rc=$?
@@ -291,7 +293,7 @@ quick() {
     disc & local d=$!; run_levels quick 300 --input "${INPUT:-7}"; local a=$?; wait $d && [ $a = 0 ]
 }
 
-PARTS="console source stubs build libc disc start heap levels memory strict tape threads functions menus creatures saves scripts state systems"
+PARTS="console source stubs build libc disc start heap levels memory strict casts tape threads functions menus creatures saves scripts state systems"
 MORE="movies options pictures sound input program routes"
 [ "$*" != m2 ] || set -- $MORE window
 [ $# -gt 0 ] && [ "$*" != m1 ] || set -- $PARTS
