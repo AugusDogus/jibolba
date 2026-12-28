@@ -14,7 +14,6 @@
 #include <algorithm>
 #include <stdio.h>
 #include <string.h>
-#include <string>
 #include <vector>
 
 namespace {
@@ -39,13 +38,20 @@ const Step kSteps[] = {
 #include "exits.inc"
 };
 
+// Copied letter by letter: MemorySanitizer takes what the library of the host has written for unwritten (cmake/msan_ignore.txt).
+struct Name {
+    char text[64];
+    Name(const char* from = "") { for (size_t i = 0; i < sizeof text; i++) { text[i] = i + 1 < sizeof text ? *from : 0; if (*from) from++; } }
+    bool operator<(const Name& other) const { return strcmp(text, other.text) < 0; }
+};
+
 int sLevel = -1, sNext, sSince, sFree, sFirst = -1, sLeft;
 size_t sBox;
 Vec3f sHoldAt;
-std::string sHoldTo;
+Name sHoldTo;
 int sHoldUntil;
 int sVisits[LEVEL_PNRIFT3 + 1];
-std::vector<std::string> sBoxes;
+std::vector<Name> sBoxes;
 
 int ScriptEntry()
 {
@@ -104,9 +110,9 @@ void Do(const Step& s, CAvatar* tak, int reading)
     case EVENT: { static int data[2]; data[0] = s.last; CEventDispatcher__Send(&gEvents, EVENT_TO_LEVEL | s.number, data, tak, 0); break; }
     case HIDE:
         for (int i = s.number; i <= s.last; i++) {
-            char name[64];
-            snprintf(name, sizeof name, "%s%d", s.name, i);
-            if (CSimple* a = CActorMgr__FindSimpleByName(name)) a->Hide(1);
+            char number[64];
+            snprintf(number, sizeof number, "%s%d", s.name, i);
+            if (CSimple* a = CActorMgr__FindSimpleByName(Name(number).text)) a->Hide(1);
         }
         break;
     case REMOVE: if (CSimple* a = CActorMgr__FindSimpleByName(s.name)) CActor__MarkForDeath(a, 0.0f); else printf("exits: no actor %s\n", s.name); break;
@@ -152,7 +158,7 @@ void Exits__Step(int reading, PadState& pad, bool allTriggers)
     }
     sFree = reading;
     if (reading < sHoldUntil) {
-        const CSimple* what = CActorMgr__FindSimpleByName(sHoldTo.c_str());
+        const CSimple* what = CActorMgr__FindSimpleByName(sHoldTo.text);
         const CTriggerBox* box = what && IsType(what, kClass_TriggerBox) ? (const CTriggerBox*)what : 0;
         if (!what || (box && (box->fired || box->occupied))) sHoldUntil = 0;
         else {
@@ -163,10 +169,10 @@ void Exits__Step(int reading, PadState& pad, bool allTriggers)
     if (reading < sSince + kBetween) return;
     sSince = reading;
     if (sBox < sBoxes.size()) {
-        const std::string& name = sBoxes[sBox++];
-        CTriggerBox* box = FindBox(name.c_str());
+        const char* name = sBoxes[sBox++].text;
+        CTriggerBox* box = FindBox(name);
         if (!box || !box->enabled) return;
-        printf("exits %d: box %s (%s)\n", reading, name.c_str(), box->name);
+        printf("exits %d: box %s (%s)\n", reading, name, box->name);
         PutTo(box, tak, reading);
         return;
     }
