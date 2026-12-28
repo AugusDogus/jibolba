@@ -6,6 +6,7 @@ pipelines.py collect FOLDER...          writes pipelines.txt anew from the cache
                                         count first: what they needed is compiled in the order in which they did; of the others what most of them have comes first. What the
                                         list had before stays at its end, as long as Aurora has the same version of its pipelines
 pipelines.py missing FOLDER...          prints what these folders have and the list has not. Exit code 1 if there is something
+pipelines.py add FOLDER...              writes that at the end of the list
 
 A line of the list is one pipeline: its type (0 clears, 1 draws), the hash that Aurora gives it, and in which bytes of its settings it differs from the line "base" of its
 type, as PLACE:BYTES, all in hexadecimal. The settings are the structures gx::PipelineConfig and clear::PipelineConfig of Aurora, with version and size in the line "base".
@@ -109,16 +110,17 @@ def collect(folders, first=5):
 
 
 def missing(folders):
+    """The rows that the list has not, each once."""
     known = {row[:2] for row in read_list()}
-    bad = 0
+    found = {}
     for folder in folders:
         rows = read_folder(folder)
         new = [row for row in rows if row[:2] not in known]
-        bad += len(new)
+        found.update((row, None) for row in new)
         if new:
             print(f"{folder}: {len(new)} of {len(rows)} pipelines are not in the list: {' '.join(f'{row[1]:016x}' for row in new[:8])}")
-    print(f"{len(folders)} runs, {bad} pipelines are missing" if bad else f"{len(folders)} runs, all their pipelines are in the list")
-    return bad
+    print(f"{len(folders)} runs, {len(found)} pipelines are missing" if found else f"{len(folders)} runs, all their pipelines are in the list")
+    return list(found)
 
 
 def main():
@@ -129,6 +131,10 @@ def main():
         collect(rest)
     elif command == "missing" and rest:
         return 1 if missing(rest) else 0
+    elif command == "add" and rest:
+        new = missing(rest)
+        if new:
+            write_list(read_list() + new)
     else:
         sys.exit(__doc__)
     return 0
