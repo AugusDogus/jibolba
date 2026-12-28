@@ -1,0 +1,61 @@
+# Builds the AppImage for Linux as players get it, and starts it. release.yml calls this; it can also be started by hand.
+name: build-linux
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Linux x86-64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Packages
+        # The newest clang of Ubuntu 24.04. The folder has clang, clang++ and ld.lld without a number, in front of the older ones of the runner.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-20 lld-20 build-essential pkg-config libwayland-bin
+          echo /usr/lib/llvm-20/bin >> "$GITHUB_PATH"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          # the libraries, and the headers of the older system that the program is built for
+          path: ~/.cache/jibolba/deps
+          key: linux-deps-${{ hashFiles('.github/workflows/build-linux.yml', 'extern/**', 'cmake/toolchains/linux-x86_64.cmake', 'src/shell/start/start.cmake', 'tools/linux_sysroot.py', 'tools/package_linux.sh') }}
+      - name: AppImage
+        run: JOBS=4 uv run tools/package_linux.sh out/Jibolba-linux-x86_64.AppImage
+      - name: Tests that need no disc image
+        run: |
+          uv run cmake --build build/native/linux-x86_64 -j 4 --target thread_test heap_test libc_test sound_test voice_test
+          cd build/native/linux-x86_64
+          ./thread_test
+          ./heap_test
+          ./libc_test ../../../tests/libc/sums.txt 200000
+          ./sound_test
+          ./voice_test
+      - name: Start the AppImage
+        run: |
+          cat > out/start.sh <<'END'
+          set -eu
+          cd "$(dirname "$0")"
+          ./Jibolba-linux-x86_64.AppImage --help | grep -- --add-to-menu
+          code=0; ./Jibolba-linux-x86_64.AppImage --headless --folder /tmp/player || code=$?
+          [ "$code" = 1 ]
+          grep 'needs your own disc image' /tmp/player/jibolba.log
+          END
+          sh out/start.sh
+      - name: Start it on the oldest system, with glibc 2.28
+        run: >-
+          docker run --rm --network none -v "$PWD/out:/out:ro"
+          quay.io/almalinuxorg/almalinux:8@sha256:e85b75cd6ce05cd1e7616d4b2590077e0acc395e7ee73a9f887b17d1591b6ef3 sh /out/start.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-linux
+          path: out/Jibolba-linux-x86_64.AppImage
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
