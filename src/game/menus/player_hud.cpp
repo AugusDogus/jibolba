@@ -6,6 +6,7 @@
 #include "game/dinky_hud.h"
 #include "game/menu.h"
 #include "game/world.h"
+#include "port/picture_place.h"
 
 static MenuItem* gUnusedHudSprite = 0;      // never made
 static S32 gUnusedHudQuad = 0;              // id of a screen quad, never made
@@ -187,6 +188,7 @@ extern "C" void BoardMeter__Create(int player) {
     if (player == 1) top = 240.0f;
     if (!gBoardMeters[player].sprites[kMeterFrame]) {
         gBoardMeters[player].sprites[kMeterFrame] = new MenuItem;
+        PLACE_ITEM(*gBoardMeters[player].sprites[kMeterFrame], kQuadAtRight);
         gBoardMeters[player].sprites[kMeterFrame]->Init(gMeterTextures, 0, 0, 1, 1);
         gBoardMeters[player].sprites[kMeterFrame]->SetPivot(0.5f, 0.5f);
         gBoardMeters[player].sprites[kMeterFrame]->SetPos(600.0f, 330.0f / shrink);
@@ -197,6 +199,7 @@ extern "C" void BoardMeter__Create(int player) {
     }
     if (!gBoardMeters[player].sprites[kMeterFirstFill]) {
         gBoardMeters[player].sprites[kMeterFirstFill] = new MenuItem;
+        PLACE_ITEM(*gBoardMeters[player].sprites[kMeterFirstFill], kQuadAtRight);
         gBoardMeters[player].sprites[kMeterFirstFill]->Init(gMeterTextures, 1, 0, 1, 1);
         gBoardMeters[player].sprites[kMeterFirstFill]->SetPivot(0.5f, 0.5f);
         gBoardMeters[player].sprites[kMeterFirstFill]->SetPos(600.0f, 330.0f / shrink);
@@ -208,6 +211,7 @@ extern "C" void BoardMeter__Create(int player) {
     }
     if (!gBoardMeters[player].sprites[kMeterSecondFill]) {
         gBoardMeters[player].sprites[kMeterSecondFill] = new MenuItem;
+        PLACE_ITEM(*gBoardMeters[player].sprites[kMeterSecondFill], kQuadAtRight);
         gBoardMeters[player].sprites[kMeterSecondFill]->Init(gMeterTextures, 2, 0, 1, 1);
         gBoardMeters[player].sprites[kMeterSecondFill]->SetPivot(0.5f, 0.5f);
         gBoardMeters[player].sprites[kMeterSecondFill]->SetPos(600.0f, 330.0f / shrink);
@@ -219,6 +223,7 @@ extern "C" void BoardMeter__Create(int player) {
     }
     if (!gBoardMeters[player].sprites[kMeterCap]) {
         gBoardMeters[player].sprites[kMeterCap] = new MenuItem;
+        PLACE_ITEM(*gBoardMeters[player].sprites[kMeterCap], kQuadAtRight);
         gBoardMeters[player].sprites[kMeterCap]->Init(gMeterTextures, 5, 0, 1, 1);
         gBoardMeters[player].sprites[kMeterCap]->SetPivot(0.5f, 0.5f);
         gBoardMeters[player].sprites[kMeterCap]->SetPos(599.0f, 330.0f / shrink - 135.0f / shrink);
@@ -228,6 +233,7 @@ extern "C" void BoardMeter__Create(int player) {
     }
     if (!gBoardMeters[player].sprites[kMeterLampHalf]) {
         gBoardMeters[player].sprites[kMeterLampHalf] = new MenuItem;
+        PLACE_ITEM(*gBoardMeters[player].sprites[kMeterLampHalf], kQuadAtRight);
         gBoardMeters[player].sprites[kMeterLampHalf]->Init(gMeterTextures, 4, 0, 1, 1);
         gBoardMeters[player].sprites[kMeterLampHalf]->SetPivot(0.5f, 0.5f);
         gBoardMeters[player].sprites[kMeterLampHalf]->SetPos(595.0f - 13.0f / shrink, top + 330.0f / shrink - 135.0f / shrink);
@@ -238,6 +244,7 @@ extern "C" void BoardMeter__Create(int player) {
     }
     if (!gBoardMeters[player].sprites[kMeterLampFull]) {
         gBoardMeters[player].sprites[kMeterLampFull] = new MenuItem;
+        PLACE_ITEM(*gBoardMeters[player].sprites[kMeterLampFull], kQuadAtRight);
         gBoardMeters[player].sprites[kMeterLampFull]->Init(gMeterTextures, 4, 0, 1, 1);
         gBoardMeters[player].sprites[kMeterLampFull]->SetPivot(0.5f, 0.5f);
         gBoardMeters[player].sprites[kMeterLampFull]->SetPos(604.0f + 11.0f / shrink, top + 330.0f / shrink - 135.0f / shrink - 1.0f);
@@ -295,6 +302,7 @@ extern "C" void CatapultBar__Create(int player) {
     float top = 0.0f;           // not used
     if (!gCatapultBars[player].frame) {
         gCatapultBars[player].frame = new MenuItem;
+        PLACE_ITEM(*gCatapultBars[player].frame, kQuadAtRight);
         gCatapultBars[player].frame->Init(gMeterTextures, 0, 0, 1, 1);
         gCatapultBars[player].frame->SetPivot(0.5f, 0.5f);
         gCatapultBars[player].frame->SetPos(580.0f, 330.0f / shrink);
@@ -305,6 +313,7 @@ extern "C" void CatapultBar__Create(int player) {
     }
     if (!gCatapultBars[player].fill) {
         gCatapultBars[player].fill = new MenuItem;
+        PLACE_ITEM(*gCatapultBars[player].fill, kQuadAtRight);
         gCatapultBars[player].fill->Init(gMeterTextures, 1, 0, 1, 1);
         gCatapultBars[player].fill->SetPivot(0.5f, 0.5f);
         gCatapultBars[player].fill->SetPos(578.0f, 330.0f / shrink);
@@ -434,6 +443,7 @@ extern "C" void JujuGauge__Create(int player, int enable) {
             }
             if (gLevels[gWorld->setup->level].flags & LEVEL_DINKY_GAME) y += 30.0f;
             gJujuGauges[player].sprites[i]->SetPos(x, y);
+            PLACE_ITEM(*gJujuGauges[player].sprites[i], x < 320.0f ? kQuadAtLeft : kQuadAtRight);
             gJujuGauges[player].sprites[i]->Draw();
             gJujuGauges[player].height = gJujuGauges[player].sprites[i]->GetHeight();
         }
@@ -531,6 +541,7 @@ extern "C" void GuiseIcon__Create(int create, CAvatar* avatar) {
     if (create) {
         HudGuiseIcon* gauge = &gGuiseIcon;
         gauge->sprite = new MenuItem;
+        PLACE_ITEM(*gauge->sprite, kQuadAtLeft);
         switch (gGame->guise) {
         default:
             gGuiseIcon.sprite->Init(gItemIconTextures, kImageEagle, 0, 1, 1);

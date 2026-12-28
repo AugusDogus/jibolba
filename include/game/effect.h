@@ -51,10 +51,17 @@ enum {
     kQuadTintAlpha = 0x400,
     kQuadAdditive = 0x800,
 #if __GNUC__ >= 3
-    kQuadAcross = 0x1000,           // its place goes with the width of the picture, also where that is wider than 4:3; its size does not
-    kQuadMirrored = 0x2000          // the sides of a picture wider than 4:3 show its mirror images, if it has a texture
+    // For EffectHandle::wideFlags, or to create a quad with them: what becomes of it in a picture wider than 4:3 (port/picture_place.h). With none of them it stays
+    // in the 4:3 screen in the middle. Its size is always the same.
+    kQuadAcross = 0x1000,           // its place goes with the width of the picture
+    kQuadMirrored = 0x2000,         // the sides show its mirror images, if it has a texture
+    kQuadAtLeft = 0x4000,           // it is as far from the left edge of the picture as from that of the 4:3 screen
+    kQuadAtRight = 0x8000,
+    kQuadWideFlags = kQuadAcross | kQuadMirrored | kQuadAtLeft | kQuadAtRight
 #else
-    kQuadAcross = 0
+    kQuadAcross = 0,
+    kQuadAtLeft = 0,
+    kQuadAtRight = 0
 #endif
 };
 enum { kQuadNoTexture = 0x12345678 };
@@ -83,6 +90,9 @@ struct EffectHandle {
     GP(QuadTexCoord) texCoord;      // 0x7C
     QuadColor ownColors;            // 0x80
     GP(QuadColor) colors;           // 0x90
+#if __GNUC__ >= 3
+    U32 wideFlags;                  // one of kQuadWideFlags or 0. Not in flags, which are those of the console
+#endif
 };
 SIZE_CHECK(EffectHandle, 0x94);
 OFFSET_CHECK(EffectHandle, texture, 0x10);

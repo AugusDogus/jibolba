@@ -13,7 +13,7 @@
 #define PIXEL_WIDTH (1.0f / 512.0f)
 #define PIXEL_HEIGHT (1.0f / 448.0f)
 
-enum { kTimerQuadFlags = kQuadWhite | kQuadTint };
+enum { kTimerQuadFlags = kQuadWhite | kQuadTint | kQuadAtRight };
 
 // Picture that swings in the lower right corner of the screen. The second image covers it from a line downwards, and the line
 // sinks as the value grows.

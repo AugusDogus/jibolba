@@ -9,6 +9,7 @@
 #include "game/world.h"
 #include "game/inline/helpers.h"
 #include "port/host_words.h"
+#include "port/picture_place.h"
 
 const int kRiftPieceIcon = 0x14;            // item of ItemDisplay__ShowIcon
 const int kAutosaveMessage = -5677;         // MenuList::userData tells which message is open, this is kAutosaveBox
@@ -109,6 +110,9 @@ void PauseMenu::ShowHealth(int force) {
             x = GetScreenWidthF() * 0.5f + healthFrame.GetWidth() * 0.5f + 15.0f;
             healthIcon.SetPos(x, GetScreenHeightF() * 0.05f);
         }
+        PLACE_ITEM(healthFrame, guardian ? kQuadAtLeft : 0);
+        PLACE_ITEM(healthFill, guardian ? kQuadAtLeft : 0);
+        PLACE_ITEM(healthIcon, guardian ? kQuadAtLeft : 0);
         healthFrame.SetLayer(200);
         healthFrame.SetColor(1.0f, 1.0f, 1.0f, 1.0f);
         healthFrame.SetWidth(healthFrame.GetWidth() * 1.4f);
@@ -141,6 +145,7 @@ void PauseMenu::ShowHelpIcon() {
     helpIcon.Init(hudTextures, kImageHelpIcon, 0, 1, 1);
     float x = GetScreenWidthF() * 0.8f - 25.0f;
     helpIcon.SetPos(x, GetScreenHeightF() * 0.05f);
+    PLACE_ITEM(helpIcon, kQuadAtRight);
     helpIcon.SetScale(0.75f, 0.75f);
     helpIcon.SetLayer(300);
     helpIcon.SetColor(1.0f, 1.0f, 1.0f, 1.0f);

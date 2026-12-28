@@ -11,6 +11,7 @@
 #include "game/variables.h"
 #include "game/world.h"
 #include "math/geom.h"
+#include "port/picture_place.h"
 
 extern "C" {
 extern U32 kPlayerColors[3];             // colours of the two players and of a tie, RGBA
@@ -163,6 +164,7 @@ extern "C" void AvatarBoardState__Reset(AvatarBoardState* self)
     self->totalText.SetScale(1.0f, 1.0f);
     self->totalText.SetPivot(0.0f, 0.5f);
     self->totalText.SetPos(32.0f, y);
+    PLACE_ITEM(self->totalText, kQuadAtLeft);
     self->totalText.SetText("");
     self->totalText.Draw();
 

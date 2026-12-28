@@ -5,6 +5,7 @@
 #include "game/level.h"
 #include "game/dinky_hud.h"
 #include "game/world.h"
+#include "port/picture_place.h"
 
 enum { kMaxElements = 10 };
 enum { kMsgDinkyMenuClosed = 0x80126, kMsgTimeLimitOver = 0x800CE };
@@ -18,6 +19,11 @@ S32 gDinkyStartUpMenuShown = 0;
 S32 gDinkyModalShown = 0;
 extern "C" U32 kPlayerColors[3];
 U32 kPlayerColors[3] = { 0xFF7F00FF, 0x00FF00FF, 0xFFFFFFFF };  // of the two players and of a tie, RGBA
+
+#if __GNUC__ >= 3
+// The edge of a wider picture at which something stays that begins at x. The second one of two views side by side has its texts at the line in the middle.
+static inline int EdgeAt(int x) { return x < 160 ? kQuadAtLeft : x > 480 ? kQuadAtRight : 0; }
+#endif
 
 // Runs the elements, only the modal ones while there are any, and deletes the finished ones.
 extern "C" void DinkyHud__Update()
@@ -167,6 +173,7 @@ DinkyTimeLimit::DinkyTimeLimit(int seconds, int centered)
     text->SetPivot(0.5f, 0.5f);
     if (centered) text->SetPos(320.0f, 40.0f);
     else text->SetPos(550.0f, 40.0f);
+    PLACE_ITEM(*text, centered ? 0 : kQuadAtRight);
     text->Hide();
     time = (float)seconds + 1.0f;
     nextTick = 6.0f;
@@ -230,6 +237,7 @@ DinkyTime::DinkyTime(int centered)
     text->SetPivot(0.5f, 0.5f);
     if (centered) text->SetPos(320.0f, 40.0f);
     else text->SetPos(550.0f, 40.0f);
+    PLACE_ITEM(*text, centered ? 0 : kQuadAtRight);
     text->Hide();
     modal = 0;
     time = 0.0f;
@@ -300,6 +308,7 @@ DinkyScoreWithIcon::DinkyScoreWithIcon(int playerIndex, int left, int top, float
     text->SetScale(textScale, textScale);
     text->SetPivot(0.5f, 0.5f);
     text->SetPos((float)left + 32.0f + 5.0f, (float)top);
+    PLACE_ITEM(*text, EdgeAt(left));
     text->SetText(buf);
     text->Draw();
     x = left;
@@ -333,6 +342,7 @@ void DinkyScoreWithIcon::MakeIcon(int playerIndex)
     else icon->Init(textures, DinkMeters__GetPortraitImage(playerIndex), 0, 1, 1);
     icon->SetPivot(0.5f, 0.5f);
     icon->SetPos((float)x, (float)y);
+    PLACE_ITEM(*icon, EdgeAt(x));
     icon->SetLayer(0x2002);
     icon->SetScale(1.0f, 1.0f);
     icon->Draw();
@@ -378,6 +388,7 @@ DinkyScore::DinkyScore(int playerIndex, int x, int y, float textScale, U32 textC
     text->SetPivot(0.0f, 0.5f);
     text->SetPos((float)x, (float)y);
     text->SetText(buf);
+    PLACE_ITEM(*text, EdgeAt(x));
     text->Draw();
     DinkyHud__Add(this);
     player = playerIndex;
@@ -428,6 +439,7 @@ DinkyLap::DinkyLap(int x, int y, int color, U32 numLaps, float scale)
     text->SetPivot(0.0f, 0.5f);
     text->SetPos((float)x, (float)y);
     text->SetText("");
+    PLACE_ITEM(*text, EdgeAt(x));
     text->Draw();
     DinkyHud__Add(this);
     this->numLaps = numLaps;

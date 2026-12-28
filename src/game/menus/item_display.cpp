@@ -6,6 +6,7 @@
 #include "game/menu.h"
 #include "game/world.h"
 #include "port/host_words.h"
+#include "port/picture_place.h"
 
 // Places for a counter and a message. Place 1 is not used here.
 enum DisplayPlace {
@@ -151,6 +152,11 @@ static F32 gItemMessageTime[kNumPlaces] = { 0.0f };              // seconds unti
 static F32 kItemMessageOffsetX[kNumPlaces] = { 140.0f, 210.0f, 0.0f, 140.0f };
 static F32 kItemMessageOffsetY[kNumPlaces] = { 40.0f, 30.0f, 50.0f, 40.0f };
 
+#if __GNUC__ >= 3
+// In a wider picture each place stays at its edge.
+static inline int EdgeOf(int place) { return place == kPlaceItem || place == kPlacePicture ? kQuadAtRight : kQuadAtLeft; }
+#endif
+
 static inline bool IsMessageShown(int place) { return gItemMessageTime[place] > 0.0f; }
 
 // Units of the screen to pixels. The player makes no difference.
@@ -194,6 +200,7 @@ void ItemDisplay__SetCounter(int player, unsigned count, int place, int showZero
             float x = ItemDisplay__ScreenX(player, kItemCounterX[place]) + kItemCounterOffsetX[place];
             gItemCounters[place] = ItemDisplay__CreateText(x, ItemDisplay__ScreenY(player, kItemCounterY[place]) + kItemCounterOffsetY[place], 40.0f);
         }
+        PLACE_ITEM(*gItemCounters[place], EdgeOf(place));
     }
     char text[128];
     if (!count && !showZero) {
@@ -218,6 +225,7 @@ void ItemDisplay__ShowMessage(int player, const char* message, int place) {
     if (!gItemMessages[place]) {
         float x = ItemDisplay__ScreenX(player, kItemMessageX[place]) + kItemMessageOffsetX[place];
         gItemMessages[place] = ItemDisplay__CreateText(x, ItemDisplay__ScreenY(player, kItemMessageY[place]) + kItemMessageOffsetY[place], 40.0f);
+        PLACE_ITEM(*gItemMessages[place], EdgeOf(place));
     }
     gItemMessages[place]->SetText(message);
     gItemMessages[place]->Show();
@@ -282,6 +290,7 @@ void ItemDisplay__ShowIcon(CAvatar* avatar, int player, int icon, int count, int
             float x = ItemDisplay__ScreenX(player, kItemCounterX[kPlaceIngredient] - 0.02f);
             gItemIcons[player] = Sprite__CreateQuads(textures, icon, x, ItemDisplay__ScreenY(player, kItemCounterY[kPlaceIngredient] - 0.06f),
                                                0.75f, 0.75f, 0x4200, 0x2000, 0xFFFFFF, 0xAA);
+            PLACE_QUAD(gItemIcons[player], kQuadAtLeft);
         } else {
             other = 1;
             if (icon == kIconRiftPiece) {
@@ -295,6 +304,7 @@ void ItemDisplay__ShowIcon(CAvatar* avatar, int player, int icon, int count, int
                 gItemIcons[player] = Sprite__CreateQuads(textures, icon, x, ItemDisplay__ScreenY(player, kItemCounterY[kPlaceItem] - 0.1f),
                                                    0.75f, 0.75f, 0x4200, 0x2000, 0xFFFFFF, 0xAA);
             }
+            PLACE_QUAD(gItemIcons[player], kQuadAtRight);
         }
     }
     // volatile: the flag is read again here
@@ -323,6 +333,7 @@ void ItemDisplay__ShowPicture(CAvatar* avatar, int player, int image, int count,
     }
     gItemPicture = new MenuItem;
     gItemPicture->Init(gItemIconTextures, image, 0, 1, 1);
+    PLACE_ITEM(*gItemPicture, kQuadAtRight);
     if (gWorld->setup->level == LEVEL_FINAL && gFinalFightRunning) {
         gItemPicture->SetPos(ItemDisplay__ScreenX(player, 0.9f) - 10.0f, ItemDisplay__ScreenY(player, 0.2f) + 105.0f);
     } else {

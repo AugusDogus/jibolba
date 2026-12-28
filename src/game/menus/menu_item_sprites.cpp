@@ -5,6 +5,7 @@
 #include "game/texture.h"
 #include "port/hints.h"
 #include "math/color.h"
+#include "port/picture_place.h"
 
 // Vertex arrays of a quad.
 struct QuadArrays {
@@ -77,11 +78,6 @@ void MenuItem::RebuildSprites()
                     if (sprites.quads[i]) EffectHandle__SetFlags(sprites.quads[i], 0);
                 }
             }
-#if __GNUC__ >= 3
-            for (int i = 0; i < sprites.count; i++) {
-                if (wideFlags && sprites.quads[i]) EffectHandle__SetFlags(sprites.quads[i], wideFlags);
-            }
-#endif
             sprites.textureSet = props.textureSet;
             sprites.textures = props.textures;
             sprites.image = props.image;
@@ -119,6 +115,9 @@ void MenuItem::UpdateSprites()
     if (!sprites.quads || !sprites.quads[0]) return;
     U16 priority = GetAccumulatedLayer();
     for (int i = 0; i < sprites.count; i++) EffectHandle__SetPriority(sprites.quads[i], priority);
+#if __GNUC__ >= 3
+    for (int i = 0; i < sprites.count; i++) PLACE_QUAD(sprites.quads[i], wideFlags);
+#endif
 
     Vec3f place[4];
     GetCorners(&props.matrix, place);
@@ -220,6 +219,7 @@ void MenuItem::UpdateShadowSprites()
                 to.colors[j].a = from.colors[j].a * props.shadow.alpha / 255;
             }
             EffectHandle__SetPriority(sprites.shadowQuads[i], (U16)(EffectHandle__GetPriority(sprites.quads[i]) - 1));
+            PLACE_QUAD(sprites.shadowQuads[i], wideFlags);
             EffectHandle__Show(sprites.shadowQuads[i]);
         }
     }

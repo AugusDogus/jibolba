@@ -3,6 +3,7 @@
 #include "game/effect.h"
 #include "game/gfx.h"
 #include "game/text.h"
+#include "port/picture_place.h"
 
 static inline void SetU(Vec2f& texCoord, float u) { texCoord.x = u; }
 static inline void SetV(Vec2f& texCoord, float v) { texCoord.y = v; }
@@ -385,6 +386,7 @@ void TextItem::Layout(int measure, TextBounds* bounds)
             EffectHandle__Update(quads[i].quad, 0, (U16)depth, 0, pos, texCoord, colors);
             EffectHandle__Show(quads[i].quad);
         }
+        PLACE_QUAD(quads[i].quad, wideFlags);
     }
     for (i = quadCount; i < glyphs.count; i++)
         if (quads[i].quad) EffectHandle__Hide(quads[i].quad);
@@ -433,6 +435,7 @@ void TextItem::Layout(int measure, TextBounds* bounds)
             EffectHandle__Update(shadowQuads[i], 0, (U16)(depth - 1), 0, pos, texCoord, colors);
             EffectHandle__Show(shadowQuads[i]);
         }
+        PLACE_QUAD(shadowQuads[i], wideFlags);
     }
 }
 

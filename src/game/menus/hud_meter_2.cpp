@@ -6,7 +6,7 @@
 // Images in meters.dbl.
 enum { kMeterFrameImage = 0x1A, kMeterFillImage = 0x1B };
 
-enum { kMeterQuadFlags = kQuadWhite | kQuadTintAlpha };
+enum { kMeterQuadFlags = kQuadWhite | kQuadTintAlpha | kQuadAtRight };     // all scripts put it into the top right corner
 
 // The layout uses pixels of a 512 x 448 screen, the quads parts of the screen.
 #define PIXEL_WIDTH (1.0f / 512.0f)

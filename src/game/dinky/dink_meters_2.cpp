@@ -5,6 +5,7 @@
 #include "game/level.h"
 #include "game/dinky_hud.h"
 #include "game/world.h"
+#include "port/picture_place.h"
 
 // Images of the texture database meters.dbl. The portraits of the characters are 4 to 11.
 enum {
@@ -28,6 +29,20 @@ static inline void SetCorners(Vec3f* corners, float left, float top, float right
     corners[2].Set(right, bottom, 0.0f);
     corners[3].Set(left, bottom, 0.0f);
 }
+
+#if __GNUC__ >= 3
+// The edge of a wider picture at which a meter stays: 0 in the Gloomleaf Arena, where it is in the middle, and for the second one of two views side by side.
+static inline int EdgeOf(const DinkMeter& meter) { return meter.x < 128.0f ? kQuadAtLeft : meter.flip || meter.x >= 320.0f ? kQuadAtRight : 0; }
+
+static inline void PlaceMeter(const DinkMeter& meter) {
+    PLACE_QUAD(meter.fill, EdgeOf(meter));
+    PLACE_QUAD(meter.frame, EdgeOf(meter));
+    PLACE_QUAD(meter.icon, EdgeOf(meter));
+}
+#define PLACE_METER(meter) PlaceMeter(meter)
+#else
+#define PLACE_METER(meter) ((void)0)
+#endif
 
 // Texture coordinates from the top left corner of an image.
 static inline void SetTexCoords(Vec2f* uvs, float right, float bottom) {
@@ -154,6 +169,7 @@ void DinkMeters__CreateArena(DinkMeters* self) {
     self->meters[0].frame = EffectHandle__Create(kImageFrame, kMeterGroup, 0x2001, kMeterQuadFlags_DinkMeters2, corners, uvs, 0, -1);
     DinkMeters__GetIconQuad(self, meter, corners, uvs);
     self->meters[0].icon = EffectHandle__Create(portrait, kMeterGroup, 0x2002, kMeterQuadFlags_DinkMeters2, corners, uvs, 0, -1);
+    PLACE_METER(self->meters[0]);
     EffectHandle__SetAlpha(self->meters[0].fill, 0);
     EffectHandle__SetAlpha(self->meters[0].frame, 0x7F);
     EffectHandle__SetAlpha(self->meters[0].icon, 0x7F);
@@ -186,6 +202,7 @@ void DinkMeters__CreateFight(DinkMeters* self) {
         self->meters[i].frame = EffectHandle__Create(kImageFrame, kMeterGroup, 0x2001, kMeterQuadFlags_DinkMeters2, corners, uvs, 0, -1);
         DinkMeters__GetIconQuad(self, &self->meters[i], corners, uvs);
         self->meters[i].icon = EffectHandle__Create(icon, kMeterGroup, 0x2002, kMeterQuadFlags_DinkMeters2, corners, uvs, 0, -1);
+        PLACE_METER(self->meters[i]);
         EffectHandle__SetAlpha(self->meters[i].fill, 0);
         EffectHandle__SetAlpha(self->meters[i].frame, 0x7F);
         EffectHandle__SetAlpha(self->meters[i].icon, 0x7F);
@@ -207,6 +224,7 @@ void DinkMeters__SetCells(DinkMeters* self, int count, int kind, int player) {
         Vec2f uvs[4];
         DinkMeters__GetCellQuad(self, &self->meters[player], corners, uvs, i);
         self->cells[player][i] = EffectHandle__Create(kind + kImageFirstCell, kMeterGroup, 0x2000, kMeterQuadFlags_DinkMeters2, corners, uvs, 0, -1);
+        PLACE_QUAD(self->cells[player][i], EdgeOf(self->meters[player]));
     }
 }
 

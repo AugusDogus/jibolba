@@ -7,6 +7,7 @@
 #include "game/texture.h"
 #include "math/color.h"
 #include "math/geom.h"
+#include "port/picture_place.h"
 
 enum { kKeepValue = 0xffff };   // for the group and the priority in EffectHandle__Update
 
@@ -84,11 +85,16 @@ static inline unsigned ScaleColor(unsigned c, unsigned alpha)
 #define OWN_COLOR(q, i) ((q)->ownColors.rgba[i])
 
 #if __GNUC__ >= 3
-// In a wider picture the 4:3 screen of the quads lies in the middle. A plain one that reaches an edge of that screen is a fade, a band or a background: it goes
-// on to the edge of the picture.
-static void PlaceInPicture(Vec3f* corners, int plain, int across)
+// In a wider picture the 4:3 screen of the quads lies in the middle, but for those that belong to an edge (kQuadWideFlags). A plain one that reaches an edge of
+// that screen is a fade, a band or a background: it goes on to the edge of the picture.
+static void PlaceInPicture(Vec3f* corners, int plain, unsigned wideFlags)
 {
-    if (across) {
+    if (wideFlags & (kQuadAtLeft | kQuadAtRight)) {
+        const float edge = wideFlags & kQuadAtRight ? 1.0f : 0.0f;
+        for (int i = 0; i < 4; i++) corners[i].x = (corners[i].x - edge) / WIDENING + edge;
+        return;
+    }
+    if (wideFlags & kQuadAcross) {
         float left = corners[0].x, right = left;        // a picture can be turned by 90 degrees, so any two corners may be the left ones
         for (int i = 1; i < 4; i++) {
             left = MinN(left, corners[i].x);
@@ -220,7 +226,7 @@ extern "C" void EffectHandle__DrawAll()
                         q->flags |= kQuadSkip;
                         *(QuadPos*)&VERTEX_POS[n] = *q->pos;
 #if __GNUC__ >= 3
-                        if (WIDENING != 1.0f) PlaceInPicture(&VERTEX_POS[n], !q->texture, q->flags & kQuadAcross);
+                        if (WIDENING != 1.0f) PlaceInPicture(&VERTEX_POS[n], !q->texture, q->wideFlags);
 #endif
                         BETWEEN(Quad((const void*)(AddrBits)q->id, &VERTEX_POS[n].x, 0));
                         if (q->texture) *(QuadTexCoord*)&VERTEX_TEXCOORD[n] = *q->texCoord;
@@ -248,7 +254,7 @@ extern "C" void EffectHandle__DrawAll()
                             for (int i = 0; i < 4; i++) VERTEX_COLOR[n + i].a = ScaleColor(OWN_COLOR(q, i).a, q->alpha);
                         }
 #if __GNUC__ >= 3
-                        if ((q->flags & kQuadMirrored) && q->texture && WIDENING != 1.0f && spare >= 2) {
+                        if ((q->wideFlags & kQuadMirrored) && q->texture && WIDENING != 1.0f && spare >= 2) {
                             spare -= 2;
                             n = AddMirrorImages(n, q);
                         }
@@ -371,6 +377,10 @@ extern "C" int EffectHandle__Create(int texture, int group, int priority, unsign
                 flags |= kQuadOneColor;
         }
     }
+#if __GNUC__ >= 3
+    q->wideFlags = flags & kQuadWideFlags;
+    flags &= ~kQuadWideFlags;
+#endif
     q->flags = flags;
     q->alpha = 0xff;
     return q->id;
@@ -458,6 +468,14 @@ extern "C" int EffectHandle__SetFlags(int id, int flags)
     q->flags = flags;
     return 1;
 }
+
+#if __GNUC__ >= 3
+extern "C" void EffectHandle__SetWideFlags(int id, int flags)
+{
+    EffectHandle* q = gScreenQuads.Get(id);
+    if (id && q->id == id) q->wideFlags = flags;
+}
+#endif
 
 // Sets the alpha that kQuadTint and kQuadTintAlpha multiply the colours with.
 extern "C" int EffectHandle__SetAlpha(int id, int alpha)
