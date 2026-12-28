@@ -153,7 +153,22 @@ click 60 60
 wait 30
 selected Yes
 shot question
-click No
+point Yes
+press DOWN              # behind a key a click without a move does not take what is not lit
+wait 20
+selected No
+click
+wait 60
+text on End_Game?
+selected Yes
+point 480 254           # between the two: the window rocks, the light follows, and a click takes what is lit
+wait 150
+selected Yes
+shot follows_1
+wait 115
+selected No
+shot follows_2
+click
 wait 60
 page pause
 click Options
@@ -266,10 +281,25 @@ text on Dinky_Challenge
 click 432 220
 wait 220
 text on Previous_Option
+character 0
 click 600 240           # the next character
 wait 60
+character 3
+click 320 215           # the empty place in the row
+wait 60
+character 3
+point 395 231           # the green girl grows
+wait 4
+shot points_at_character
+click
+wait 60
+character 4
 shot character
-click Next_Option
+point 255 220
+click                   # Tak, who stands in the row again
+wait 60
+character 0
+click 125 330           # the figure in front goes on
 wait 300
 text on Start_Dinky_Game
 shot game

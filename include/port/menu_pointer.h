@@ -31,12 +31,14 @@ int MenuPointer__IsLit(const TextItem* text);           // whether the pointer i
 // A menu that can be pointed at calls Begin once in each picture, and the others only if that is not 0. `window` tells one menu from another: for a moment behind its opening the
 // pointer does nothing, because a click was meant for what was there before, and the windows of the game still turn then.
 int MenuPointer__Begin(const void* window, int player);
-int MenuPointer__HasMoved();                            // or clicked
 int MenuPointer__TakeClick();                           // whether there was a click that nobody has had yet
-int MenuPointer__Holds();                               // whether the button is down
+int MenuPointer__Holds();                               // whether the button is down since a click that has taken something
 int MenuPointer__Find(MenuItem* item, F32* x, F32* y);  // the place in an item as it was drawn last, from its upper left corner in its own units. 0: it was not drawn
 int MenuPointer__IsAt(MenuItem* item);
 
+// For a menu with entries of its own: which one is to be lit now, of the one that is lit and the one under the pointer (or 0). *takes: it was clicked at. follows: also while the
+// pointer rests, because the menu moves.
+const void* MenuPointer__Weigh(const void* lit, const void* under, int follows, int* takes);
 // Selects the entry that the pointer has moved to, or that was clicked at; the latter gives 1. right: how far the rows reach from the left side of the list, 0: over its whole width.
 int MenuPointer__Choose(MenuList* list, float right);
 int MenuPointer__Press(MenuItem* icon, TextItem* label);        // whether there was a click at this button; its label is lit while the pointer is there

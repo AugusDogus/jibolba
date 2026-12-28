@@ -190,15 +190,17 @@ void MainMenuBase::PollInput() {
             if (pad->IsPressed(PADKEY_SELECT)) OnButtonSelect();
 #if __GNUC__ >= 3
             if (gMainMenuChoicePending || !visible || !MenuPointer__Begin(list.GetItem(0), i)) continue;     // another screen has other entries
-            MainMenuItem* item = MenuPointer__HasMoved() ? FindPointedAt(this) : 0;
-            if (item && item != list.GetSelected()) {
+            int takes;
+            MainMenuItem* under = FindPointedAt(this);
+            MainMenuItem* item = MenuPointer__Weigh(list.GetSelected(), under, 0, &takes) == under ? under : list.GetSelected();
+            if (item != list.GetSelected()) {
                 list.previous = list.GetSelected();
                 list.selected = item;
                 Sfx__Play2D("menu_down", 1.0f, 0, 0.0f);
                 SelectionChanged();
             }
             if (MenuPointer__PressHints(&hints) == kGadgetBack) OnButtonB();
-            else if (item && MenuPointer__TakeClick()) {
+            else if (takes) {
                 const int id = item->GetId();
                 if (id == kPlayMusic || id == kPlaySounds1 || id == kPlaySounds2) OnStickRight();       // the next piece; the arrow keys choose one without playing it
                 OnButtonA();

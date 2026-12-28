@@ -1,15 +1,21 @@
 // The pointer of a mouse in the menus, for the host only.
 //
 // Each menu asks in its own input function what the pointer has done (port/menu_pointer.h) and then calls what its buttons call. A place is looked up in the matrix with
-// which a thing was drawn last, so it is right where the player has seen it, also while a window rocks. The pointer counts only when it moves or clicks: when it rests, the
-// keys and the wheel move the selection as without it. A tape has all that it does, in the units of the menus, so neither the window nor the shape of the picture matters
-// for a run.
+// which a thing was drawn last, so it is right where the player has seen it. A tape has all that it does, in the units of the menus, so neither the window nor the shape of
+// the picture matters for a run.
+//
+// What is lit and what a click takes is always the same entry. The windows rock, so another row can come under a pointer that rests: the light follows then, as long as it was
+// the pointer that has put it there. Behind a key, or in a window that has just opened, it stays until the pointer moves, and a click without a move only lights the entry.
 #include "game/functions.h"
+#include "game/actor_mgr.h"
 #include "game/effect.h"
 #include "game/engine.h"
 #include "game/level.h"
+#include "game/level_script.h"
 #include "game/menu.h"
+#include "game/scene.h"
 #include "game/script.h"
+#include "game/simple.h"
 #include "game/world.h"
 #include "port/menu_pointer.h"
 
@@ -18,14 +24,22 @@ extern "C" int MenuInput__IsEnabled();
 namespace {
 const int kOpens = 400;                 // milliseconds. A second click right behind the first one was meant for the menu before
 const float kNear = 5.0f;               // around a button
+const float kKeeps = 6.0f;              // an entry stays lit until the pointer is that far in the next one
+const float kSamePlace = 3.0f;          // a hand that clicks moves the mouse a little
+const int kSeen = 200;                  // milliseconds. Who clicks so soon behind a change that he has not made himself has not seen it, and nobody knows which one he means
 
 int sPicture;                           // counts them
 F32 sX, sY;                             // where the pointer was last
+int sPort;                              // whose it is
+int sIsNear;                            // to where it was in the picture before
 int sIsUsed;                            // the last thing that somebody did was with it
 const void* sWindow;                    // that called Begin last, and in which picture, and for how long it has done so
 int sBegunIn = -10, sBegunFor;
 int sHasMoved;                          // in this picture, or while the window opened
 int sHasClicked;
+int sIsPress;                           // the button is down since a click that took something, so it may pull a bar
+const void* sOwned;                     // the entry that the pointer has lit; only compared, it may be gone
+int sFollowedFor;                       // how long ago the light has followed a window that rocks
 enum { kTemplePlayers, kTempleMode, kTempleWins, kTempleCharacter, kTempleGame };        // the steps of the temple's script
 // The figure that is chosen in the first three steps, 0 to 2, or -1.
 int TempleChoice(int step)
@@ -41,6 +55,98 @@ int TempleChoice(int step)
         if (script->script->vars[i].nameHash == kWins) return wins == 3 ? 0 : wins == 7 ? 2 : 1;
     }
     return -1;
+}
+
+// ---- The figures of "Select your character" ----
+
+const int kFigures = DinkyTemple::kNumCharacters;
+const float kFigureHeights[kFigures] = { 1.1f, 0.95f, 1.1f, 0.95f, 1.0f, 1.1f, 1.6f, 1.3f }, kFigureWidth = 0.8f;     // in the level. Their boxes are three times as wide
+const float kGrows = 1.25f;             // the figure at the pointer
+
+CSimple* FindFigure(int character)
+{
+    const char* const name = gPlayerModelNames[DinkyTemple__GetCharacterModel(character)];
+    for (ActorListNode* node = gActorMgr->all.head; node; node = node->next)
+        if (node->actor->ts && node->actor->ts->Name() && !strcmp(node->actor->ts->Name(), name)) return (CSimple*)(CActor*)node->actor;
+    return 0;
+}
+// The character whose figure is at the pointer, or -1: also at that of the other player, and when this one has picked his. The chosen ones stand before the others.
+int FindCharacter()
+{
+    const DinkyTemple& temple = *gGame->dinkyTemple;
+    if (temple.lockedTexts[sPort & 1] && temple.lockedTexts[sPort & 1]->props.visible) return -1;
+    const Scene* scene = SceneMgr__GetScene(gWorld->views[0]);
+    if (!scene) return -1;
+    const float units = 240.0f / tanf(scene->view.fov * 0.5f * kPI / 180.0f);       // of the menus, for something as large as it is far away
+    int found = -1;
+    float nearest = 0.0f;
+    for (int i = 0; i < kFigures; i++) {
+        const CSimple* figure = FindFigure(i);
+        if (!figure || figure->ts->flags & kInstanceHidden) continue;
+        const Vec3f feet = scene->camera->Transform(figure->pos);
+        const float away = -feet.z;
+        if (away <= 0.0f || (found >= 0 && away > nearest)) continue;
+        const float right = (sX - 320.0f) * away / units - feet.x, up = (240.0f - sY) * away / units - feet.y;
+        if (right < -0.5f * kFigureWidth || right > 0.5f * kFigureWidth || up < 0.0f || up > kFigureHeights[i]) continue;
+        found = i;
+        nearest = away;
+    }
+    return gGame->twoPlayers && found == temple.characters[!(sPort & 1)] ? -1 : found;
+}
+// How often the choice has to move to the right to come to a character, by the rules of DinkyTemple__SelectNextCharacter. Negative: to the left. 0: it cannot.
+int StepsTo(int player, int character)
+{
+    static const int kOrder[kFigures] = { 0, 3, 4, 5, 6, 7, 2, 1 };
+    const DinkyTemple& temple = *gGame->dinkyTemple;
+    const int other = gGame->twoPlayers ? temple.characters[!player] : -1;
+    int at = 0, count = 0, steps = 0;
+    while (kOrder[at] != temple.characters[player]) at++;
+    for (int i = 1; i < kFigures; i++) {
+        const int next = kOrder[(at + i) % kFigures];
+        if (!temple.unlocked[next] || next == other) continue;
+        count++;
+        if (next == character) steps = count;
+    }
+    return steps * 2 > count + 1 ? steps - count - 1 : steps;
+}
+int sWanted = -1;                       // the character that was clicked at, until it stands in front
+// A click at a figure brings it to the front, and one at the figure that is there already goes on.
+int PollCharacters(DinkyTemple* temple, int player)
+{
+    static int waits;                   // pictures until the script has surely moved the choice by one
+    static int moves;
+    if (MenuPointer__TakeClick()) {
+        const int character = FindCharacter();
+        if (character == temple->characters[player]) return kGadgetA;
+        sWanted = character;
+        waits = moves = 0;
+    }
+    if (sWanted < 0 || waits-- > 0) return 0;
+    const int steps = StepsTo(player, sWanted);
+    if (!steps || moves++ > kFigures) {         // it is there, or this player has chosen already
+        sWanted = -1;
+        return 0;
+    }
+    if (steps < 0) temple->OnLeft(player);
+    else temple->OnRight(player);
+    waits = 3;
+    return 0;
+}
+void GrowFigure(int character)
+{
+    static int grown = -1;
+    if (character == grown) return;
+    const int both[2] = { grown, character };
+    for (int i = 0; i < 2; i++) {
+        CSimple* figure = both[i] < 0 ? 0 : FindFigure(both[i]);
+        if (!figure) continue;
+        const int isHidden = figure->ts->flags & kInstanceHidden;
+        const float size = i ? kGrows : 1.0f;
+        const Vec3f scale(size, size, size);
+        CSimple__SetScale(figure, &scale);
+        if (isHidden) figure->Hide(1);
+    }
+    grown = character;
 }
 
 const TextItem* sLit;                   // only compared, it may be gone
@@ -71,13 +177,18 @@ void MenuPointer__OnPicture()
     sPicture++;
     sLit = 0;
     const PadPoint& p = gPadPoint;
-    sHasMoved = (p.did & (PadPoint::kMoved | PadPoint::kClicked)) != 0;
+    sFollowedFor += gTime.delta;
+    sHasMoved = (p.did & PadPoint::kMoved) != 0;
     sHasClicked = (p.did & PadPoint::kClicked) != 0;
+    if (!(p.did & PadPoint::kHeld) || sHasClicked) sIsPress = 1;
     if (p.did) {
-        sX = p.x * (1.0f / 16);
-        sY = p.y * (1.0f / 16);
+        const F32 x = p.x * (1.0f / 16), y = p.y * (1.0f / 16);
+        sIsNear = fabsf(x - sX) <= kSamePlace && fabsf(y - sY) <= kSamePlace;
+        sX = x;
+        sY = y;
+        sPort = p.port;
         sIsUsed = 1;
-    } else if (gEngine->pads[p.port].button) sIsUsed = 0;
+    } else if (gEngine->pads[sPort].button) sIsUsed = 0;
 }
 
 int MenuPointer__IsShown() { return sPicture - sBegunIn <= 2; }
@@ -90,10 +201,11 @@ int MenuPointer__Begin(const void* window, int player)
         sWindow = window;
         sBegunFor = 0;
         moved = 0;
+        sOwned = 0;
     }
     if (sBegunIn != sPicture) sBegunFor += gTime.delta;
     sBegunIn = sPicture;
-    if (gPadPoint.port != player || !MenuInput__IsEnabled()) return 0;
+    if (sPort != player || !MenuInput__IsEnabled()) return 0;
     if (sBegunFor < kOpens) {
         moved |= sHasMoved && !sHasClicked;     // a double click leaves "No" selected in the question behind it
         return 0;
@@ -103,14 +215,32 @@ int MenuPointer__Begin(const void* window, int player)
     return sIsUsed;
 }
 
-int MenuPointer__HasMoved() { return sHasMoved; }
 int MenuPointer__TakeClick()
 {
     const int has = sHasClicked;
     sHasClicked = 0;
     return has;
 }
-int MenuPointer__Holds() { return (gPadPoint.did & PadPoint::kHeld) != 0; }
+int MenuPointer__Holds() { return (gPadPoint.did & PadPoint::kHeld) && sIsPress; }
+
+const void* MenuPointer__Weigh(const void* lit, const void* under, int follows, int* takes)
+{
+    *takes = 0;
+    if (!under) return lit;
+    const int isOwned = lit && lit == sOwned;
+    const void* entry = under;
+    if (sHasClicked) {
+        MenuPointer__TakeClick();
+        const int rests = sIsNear || !sHasMoved;
+        if (isOwned && rests) entry = lit;
+        *takes = rests ? entry == lit && (!isOwned || sFollowedFor >= kSeen) : 1;
+        sIsPress = *takes;
+    } else if (sHasMoved) sFollowedFor = kSeen;         // he sees what he does
+    else if (!isOwned || !follows || !sIsUsed) return lit;
+    else if (under != lit) sFollowedFor = 0;
+    sOwned = *takes ? 0 : entry;        // what comes behind a click can be another page of the same window
+    return entry;
+}
 
 int MenuPointer__Find(MenuItem* item, F32* x, F32* y)
 {
@@ -141,26 +271,35 @@ int MenuPointer__IsAt(MenuItem* item)
 int MenuPointer__Choose(MenuList* list, float right)
 {
     F32 x, y;
-    if (!sHasMoved || (MenuPointer__Holds() && !sHasClicked) || !MenuPointer__Find(&list->frame, &x, &y)) return 0;       // while a bar is pulled no other row is meant
+    if ((MenuPointer__Holds() && !sHasClicked) || !MenuPointer__Find(&list->frame, &x, &y)) return 0;       // while a bar is pulled no other row is meant
     const float margin = right == 0.0f ? 12.0f : 0.0f;
     if (right == 0.0f) right = list->frame.props.width;
     if (x < margin || x > right - margin) return 0;
-    for (MenuListEntry* entry = (MenuListEntry*)list->entries.GetFirstChild(); entry; entry = (MenuListEntry*)entry->GetNext()) {
+    MenuListEntry* under = 0;
+    MenuListEntry* entry;
+    for (entry = (MenuListEntry*)list->entries.GetFirstChild(); entry; entry = (MenuListEntry*)entry->GetNext()) {
         const MenuItem& text = entry->text;
         if (text.props.treeColor.a == 0.0f) continue;                           // there is no room for it now
-        const float away = y - text.props.pos.y - text.props.offset.y;
-        if (away < -0.5f * list->entryHeight || away >= 0.5f * list->entryHeight) continue;
-        if (entry != list->selected) {
-            list->previous = list->selected;
-            list->selected = entry;
-            list->SelectionChanged();
-            Sfx__Play2D("menu_down", 1.0f, 0, 0.0f);
-        }
-        // On the console the bar of the list of saved games is never seen: it was set up before there was a font. Without it one hardly sees which game is meant.
-        if (list->showHighlight && !list->highlight.props.textures) list->ShowHighlight(1);
-        return MenuPointer__TakeClick();
+        const float away = y - text.props.pos.y - text.props.offset.y, half = 0.5f * list->entryHeight;
+        if (away >= -half && away < half) under = under ? under : entry;
+        else if (entry != list->selected || away < -half - kKeeps || away >= half + kKeeps) continue;
+        if (entry == list->selected) under = entry;
     }
-    return 0;
+    const int hasRoom = list->scrollBar.props.treeColor.a == 0.0f;              // a list that scrolls would run away under the pointer
+    const int hasMoved = sHasMoved || sHasClicked;
+    int takes;
+    const void* const chosen = MenuPointer__Weigh(list->selected, under, hasRoom, &takes);
+    for (entry = (MenuListEntry*)list->entries.GetFirstChild(); entry && entry != chosen; entry = (MenuListEntry*)entry->GetNext()) {}
+    if (!entry || !under) return 0;
+    if (entry != list->selected) {
+        list->previous = list->selected;
+        list->selected = entry;
+        list->SelectionChanged();
+        if (hasMoved) Sfx__Play2D("menu_down", 1.0f, 0, 0.0f);
+    }
+    // On the console the bar of the list of saved games is never seen: it was set up before there was a font. Without it one hardly sees which game is meant.
+    if (hasMoved && list->showHighlight && !list->highlight.props.textures) list->ShowHighlight(1);
+    return takes;
 }
 
 int MenuPointer__Press(MenuItem* icon, TextItem* label)
@@ -246,11 +385,13 @@ int MenuPointer__PollTemple(int player, int step)
     static int chooses;                 // it was clicked at
     static int waits;                   // pictures until the script has surely moved the choice by one
     DinkyTemple* temple = gGame->dinkyTemple;
+    if (sPort != player) return 0;
     if (!temple->backText || !MenuPointer__Begin(temple, player)) {
         wanted = -1;
         return 0;
     }
     if (waits) waits--;
+    if (step != kTempleCharacter) sWanted = -1;
     if (MenuPointer__Press(temple->backIcon, temple->backText)) return kGadgetY;
     if (MenuPointer__Press(temple->nextIcon, temple->nextText)) return kGadgetA;
     if (MenuPointer__Press(temple->helpIcon, temple->helpText)) return kGadgetX;
@@ -258,16 +399,17 @@ int MenuPointer__PollTemple(int player, int step)
         if (MenuPointer__Press(temple->arrows[0], 0)) temple->OnLeft(player);
         if (MenuPointer__Press(temple->arrows[1], 0)) temple->OnRight(player);
         if (step == kTempleGame && MenuPointer__Press(0, temple->gameName)) return kGadgetA;
-        return 0;
+        return step == kTempleCharacter ? PollCharacters(temple, player) : 0;
     }
     const int now = TempleChoice(step);
     if (now < 0) return 0;
-    if (sHasMoved) {
+    if (sHasMoved || sHasClicked) {
         // Three figures stand side by side; where there are two things to choose from, they belong to the outer ones.
-        const float kFigures[3] = { 213.0f, 322.0f, 432.0f };
+        const float kPlaces[3] = { 213.0f, 322.0f, 432.0f };
+        const int before = wanted < 0 ? now : wanted;
         wanted = -1;
-        for (int i = 0; i < 3; i++) if ((i != 1 || step == kTempleWins) && sX > kFigures[i] - 52.0f && sX < kFigures[i] + 52.0f && sY > 110.0f && sY < 305.0f) wanted = i;
-        chooses = MenuPointer__TakeClick();
+        for (int i = 0; i < 3; i++) if ((i != 1 || step == kTempleWins) && sX > kPlaces[i] - 52.0f && sX < kPlaces[i] + 52.0f && sY > 110.0f && sY < 305.0f) wanted = i;
+        chooses = MenuPointer__TakeClick() && (sHasMoved || wanted == before);
     }
     if (wanted < 0 || waits) return 0;
     if (wanted == now) {
@@ -292,6 +434,7 @@ void MenuPointer__ShowTempleArrows(int step)
     wasUsed = sIsUsed;
     const PauseMenu& hud = *gWorld->hud;
     const int isShown = sIsUsed && !temple->controlsLocked && !hud.messageOpen && (step == kTempleCharacter || (step == kTempleGame && !temple->roundPlay));
+    GrowFigure(isShown && step == kTempleCharacter ? FindCharacter() : -1);
     for (int i = 0; i < 2; i++) {
         MenuItem* arrow = temple->arrows[i];
         const float size = isShown && MenuPointer__IsAt(arrow) ? 1.25f : 1.0f;

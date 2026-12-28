@@ -12,9 +12,10 @@
 //   in_menu NAME KEY  this button of the console is this key in the menu that is open, _ for a space
 //   in_play NAME KEY  the same for the pictures that say what it does when the player goes on
 //   point LABEL       the pointer of the mouse goes to the text that reads so and is on the screen, _ for a space; point X Y: to this place on a screen of 640 x 480
-//   click LABEL       the same, with a click there; click X Y
+//   click LABEL       the same, with a click there; click X Y; click alone: without a move, where the pointer rests
 //   hold ON           the button stays down after the click: on, off
 //   selected LABEL    this entry is selected in the menu that is open
+//   character N       the first player of a Dinky Game has this one, by its row in gDinkyCharacters
 //   ingredients N     so many of each of the three for the potions
 //   warp              the menu of a shrine
 //   text ON TEXT      whether this text can be read somewhere in the menus: on, off
@@ -251,7 +252,11 @@ TextItem* FindText(const std::string& words)
 void PointAt(const Command& c, U8 did)
 {
     float x = (float)atof(c.a.c_str()), y = (float)atof(c.b.c_str());
-    if (c.b.empty()) {
+    if (c.a.empty()) {
+        x = sPoint.x / 16.0f;
+        y = sPoint.y / 16.0f;
+        did &= ~PadPoint::kMoved;
+    } else if (c.b.empty()) {
         TextItem* text = FindText(WithSpaces(c.a));
         if (!text) { Check(c, "nothing that reads so"); return; }
         TextBounds b;
@@ -323,6 +328,7 @@ void RunScript()
         else if (c.name == "warp") PauseMenu__OpenWarpDialog(gWorld->hud, 0);
         else if (c.name == "hold") sHoldsButton = c.a == "on";
         else if (c.name == "selected") Check(c, Selected());
+        else if (c.name == "character") Check(c, std::to_string(gGame->dinkyTemple->characters[0]));
         else if (c.name == "text") Check(c, FindText(WithSpaces(c.b)) ? "on" : "off");
         else if (c.name == "press" && button != kButtons.end()) { sButton = button->second; sPresses = c.b.empty() ? 1 : atoi(c.b.c_str()); }
         else if (c.name == "inside") {
