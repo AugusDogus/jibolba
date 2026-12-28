@@ -1,5 +1,7 @@
 *Tak 2: The Staff of Dreams* as a program of your own computer: 60 pictures a second, wide screen, high resolutions and better light, or the look of 2004.
 
+**New in 0.1.2**: keyboard and mouse as in other games, with the mouse for looking around and in the menus, and hints that name your own keys. The sound keeps its pitch and the pictures come evenly while other programs are busy as well.
+
 **You need your own disc image of the USA version for the GameCube (`G2FE78`)**, as an `.iso` or `.rvz`. The game is not included, and none of its models, textures, sounds or movies.
 
 | System | File | Start |
