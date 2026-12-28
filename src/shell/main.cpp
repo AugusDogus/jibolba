@@ -6,6 +6,7 @@
 //   --sound-driver NAME     SDL's driver for the sound, also with --headless: dummy, or disk, which writes to $SDL_AUDIO_DISK_OUTPUT_FILE what the device gets
 //   --sound-file FILE       a .wav file of what the game plays
 //   --tape FILE             plays recorded input (sdk/input_tape.h) in place of the controllers. Without --card the slot of the memory card is then empty, as on the tapes of the reference
+//   --record FILE           writes what the player did with controllers, keyboard and mouse as such a tape
 //   --movies                the tape was recorded with movies; otherwise there are none while a tape plays
 //   --card FILE             another file for the memory card
 //   --pick FILE             what the player picks when the program asks for a file, in place of the system's window
@@ -54,7 +55,8 @@ namespace {
 const char* sStart;
 const char* sLevel;
 int sWarp = -1, sLast = -1;
-InputTape sTape;
+InputTape sTape, sRecorded;
+const char* sRecord;
 bool sInput;
 FILE* sLog;
 FILE* sState;
@@ -80,6 +82,7 @@ void CloseAll()
     sound::Close();
     if (sInput) input::Stop();
     window::Close();
+    if (sRecord) if (const std::string error = sRecorded.Save(sRecord); !error.empty()) fprintf(stderr, "%s\n", error.c_str());
     if (!SoundFile__Close()) fprintf(stderr, "The file of --sound-file could not be written to its end.\n");
     if (sLog) fclose(sLog);
     if (sState) fclose(sState);
@@ -167,6 +170,7 @@ int main(int argc, char** argv)
             if (!error.empty()) Fail(error);
             Pad__Play(&sTape);
         }
+        else if (a == "--record") { sRecord = next(); Pad__Record(&sRecorded); }
         else if (a == "--movies") movies = true;
         else if (a == "--level") sStart = next();
         else if (a == "--goto") { sLevel = next(); sWarp = atoi(next()); }
