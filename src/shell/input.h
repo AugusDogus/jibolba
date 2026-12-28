@@ -77,7 +77,7 @@ void SetMouse(float speed, bool inverted);  // 0 to 1, at first 0.5: 0.07 degree
 // Whether the pointer belongs to the game now (window.cpp): while somebody plays by keyboard and mouse. It is free in menus, without the focus until the next key or
 // click, and as soon as somebody plays by controller, until he moves the mouse or clicks.
 bool CatchesPointer();
-bool HidesPointer();                        // it is free, but there is nothing to point at
+bool HidesPointer();                        // it is free, but there is nothing to point at, or somebody plays by controller
 bool ShowsPointer();                        // it can point at something, and nobody plays by controller: it stays in sight also while it rests, because a click counts where it is
 
 // The ports whose controller was pulled out while somebody played with it, as bits, until one takes its place or he plays on by keyboard or touch. The game itself does

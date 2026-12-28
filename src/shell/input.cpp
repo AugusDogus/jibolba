@@ -190,11 +190,12 @@ bool sInverted;
 float sWayX, sWayY;                         // units of Port::lookX that no reading has had
 bool sWantsPointer;                         // somebody has played, with whatever, since the window got the focus
 bool sCaught;                               // at the last reading
-// After a controller the mouse takes over when it has gone this far, in counts, within this time. A table that shakes moves it to and fro, which adds up to nothing.
-const float kTakesOver = 50;
-const Uint64 kTakesOverWithin = 500 * SDL_NS_PER_MS;
-float sPushX, sPushY;                       // since sPushedAt, and since somebody has done something with the controller
-Uint64 sPushedAt;
+// After a controller the mouse takes over when it has gone this far, in counts. A table that shakes moves it to and fro, which adds up to nothing. In play the way fades, half
+// of it in a second, so that a push now and then does not add up either, but a slow hand does. In a menu one sees the pointer go, and nothing fades.
+const float kTakesOver = 50, kTakesOverInMenu = 20;
+const float kFadesIn = 1000 * SDL_NS_PER_MS;
+float sPushX, sPushY;                       // since somebody has done something with the controller
+Uint64 sPushedAt;                           // the last time
 enum { kMostNotches = 4, kNotchEvery = 2 * kShortestPress, kZoomLasts = 6 };
 const Uint64 kSameTurn = 250 * SDL_NS_PER_MS;        // by the clock and not by readings, which are fewer on a busy computer
 int sNotches;                               // of the wheel, that a menu has not had; up is positive
@@ -222,11 +223,12 @@ bool IsPointing()
 
 void Point(Spot at, bool clicks)
 {
+    const bool goes = !clicks || at.x != sPointer.at.x || at.y != sPointer.at.y;
     sPointer.at = at;
     if (!IsPointing() || IsAfterController()) return;
     if (sPointer.rests && !clicks && std::hypot(at.x - sPointer.restsAt.x, at.y - sPointer.restsAt.y) < kStirs) return;
     sPointer.rests = false;
-    sPointer.moved = true;
+    sPointer.moved |= goes;
     Played(KeyboardPort(), kKeyboard);
     if (!clicks) return;
     sPointer.clicked = sPointer.held = true;
@@ -483,13 +485,15 @@ void OnMotion(const SDL_MouseMotionEvent& motion)
 {
     if (!IsMouse(motion.which)) return;
     if (IsAfterController() && (sMouseSpeed > 0 || !IsPlay(PlaceNow().now))) {
-        if (motion.timestamp - sPushedAt > kTakesOverWithin) {
-            sPushX = sPushY = 0;
-            sPushedAt = motion.timestamp;
+        const bool isMenu = PlaceNow().now == kMenu;
+        const float left = isMenu ? 1 : std::exp2(-(float)(motion.timestamp - sPushedAt) / kFadesIn);
+        sPushedAt = motion.timestamp;
+        sPushX = sPushX * left + motion.xrel;
+        sPushY = sPushY * left + motion.yrel;
+        if (std::hypot(sPushX, sPushY) >= (isMenu ? kTakesOverInMenu : kTakesOver)) {
+            Played(KeyboardPort(), kKeyboard);
+            sPointer.rests = false;
         }
-        sPushX += motion.xrel;
-        sPushY += motion.yrel;
-        if (std::hypot(sPushX, sPushY) >= kTakesOver) Played(KeyboardPort(), kKeyboard);
     }
     if (!sCaught) Point({ motion.x, motion.y }, false);
     if (!sCaught) return;
@@ -773,6 +777,7 @@ bool HidesPointer()
 {
     if (!sStarted || sRests || !sWantsPointer || CatchesPointer()) return false;
     const Place place = PlaceNow();
+    if (IsPlay(place.now)) return IsAfterController() && sMouseSpeed > 0;       // until the mouse has gone far enough to turn the view
     return place.now == kElsewhere || (place.now == kMenu && place.goesOn);
 }
 

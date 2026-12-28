@@ -452,8 +452,13 @@ static void TestMouse()
     for (int i = 0; i < 6; i++) Move(6, 8, 1, 8);
     Next(); EXPECT(LastDevice(0) == kKeyboard && CatchesPointer() && Name(0, kA) == "Space");
     Move(100, 0, 1, 8); Next(); EXPECT(p[0].lookX == 1274);
-    // in a menu too, but not while the mouse turns nothing, nor in a window that has just come back
-    Go(kMenu); press(); EXPECT(LastDevice(0) == kController); Move(60, 0); Next(); EXPECT(LastDevice(0) == kKeyboard); Go(kFoot);
+    // a slow hand does it as well; until then there is no pointer over the level
+    press(); for (int i = 0; i < 10; i++) Move(4, 0, 1, 50);
+    Next(); EXPECT(LastDevice(0) == kController && HidesPointer()); for (int i = 0; i < 10; i++) Move(4, 0, 1, 50); Next(); EXPECT(LastDevice(0) == kKeyboard && CatchesPointer());
+    // in a menu too, sooner and however slowly, but not on a table that shakes
+    Go(kMenu); press(); for (int i = 0; i < 200; i++) { Move(i % 2 ? 9 : -9, i % 3 ? 2 : -4, 1, 8); Next(); } EXPECT(LastDevice(0) == kController && !HidesPointer() && !ShowsPointer());
+    press(); for (int i = 0; i < 18; i++) Move(1, 0); Next(); EXPECT(LastDevice(0) == kController); Move(3, 0); Next(); EXPECT(LastDevice(0) == kKeyboard && ShowsPointer()); Go(kFoot);
+    // not while the mouse turns nothing, nor in a window that has just come back
     press(); SetMouse(0, false); Move(60, 0); Next(); EXPECT(LastDevice(0) == kController); SetMouse(0.5f, false);
     Tell(SDL_EVENT_WINDOW_FOCUS_LOST); Tell(SDL_EVENT_WINDOW_FOCUS_GAINED); Move(60, 0); Next(); EXPECT(LastDevice(0) == kController && !CatchesPointer());
     // a click is a blow at once
@@ -512,13 +517,13 @@ static void TestPointer()
         sShape = place.shape;
         MoveTo(place.x, place.y); Next(); EXPECT(p[0].moved && !p[0].clicked && p[0].buttons == 0 && IsAt(place.atX, place.atY));
         Next(); EXPECT(!p[0].moved);
-        ClickAt(place.x, place.y); Next(); EXPECT(p[0].moved && p[0].clicked && p[0].held && p[0].buttons == 0 && IsAt(place.atX, place.atY));
+        ClickAt(place.x, place.y); Next(); EXPECT(!p[0].moved && p[0].clicked && p[0].held && p[0].buttons == 0 && IsAt(place.atX, place.atY));
         Next(); EXPECT(!p[0].clicked && p[0].held); ClickAt(place.x, place.y, false); Next(); EXPECT(!p[0].held);
     }
     SetTouchScreen({ 640, 480 });
     sShape = 4 / 3.0f;
-    // a click counts where it was, whatever came behind it, and however short it was
-    ClickAt(100, 100); ClickAt(100, 100, false); MoveTo(300, 300); Next(); EXPECT(p[0].clicked && !p[0].held && IsAt(100, 100)); Next(); EXPECT(!p[0].clicked);
+    // a click counts where it was, whatever came behind it, and however short it was; one at another place has moved the pointer
+    ClickAt(100, 100); ClickAt(100, 100, false); MoveTo(300, 300); Next(); EXPECT(p[0].moved && p[0].clicked && !p[0].held && IsAt(100, 100)); Next(); EXPECT(!p[0].clicked);
     // behind a key a push against the table is nothing, a movement is
     MoveTo(200, 200); Next(); EXPECT(p[0].moved); Key(SDL_SCANCODE_DOWN, true); Next(); Key(SDL_SCANCODE_DOWN, false); Wait();
     for (int i = 0; i < 50; i++) { MoveTo(200.0f + i % 4, 200); Next(); EXPECT(!p[0].moved); }
