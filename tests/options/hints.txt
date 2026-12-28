@@ -269,10 +269,39 @@ press DOWN 3
 press A             # Control Information
 wait 60
 text on Jibolba's_Hint
+text on Walk
+text on Look_Around
+text on Juju/Run
 shot controls_keyboard
-device playstation
+device playstation  # the entries follow the device while the page is open
 wait 4
+text on Jibolba's_Hint
+text off Walk
+text off Look_Around
+text off Juju/Run
+text on Juju
 shot controls_playstation
+device console
+wait 4
+text off Jibolba's_Hint
+text off Walk
+text on Juju
+shot controls_console
+device keyboard
+wait 4
+text on Jibolba's_Hint
+text on Walk
+text on Look_Around
+text on Juju/Run
+text off Juju
+set mouse_speed off
+wait 4
+text on Walk
+text off Look_Around
+set mouse_speed 0.5
+wait 4
+text on Look_Around
+shot controls_again
 press B
 wait 40
 press START

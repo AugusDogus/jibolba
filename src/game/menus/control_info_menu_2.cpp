@@ -26,6 +26,10 @@ enum ControlId {
 
 // Fills the list with the actions of the current level: one column, or two in a wider window.
 void ControlInfoMenu::Setup() {
+#if __GNUC__ >= 3
+    const int wasOpen = isOpen;         // for another device: only the entries are new
+    isOpen = 0;                         // Reset draws, and that would ask for input and come back here
+#endif
     float w, h;
     LoadTextures("shell\\gadgets.dbl");
     Init(GetTextures(), kGadgetPanel, 0, 1, 1);
@@ -343,6 +347,12 @@ void ControlInfoMenu::Setup() {
     list.SetMargins(4.0f, 4.0f, 4.0f, 4.0f);
     hints.SetHint(0, "Back", GetTextures(), kGadgetB);
     frame.SetLayer(20000);
+#if __GNUC__ >= 3
+    if (wasOpen) {                      // goes on rocking from where it is
+        isOpen = 1;
+        return;
+    }
+#endif
     Open(0.75f, 0);
     SetIdleAnimation(1);
 }
@@ -373,6 +383,9 @@ void ControlInfoMenu::PollInput() {
 
 void ControlInfoMenu::Update() {
     if (IsOpen()) PollInput();
+#if __GNUC__ >= 3
+    if (IsOpen() && Hints__AreControlsOld()) Setup();
+#endif
 }
 
 void ControlInfoMenu::OnUp() {}

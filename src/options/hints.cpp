@@ -114,6 +114,16 @@ std::string Stick(Family family, Control up)
     return names;
 }
 
+// Whom "Control Information" is for: its entries are the same for all controllers but the console's. Where the mouse turns the view does not change while that page is open.
+enum ControlsReader { kHasConsoles, kHasController, kHasKeys, kHasKeysAndMouse };
+ControlsReader sListedFor;
+
+ControlsReader ReaderOfControls()
+{
+    if (!sSource.family || sSource.family(0) == kConsole) return kHasConsoles;
+    return !HasKeyboard() ? kHasController : sSource.mouse() ? kHasKeysAndMouse : kHasKeys;
+}
+
 // In these two the stick aims, and so does the mouse.
 bool AimsByStick() { return gWorld->setup->level == LEVEL_D_SKEE || gWorld->setup->level == LEVEL_D_FLEA; }
 
@@ -411,8 +421,11 @@ const char* Hints__Text(const char* text)
 
 bool Hints__HasMouse() { return HasKeyboard() && sSource.mouse(); }
 
+bool Hints__AreControlsOld() { return ReaderOfControls() != sListedFor; }
+
 bool Hints__AddControls(MenuList* list, int walkId, int lookId, int powerId, int hintId)
 {
+    sListedFor = ReaderOfControls();
     if (!sSource.family || sSource.family(0) == kConsole) return false;
     const int before = list->entries.GetChildCount();
     if (JibolbaAnswers()) list->AddItem("Jibolba's Hint", hintId);
