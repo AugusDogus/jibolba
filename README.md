@@ -69,6 +69,6 @@ The game remembers the image. Plug in a controller, or use the keyboard: `W` `A`
 
 ## Credits
 
-Jibolba has the whole history of [tak2](https://github.com/AugusDogus/tak2), which was rebuilt on the code of [liam02k/tak2](https://github.com/liam02k/tak2). Aurora with [Dawn](https://dawn.googlesource.com/dawn) and [SDL](https://libsdl.org), [FFmpeg](https://ffmpeg.org) and [nod](https://github.com/encounter/nod) do the work of the console. [`THIRD_PARTY.md`](THIRD_PARTY.md) lists everything.
+Jibolba starts from [tak2](https://github.com/AugusDogus/tak2), which was rebuilt on the code of [liam02k/tak2](https://github.com/liam02k/tak2) and has the history of the game's source. Aurora with [Dawn](https://dawn.googlesource.com/dawn) and [SDL](https://libsdl.org), [FFmpeg](https://ffmpeg.org) and [nod](https://github.com/encounter/nod) do the work of the console. [`THIRD_PARTY.md`](THIRD_PARTY.md) lists everything.
 
 Licensed under the [GPL-3.0](LICENSE); third-party parts keep their own licences. *Tak 2: The Staff of Dreams* belongs to its rights holders, and this project is not affiliated with them.

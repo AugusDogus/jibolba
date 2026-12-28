@@ -9,7 +9,7 @@ The source of every release is at https://github.com/AugusDogus/jibolba, under t
 
 | Component | Where | License |
 |---|---|---|
-| [tak2](https://github.com/AugusDogus/tak2), the matching decompilation of the game, of which this repository is a fork | repository, with its history | GNU GPL 3.0 (`LICENSE`) |
+| [tak2](https://github.com/AugusDogus/tak2), the matching decompilation of the game, of which this repository is a fork | repository; its history until commit 10e9a277 is there | GNU GPL 3.0 (`LICENSE`) |
 | [liam02k/tak2](https://github.com/liam02k/tak2), on whose code the present source was started in December 2026 (the project itself began in March 2026) | repository | GNU GPL 3.0 (`LICENSE`) |
 | Banner of the README, `assets/banner.jpg` | assets/ | **not under this project's licence**: the picture is from the game's intro movie, lettering and font are from the game. They belong to its rights holders |
 | decomp-toolkit project template (`configure.py`, `tools/project.py`, `tools/download_tool.py`, `tools/decompctx.py`, `tools/changes_fmt.py`, `tools/transform_dep.py`, `docs/{dependencies,symbols,splits}.md`) | repository | CC0 1.0 (https://github.com/encounter/dtk-template) |
