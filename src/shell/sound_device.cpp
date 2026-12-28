@@ -4,8 +4,13 @@
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_timer.h>
+#include "sdk/host_clock.h"
 #include <algorithm>
+#include <atomic>
 #include <stdio.h>
+#include <string>
+#include <thread>
+#include <vector>
 
 namespace {
 enum { kPiece = 256, kInAdvance = SoundQueue::kPairsPerSecond / 200 };     // pairs. In advance: a change of the speed may need a few more than SDL has asked for
@@ -29,8 +34,37 @@ void SDLCALL Feed(void*, SDL_AudioStream* stream, int, int total)
     }
 }
 
+// For tests: a device that nobody hears. It takes 1,024 pairs at a time, 44,100 a second by the computer's clock.
+FILE *sHeard, *sTimes;
+std::thread sTestDevice;
+std::atomic<bool> sTestEnds;
+void PlayTest()
+{
+    enum { kRate = 44100, kPairs = 1024 };
+    std::vector<short> pairs(kPairs * 2);
+    long long next = host_clock::Now();
+    for (long long i = 0; !sTestEnds; i++) {
+        host_clock::SleepAbout(next + i * kPairs * 1000000000 / kRate);
+        const int got = SDL_GetAudioStreamData(sStream, pairs.data(), kPairs * 4);
+        std::fill(pairs.begin() + std::max(got, 0) / 2, pairs.end(), 0);
+        fwrite(pairs.data(), 4, kPairs, sHeard);
+        const SoundQueue::Counts c = sQueue.Read();
+        fprintf(sTimes, "%.3f %.5f %.5f %d %d %d %lld\n", host_clock::Now() / 1e6, c.waiting, c.speed, c.gaps, c.doubled, c.cut, c.played);
+    }
+}
+bool OpenTest()
+{
+    const SDL_AudioSpec game = { SDL_AUDIO_F32, 2, SoundQueue::kPairsPerSecond }, device = { SDL_AUDIO_S16, 2, 44100 };
+    sStream = SDL_CreateAudioStream(&game, &device);
+    if (!sStream || !SDL_SetAudioStreamGetCallback(sStream, Feed, 0)) return false;
+    sQueue.Start(1024 / 44100.0);
+    sTestDevice = std::thread(PlayTest);
+    return true;
+}
+
 bool OpenDevice()
 {
+    if (sTimes) return OpenTest();
     const SDL_AudioSpec game = { SDL_AUDIO_F32, 2, SoundQueue::kPairsPerSecond };
     sStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &game, Feed, 0);
     if (!sStream) return false;
@@ -64,11 +98,24 @@ bool Open(const char* driver)
     return false;
 }
 
+bool OpenTest(const char* file)
+{
+    sHeard = fopen(file, "wb");
+    sTimes = fopen((file + std::string(".txt")).c_str(), "w");
+    return sHeard && sTimes && Open("dummy");
+}
+
 void Close()
 {
     if (!sWanted) return;
     sWanted = false;
-    if (sStream) Rest(true);
+    if (sTestDevice.joinable()) {
+        sTestEnds = true;
+        sTestDevice.join();
+        fclose(sHeard);
+        fclose(sTimes);
+    }
+    else if (sStream) Rest(true);
     SDL_DestroyAudioStream(sStream);
     sStream = 0;
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
@@ -89,4 +136,5 @@ void Rest(bool on)
 void OnEvent(const SDL_Event& event) { if (sWanted && !sStream && event.type == SDL_EVENT_AUDIO_DEVICE_ADDED && !event.adevice.recording) OpenDevice(); }
 
 SoundQueue::Counts Read() { return sQueue.Read(); }
+SoundQueue::Counts ReadAnew() { return sQueue.ReadAnew(); }
 }

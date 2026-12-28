@@ -4,6 +4,7 @@
 // For tests, always with --folder, or the player's own settings and saves are used:
 //   --headless              no window, no sound, no questions; everything else is the same
 //   --sound-driver NAME     SDL's driver for the sound, also with --headless: dummy, or disk, which writes to $SDL_AUDIO_DISK_OUTPUT_FILE what the device gets
+//   --sound-heard FILE      also with --headless: a device that nobody hears, and what it gets (sound::OpenTest)
 //   --sound-file FILE       a .wav file of what the game plays
 //   --tape FILE             plays recorded input (sdk/input_tape.h) in place of the controllers. Without --card the slot of the memory card is then empty, as on the tapes of the reference
 //   --record FILE           writes what the player did with controllers, keyboard and mouse as such a tape
@@ -154,6 +155,7 @@ int main(int argc, char** argv)
     bool movies = false;
     bool mute = false;
     const char* soundDriver = 0;
+    const char* heard = 0;
     std::string card, import;
     for (size_t i = 0; i < options.size(); i++) {
         const std::string& a = options[i];
@@ -164,6 +166,7 @@ int main(int argc, char** argv)
         else if (a == "--import-save") import = next();
         else if (a == "--pick") file_dialog::AnswerWith(next());
         else if (a == "--sound-driver") soundDriver = next();
+        else if (a == "--sound-heard") heard = next();
         else if (a == "--sound-file") { if (!SoundFile__Open(next())) Fail(options[i] + " cannot be written."); }
         else if (a == "--tape") {
             std::string error = sTape.Load(next());
@@ -217,8 +220,9 @@ int main(int argc, char** argv)
     file_dialog::Start();
     SaveOptions__Start(card);
     PlayerOptions__Start(Quit);
-    if (!mute && (!settings.headless || soundDriver)) {
-        sound::Open(soundDriver);          // without a device now, there may be one later
+    if (!mute && (!settings.headless || soundDriver || heard)) {
+        if (!heard) sound::Open(soundDriver);          // without a device now, there may be one later
+        else if (!sound::OpenTest(heard)) Fail(std::string(heard) + " cannot be written.");
         Ai__AddSink(sound::Play);
         window::OnEvent(sound::OnEvent);
         window::OnRest(sound::Rest);

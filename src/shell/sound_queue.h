@@ -1,12 +1,16 @@
 #pragma once
 // Between the game and the sound device. The game makes sound in step with its pictures, by the computer's clock; the device plays it by a clock of its own, in
-// pieces of its own size, and neither may wait for the other. So a little sound always waits here, and it is played so slightly faster or slower that the amount
-// stays the same. If the game stands still for too long, what is left fades out, and the sound fades in again when enough is waiting.
+// pieces of its own size, and neither may wait for the other. So a little sound always waits here.
+//
+// Nothing here changes the pitch so that one could hear it. The clocks of computer and device differ by less than 0.1 %, and by at most 0.3 % the sound is played faster
+// or slower. If the game is late, or has made good for a delay, the sound is made longer or shorter without that: about a hundredth of a second is played twice or left
+// out, blended at a place where the sound repeats itself, as every tone does. Only when nothing is left at all it fades out, and in again as soon as there is some.
 #include <mutex>
 
 class SoundQueue {
 public:
     static constexpr int kPairsPerSecond = 32000;
+    static constexpr double kMostOff = 0.003;           // of the speed from 1, a twentieth of a semitone
 
     void Start(double piece);                           // empty again; the device takes about `piece` seconds at a time
     void Put(const short (*pairs)[2], int count);       // from the game: 32,000 pairs a second, left and right
@@ -17,14 +21,17 @@ public:
     struct Counts {
         long long played;       // pairs of the game
         int gaps;               // so often the sound broke off because the game was late. Not counted when it was silent anyway
+        int doubled, cut;       // short pieces that were played twice, or left out
         int dropped;            // ticks left out because far too much was waiting
+        double silence;         // seconds, of all gaps
         double waiting, aim;    // seconds that wait now, and that shall wait
-        double speed;
+        double speed, slowest, fastest;     // the last two since the last ReadAnew
     };
     Counts Read();
+    Counts ReadAnew();
 
 private:
-    enum { kRoom = 16384 };     // pairs, half a second
+    enum { kRoom = 32768 };     // pairs, a second
 
     std::mutex mutex_;
     short pairs_[kRoom][2];
@@ -33,8 +40,19 @@ private:
     float gain_;
     int late_;                  // pairs of silence since the last gap, -1 after the game has gone on
     int loudness_;              // of the last pairs that were played, falls off slowly
-    double least_, aim_, level_, drift_, speed_;
+    double piece_, least_, aim_, begin_, level_, drift_, speed_;
+    double asked_;              // pairs that the device still takes of what Speed was told
+    long long before_;          // the place from which a joint blends over to out_
+    int blend_;                 // pairs of the joint that are left
+    float alike_;               // how much both sides of it are alike, 0 to 1
+    int sinceJoint_, untilLook_, again_;
+    double sinceLow_;           // seconds
     Counts counts_;
 
     double Waiting() const { return (double)(in_ - out_) / kPairsPerSecond; }
+    const short* Pair(long long at) const { return pairs_[at & (kRoom - 1)]; }
+    float Alike(long long a, long long b) const;
+    bool Join(int direction, float least, int shortest);
+    void Look();
+    void Raise(double by);
 };

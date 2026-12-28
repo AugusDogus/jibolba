@@ -53,7 +53,7 @@ Pictures wider than 4:3 (`Gfx__SetPictureShape`) show more of the level at the s
 
 ## Sound
 
-The sound comes in ticks of 5 ms with the retraces (`src/sdk/ai.h`): music, voices and movies add their samples up, and a sound device or a file gets the sum. The game never waits for the device: about 60 ms of sound lie in between (`src/shell/sound_queue.h`), and they are played up to 1.5 % faster or slower, so that the two clocks stay together.
+The sound comes in ticks of 5 ms with the retraces (`src/sdk/ai.h`): music, voices and movies add their samples up, and a sound device or a file gets the sum. The game never waits for the device: about 90 ms of sound lie in between, and [their pitch stays the same](window.md) whatever the game does.
 
 The 64 voices of the console's sound library are `src/sdk/ax.cpp`, with `ax_mixer.cpp` for what the sound processor did, `mix.cpp` for the volumes and `axfx.cpp` for the reverb. They have what the game uses: ADPCM samples, linear interpolation, two channels, one auxiliary bus. A voice that is cut off fades within a few milliseconds instead of clicking, as on the console.
 
