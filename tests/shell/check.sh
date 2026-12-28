@@ -16,7 +16,7 @@ cat > "$O/minimize.sh" <<'END'
 # On the desktop of the program: asks for the icon of the window, minimizes it as a player does, and brings it back
 s=$1/minimize.js
 kwin() { echo "for (const w of workspace.windowList()) if (w.caption == \"Jibolba\") $1" > "$s"; qdbus6 org.kde.KWin "/Scripting/Script$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$s" "$RANDOM")" org.kde.kwin.Script.run; }
-until grep -q '^[4-9]..	' "$1/state.tsv" 2> /dev/null; do sleep 0.1; done
+until grep -q '^[4-9][0-9][0-9]	' "$1/state.tsv" 2> /dev/null; do sleep 0.1; done
 [ "$SDL_VIDEO_DRIVER" != x11 ] || xprop -name Jibolba _NET_WM_ICON > "$1/icon.txt" 2>&1
 kwin "w.minimized = true;"; sleep 2; kwin "w.minimized = false;"
 END

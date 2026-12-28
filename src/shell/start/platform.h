@@ -24,6 +24,8 @@ bool HasTerminal();                             // somebody reads what the progr
 bool PrintInto(const std::string& file);        // from now on stdout and stderr go to the end of this file
 bool LockFile(const std::string& file);         // false: another program has locked it. The lock holds as long as this program runs
 double Load();                                  // how many threads want a processor, of all programs, in the last minute; -1 where the system does not say
+// The whole program gets a processor before others, where the priority of its threads is not enough for that. What came of it, for the log; "" where there is nothing to do.
+std::string GoBeforeOthers();
 std::string TimeAndSystem();                    // for the first line of the log
 
 // When the program dies, the place goes to stderr, and it is started once more with `arguments`, to tell the player: a program that has died cannot open

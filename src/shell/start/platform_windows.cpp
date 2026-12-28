@@ -124,6 +124,7 @@ std::vector<std::string> ImageFolders()
 
 std::string OlderSettings() { return ""; }
 std::string OlderCard() { return ""; }
+std::string GoBeforeOthers() { return ""; }
 std::vector<std::pair<std::string, std::string>> StandardSettings() { return {}; }
 
 bool HasTerminal()

@@ -134,6 +134,7 @@ bool Start(const std::vector<std::string>& arguments, std::vector<std::string>* 
         if (!platform::PrintInto(log)) fprintf(stderr, "Jibolba: the log %s cannot be written; the game starts without one.\n", log.c_str());
     }
     fprintf(stderr, "Jibolba, %s\n", platform::TimeAndSystem().c_str());
+    if (const std::string how = platform::GoBeforeOthers(); !how.empty()) fprintf(stderr, "%s\n", how.c_str());
 #if !__has_feature(address_sanitizer)       // that has a report of its own
     platform::OnCrash(sTerminal || sHeadless ? std::vector<std::string>() : std::vector<std::string>{ "--crashed", log });
 #endif

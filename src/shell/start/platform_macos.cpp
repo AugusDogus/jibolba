@@ -31,6 +31,7 @@ std::vector<std::string> ImageFolders()
 std::string OlderSettings() { return InLibrary("Application Support/Tak2 Port/tak2.conf"); }
 std::string OlderCard() { return InLibrary("Application Support/Tak2 Port/card/MemoryCardA.USA.raw"); }
 
+std::string GoBeforeOthers() { return ""; }
 // A window that fits on every MacBook's screen. All pixels of a Retina screen are too many for an Intel Mac in full screen.
 std::vector<std::pair<std::string, std::string>> StandardSettings() { return { { "window", "960x720" }, { "resolution", "2" } }; }
 }
