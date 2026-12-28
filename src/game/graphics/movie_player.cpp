@@ -33,7 +33,6 @@ struct BinkSoundMemory {
 };
 
 struct OSThread { char data[0x318]; };
-struct DVDFileInfo { char data[0x3C]; };
 
 // The message about the disc drive, on a black screen.
 struct DiscMessage_MoviePlayer {
@@ -307,7 +306,7 @@ extern "C" void* MoviePlayer__ThreadMain(void*)
             BinkClose(gMovie);
             gMovie = 0;
             // Any file that is on the disc will do: the read is cancelled when the drive is ready again.
-            DVDFileInfo file;
+            DvdFileInfo file;
             if (!DVDOpen("opening.bnr", &file)) return 0;
             if (!DVDReadAsyncPrio(&file, MemAlloc(32, 32), 32, 0, 0, 2)) {
                 DVDClose(&file);
