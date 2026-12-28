@@ -13,6 +13,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <vector>
+#ifdef __linux__
+#include <pthread.h>
+#endif
 
 namespace {
 SDL_Window* sWindow;                    // 0: headless
@@ -166,6 +169,9 @@ bool Open(const gx_main::Settings& settings)
     // Xlib ends the program with exit() when the X server is gone. The destructors of the game's objects and of the graphics library would wait for each other then.
     atexit([] { _Exit(1); });
     if (!gx_main::Start(settings)) return false;
+#ifdef __linux__
+    pthread_setname_np(pthread_self(), "jibolba");      // the name of the first thread is that of the program for `killall` and the system's monitor; Aurora has made it "Main thread"
+#endif
     sWindow = aurora_get_window();
     if (!sWindow) return true;
     ChooseQueue();
