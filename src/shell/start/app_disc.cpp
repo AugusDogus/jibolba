@@ -79,6 +79,7 @@ bool PickWithWindow(std::string* path, std::string* problem)
     SDL_ShowOpenFileDialog(OnPicked, &picked, 0, filters, SDL_arraysize(filters), 0, false);
     while (!picked.done) {
         SDL_PumpEvents();
+        if (SDL_HasEvent(SDL_EVENT_QUIT)) { fflush(stderr); _Exit(0); }     // a signal, or the system is shut down: nobody will answer
         SDL_Delay(10);
     }
     SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
