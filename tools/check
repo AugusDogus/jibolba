@@ -202,7 +202,7 @@ levels() {
     local w=" windows"
     if [ "${WINDOWS:-1}" = 0 ]; then w=; echo "WINDOWS=0: the Windows program is left out"
     elif [ -z "${LLVM_MINGW:-}" ] || ! command -v wine > /dev/null; then echo "The levels of Windows need LLVM_MINGW (see cmake/toolchains/windows-x86_64.cmake) and wine. WINDOWS=0 leaves them out."; return 1; fi
-    matrix --runs "san late opt filled$w"
+    matrix --runs "san opt filled$w"
 }
 memory() { matrix --runs memory --inputs "walk mash tour scenes" --pictures 1500; }
 strict() { matrix --runs strict; }

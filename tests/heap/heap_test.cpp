@@ -64,11 +64,16 @@ void Random()
 void Joins()
 {
     // Freed neighbours become one block again, and shrinking gives the rest back.
-#if !__has_feature(address_sanitizer)       // there freed memory waits
+#if !__has_feature(address_sanitizer)       // there each block has a guard behind it
     char* a = (char*)MemAlloc(1000, 8); char* b = (char*)MemAlloc(1000, 8); char* c = (char*)MemAlloc(1000, 8); char* end = (char*)MemAlloc(16, 8);
     MemFree(a); MemFree(c); MemFree(b);
+    char* other = (char*)MemAlloc(1000, 8);
+    EXPECT(other != a && other != b && other != c);         // freed memory waits
+    MemFree(other);
+    HeapBlocks::FreeWaiting();
     EXPECT(MemAlloc(3000, 8) == a);
     MemFree(a);
+    HeapBlocks::FreeWaiting();
     a = (char*)MemAlloc(3000, 8);
     EXPECT(MemResize(a, 100) == a);
     char* rest = (char*)MemAlloc(3008 - 112 - 16, 8);        // all of it: 3000 and 100 are rounded up to 16, and each block has a head of 16

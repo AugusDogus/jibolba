@@ -8,13 +8,14 @@
 #define UNPOISON(p, n) __asan_unpoison_memory_region(p, n)
 // Bytes behind each block that nobody may touch
 enum { kGuard = 32 };
-U32 gHeapWaiting = kArenaSize / 4;
 #else
 #define POISON(p, n)
 #define UNPOISON(p, n)
 enum { kGuard = 0 };
-U32 gHeapWaiting = 0;
 #endif
+// Bytes of freed memory that wait before the oldest of it is used again. Scripts of the game keep addresses of deleted actors and compare them with those of new ones.
+// If an address came back soon, the size of any structure would decide about the course of the game. AddressSanitizer finds late accesses in it, too.
+enum { kWaiting = kArenaSize / 4 };
 
 enum { kArenaAlign = 0x1000 };         // more than that is not possible in every format of object files
 alignas(kArenaAlign) char gArena[kArenaSize];
@@ -254,7 +255,6 @@ void Release(void* memory)
     Count((Owner)(h->ownerAndAlign >> 5), -(int)h->size, -1);
     CountExtent(-(int)(h->room + kUnit));
     POISON(memory, h->room);
-    if (!gHeapWaiting) { Free(block); return; }
     h->state = kWaits;
     Seal(block);
     LinksAt(block)->next = 0;
@@ -262,7 +262,7 @@ void Release(void* memory)
     else gWaitingFirst = block;
     gWaitingLast = block;
     gWaitingBytes += h->room;
-    while (gWaitingBytes > gHeapWaiting) FreeOldest();
+    while (gWaitingBytes > kWaiting) FreeOldest();
 }
 
 bool Resize(void* memory, U32 size)
@@ -301,6 +301,7 @@ U32 Top()
     U32 last = kEnd - kUnit - At(kEnd)->before;
     return At(last)->state == kFree ? last : (U32)kEnd;
 }
+void FreeWaiting() { while (gWaitingFirst) FreeOldest(); }
 void ResetMost(Owner owner) { gUse[owner].most = gUse[owner].live; }
 
 void Check()

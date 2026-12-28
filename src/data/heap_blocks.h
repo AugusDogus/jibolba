@@ -25,6 +25,7 @@ U32 AlignOf(const void* memory);
 U32 Extent();
 U32 MostExtent();
 U32 Top();                                          // the offset behind the last block in use: no address of the game lies above it
+void FreeWaiting();             // for tests: freed memory can be used again at once, in place of waiting
 void ResetMost(Owner owner);
 // Looks at every block and stops the program if one is damaged.
 void Check();

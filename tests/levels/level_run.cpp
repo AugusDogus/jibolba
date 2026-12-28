@@ -6,7 +6,6 @@
 //                           walk, mash, tour, scenes or deaths (input.h); a number alone is the seed of random. Without --input only the world is updated, picture by picture
 //   --actors FROM TO        every actor with all digits in these pictures, to find where two runs part
 //   --heap-fill BYTE        value of new memory
-//   --heap-wait             freed memory waits as long as under AddressSanitizer before it is used again
 //   --functions FILE        collision and animation of fixed inputs, for a comparison with the translated functions
 //   --scripts NAMES FILE    log of the native functions that scripts call; NAMES is natives.tsv of the reference
 //   --seeds DUMP RETRACE    random numbers and clock from a memory dump of the reference
@@ -65,7 +64,7 @@ struct Options {
 
 [[noreturn]] void Usage(const char* why)
 {
-    fprintf(stderr, "level_run: %s\nusage: level_run IMAGE LEVEL PICTURES [--input KIND SEED] [--actors FROM TO] [--heap-fill BYTE] [--heap-wait] [--functions FILE] [--scripts NAMES FILE]\n"
+    fprintf(stderr, "level_run: %s\nusage: level_run IMAGE LEVEL PICTURES [--input KIND SEED] [--actors FROM TO] [--heap-fill BYTE] [--functions FILE] [--scripts NAMES FILE]\n"
         "       [--seeds DUMP RETRACE] [--compare DUMP] [--dump PICTURE FILE] [--saves PICTURE]\n       level_run IMAGE --disc\n", why);
     exit(2);
 }
@@ -86,7 +85,6 @@ Options Parse(int argc, char** argv)
         }
         else if (a == "--actors") { o.actorsFrom = atoi(next()); o.actorsTo = atoi(next()); }
         else if (a == "--heap-fill") gHeapFill = atoi(next());
-        else if (a == "--heap-wait") gHeapWaiting = kArenaSize / 4;
         else if (a == "--functions") o.functions = next();
         else if (a == "--scripts") { o.scriptNames = next(); o.scriptLog = next(); }
         else if (a == "--seeds") { o.seeds = next(); o.seedRetrace = atoi(next()); }
