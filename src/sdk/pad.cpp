@@ -1,6 +1,7 @@
 // The controller library.
 #include "game/functions.h"
 #include "pad.h"
+#include "port/host_words.h"
 #include "vi.h"
 #include <string.h>
 
@@ -15,7 +16,11 @@ static PadPoint sPoint;                         // the same
 static int sReadings;
 enum { kOldAfter = 8 };                         // readings: the game takes them at every second one. After a longer break, as for the loading of a level, they are of no use
 
-void Pad__Play(const InputTape* tape) { sPlayed = tape; }
+void Pad__Play(const InputTape* tape)
+{
+    sPlayed = tape;
+    if (tape) gHostPauseOrder = tape->hasHostPauseOrder;
+}
 void Pad__Record(InputTape* tape) { sRecorded = tape; }
 
 extern "C" {
@@ -38,7 +43,10 @@ int PADRead(PadState* pads)
     else Pads__SetIdle(pads);
     if (!sPlayed && gPadSource && gLookSource) gLookSource(looks);
     if (!sPlayed && gPadSource && gPointSource) gPointSource(&point);
-    if (sRecorded) sRecorded->Add((U32)gRetraces, pads, looks, &point);
+    if (sRecorded) {
+        sRecorded->Add((U32)gRetraces, pads, looks, &point);
+        sRecorded->hasHostPauseOrder |= gHostPauseOrderSeen;
+    }
     sReadings++;
     AddPoint(point);
     for (int i = 0; i < InputTape::kPorts; i++) {

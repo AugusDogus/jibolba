@@ -12,8 +12,9 @@
 
 - **Keyboard and mouse as in other games**: the mouse looks around, its buttons attack and throw, `Space` jumps. Nearly every key can be changed.
 - **The mouse works in every menu**: point at an entry and click.
-- **Hints show your own keys and buttons**, also the sign for Jibolba's hint and *Control Information*. The first level says how to walk and look around.
+- **Hints show your own keys and buttons**, also the sign for Jibolba's hint and *Controls* in the pause menu. The first level says how to walk and look around.
 - **Smoother**: the sound keeps its pitch and the pictures come more evenly while other programs are busy, and the disc image is read ahead.
+- **A pause menu in a better order**: *Continue* and *Save Game* first, *Main Menu* last. *Control Information* is called *Controls* now.
 - ***Quit Game*** in the main menu and on the title screen.
 - **A log that says how a session went**: pictures, sound, and the cause of each stop. Send it along with a report.
 

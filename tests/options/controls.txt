@@ -1,4 +1,4 @@
-# What stands in "Control Information" is true: the mouse turns the view where an entry says so, and nowhere else; and one action has one key on a screen.
+# What stands on the page "Controls" of the pause menu is true: the mouse turns the view where an entry says so, and nowhere else; and one action has one key on a screen.
 device keyboard
 wait 520
 press DOWN
@@ -14,7 +14,7 @@ wait 900
 mouse on
 press START
 wait 40
-to Control_Information
+to Controls
 press A
 wait 40
 info on
@@ -31,7 +31,7 @@ wait 60
 mouse on
 press START
 wait 40
-to Control_Information
+to Controls
 press A
 wait 40
 info on
@@ -49,7 +49,7 @@ wait 200
 mouse on
 press START
 wait 40
-to Control_Information
+to Controls
 press A
 wait 40
 info on
@@ -67,7 +67,7 @@ wait 200
 mouse off
 press START
 wait 40
-to Control_Information
+to Controls
 press A
 wait 40
 info off
@@ -84,7 +84,7 @@ wait 200
 mouse off
 press START
 wait 40
-to Control_Information
+to Controls
 press A
 wait 40
 info off
@@ -101,7 +101,7 @@ wait 200
 mouse off
 press START
 wait 40
-to Control_Information
+to Controls
 press A
 wait 40
 info off
@@ -118,7 +118,7 @@ wait 200
 mouse off
 press START
 wait 40
-to Control_Information
+to Controls
 press A
 wait 40
 info off
@@ -136,7 +136,7 @@ wait 200
 mouse on
 press START
 wait 40
-to Control_Information
+to Controls
 press A
 wait 40
 info on
@@ -152,7 +152,7 @@ wait 900
 mouse off
 press START
 wait 40
-to Control_Information
+to Controls
 press A
 wait 40
 info on
@@ -177,7 +177,7 @@ in_play A Mouse_Left
 mouse on
 press START
 wait 40
-to Control_Information
+to Controls
 press A
 wait 40
 info on

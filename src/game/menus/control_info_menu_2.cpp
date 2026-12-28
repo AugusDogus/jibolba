@@ -6,6 +6,7 @@
 #include "game/menu.h"
 #include "game/world.h"
 #include "port/hints.h"
+#include "port/host_words.h"
 #include "port/menu_pointer.h"
 
 // Ids of the list entries, each gets the picture of one control.
@@ -33,7 +34,7 @@ void ControlInfoMenu::Setup() {
     float w, h;
     LoadTextures("shell\\gadgets.dbl");
     Init(GetTextures(), kGadgetPanel, 0, 1, 1);
-    const char* text = "Control Information";
+    const char* text = HOST_WORDS("Control Information", kControls);
     SetScreenPos(0.5f, 0.5f);
     SetTitle(text);
     SetTitleStyle(48.0f, -4.0f, 0.5f);

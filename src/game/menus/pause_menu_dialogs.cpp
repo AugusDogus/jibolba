@@ -347,6 +347,9 @@ void PauseMenu::OpenChoice(const char* title, const char* item1, const char* ite
 }
 
 void PauseMenu::OpenPauseList() {
+#if __GNUC__ >= 3
+    gHostPauseOrderSeen |= gHostPauseOrder;
+#endif
     gCardJustFormatted = 0;
     pauseList.SetIdleAnimation(1);
     pauseList.Open(0.0f, 0);
@@ -671,8 +674,9 @@ void PauseMenu::BuildPauseMenu() {
         pauseList.SetSize(pauseList.props.width, pauseList.props.height + 32.0f);
         if (!levelEnded) pauseList.AddItem("Continue", kContinue_PauseMenuDialogs);
 #if __GNUC__ >= 3
-        const int toTemple = (gLevels[gWorld->setup->level].flags & LEVEL_DINKY_GAME) && !gGame->choosingPlayers;      // as CWorld__QuitLevel
-        pauseList.AddItem(!gHostWords ? "Quit" : toTemple ? HostWords::kToTemple : HostWords::kToMainMenu, kAskEndGame);
+        const int isDinkyGame = gLevels[gWorld->setup->level].flags & LEVEL_DINKY_GAME;
+        const char* quit = !gHostWords ? "Quit" : isDinkyGame && !gGame->choosingPlayers ? HostWords::kToTemple : HostWords::kToMainMenu;      // as CWorld__QuitLevel
+        if (!gHostPauseOrder) pauseList.AddItem(quit, kAskEndGame);
 #else
         pauseList.AddItem("Quit", kAskEndGame);
 #endif
@@ -680,9 +684,19 @@ void PauseMenu::BuildPauseMenu() {
             GameSetup* setup = gWorld->setup;
             if (!(gLevels[setup->level].flags & LEVEL_DINKY_GAME) && setup->level != LEVEL_FINAL) pauseList.AddItem("Save Game", kSaveGame);
         }
-        pauseList.AddItem("Control Information", kControlInfo);
-        pauseList.AddItem("Options", kOptions_PauseMenuDialogs);
-        pauseList.AddItem("Juju Potions", kJujuPotions);
+#if __GNUC__ >= 3
+        if (gHostPauseOrder) {
+            if (!isDinkyGame) pauseList.AddItem("Juju Potions", kJujuPotions);
+            pauseList.AddItem("Options", kOptions_PauseMenuDialogs);
+            pauseList.AddItem(HOST_WORDS("Control Information", kControls), kControlInfo);
+            pauseList.AddItem(quit, kAskEndGame);
+        } else
+#endif
+        {
+            pauseList.AddItem(HOST_WORDS("Control Information", kControls), kControlInfo);
+            pauseList.AddItem("Options", kOptions_PauseMenuDialogs);
+            pauseList.AddItem("Juju Potions", kJujuPotions);
+        }
     }
     pauseList.ShowHighlight(1);
     pauseList.SetEntriesOffset(12.0f);

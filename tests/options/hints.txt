@@ -265,8 +265,9 @@ wait 4
 press START
 wait 60
 page pause
-press DOWN 3
-press A             # Control Information
+press DOWN 4
+selected Controls
+press A
 wait 60
 text on Jibolba's_Hint
 text on Walk

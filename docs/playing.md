@@ -27,7 +27,7 @@ That is needed once for each version. A disc image that lies beside the app is f
 
 ## Controls
 
-The first level says how to walk and look around until you have walked. The game's own hints show the keys, the mouse buttons, or the buttons of an Xbox, PlayStation or Nintendo controller, whichever you used last. *Control Information* in the pause menu lists those of the level you are in. While you cannot act, in a scene for instance, a hint that asks for a button waits until you can.
+The first level says how to walk and look around until you have walked. The game's own hints show the keys, the mouse buttons, or the buttons of an Xbox, PlayStation or Nintendo controller, whichever you used last. *Controls* in the pause menu lists those of the level you are in. While you cannot act, in a scene for instance, a hint that asks for a button waits until you can.
 
 ### Keyboard and mouse
 
@@ -44,7 +44,7 @@ The first level says how to walk and look around until you have walked. The game
 | Ready Jibolba | `F` |
 | Pause | `Escape` or `P` |
 
-On rivers, in races, and in some fights and Dinky games that show the whole field, the view is fixed and the mouse does not turn it. *Control Information* has *Look Around* where it does.
+On rivers, in races, and in some fights and Dinky games that show the whole field, the view is fixed and the mouse does not turn it. *Controls* in the pause menu has *Look Around* where it does.
 
 `Shift` does nothing until Tak has learned his first juju power, in the second level, and it uses up mana.
 

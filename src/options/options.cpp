@@ -44,7 +44,7 @@ const Option kOptions[] = {
     { kControlsPage, kLink, "stick_keys", "Walking Keys", "Keys for getting around", "", 0, 0, kStickKeysPage },
     { kControlsPage, kLink, "view_keys", "Camera Keys", "For looking around without a mouse", "", 0, 0, kViewKeysPage },
 
-    // What the actions do is what "Control Information" of the pause menu says. The names of the keys are those of SDL, and of key_names.h for the mouse.
+    // What the actions do is what "Controls" of the pause menu says. The names of the keys are those of SDL, and of key_names.h for the mouse.
     { kButtonKeysPage, kKey, "key_jump", "Jump", kKeyHelp, "Space" },
     { kButtonKeysPage, kKey, "key_attack", "Attack", kKeyHelp, "Mouse Left" },
     { kButtonKeysPage, kKey, "key_throw", "Throw/Special", kKeyHelp, "Mouse Right" },

@@ -8,7 +8,7 @@
 //   press BUTTON [N]  A B X Y START UP DOWN LEFT RIGHT, so many times
 //   walk N            the control stick is held up for so many retraces
 //   mouse ON          the mouse moves to the right, and that turns the view of the level by as much, or not at all: on, off
-//   info ON           "Control Information" is open, and an entry has the picture of the mouse as what turns the view: on, off
+//   info ON           "Controls" of the pause menu is open, and an entry has the picture of the mouse as what turns the view: on, off
 //   in_menu NAME KEY  this button of the console is this key in the menu that is open, _ for a space
 //   in_play NAME KEY  the same for the pictures that say what it does when the player goes on
 //   point LABEL       the pointer of the mouse goes to the text that reads so and is on the screen, _ for a space; point X Y: to this place on a screen of 640 x 480
@@ -502,7 +502,7 @@ int main(int argc, char** argv)
     ProvideAll(only, std::make_integer_sequence<int, 64>());
     options::ProvideKeys([](bool on) { sListens = on; });
     options::ShowPages();
-    gHostWords = true;
+    gHostWords = gHostPauseOrder = true;
     hints::Use({ [](int) { return sFamily; }, ButtonName, [] { return sLost; }, [](int) { return sFamily == hints::kKeyboard; }, [] { return strcmp(options::Get("mouse_speed"), "off") != 0; } });
     gPadSource = ReadPads;
     gLookSource = ReadLooks;

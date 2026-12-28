@@ -421,7 +421,20 @@ press START
 wait 60
 page pause
 shot pause
+selected Continue
 press DOWN
+selected Save_Game
+press DOWN
+selected Juju_Potions
+press DOWN
+selected Options
+press DOWN
+selected Controls
+press DOWN
+selected Main_Menu
+press DOWN
+selected Continue
+press UP
 selected Main_Menu
 press A
 wait 60
@@ -431,8 +444,8 @@ shot pause_main_menu
 press A
 wait 60
 page pause
-press UP
-press DOWN 4        # Continue, Main Menu, Save Game, Control Information, Options
+press UP 2
+selected Options
 wait 20
 shot pause_options
 press A
@@ -489,7 +502,8 @@ wait 60
 page none
 press START
 wait 60
-press DOWN 4
+press UP 3
+selected Options
 press A
 wait 60
 page menu
@@ -505,10 +519,43 @@ wait 120
 press START
 wait 60
 page pause
+selected Continue
+press DOWN
+selected Options
+press DOWN
+selected Controls
 press DOWN
 selected Dinky_Temple
+press DOWN
+selected Continue
+press UP
 shot pause_dinky
 press A
 wait 60
 text on End_Game?
 text off What_you_have_not_saved_is_lost.
+press A             # No
+wait 60
+press START
+wait 60
+
+# ---- On a river, where the game cannot be saved ----
+level ST1RR1
+wait 600
+press A 3
+wait 200
+press START
+wait 60
+page pause
+selected Continue
+press DOWN
+selected Juju_Potions
+press DOWN
+selected Options
+press DOWN
+selected Controls
+shot pause_river
+press DOWN
+selected Main_Menu
+press DOWN
+selected Continue

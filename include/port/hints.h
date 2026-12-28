@@ -25,7 +25,7 @@ void Hints__SetKey(int row, const char* key);       // a key by its name in the 
 const char* Hints__StartText();                     // the text of the title screen, "Press START"
 const char* Hints__Text(const char* text);          // a hint in which the name of the console's stick is that of the player's device. Valid until the next call
 const char* Hints__WithoutSigns(const char* text);  // the text with spaces for the signs under the pictures of the buttons, if those are others. Valid until the next call
-// "Control Information": Jibolba's hint, and what else a player with keyboard and mouse needs. True if there is more than before.
+// The page "Control Information", which the player's program calls "Controls": Jibolba's hint, and what else a player with keyboard and mouse needs. True if there is more than before.
 bool Hints__AddControls(MenuList* list, int walkId, int lookId, int powerId, int hintId);
 bool Hints__AreControlsOld();                       // the player has taken another device since then, for which the list would be another one
 void Hints__ListControls(DinkyMenu* menu);          // the page with the console's controller becomes a list of the player's own buttons

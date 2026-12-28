@@ -11,5 +11,5 @@ extern void (*gPointSource)(PadPoint* point);
 // The rumble motors that shall run from now on, bit 0 for the first port. Called whenever the game sends commands. May be 0.
 extern void (*gPadMotors)(unsigned ports);
 
-void Pad__Play(const InputTape* tape);      // from now on the tape is all the game gets, whatever the source says; 0 ends it
+void Pad__Play(const InputTape* tape);      // from now on the tape is all the game gets, whatever the source says, and the order of the pause menu is the tape's; 0 ends it
 void Pad__Record(InputTape* tape);          // everything the game gets goes onto this tape as well; 0 ends it

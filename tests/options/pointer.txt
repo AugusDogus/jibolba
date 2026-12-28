@@ -188,9 +188,9 @@ page pause
 point Save_Game
 selected Save_Game
 shot pause
-click Control_Information
+click Controls
 wait 60
-text on Control_Information
+text on Controls
 click Back
 wait 60
 page pause

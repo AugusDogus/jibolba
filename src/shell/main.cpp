@@ -245,6 +245,7 @@ int main(int argc, char** argv)
         window::OnRest(sound::Rest);
     }
     gHostWords = true;
+    if (sTape.records.empty()) gHostPauseOrder = true;
     Disc__StartReadingAhead();
     pace::Log(sLog);
     pace::Start();
