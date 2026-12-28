@@ -11,6 +11,7 @@ const std::vector<std::string>& Disc__Names();          // all files, in lower c
 void Disc__HideMovies();                                // the game then finds none and goes on without, as the reference does
 std::vector<char> Disc__Read(const std::string& name);
 int Disc__ReadFile(int entry, unsigned offset, void* to, unsigned size);    // bytes read, less than size at the end of the file, -1 if the image cannot be read
+bool Disc__IsGone();                                    // since such a read, until the image can be read again. The game waits then
 std::vector<unsigned char> Disc__ReadProgram(unsigned address, unsigned size);  // from the sections of main.dol; empty if they do not have it
 const char* Disc__NameOf(const void* file);             // of an open DvdFileInfo; "?" for a command block without a file
 std::string Program__TakeFiles();                       // fills the built-in files; a sentence for the player, or ""

@@ -13,6 +13,8 @@
 #include "game/world.h"
 #include "sdk/ar.h"
 #include "sdk/dvd.h"
+#include "sdk/vi.h"
+#include "removable_image.h"
 #include <filesystem>
 #include <stdio.h>
 #include <stdlib.h>
@@ -108,6 +110,59 @@ void TestDrive()
     CHECK(sBlockResult == 0);
     DVDCancelStreamAsync(&file.block, 0);
     CHECK(!gDiscStream.prepared);
+}
+
+void Retraces(int count) { while (count--) Retrace__Run(); }
+
+void TestGone(const char* path)
+{
+    enum { kLook = 30, kEmptyDrive = 4 };       // retraces until the image is looked for; DVD_STATE_NO_DISK
+    std::unique_ptr<DiscImage> (*open)(const std::string&) = gOpenFile;
+    RemovableImage__Use();
+    CHECK(Disc__TryOpen(path).empty());
+    DVDInit();
+    DvdFileInfo file, other;
+    static char data[0x4000], good[0x4000];
+    const int entry = DVDConvertPathToEntrynum("data_gcn/dbus/preload.dbu");
+    DVDFastOpen(entry, &file);
+    DVDFastOpen(entry, &other);
+    CHECK(Disc__ReadFile(entry, 0x20, good, sizeof(good)) == sizeof(good));
+    for (bool opensAgain : { false, true }) {
+        const int calls = sHeard.calls;
+        memset(data, 0, sizeof(data));
+        // Whoever hears of it first, the drive says so: the music and the movies read with Disc__ReadFile.
+        RemovableImage::sGone = true;
+        CHECK(!Disc__IsGone() && Disc__ReadFile(entry, 0, data, 0x20) == -1 && Disc__IsGone() && DVDGetDriveStatus() == kEmptyDrive);
+        // A read of the game has no result then. It waits, and neither questions nor retraces end it.
+        CHECK(DVDReadAsyncPrio(&file, data, sizeof(data), 0x20, OnRead, 2) == 1);
+        CHECK(DVDReadAsyncPrio(&other, data, 0x20, 0, OnRead, 2) == 1);
+        Retraces(kLook * 2);
+        CHECK(sHeard.calls == calls && DVDGetCommandBlockStatus(&file) == kEmptyDrive && DVDGetTransferredSize(&file) == 0);
+        const long long before = gRetraces;
+        for (int i = 0; i < 1000; i++) DVDGetDriveStatus();
+        CHECK(gRetraces > before && sHeard.calls == calls);     // a program that only asks lets time pass
+        // One that is cancelled ends at once.
+        DVDCancel(&other);
+        CHECK(sHeard.calls == calls + 1 && sHeard.result == -3 && sHeard.file == &other);
+        DVDReadAsyncPrio(&other, data, 0x20, 0, OnRead, 2);
+        DVDClose(&other);
+        CHECK(sHeard.calls == calls + 2 && sHeard.result == -3);
+        DVDFastOpen(entry, &other);
+        if (opensAgain) {
+            RemovableImage::sFirstGood = RemovableImage::sOpened + 1;     // as after a drive was pulled out and put in again
+            RemovableImage::sIsAnother = true;
+            RemovableImage::sGone = false;
+            Retraces(kLook);
+            CHECK(Disc__IsGone() && sHeard.calls == calls + 2);     // another image is in its place
+            RemovableImage::sIsAnother = false;
+        }
+        RemovableImage::sGone = false;
+        Retraces(kLook);
+        CHECK(!Disc__IsGone() && DVDGetDriveStatus() == 0 && sHeard.calls == calls + 3 && sHeard.result == sizeof(data) && sHeard.file == &file);
+        CHECK(!memcmp(data, good, sizeof(data)));
+    }
+    gOpenFile = open;
+    CHECK(Disc__TryOpen(path).empty());
 }
 
 void TestAram()
@@ -214,6 +269,7 @@ int main(int argc, char** argv)
     Disc__Open(argv[1]);
     if (!level) {
         TestDrive();
+        TestGone(argv[1]);
         TestAram();
         TestProgram();
         TestDamaged(argv[1]);

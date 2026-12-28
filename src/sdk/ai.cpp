@@ -81,7 +81,7 @@ void DecodeTo(long long end)
     while (sMusic.decoded < end && !gDiscStream.finished) {
         S16 pairs[kDtkPairs][2];
         const U8* block = NextBlock();
-        if (!block) { gDiscStream.finished = true; return; }
+        if (!block) { gDiscStream.finished = !Disc__IsGone(); return; }
         Dtk__Decode(block, sMusic.history, pairs);
         for (int i = 0; i < kDtkPairs; i++, sMusic.decoded++) memcpy(sMusic.pairs[sMusic.decoded % kBuffer], pairs[i], sizeof(pairs[i]));
     }
@@ -92,6 +92,7 @@ void AddMusic(S32 (*mix)[2])
     if (!gDiscStream.prepared || !sPlay.on) return;
     if (sMusic.serial != gDiscStream.serial) BeginStream();
     DecodeTo(sMusic.position + kMusicPairs + kReadAhead);
+    if (Disc__IsGone()) return;         // the game begins the stream again when the disc is back
     for (int i = 0; i < kTickPairs; i++) {
         const long long first = sMusic.position + i * 3 / 2 - kBefore;
         const int half = i & 1;

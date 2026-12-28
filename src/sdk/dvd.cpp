@@ -1,4 +1,7 @@
 // The DVD library on a disc image. A read is done at once, its callback comes later (dvd_callbacks.h).
+//
+// When the image cannot be read any more, the drive is one without a disc: the game shows its message for that, and the reads it has asked for wait. The image
+// is looked for twice a second, and when it is back the reads are done and the game goes on.
 #include "game/functions.h"
 #include "game/files.h"
 #include "ar.h"
@@ -6,6 +9,8 @@
 #include "dvd.h"
 #include "os_thread.h"
 #include "vi.h"
+#include <functional>
+#include <list>
 #include <map>
 #include <mutex>
 #include <stdio.h>
@@ -21,7 +26,15 @@ std::unique_ptr<DiscImage> sDisc;
 std::mutex sDiscLock;                   // sound and movies may read on threads of their own
 std::map<std::string, int> sEntries;    // by path, in lower case, with /
 std::vector<DiscFile> sFiles;           // in the order of the disc's table
-int sDriveStatus;                       // -1 after a read that failed, as on the console: only a restart helps
+std::string sPath;                      // of the image
+std::vector<U8> sHead;                  // its first bytes, to know it again
+
+enum { kReady = 0, kNoDisc = 4 };       // DVD_STATE_END, DVD_STATE_NO_DISK
+int sDriveStatus = kReady;
+struct { U32 offset, size; } sLost;     // what could not be read: the disc is back when it can be
+struct WaitingRead { const void* file; std::function<bool()> read; std::function<void()> cancel; };
+std::list<WaitingRead> sWaitingReads;
+int sQuestions;                         // for the state of a drive without a disc, since the last retrace
 
 U32 Big(const U8* p) { return (U32)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
 bool ReadDisc(void* to, U32 offset, U32 size)
@@ -90,6 +103,59 @@ const int kFatalError = -1;     // DVD_RESULT_FATAL_ERROR
 const int kCanceled = -3;       // DVD_RESULT_CANCELED
 const int kCallbackWaits = 2;
 
+enum { kHeadSize = 0x440 };             // up to the table's place and size
+
+// The bytes of the disc in this file, or 0 and what is wrong with it as a sentence for the player.
+std::unique_ptr<DiscImage> OpenImage(const std::string& p, bool* packed, std::string* problem)
+{
+    std::unique_ptr<DiscImage> image = gOpenFile(p);
+    U8 head[kHeadSize];
+    if (!image || !image->Read(head, 0, 1)) { *problem = "The disc image " + p + " is not there or cannot be read."; return 0; }
+    auto isDisc = [&] { return image->Read(head, 0, sizeof(head)) && Big(head + 0x1C) == 0xC2339F3D; };
+    *packed = false;
+    if (isDisc()) return image;
+    std::string reason;
+    if (gUnpackImage) image = gUnpackImage(std::move(image), &reason);
+    *packed = true;
+    if (gUnpackImage && image && isDisc()) return image;
+    if (!reason.empty() && sDriveStatus == kReady) fprintf(stderr, "%s: %s\n", p.c_str(), reason.c_str());
+    *problem = p + " is not a GameCube disc image, or it is damaged." + (gUnpackImage ? "" :
+        " Files of the kinds .rvz, .ciso and .gcz have to be converted to .iso first, for example with Dolphin.");
+    return 0;
+}
+
+// At each retrace. A drive that was away needs the image opened again.
+void LookForDisc()
+{
+    enum { kRetracesBetween = 30 };
+    sQuestions = 0;
+    if (sDriveStatus == kReady || gRetraces % kRetracesBetween) return;
+    std::vector<U8> lost(sLost.size);
+    if (!ReadDisc(lost.data(), sLost.offset, sLost.size)) {
+        std::string problem;
+        bool packed;
+        std::vector<U8> head(sHead.size());
+        std::unique_ptr<DiscImage> image = OpenImage(sPath, &packed, &problem);
+        if (!image || !image->Read(head.data(), 0, head.size()) || head != sHead || !image->Read(lost.data(), sLost.offset, sLost.size)) return;
+        std::lock_guard<std::mutex> lock(sDiscLock);
+        sDisc.swap(image);
+    }
+    fprintf(stderr, "The disc image can be read again.\n");
+    sDriveStatus = kReady;
+    while (!sWaitingReads.empty() && sWaitingReads.front().read()) sWaitingReads.pop_front();
+}
+
+void CancelWaitingReads(const void* file)
+{
+    for (auto at = sWaitingReads.begin(); at != sWaitingReads.end();) {
+        if (at->file != file) { ++at; continue; }
+        std::function<void()> cancel = std::move(at->cancel);
+        sWaitingReads.erase(at);
+        cancel();
+        at = sWaitingReads.begin();     // the callback may have changed the list
+    }
+}
+
 // A level has 13 MB: with the real clock retraces, sound and other threads have to come in between.
 int ReadInPieces(int entry, unsigned offset, char* to, unsigned size)
 {
@@ -109,21 +175,13 @@ int ReadInPieces(int entry, unsigned offset, char* to, unsigned size)
 std::string Disc__TryOpen(const char* path)
 {
     const std::string p = path;
-    std::unique_ptr<DiscImage> image = gOpenFile(p);
-    U8 head[0x440];
-    if (!image || !image->Read(head, 0, 1)) return "The disc image " + p + " is not there or cannot be read.";
-    auto isDisc = [&] { return image->Read(head, 0, sizeof(head)) && Big(head + 0x1C) == 0xC2339F3D; };
-    bool packed = false;
-    if (!isDisc()) {
-        std::string reason;
-        if (gUnpackImage) image = gUnpackImage(std::move(image), &reason);
-        if (!gUnpackImage || !image || !isDisc()) {
-            if (!reason.empty()) fprintf(stderr, "%s: %s\n", path, reason.c_str());
-            return p + " is not a GameCube disc image, or it is damaged." + (gUnpackImage ? "" :
-                " Files of the kinds .rvz, .ciso and .gcz have to be converted to .iso first, for example with Dolphin.");
-        }
-        packed = true;
-    }
+    std::string bad;
+    bool packed;
+    std::unique_ptr<DiscImage> image = OpenImage(p, &packed, &bad);
+    if (!image) return bad;
+    std::vector<U8> start(kHeadSize);
+    const U8* head = start.data();
+    if (!image->Read(start.data(), 0, start.size())) return "The disc image " + p + " cannot be read.";
     if (memcmp(head, "G2FE78", 6)) {
         bool region = !memcmp(head, "G2F", 3);
         return p + (region ? " is this game for another part of the world (" : " is another disc (") + TitleOf(head) + ").";
@@ -155,7 +213,9 @@ std::string Disc__TryOpen(const char* path)
     }
     sFiles.swap(files);
     sEntries.swap(entries);
-    sDriveStatus = 0;
+    sPath = p;
+    sHead.swap(start);
+    sDriveStatus = kReady;
     return "";
 }
 
@@ -185,10 +245,16 @@ int Disc__ReadFile(int entry, unsigned offset, void* to, unsigned size)
     unsigned rest = offset < file.size ? file.size - offset : 0;
     if (size > rest) size = rest;
     if (ReadDisc(to, file.offset + offset, size)) return size;
-    fprintf(stderr, "The disc image cannot be read (file %s, %u bytes from %u). It was changed, or its drive is gone. Start the game again when it is back.\n",
-        file.name.c_str(), size, offset);
+    if (sDriveStatus == kReady) {
+        fprintf(stderr, "The disc image cannot be read (file %s, %u bytes from %u). It is damaged or was changed, or its drive is gone. The game waits until it can be read again.\n",
+            file.name.c_str(), size, offset);
+        sLost = { file.offset + offset, size };
+        sDriveStatus = kNoDisc;
+    }
     return kFatalError;
 }
+
+bool Disc__IsGone() { return sDriveStatus != kReady; }
 
 std::vector<char> Disc__Read(const std::string& name)
 {
@@ -224,7 +290,10 @@ extern "C" {
 void DVDInit()
 {
     static bool done;
-    if (!done) Retrace__On(kRetraceDisc, Callbacks__RunAll);
+    if (!done) {
+        Retrace__On(kRetraceDisc, LookForDisc);
+        Retrace__On(kRetraceDisc, Callbacks__RunAll);
+    }
     done = true;
 }
 void DVDSetAutoFatalMessaging(int) {}
@@ -258,6 +327,7 @@ int DVDOpen(const char* path, void* file) { return DVDFastOpen(DVDConvertPathToE
 // whose buffer is about to be freed; a closed file reads nothing.
 int DVDClose(void* file)
 {
+    CancelWaitingReads(file);
     StateOf(file).closed = true;
     Aram__Finish(((DvdFileInfo*)file)->block.userData);
     return 1;
@@ -266,16 +336,23 @@ int DVDClose(void* file)
 int DVDReadAsyncPrio(void* file, void* to, unsigned size, unsigned offset, void (*callback)(int, DvdFileInfo*), int)
 {
     DvdFileInfo* info = (DvdFileInfo*)file;
-    BlockState& state = StateOf(file);
-    if (state.closed) return 0;
-    int got = ReadInPieces(state.entry, offset, (char*)to, size);
-    DiscLog__Write("read", Disc__NameOf(file), offset, size, got);
-    gDiscReads++;
-    if (got < 0) sDriveStatus = kFatalError;
-    else gDiscBytes += got;
-    state.state = got < 0 ? kFatalError : 0;
-    state.transferred = got < 0 ? 0 : got;
-    if (callback) Callbacks__Add(CallbackSource::kDisc, file, got, kCallbackWaits, [=](int result) { callback(result, info); });
+    if (StateOf(file).closed) return 0;
+    auto end = [=](int result) { if (callback) callback(result, info); };
+    // false: the disc is not there
+    auto read = [=] {
+        BlockState& state = StateOf(file);
+        int got = Disc__IsGone() ? kFatalError : ReadInPieces(state.entry, offset, (char*)to, size);
+        const bool wait = got < 0 && Disc__IsGone();
+        state.state = wait ? kNoDisc : got < 0 ? kFatalError : 0;
+        state.transferred = got < 0 ? 0 : got;
+        if (wait) return false;
+        DiscLog__Write("read", Disc__NameOf(file), offset, size, got);
+        gDiscReads++;
+        if (got > 0) gDiscBytes += got;
+        if (callback) Callbacks__Add(CallbackSource::kDisc, file, got, kCallbackWaits, end);
+        return true;
+    };
+    if (!read()) sWaitingReads.push_back({ file, read, [=] { InterruptScope scope; end(kCanceled); } });
     return 1;
 }
 
@@ -283,6 +360,7 @@ int DVDCancel(void* block)
 {
     DiscLog__Write("cancel", Disc__NameOf(block), 0, 0, 0);
     Callbacks__Cancel(block, kCanceled);
+    CancelWaitingReads(block);
     return 0;
 }
 
@@ -296,6 +374,9 @@ int DVDGetDriveStatus()
 {
     WaitingCall call;
     Threads__Poll();
+    // The game waits for a read by asking again and again. In the counted clock no retrace would ever come in between, and the disc could not come back.
+    enum { kMostQuestions = 100 };
+    if (sDriveStatus != kReady && !InterruptScope::IsActive() && ++sQuestions > kMostQuestions) gWaitForRetrace();
     return sDriveStatus;
 }
 

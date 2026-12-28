@@ -4,7 +4,8 @@
 #   source    no more compiler warnings of the kinds that hide 64-bit faults than tools/warnings_known.txt allows
 #   build     both variants: build/native/san (sanitizers) and build/native/opt; no name of a class stands for two
 #   libc      the console's maths, printing and reading give the recorded results, 5 million calls each; no unit of the game uses the host's
-#   disc      the drive, its callbacks and the auxiliary memory, against the reference if it is there; every chunk of the disc converted, put back into the console's layout and compared; spoiled chunks
+#   disc      the drive, its callbacks and the auxiliary memory, against the reference if it is there; every chunk of the disc converted, put back into the console's layout and compared; spoiled chunks;
+#             and the game with an image that goes away and comes back (tests/disc/gone.sh)
 #   start     the start of the player's program: settings file, folders, lock, and every way to the disc image with a player who answers from a list; with
 #             PACKED (an .rvz, .ciso or .gcz of the disc) also that all its files are the same, and 200 damaged copies of it
 #   heap      the game's heap, its stacks and the table of script cells: random calls, and faults that have to be found
@@ -108,6 +109,7 @@ disc() {
     build/native/san/disc_run "$ISO" > "$L/drive.txt" 2>&1; local drive=$?; tail -5 "$L/drive.txt" | cut -c1-240
     build/native/san/level_run "$ISO" --disc > "$L/disc.txt" 2>&1; local rc=$?; tail -1 "$L/disc.txt" | cut -c1-240; [ $drive = 0 ] && [ $rc = 0 ] || return 1
     tests/data/chunks.sh "$ISO" || return 1
+    TAK2_ISO=$ISO tests/disc/gone.sh || return 1
     [ ! -d "$REF/runs" ] || TAK2_ISO=$ISO tests/disc/reference.sh levels
 }
 

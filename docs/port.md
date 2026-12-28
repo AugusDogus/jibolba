@@ -31,6 +31,8 @@ The game itself is in `src/game` and `include/game`, the same files for the cons
 
 The data of the disc is converted while a file loads, chunk by chunk (`src/data/chunk_converter.cpp`): the console's byte order and 4-byte links go in, structures of the host come out. Where the members lie on the console is in `file_layouts.inc`, which `tools/make_layouts.sh` generates. Nothing in a file is trusted: a damaged chunk, or one of another game, ends the program with a message that names the file and the place, or calls `gChunkFault`.
 
+When the image cannot be read any more, the drive is one without a disc (`src/sdk/dvd.cpp`). The game has all that belongs to it: it shows its message, stops the music and waits for what it has asked for. The image is looked for twice a second, and when it is back the game goes on; music and movies begin again.
+
 ## Scripts
 
 A cell of the script machine has 32 bits, as on the console, and a pointer does not fit into it. So a cell holds the offset in the game's memory, or the number of a function or a global variable (`include/port/script_cell.h`). The stacks of all threads of the game lie in that memory too, because scripts point to variables on them.

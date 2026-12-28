@@ -12,6 +12,7 @@
 //   --sound FILE            a .wav file of all that is played
 //   --movies HOW            decoded, blank or skipped (tests/movies/show_movies.h); without it there are none
 //   --card FILE             this memory card is in the slot (sdk/card.h); without it the slot is empty, as on the tapes of the reference
+//   --no-disc R-R           the disc image cannot be read from the first retrace up to the second (tests/disc/removable_image.h)
 //   --heap-fill BYTE        the value of new memory, 0 without this option; it must not change the run
 //   --gaps MS               prints each stretch of this length in which no thread could change and no callback come
 // tape_run_logged is the same with the logged units of the game (tests/scripts), but writes no script log, and has
@@ -33,6 +34,7 @@
 #include "sdk/vi.h"
 #include "sound_file.h"
 #include "state_line.h"
+#include "tests/disc/removable_image.h"
 #include "tests/movies/show_movies.h"
 #ifdef WITH_SCRIPT_LOG
 #include "tests/scripts/old_memory.h"
@@ -86,6 +88,7 @@ void Parse(int argc, char** argv)
         else if (a == "--retrace-every") o.retraceEvery = atoi(next());
         else if (a == "--real") o.real = true;
         else if (a == "--movies") { std::string how = next(); if (!ShowMovies__Set(how)) Fail("--movies wants decoded, blank or skipped, not " + how); }
+        else if (a == "--no-disc") { if (!RemovableImage__Set(next())) Fail("--no-disc wants two retraces with a - between them"); }
         else if (a == "--gaps") o.gaps = atof(next());
         else if (a == "--sound") o.sound = next();
 #ifdef WITH_SCRIPT_LOG
@@ -98,7 +101,7 @@ void Parse(int argc, char** argv)
         else if (place == 3) { o.out = argv[i]; place++; }
         else Fail("one argument too many: " + a);
     }
-    if (!o.out || o.last <= 0) Fail("usage: tape_run IMAGE TAPE LAST_RETRACE OUT [--level LEVEL] [--goto LEVEL RETRACE] [--record FILE] [--hash EVERY]\n       [--retrace-every POLLS] [--real] [--card FILE] [--heap-fill BYTE] [--gaps MS] [--sound FILE]");
+    if (!o.out || o.last <= 0) Fail("usage: tape_run IMAGE TAPE LAST_RETRACE OUT [--level LEVEL] [--goto LEVEL RETRACE] [--record FILE] [--hash EVERY]\n       [--retrace-every POLLS] [--real] [--card FILE] [--no-disc R-R] [--heap-fill BYTE] [--gaps MS] [--sound FILE]");
 }
 
 // Another direction and other buttons every 15 readings, START now and then.
