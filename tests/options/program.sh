@@ -1,9 +1,9 @@
 #!/bin/bash
 # program.sh BUILD IMAGE OUT: the player's program with a tape through its Options menu, without a window: what it has written into its settings file, and that
-# "Quit Game" ends it. The tape is made by options_run with the settings that the program has.
+# "Quit Game" in the main menu and Escape on the title screen lead out of it. The tape is made by options_run with the settings that the program has.
 set -u
 b=$1 iso=$2 o=$3; t=$(dirname "$0"); bad=0
-rm -rf "$o/player"; mkdir -p "$o/start" "$o/program" "$o/player" || exit 1
+rm -rf "$o/player"; mkdir -p "$o/start" "$o/program" "$o/title" "$o/player" || exit 1
 is() { if [ "$1" = "$2" ]; then echo "good $3"; else echo "BAD  $3: \"$1\", not \"$2\""; bad=1; fi; }
 make() { timeout 1200 "$b/options_run" "$iso" "$t/$1.txt" "$o/$1" --cache "$o" "${@:2}" > "$o/$1.log" 2>&1 || { tail -5 "$o/$1.log"; echo "the tape could not be made"; exit 1; }; }
 play() { SDL_AUDIO_DRIVER=dummy timeout 1200 "$b/jibolba" --folder "$o/player" --disc "$iso" --headless --tape "$o/$1/tape.t2rec" --until "${@:2}" > "$o/play.log" 2>&1; }
@@ -25,4 +25,7 @@ is "$(value rumble)" 0.7 "rumble, without what was given up"; is "$(value fullsc
 is "$(python3 tests/saves/card_dump.py "$o/player/card.raw" | grep -c '^G2FE78 Tak2b.sav: 10 blocks')" 1 "the saved game that was picked is on the card"
 is "$(grep -c "saved game was added from $o/picked save.gci" "$o/player/jibolba.log")" 1 "it was added once"
 is "$(grep -c 'already has a Game 2' "$o/player/jibolba.log")" 1 "and refused the second time"
+mv "$o/player/jibolba.log" "$o/menu.log"
+make title --only "$(sed 's/ *style//; s/ /,/g' <<< "$has")"; play title 3000
+is "$? $(cat "$o/player/jibolba.log" "$o/play.log" | grep -c 'pictures, .* late')" "0 0" "\"Quit?\" on the title screen ends the program"
 exit $bad

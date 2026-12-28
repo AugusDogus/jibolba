@@ -70,9 +70,12 @@ wait 60
 page game
 press B
 wait 60
+to Done
+press A
+wait 90
 to Quit_Game
 press A
 wait 60
-to Yes
-press A
+press UP
+press A             # Yes
 wait 30

@@ -1,6 +1,6 @@
 // Plays a script of button presses through the Options menu, draws without a window, and compares the settings with what the script expects.
 //   options_run IMAGE SCRIPT OUT [--size WIDTH HEIGHT] [--cache FOLDER] [--only KEY,KEY,...] [--card FILE]
-// This program provides every setting, or those behind --only: it notes what it is told to carry out and to keep. OUT must exist and gets NAME.ppm for
+// This program has the words of the player's and provides every setting, or those behind --only: it notes what it is told to carry out and to keep. OUT must exist and gets NAME.ppm for
 // each picture and tape.t2rec, the buttons as a tape. Exit code 0: everything was as expected.
 //
 // The script has a command in each line, # begins a comment:
@@ -50,6 +50,7 @@
 #include "options/hints.h"
 #include "options/option_table.h"
 #include "port/hints.h"
+#include "port/host_words.h"
 #include "port/mouse_look.h"
 #include "probe/unit_order.h"
 #include "sdk/card.h"
@@ -487,6 +488,7 @@ int main(int argc, char** argv)
     ProvideAll(only, std::make_integer_sequence<int, 64>());
     options::ProvideKeys([](bool on) { sListens = on; });
     options::ShowPages();
+    gHostWords = true;
     hints::Use({ [](int) { return sFamily; }, ButtonName, [] { return sLost; }, [](int) { return sFamily == hints::kKeyboard; }, [] { return strcmp(options::Get("mouse_speed"), "off") != 0; } });
     gPadSource = ReadPads;
     gLookSource = ReadLooks;

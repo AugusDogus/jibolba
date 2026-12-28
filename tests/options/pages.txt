@@ -3,9 +3,77 @@ wait 520
 press DOWN
 wait 28
 press A             # "Continue without save"
-wait 240
+wait 300
+
+# ---- "Quit?" on the title screen ----
+press B
+wait 60
+page quit
+shot title_quit
+press START         # not to the main menu
+wait 60
+page quit
+selected No
+press A
+wait 60
+page none
+text on Press_START
+done nothing
+press B
+wait 60
+press B             # goes back, and does not ask again
+wait 60
+page none
+press B
+wait 60
+press UP
+press A             # Yes
+wait 10
+done quit
+press B
+wait 60
+
+# ---- And in the main menu ----
 press START
-wait 100
+wait 160
+selected New_Adventure
+press LEFT
+selected Extras
+press DOWN
+selected Dinky_Games
+press DOWN
+selected Quit_Game
+press DOWN
+selected Quit_Game
+shot main
+press LEFT
+selected Extras
+press DOWN 2
+press RIGHT
+selected Options
+press DOWN 2
+press UP
+selected Dinky_Games
+press DOWN
+press A
+wait 60
+page quit
+selected No
+shot main_quit
+press A
+wait 90
+page none
+selected New_Adventure
+press DOWN 3
+press A
+wait 60
+press UP
+press A
+wait 10
+done quit
+press B
+wait 90
+page none
 press RIGHT
 press DOWN          # Options
 wait 30
@@ -331,27 +399,9 @@ page game
 press B
 wait 60
 
-# ---- Quit Game ----
 press DOWN
+selected Done       # "Quit Game" is in the main menu, and here only while a level runs
 press A
-wait 60
-page quit
-shot quit
-press A             # No
-wait 60
-page menu
-done nothing
-press A
-wait 60
-press UP
-press A             # Yes
-wait 10
-done quit
-press B
-wait 60
-page menu
-press DOWN
-press A             # Done: the main menu
 wait 60
 page none
 shot back
@@ -372,7 +422,18 @@ press START
 wait 60
 page pause
 shot pause
-press DOWN 4        # Continue, Quit, Save Game, Control Information, Options
+press DOWN
+selected Main_Menu
+press A
+wait 60
+text on What_you_have_not_saved_is_lost.
+selected No
+shot pause_main_menu
+press A
+wait 60
+page pause
+press UP
+press DOWN 4        # Continue, Main Menu, Save Game, Control Information, Options
 wait 20
 shot pause_options
 press A
@@ -410,6 +471,10 @@ press A
 wait 60
 page quit
 shot pause_quit     # here something may be lost
+press UP
+press A
+wait 10
+done quit
 press B
 wait 60
 page menu
@@ -432,3 +497,19 @@ page menu
 level ST1N1         # the menu is open while the level ends
 wait 600
 page none
+
+# ---- A Dinky game leads back to its temple, and nothing of it is saved ----
+level d_Vine
+wait 900
+press A
+wait 120
+press START
+wait 60
+page pause
+press DOWN
+selected Dinky_Temple
+shot pause_dinky
+press A
+wait 60
+text on End_Game?
+text off What_you_have_not_saved_is_lost.

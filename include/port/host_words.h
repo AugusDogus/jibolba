@@ -38,6 +38,12 @@ const char kNoRoomForMore[] = "There is not enough space in the save file. A new
 const char kNoRoom[] = "There is not enough space in the save file. A saved game needs %d blocks.  Up to %d blocks are needed to save 3 games.";
 const char kQuit[] = "Quit Game";       // on the console this entry leads to its menu, where files can be deleted; here the program ends
 
+// Leaving a level. A Dinky game that was chosen in the temple leads back to it.
+const char kToMainMenu[] = "Main Menu";
+const char kToTemple[] = "Dinky Temple";
+const char kAskMainMenu[] = "Main Menu?";
+const char kLosesProgress[] = "What you have not saved is lost.";
+
 const char kDiscImage[] = "The disc image cannot be read any more. It is damaged or was changed, or its drive is gone. The game goes on when it is back.";
 }
 #else

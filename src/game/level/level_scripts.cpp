@@ -9,6 +9,7 @@
 #include "game/script.h"
 #include "game/world.h"
 #include "game/inline/animals.h"
+#include "port/host_words.h"
 
 extern "C" {
 // Sends EVENT_GO to every actor whose name starts with <name><number>, so 1 also reaches 10.
@@ -65,7 +66,7 @@ void RR1LevelEndMenu() {
     CWorld* world = gWorld;
     PauseMenu* menu = world->hud;
     CWorld__SetPaused(world, 1, 0, 1);
-    menu->OpenChoice("End of Level", "Restart", "Quit", 0x113, 0x102, (PauseMenu::ResultFunction)PauseMenu__ResultCallback, menu);
+    menu->OpenChoice("End of Level", "Restart", HOST_WORDS("Quit", kToMainMenu), 0x113, 0x102, (PauseMenu::ResultFunction)PauseMenu__ResultCallback, menu);
 }
 
 void RR2_MarkAllWoodiesAsWeak() { CRiverRunWoody__MarkAllAsWeak(); }

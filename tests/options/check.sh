@@ -27,5 +27,5 @@ mkdir -p "$out/first" && "$b/tape_run" "$iso" random:4 2400 "$out/first" --level
 play pointer --card "$(new_card)" || a=1
 play loaded --card "$(new_card)" || a=1
 play few --only lighting,specular,occlusion,bloom,colour,sharpening || a=1
-tests/options/program.sh "$b" "$iso" "$out/player" > "$out/player.txt" 2>&1 && echo "player: $(grep -c ^good "$out/player.txt") of 8 good" || { grep -E '^wrong|^BAD|^the ' "$out/player.txt"; a=1; }
+tests/options/program.sh "$b" "$iso" "$out/player" > "$out/player.txt" 2>&1 && echo "player: $(grep -c ^good "$out/player.txt") of 9 good" || { grep -E '^wrong|^BAD|^the ' "$out/player.txt"; a=1; }
 exit $a

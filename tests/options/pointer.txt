@@ -10,7 +10,27 @@ point Options
 selected Options
 point Dinky_Games
 selected Dinky_Games
+point Quit_Game
+selected Quit_Game
 shot main
+click Quit_Game
+wait 60
+page quit
+selected No
+point Yes
+selected Yes
+click 60 60
+wait 30
+done nothing
+click Yes
+wait 10
+done quit
+click No
+wait 90
+page none
+selected New_Adventure
+point Dinky_Games
+selected Dinky_Games
 click 320 200           # the hole in the middle
 click 460 410           # beside "Dinky Games"
 wait 60
@@ -85,17 +105,6 @@ click Done
 wait 60
 page menu
 kept rumble 0.7
-click Quit_Game
-wait 60
-page quit
-selected No
-point Yes
-click 320 380
-wait 30
-done nothing
-click No
-wait 60
-page menu
 click Sound_and_Rumble
 wait 60
 page sound
@@ -142,10 +151,10 @@ text on Control_Information
 click Back
 wait 60
 page pause
-click Quit
+click Main_Menu
 click 320 225           # a second click right behind it is not for the question
 wait 60
-text on End_Game?
+text on Main_Menu?
 selected No
 point Yes
 selected Yes
@@ -159,9 +168,9 @@ wait 20
 selected No
 click
 wait 60
-text on End_Game?
+text on Main_Menu?
 selected Yes
-point 480 254           # between the two: the window rocks, the light follows, and a click takes what is lit
+point 480 281           # between the two: the window rocks, the light follows, and a click takes what is lit
 wait 150
 selected Yes
 shot follows_1
@@ -259,7 +268,7 @@ text off Warp?
 # The temple: the pointer moves the choice to a figure, and a click takes it
 press START
 wait 60
-click Quit
+click Main_Menu
 wait 60
 click Yes
 wait 600

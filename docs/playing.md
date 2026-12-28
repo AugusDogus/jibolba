@@ -78,6 +78,10 @@ If a controller is pulled out in a level, the game pauses and says so. Connect i
 
 X, B and Start held together start the game anew, as on the console (`E`, left click and `P` on the keyboard): what you have not saved is lost.
 
+### Leaving the game
+
+*Quit Game* in the main menu ends the program, after a question. `Escape` on the title screen asks the same, and so does the back button of a controller. In a level *Main Menu* in the pause menu leads back to the title, *Dinky Temple* in a Dinky game to the temple; to end the program from there at once, choose *Options*, *Quit Game*. What you have not saved is lost in each case. The close button of the window and the taskbar end the program without a question.
+
 ## Options
 
 The game's *Options* menu, in the main menu and in the pause menu, has pages of its own for this port:

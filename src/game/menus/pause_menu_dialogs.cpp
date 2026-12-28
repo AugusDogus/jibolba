@@ -10,6 +10,7 @@
 #include "game/sound.h"
 #include "game/world.h"
 #include "port/hints.h"
+#include "port/host_words.h"
 #include "port/menu_pointer.h"
 #include "port/options.h"
 
@@ -489,6 +490,12 @@ void PauseMenu::OnResult(int id) {
     case kAskEndGame:
         pauseList.Transition(0.2f, 0);
         messageOpen = 1;
+#if __GNUC__ >= 3
+        if (gHostWords && !(gLevels[gWorld->setup->level].flags & LEVEL_DINKY_GAME)) {
+            OpenMessage(HostWords::kAskMainMenu, HostWords::kLosesProgress, "Yes", "No", kEndGame, kRefuseEndGame, PauseMenu__ResultCallback, this, 0);
+            break;
+        }
+#endif
         OpenChoice("End Game?", "Yes", "No", kEndGame, kRefuseEndGame, PauseMenu__ResultCallback, this);
         optionsList.SelectItem(kRefuseEndGame);
         break;
@@ -663,7 +670,12 @@ void PauseMenu::BuildPauseMenu() {
     if (gWorld->setup->level <= LEVEL_PNRIFT3) {
         pauseList.SetSize(pauseList.props.width, pauseList.props.height + 32.0f);
         if (!levelEnded) pauseList.AddItem("Continue", kContinue_PauseMenuDialogs);
+#if __GNUC__ >= 3
+        const int toTemple = (gLevels[gWorld->setup->level].flags & LEVEL_DINKY_GAME) && !gGame->choosingPlayers;      // as CWorld__QuitLevel
+        pauseList.AddItem(!gHostWords ? "Quit" : toTemple ? HostWords::kToTemple : HostWords::kToMainMenu, kAskEndGame);
+#else
         pauseList.AddItem("Quit", kAskEndGame);
+#endif
         if (SaveGame__CanSaveNow(gGame->saveGame)) {
             GameSetup* setup = gWorld->setup;
             if (!(gLevels[setup->level].flags & LEVEL_DINKY_GAME) && setup->level != LEVEL_FINAL) pauseList.AddItem("Save Game", kSaveGame);

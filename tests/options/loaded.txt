@@ -17,7 +17,7 @@ wait 60
 click Yes
 wait 600
 page pause
-click Quit
+click Main_Menu
 wait 60
 click Yes
 wait 600
@@ -59,7 +59,7 @@ reads Use_W,_A,_S_and_D_to_walk_and_the_mouse_to_look
 # Who walks while the name is there needs no hint
 press START
 wait 60
-click Quit
+click Main_Menu
 wait 60
 click Yes
 wait 600

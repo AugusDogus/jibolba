@@ -1,0 +1,12 @@
+# The way out from the title screen, for program.sh.
+wait 520
+press DOWN
+wait 28
+press A             # "Continue without save"
+wait 300
+press B
+wait 60
+page quit
+press UP
+press A             # Yes
+wait 30
