@@ -15,6 +15,12 @@ struct AuxBuffers {
     int right[kTickPairs];
 };
 
+// ---- For the copy of the voices (sound_ahead.h) ----
+struct AxReverb;
+AxReverb* Reverb__New();
+void Reverb__Copy(AxReverb* to, const AxReverb* from = 0);      // 0: the game's
+void Reverb__Work(AxReverb* reverb, AuxBuffers& buffers);
+
 // ---- For mix.cpp ----
 enum Bus { kBusLeft, kBusRight, kBusReverbLeft, kBusReverbRight, kBusCount };
 struct Ramp { int now, step; };         // 0x8000 is a factor of 1; the step is added for each sample

@@ -39,6 +39,7 @@
 #include "sdk/os_thread.h"
 #include "sdk/os_time.h"
 #include "sdk/pad.h"
+#include "sdk/sound_ahead.h"
 #include "sdk/vi.h"
 #include "sound_device.h"
 #include "start/app.h"
@@ -235,6 +236,8 @@ int main(int argc, char** argv)
         if (!heard) sound::Open(soundDriver);          // without a device now, there may be one later
         else if (!sound::OpenTest(heard)) Fail(std::string(heard) + " cannot be written.");
         Ai__AddSink(sound::Play);
+        sound_ahead::Start();
+        sound::Lend(sound_ahead::Next);
         window::OnEvent(sound::OnEvent);
         window::OnRest(sound::Rest);
     }

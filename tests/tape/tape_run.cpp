@@ -11,6 +11,7 @@
 //   --retrace-every POLLS   retraces also come in the middle of things, after so many polls (sdk/os_time.h), so that threads change there
 //   --real                  the clock of the host instead of the counted one: the run takes as long as on the console and is never the same twice
 //   --sound FILE            a .wav file of all that is played
+//   --sound-ahead           what a player's program plays while the game stands still, against what the game then makes (sound_ahead_check.h)
 //   --movies HOW            decoded, blank or skipped (tests/movies/show_movies.h); without it there are none
 //   --card FILE             this memory card is in the slot (sdk/card.h); without it the slot is empty, as on the tapes of the reference
 //   --no-disc R-R           the disc image cannot be read from the first retrace up to the second (tests/disc/removable_image.h)
@@ -36,6 +37,7 @@
 #include "sdk/os_time.h"
 #include "sdk/pad.h"
 #include "sdk/vi.h"
+#include "sound_ahead_check.h"
 #include "sound_file.h"
 #include "state_line.h"
 #include "tests/disc/removable_image.h"
@@ -67,6 +69,7 @@ struct Options {
     bool real = false;
     double gaps = 0;
     const char* sound = 0;
+    bool soundAhead = false;
     const char* view = 0;
     const char* oldMemory = "";
 } sOptions;
@@ -98,6 +101,7 @@ void Parse(int argc, char** argv)
         else if (a == "--no-disc") { if (!RemovableImage__Set(next())) Fail("--no-disc wants two retraces with a - between them"); }
         else if (a == "--gaps") o.gaps = atof(next());
         else if (a == "--sound") o.sound = next();
+        else if (a == "--sound-ahead") o.soundAhead = true;
 #ifdef WITH_SCRIPT_LOG
         else if (a == "--old-memory") o.oldMemory = next();
 #endif
@@ -108,7 +112,7 @@ void Parse(int argc, char** argv)
         else if (place == 3) { o.out = argv[i]; place++; }
         else Fail("one argument too many: " + a);
     }
-    if (!o.out || o.last <= 0) Fail("usage: tape_run IMAGE TAPE LAST_RETRACE OUT [--level LEVEL] [--goto LEVEL RETRACE] [--record FILE] [--view FILE] [--hash EVERY]\n       [--retrace-every POLLS] [--real] [--card FILE] [--no-disc R-R] [--heap-fill BYTE] [--gaps MS] [--sound FILE]");
+    if (!o.out || o.last <= 0) Fail("usage: tape_run IMAGE TAPE LAST_RETRACE OUT [--level LEVEL] [--goto LEVEL RETRACE] [--record FILE] [--view FILE] [--hash EVERY]\n       [--retrace-every POLLS] [--real] [--card FILE] [--no-disc R-R] [--heap-fill BYTE] [--gaps MS] [--sound FILE] [--sound-ahead]");
 }
 
 // Another direction and other buttons every 15 readings, START now and then.
@@ -188,6 +192,7 @@ __attribute__((no_sanitize("address"))) void WriteHash()        // it reads free
     }
     NullFunctions__Report();
     Heap__Report();
+    if (sOptions.soundAhead && !sound_ahead_check::End()) Fail("the sound ahead is not that of the game");
     printf("finished\n");
     fflush(stdout);
     _exit(0);       // the game never destroys its global objects
@@ -262,6 +267,7 @@ int main(int argc, char** argv)
     }
     if (sOptions.record) Pad__Record(&sRecorded);
     if (sOptions.sound && !SoundFile__Open(sOptions.sound)) Fail(std::string(sOptions.sound) + " cannot be written");
+    if (sOptions.soundAhead) sound_ahead_check::Start();
     Retrace__On(kRetraceTest, OnRetrace);
     if (sOptions.start) {
         gSkipTitle = 1;

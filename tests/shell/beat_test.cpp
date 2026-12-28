@@ -51,12 +51,12 @@ const Case kCases[] = {
     { "a busier one", kBusy, {}, 2.3, 4.5, 60, true, kUsual, { 0, 2, 0, 0, 8, 90 } },
     { "a very busy one", kVeryBusy, {}, 2.3, 4.5, 60, true, kUsual, { 0, 40, 0, 10, 15, 95 } },
     { "50 ms late every 2 s", kDesktop, { 2, 50 }, 2.3, 4.5, 60, true, kUsual, { 0, 30, 0, 0, 5, 90 } },
-    { "100 ms late every 7 s", kDesktop, { 7, 100 }, 2.3, 4.5, 60, true, kUsual, { 1, 60, 0, 0, 4, 110 } },
-    { "250 ms late every 20 s", kDesktop, { 20, 250 }, 2.3, 4.5, 60, true, kUsual, { 15, 80, 0, 0, 4, 100 } },
+    { "100 ms late every 7 s", kDesktop, { 7, 100 }, 2.3, 4.5, 60, true, kUsual, { 0, 60, 0, 0, 4, 110 } },
+    { "250 ms late every 20 s", kDesktop, { 20, 250 }, 2.3, 4.5, 60, true, kUsual, { 0, 80, 0, 0, 4, 100 } },
     { "two seconds late every 60 s", kDesktop, { 60, 2000 }, 2.3, 4.5, 60, true, kUsual, { 5, 20, 2000, 0, 4, 90 } },
     { "a slow graphics card", kDesktop, {}, 3, 12, 60, true, kUsual, { 0, 0.4, 0, 1, 1, 90 } },
     { "one too slow for 60", kDesktop, {}, 3, 20, 60, true, kUsual, { 0, 0.4, 0, 2, 1, 90 } },
-    { "a processor too slow for the game", kNone, {}, 40, 4.5, 60, true, kUsual, { 3, 2500, 12000, 2, 25, 90 } },
+    { "a processor too slow for the game", kNone, {}, 40, 4.5, 60, true, kUsual, { 0, 2500, 12000, 2, 25, 90 } },
     { "small pieces of sound", kDesktop, {}, 2.3, 4.5, 60, true, { 48000, 256, 1.0003, 0, 1 }, { 0, 1, 0, 0, 0.5, 90 } },
     { "large ones", kDesktop, {}, 2.3, 4.5, 60, true, { 44100, 4096, 0.9998, 5, 1 }, { 0, 1, 0, 0, 0.5, 160 } },
     { "a device that takes two at once", kDesktop, {}, 2.3, 4.5, 60, true, { 44100, 1024, 1, 0, 2 }, { 0, 1, 0, 0, 0.5, 90 } },
@@ -93,7 +93,25 @@ struct Sound {
     float last = 0, jump = 0;
     std::vector<double> behind;         // ms from the retrace of a sound to the device
 
-    explicit Sound(const Device& d) : device(d) { queue.Start(d.piece / d.rate); }
+    static double sAhead;               // phase of what the game lends while it stands still
+    static Sound* sSound;
+    explicit Sound(const Device& d) : device(d)
+    {
+        sSound = this;
+        queue.Lend([](bool anew, short (*pairs)[2]) {
+            if (anew) sAhead = sSound->phase;
+            Make(sAhead, pairs);
+            return true;
+        });
+        queue.Start(d.piece / d.rate);
+    }
+    static void Make(double& phase, short (*pairs)[2])
+    {
+        for (int i = 0; i < 160; i++) {
+            pairs[i][0] = pairs[i][1] = (short)lrint(10000 * sin(phase) + 6000 * sin(phase * 1.4983));
+            phase += 2 * M_PI * 220 / SoundQueue::kPairsPerSecond;
+        }
+    }
     void Until(double time)
     {
         for (;;) {
@@ -116,13 +134,13 @@ struct Sound {
     void Tick()
     {
         short pairs[160][2];
-        for (auto& p : pairs) {
-            p[0] = p[1] = (short)lrint(10000 * sin(phase) + 6000 * sin(phase * 1.4983));
-            phase += 2 * M_PI * 220 / SoundQueue::kPairsPerSecond;
-        }
+        Make(phase, pairs);
         queue.Put(pairs, 160);
     }
 };
+
+double Sound::sAhead;
+Sound* Sound::sSound;
 
 struct Picture { double due, base, handed, ready, shown, content; };
 
@@ -144,7 +162,9 @@ void Run(const Case& c)
     auto retrace = [&](long long n) {
         const double seen = phase + floor((now - phase) / period) * period;
         if (c.tells && seen > 0) beat.Refreshed(n - 1, (long long)seen, (long long)period);
+        const long long lost = beat.Read().lost;
         const double at = (double)beat.Next(n, (long long)now);
+        if (beat.Read().lost > lost) { sound->Until(now); sound->queue.GiveUp((beat.Read().lost - lost) / kSecond); }
         now = std::max(now, at) + (at > now ? Wait(c.waits) : 0);
         sound->Until(now);
         for (ticksDue += 16.6833 / 5; ticksDue >= 1; ticksDue--) sound->Tick();
@@ -199,8 +219,8 @@ void Run(const Case& c)
     const double minutes = kLength / 60;
     std::sort(sound->behind.begin(), sound->behind.end());
     const double behind = sound->behind[sound->behind.size() / 2] - beat.Delay() / kMs;
-    printf("%-34s sound: %d gaps, %.0f joints a minute, speed %.4f to %.4f, %.0f ms behind; %.0f ms lost a minute, %d times to 30 (%.0f %%), %.0f left out a minute, delay %.0f ms, %.2f %% uneven, %d bad seconds\n",
-        c.name, s.gaps, (s.doubled + s.cut) / minutes, sound->slowest, sound->fastest, behind, b.lost / kMs / minutes, b.changes, 100 * b.at30 / 59.94 / kLength, b.leftOut / minutes, beat.Delay() / kMs,
+    printf("%-34s sound: %d gaps, %d bridged, %.0f joints a minute, speed %.4f to %.4f, %.0f ms behind; %.0f ms lost a minute, %d times to 30 (%.0f %%), %.0f left out a minute, delay %.0f ms, %.2f %% uneven, %d bad seconds\n",
+        c.name, s.gaps, s.bridged, (s.doubled + s.cut) / minutes, sound->slowest, sound->fastest, behind, b.lost / kMs / minutes, b.changes, 100 * b.at30 / 59.94 / kLength, b.leftOut / minutes, beat.Delay() / kMs,
         100.0 * uneven / refreshes, seconds);
     if (sTalks) for (const Picture& p : shown) printf("%.1f %.3f %.3f %.3f\n", p.content, p.due / kMs, p.ready / kMs, p.shown / kMs);
     Check(c.name, "the change of the sound's speed", std::max(fabs(1 - sound->slowest), fabs(1 - sound->fastest)), SoundQueue::kMostOff + 1e-9);

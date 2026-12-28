@@ -28,12 +28,14 @@ struct ReverbChannel {
     int preDelayAt;
     float lowPass;
 };
-struct Reverb {
+}
+struct AxReverb {
     ReverbChannel channels[2];
     float combGains[kCombs], passGain, lowPassGain, wet, dry;
     int preDelay;               // samples, 0: none
 };
-Reverb sReverb;                 // the game has one at a time
+namespace {
+AxReverb sReverb;                 // the game has one at a time
 
 float Pass(DelayLine& line, float gain, float sample)
 {
@@ -43,7 +45,7 @@ float Pass(DelayLine& line, float gain, float sample)
     return before - gain * in;
 }
 
-int Step(const Reverb& r, ReverbChannel& c, int input)
+int Step(const AxReverb& r, ReverbChannel& c, int input)
 {
     const float now = (float)input;
     float x = now;
@@ -60,6 +62,16 @@ int Step(const Reverb& r, ReverbChannel& c, int input)
 }
 }
 
+AxReverb* Reverb__New() { return new AxReverb(); }
+void Reverb__Copy(AxReverb* to, const AxReverb* from) { *to = from ? *from : sReverb; }
+void Reverb__Work(AxReverb* reverb, AuxBuffers& b)
+{
+    for (int i = 0; i < kTickPairs; i++) {
+        b.left[i] = Step(*reverb, reverb->channels[0], b.left[i]);
+        b.right[i] = Step(*reverb, reverb->channels[1], b.right[i]);
+    }
+}
+
 extern "C" {
 void AXFXSetHooks(void* (*)(int size), int (*)(void* block)) {}     // memory for the reverb
 
@@ -68,7 +80,7 @@ void AXFXReverbStdInit(ReverbEffect* reverb)
     const ReverbSettings& s = reverb->settings;
     if (!(s.coloration >= 0 && s.coloration <= 1 && s.mix >= 0 && s.mix <= 1 && s.time >= 0.01f && s.time <= 10 && s.damping >= 0 && s.damping <= 1
         && s.preDelay >= 0 && s.preDelay <= 0.1f)) Sound__Stop("AXFXReverbStdInit: a setting of the reverb is out of its range.");
-    Reverb& r = sReverb;
+    AxReverb& r = sReverb;
     memset(&r, 0, sizeof r);
     for (ReverbChannel& c : r.channels) {
         for (int i = 0; i < kCombs; i++) c.combs[i].Start(kCombDelays[i]);
@@ -85,11 +97,6 @@ void AXFXReverbStdShutdown(ReverbEffect*) {}
 
 void AXFXReverbStdCallback(void* buffers, ReverbEffect* reverb)
 {
-    if (reverb->tempDisable) return;
-    AuxBuffers& b = *(AuxBuffers*)buffers;
-    for (int i = 0; i < kTickPairs; i++) {
-        b.left[i] = Step(sReverb, sReverb.channels[0], b.left[i]);
-        b.right[i] = Step(sReverb, sReverb.channels[1], b.right[i]);
-    }
+    if (!reverb->tempDisable) Reverb__Work(&sReverb, *(AuxBuffers*)buffers);
 }
 }

@@ -9,6 +9,7 @@
 #include "sdk/os_time.h"
 #include "sdk/vi.h"
 #include "screen.h"
+#include "sound_device.h"
 #include "window.h"
 #include <deque>
 #include <string.h>
@@ -61,7 +62,9 @@ void FollowScreen()
 void WaitForRetrace()
 {
     FollowScreen();
+    const long long lost = sBeat.Read().lost;
     long long at = sBeat.Next(gRetraces + 1, Now());
+    if (const long long given = sBeat.Read().lost - lost) sound::GiveUp(given / 1e9);
     // The game reads the controllers right after the retrace, so this is the moment to look for news.
     host_clock::SleepAbout(at - kMillisecond);
     const long long rested = sCounts.rested;

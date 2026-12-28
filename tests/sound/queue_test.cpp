@@ -19,6 +19,7 @@ struct Case {
     double stallEvery, stall;       // seconds; the game makes up for it at once
     bool silent;                    // nothing to hear
     int gaps;                       // expected
+    bool lends = false;             // the game lends its sound ahead while it stands still
 };
 const Case kCases[] = {
     { "equal clocks", 300, 48000, 1024, 1, 1, 0, 0, 0, false, 0 },
@@ -34,6 +35,12 @@ const Case kCases[] = {
     { "a game at 85 %", 120, 48000, 1024, 1, 0.85, 0, 0, 0, false, 0 },
     { "400 ms late every 20 s", 119, 48000, 1024, 1, 1, 0, 20, 0.4, false, 5 },
     { "the same in silence", 119, 48000, 1024, 1, 1, 0, 20, 0.4, true, 0 },
+    { "400 ms late, with sound ahead", 119, 48000, 1024, 1, 1, 0, 20, 0.4, false, 0, true },
+    { "650 ms late, with sound ahead", 119, 44100, 1024, 1.0003, 1, 0.004, 20, 0.65, false, 0, true },
+    { "150 ms late every second", 119, 44100, 1024, 1.0003, 1, 0.004, 1, 0.15, false, 0, true },
+    { "a second late, with sound ahead", 119, 48000, 1024, 1, 1, 0, 20, 1, false, 5, true },
+    { "85 %, with sound ahead", 120, 48000, 1024, 1, 0.85, 0, 0, 0, false, 0, true },
+    { "large pieces, with sound ahead", 300, 44100, 4096, 0.9998, 1, 0.005, 20, 0.3, false, 0, true },
 };
 int sBad;
 unsigned sSeed = 1;
@@ -41,16 +48,27 @@ double Chance() { sSeed = sSeed * 1103515245u + 12345u; return (sSeed >> 16 & 0x
 
 struct Tone {
     double phase = 0;
+    void Make(short (*pairs)[2], bool silent)
+    {
+        for (int i = 0; i < 160; i++) {
+            pairs[i][0] = pairs[i][1] = silent ? 0 : (short)lrint(16000 * sin(phase));
+            phase += 2 * M_PI * 440 / SoundQueue::kPairsPerSecond;
+        }
+    }
     void Put(SoundQueue& queue, bool silent)
     {
         short pairs[160][2];
-        for (auto& p : pairs) {
-            p[0] = p[1] = silent ? 0 : (short)lrint(16000 * sin(phase));
-            phase += 2 * M_PI * 440 / SoundQueue::kPairsPerSecond;
-        }
+        Make(pairs, silent);
         queue.Put(pairs, 160);
     }
 };
+Tone *sOfGame, sAhead;
+bool Lend(bool anew, short (*pairs)[2])
+{
+    if (anew) sAhead = *sOfGame;
+    sAhead.Make(pairs, false);
+    return true;
+}
 const float kMostJump = 16000 / 32768.0f * 2 * M_PI * 440 / SoundQueue::kPairsPerSecond * 1.1f + 1.0f / 160;
 
 struct Ear {
@@ -98,16 +116,24 @@ void Run(const Case& c)
     static SoundQueue queue;
     Tone tone;
     Ear ear;
+    sOfGame = &tone;
+    queue.Lend(c.lends ? Lend : nullptr);
     queue.Start(c.piece / c.rate);
     const double retrace = 1 / 59.94 / c.gameSpeed, piece = c.piece / c.rate * c.clock;
-    double due = 0, start = 0, nextRetrace = retrace, nextPiece = 0.003, stall = c.stallEvery ? c.stallEvery : 1e9, rest = 0, slowest = 9, fastest = 0, waiting = 0;
+    double due = 0, start = 0, nextRetrace = retrace, nextPiece = 0.003, stall = c.stallEvery ? c.stallEvery : 1e9, rest = 0, slowest = 9, fastest = 0, waiting = 0, lost = 0;
     long long number = 1;
     int measured = 0;
     while (std::min(nextRetrace, nextPiece) < c.seconds) {
         if (nextRetrace <= nextPiece) {
+            if (lost > 0) queue.GiveUp(lost);
+            lost = 0;
             for (due += 16.6833 / 5; due >= 1; due--) tone.Put(queue, c.silent);
             double at = start + ++number * retrace, came = std::max(at + c.jitter * Chance(), nextRetrace);
-            if (came > stall) { came += c.stall; stall += c.stallEvery; }
+            if (came > stall) {
+                came += c.stall;
+                stall += c.stallEvery;
+                if (c.lends && c.stall > 0.25) { start += c.stall - 0.1; lost = c.stall - 0.1; }      // so much is not made good (beat.h)
+            }
             nextRetrace = came;
         } else {
             const double seconds = c.piece / c.rate, speed = queue.Speed(seconds);
@@ -125,7 +151,7 @@ void Run(const Case& c)
     SoundQueue::Counts n = queue.Read();
     waiting = waiting / measured * 1000 + c.piece / c.rate * 1000;      // it was read behind Take, the aim is meant before
     const double off = c.silent ? 0 : MostOff(ear.heard);
-    printf("%-28s %d gaps, speed %.4f to %.4f, %d doubled, %d cut, %.1f cents off, %+.1f ms from an aim of %.0f ms, largest jump %.3f\n", c.name, n.gaps, slowest, fastest, n.doubled, n.cut, off, waiting,
+    printf("%-32s %d gaps, %.2f s ahead, speed %.4f to %.4f, %d doubled, %d cut, %.1f cents off, %+.1f ms from an aim of %.0f ms, largest jump %.3f\n", c.name, n.gaps, n.ahead, slowest, fastest, n.doubled, n.cut, off, waiting,
         n.aim * 1000, ear.jump);
     Check(n.gaps == c.gaps, c.name, "another number of gaps than expected");
     Check(slowest >= 1 - SoundQueue::kMostOff - 1e-9 && fastest <= 1 + SoundQueue::kMostOff + 1e-9, c.name, "the speed left its limits");

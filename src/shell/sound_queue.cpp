@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 namespace {
 constexpr int kRate = SoundQueue::kPairsPerSecond;
@@ -21,6 +22,10 @@ constexpr int kShortestWhenLow = 208;
 constexpr int kApartWhenLow = kRate / 70, kApartWhenRatherLow = kRate / 25, kApart = kRate / 4, kApartWhenFar = kRate / 10;
 constexpr int kMostAgain = 3;               // joints that make it longer while the game brings nothing: more would sound like a buzzer
 constexpr float kGoodJoint = 0.8f;
+constexpr float kSameSound = 0.98f;
+
+constexpr int kStopped = kRate / 25;        // so long without a tick, and the game stands still: a retrace comes every 17 ms
+constexpr double kEndOfAhead = 0.1;         // of kMostAhead, fades out
 
 constexpr int kFadeOut = kRate / 200, kFadeIn = kRate / 100;
 constexpr int kQuiet = 32;                  // of 32,768
@@ -39,6 +44,9 @@ void SoundQueue::Start(double piece)
     level_ = drift_ = asked_ = 0;
     speed_ = 1;
     blend_ = again_ = untilLook_ = 0;
+    lent_ = lentInRow_ = sincePut_ = back_ = mostBack_ = 0;
+    returns_ = breaksOff_ = fades_ = false;
+    fadeFrom_ = fadeUntil_ = 0;
     sinceJoint_ = kRate;
     sinceLow_ = kOften;
     counts_ = Counts();
@@ -55,11 +63,94 @@ void SoundQueue::Put(const short (*pairs)[2], int count)
         late_ = -1;
     }
     again_ = 0;
+    if (sincePut_ > kStopped) back_ = 0;
+    sincePut_ = 0;
+    lentInRow_ = 0;
+    breaksOff_ = false;
+    if (fades_) fadeUntil_ = in_;
+    fades_ = false;
+    if (!playing_) {                        // all of it was played, or nothing yet: a new begin
+        lent_ = 0;
+        returns_ = false;
+    }
+    if (lent_ > 0) {
+        // The game catches up at twice its speed, so it is through with what was lent after twice as much. If it is not, it never will be.
+        if (!back_) mostBack_ = 2 * lent_ + kRate / 10;
+        back_ += count;
+        lent_ = back_ > mostBack_ ? 0 : std::max(lent_ - count, 0ll);
+        return;
+    }
+    if (returns_ && count == kTick) return Return(pairs);
     if (in_ - out_ + count > kRoom / 2) {   // the rest of the room is for what was played, which a joint may play again
         counts_.dropped++;
         return;
     }
-    for (int i = 0; i < count; i++, in_++) for (int side = 0; side < 2; side++) pairs_[in_ & (kRoom - 1)][side] = pairs[i][side];
+    Append(pairs, count);
+}
+
+void SoundQueue::Append(const short (*pairs)[2], int count) { for (int i = 0; i < count; i++, in_++) for (int side = 0; side < 2; side++) pairs_[in_ & (kRoom - 1)][side] = pairs[i][side]; }
+
+// How much two pieces of kTick pairs are the same but for their loudness, 0 to 1.
+static float AlikeTicks(const short (*a)[2], const short (*b)[2])
+{
+    float both = 0, ofA = 1, ofB = 1;
+    for (int i = 0; i < SoundQueue::kTick; i++) {
+        const float x = a[i][0] + a[i][1], y = b[i][0] + b[i][1];
+        both += x * y;
+        ofA += x * x;
+        ofB += y * y;
+    }
+    return std::clamp(both / sqrtf(ofA * ofB), 0.0f, 1.0f);
+}
+
+// The first tick that is not left out. What would have been lent next goes on up to the place that is most like it, at most two ticks later, and is blended with it there. If nothing
+// new has happened in the game and it has made good for all of its delay, both are the same at once.
+void SoundQueue::Return(const short (*pairs)[2])
+{
+    returns_ = false;
+    short lent[3 * kTick][2] = {}, both[kTick][2];
+    for (int i = 0; i < 3 && ahead_(false, lent + i * kTick); i++) {}
+    float alike = AlikeTicks(pairs, lent);
+    int far = 0;
+    for (int by = 1; by <= 2 * kTick && alike < kSameSound; by++) {
+        const float there = AlikeTicks(pairs, lent + by);
+        if (there > alike) { alike = there; far = by; }
+    }
+    Append(lent, far);
+    for (int i = 0; i < kTick; i++) {
+        const float now = (float)(i + 1) / kTick, then = 1 - now, scale = 1 / sqrtf(now * now + then * then + 2 * alike * now * then);
+        for (int side = 0; side < 2; side++) both[i][side] = (short)std::clamp((pairs[i][side] * now + lent[far + i][side] * then) * scale, -32768.0f, 32767.0f);
+    }
+    Append(both, kTick);
+}
+
+// The game stands still: a tick of what it would have made. false: it does not, or it has lent all that it may.
+bool SoundQueue::Borrow()
+{
+    if (!ahead_ || (sincePut_ <= kStopped && !lent_)) return false;
+    const double lent = (double)lentInRow_ / kRate;
+    if (lent >= kMostAhead) return false;
+    short pairs[kTick][2];
+    if (!ahead_(!returns_, pairs)) return false;
+    const double left = kMostAhead - lent;
+    for (auto& pair : pairs) for (short value : pair) breaksOff_ |= left <= kEndOfAhead && abs(value) > kQuiet;
+    if (left <= kEndOfAhead && !fades_) {
+        fades_ = true;
+        fadeFrom_ = in_;
+    }
+    if (!returns_) counts_.bridged++;
+    counts_.ahead += (double)kTick / kRate;
+    returns_ = true;
+    lent_ += kTick;
+    lentInRow_ += kTick;
+    Append(pairs, kTick);
+    return true;
+}
+
+void SoundQueue::GiveUp(double seconds)
+{
+    std::lock_guard lock(mutex_);
+    lent_ = std::max(lent_ - llround(seconds * kRate), 0ll);
 }
 
 double SoundQueue::Speed(double seconds)
@@ -120,7 +211,10 @@ bool SoundQueue::Join(int direction, float least, int shortest)
 
 void SoundQueue::Look()
 {
-    const double left = Waiting() - std::max(asked_, 0.0) / kRate, off = level_ - aim_;
+    double left = Waiting() - std::max(asked_, 0.0) / kRate;
+    const double off = level_ - aim_;
+    while (left < kLow && Borrow()) left += (double)kTick / kRate;
+    if (lent_ > 0) return;                      // the rest comes when the game has caught up
     if (left < kLow) {
         if (sinceJoint_ < kApartWhenLow || again_ >= kMostAgain || !Join(-1, -1, kShortestWhenLow)) return;
         again_++;
@@ -157,7 +251,7 @@ void SoundQueue::Take(float (*pairs)[2], int count)
             playing_ = false;
             gain_ = 0;
             begin_ = std::min(aim_, piece_ + 0.04);     // no longer silent than it must be. The rest of the aim comes back by and by
-            if (loudness_ > kQuiet && !resting_) {
+            if ((loudness_ > kQuiet || breaksOff_) && !resting_) {
                 counts_.gaps++;
                 late_ = 0;
             }
@@ -172,7 +266,9 @@ void SoundQueue::Take(float (*pairs)[2], int count)
             for (int side = 0; side < 2; side++) value[side] = (value[side] * now + old[side] * then) * scale;
         }
         sinceJoint_++;
-        gain_ = resting_ ? gain_ - 1.0f / kFadeOut : std::min({ gain_ + 1.0f / kFadeIn, 1.0f, (float)(in_ - out_) / kFadeOut });
+        sincePut_ = std::min(sincePut_ + 1, kRate);
+        const bool fades = out_ > fadeFrom_ && (fades_ || out_ <= fadeUntil_);
+        gain_ = resting_ ? gain_ - 1.0f / kFadeOut : fades ? gain_ - (float)(1 / (kEndOfAhead * kRate)) : std::min({ gain_ + 1.0f / kFadeIn, 1.0f, (float)(in_ - out_) / kFadeOut });
         gain_ = std::max(gain_, 0.0f);
         for (int side = 0; side < 2; side++) pairs[i][side] = value[side] * gain_ / 32768;
         loudness_ = std::max({ loudness_ - loudness_ / 256 - 1, abs(pair[0]), abs(pair[1]) });

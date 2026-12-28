@@ -38,7 +38,7 @@
 #   sound     not in m1, needs the reference: the music of nine tapes, and voices and music together, sample by sample (tests/sound/music.sh, voices.sh); the voices, their
 #             volumes and the reverb without the game (tests/sound/voice_test.cpp); and what waits between the game and
 #             the sound device, with clocks, delays and speeds that differ; and the times of pictures and sound together, on computers, screens and devices of every kind, in counted time
-#             (tests/shell/beat_test.cpp)
+#             (tests/shell/beat_test.cpp); and what is heard while the game stands still (tests/tape/sound_ahead_check.h)
 #   movies    not in m1: the 53 movies of the disc against the console's library, and the game with them (tests/movies/check.sh), 3 minutes
 #   options   not in m1, needs a graphics card, no window: every page of the Options menu and every value on it, from the main menu and from the pause menu
 #   window    not in m1, needs a graphics card, the reference, bwrap and KWin: the player's program on a desktop that nobody sees, with everything that can happen
@@ -274,7 +274,17 @@ pictures() {
 sound_queue() { build/native/$1/sound_test > "$L/sound_queue.txt" 2>&1 || { grep -E 'BAD|ERROR|runtime error' "$L/sound_queue.txt" | head -5; return 1; }; echo "queue of the sound device: $(tail -1 "$L/sound_queue.txt")"; }
 beat() { build/native/$1/beat_test > "$L/beat.txt" 2>&1 && ! grep -q 'runtime error' "$L/beat.txt" || { grep -E 'BAD|ERROR|runtime error' "$L/beat.txt" | head -5; return 1; }; echo "times of pictures and sound: $(tail -1 "$L/beat.txt")"; }
 voices() { build/native/$1/voice_test > "$L/voices.txt" 2>&1 && ! grep -q 'runtime error' "$L/voices.txt" || { grep -E 'BAD|ERROR|runtime error|sum is' "$L/voices.txt" | head -5; return 1; }; echo "voices: $(tail -1 "$L/voices.txt")"; }
-sound() { build_one opt && voices opt && sound_queue opt && beat opt && iso && reference && TAK2_ISO=$ISO JOBS=$J tests/sound/music.sh && TAK2_ISO=$ISO JOBS=$J tests/sound/voices.sh; }
+# What a player hears while the game stands still, against what the game makes then; and the run must not notice it.
+sound_ahead() {
+    local o=$L/sound_ahead l a=0; mkdir -p "$o/without" "$o/with"
+    for l in ST1N1 ST2RAA; do
+        build/native/opt/tape_run "$ISO" random:5 2500 "$o/without" --level $l --sound "$o/without.wav" > "$o/log" 2>&1 && build/native/opt/tape_run "$ISO" random:5 2500 "$o/with" --level $l --sound "$o/with.wav" --sound-ahead > "$o/log" 2>&1 \
+            && cmp -s "$o/without/state.tsv" "$o/with/state.tsv" && cmp -s "$o/without.wav" "$o/with.wav" || { echo "BAD  sound ahead, $l: $(tail -1 "$o/log" | cut -c1-200)"; a=1; }
+        echo "$l: $(grep '^sound ahead' "$o/log")"
+    done
+    rm -f "$o"/*.wav; return $a
+}
+sound() { build_one opt && voices opt && sound_queue opt && beat opt && iso && sound_ahead && reference && TAK2_ISO=$ISO JOBS=$J tests/sound/music.sh && TAK2_ISO=$ISO JOBS=$J tests/sound/voices.sh; }
 options() {
     iso || return 1; local o=$L/options_build.txt
     { cmake -S . -B build/native/san -G Ninja -DJIBOLBA_SANITIZE=ON && cmake --build build/native/san -j "$J" --target options_run picture_run tape_run jibolba; } > "$o" 2>&1 || { grep -E 'CMake Error|error:|undefined' -A3 "$o" | clean | cut -c1-240 | head -20; return 1; }

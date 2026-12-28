@@ -7,9 +7,15 @@
 #include "port/sdk.h"
 #include "vi.h"
 #include <algorithm>
+#include <map>
 #include <math.h>
 #include <numeric>
 #include <stdio.h>
+
+struct SoundRate {
+    int steps, stride;                  // pair n of the output lies at n * stride / steps
+    std::vector<float> weights;         // 32 (kTaps) for each of the places
+};
 
 // What the game sees of an open movie (graphics/movie_player.cpp), and behind it what belongs to the port.
 struct Bink {
@@ -32,6 +38,7 @@ struct Bink {
     long long start = 0;                // the retrace of the first frame
 
     int soundRate = 0, soundChannels = 0;
+    const SoundRate* rate = nullptr;
     float volume = 0;
     std::vector<float> samples;         // decoded and still needed, the channels in turn
     long long firstPair = 0;            // place of the first one in the whole track
@@ -88,38 +95,38 @@ bool ReadHead(Bink* movie, MovieFormat* format)
 
 // ---- Sound ----
 // The track has another rate than the output, so each pair of the output is weighed out of kTaps pairs of the track. The places between two pairs of the
-// track repeat after sSteps pairs of the output.
+// track repeat after so many pairs of the output as SoundRate has steps.
 enum { kTaps = 32 };
-int sRate, sSteps, sStride;             // pair n of the output lies at n * sStride / sSteps
-std::vector<float> sWeights;            // kTaps for each of the sSteps places
+std::map<int, SoundRate> sRates;        // they stay: a copy may still use the one of the movie before
 
-void PrepareRate(int rate)
+const SoundRate* PrepareRate(int rate)
 {
-    if (rate == sRate) return;
+    SoundRate& r = sRates[rate];
+    if (r.steps) return &r;
     int common = std::gcd(rate, (int)kOutputRate);
-    sRate = rate;
-    sSteps = kOutputRate / common;
-    sStride = rate / common;
-    sWeights.resize(sSteps * kTaps);
+    r.steps = kOutputRate / common;
+    r.stride = rate / common;
+    r.weights.resize(r.steps * kTaps);
     const double pi = 3.14159265358979323846;
     double cutoff = std::min(1.0, (double)kOutputRate / rate) * 0.94;      // what is higher than the output can carry would come back as a wrong tone
-    for (int step = 0; step < sSteps; step++) {
-        float* weights = &sWeights[step * kTaps];
+    for (int step = 0; step < r.steps; step++) {
+        float* weights = &r.weights[step * kTaps];
         double sum = 0;
         for (int i = 0; i < kTaps; i++) {
-            double x = i - (kTaps / 2 - 1) - (double)step / sSteps;
+            double x = i - (kTaps / 2 - 1) - (double)step / r.steps;
             double window = 0.42 + 0.5 * cos(pi * x / (kTaps / 2)) + 0.08 * cos(2 * pi * x / (kTaps / 2));
             weights[i] = fabs(x) < 1e-9 ? cutoff : sin(pi * x * cutoff) / (pi * x) * window;
             sum += weights[i];
         }
         for (int i = 0; i < kTaps; i++) weights[i] /= sum;
     }
+    return &r;
 }
 
 void DropPlayedSamples(Bink* movie)
 {
     long long pairs = movie->samples.size() / movie->soundChannels;
-    long long needed = std::clamp(movie->played * sStride / sSteps - kTaps - movie->firstPair, 0ll, pairs);
+    long long needed = std::clamp(movie->played * movie->rate->stride / movie->rate->steps - kTaps - movie->firstPair, 0ll, pairs);
     movie->samples.erase(movie->samples.begin(), movie->samples.begin() + needed * movie->soundChannels);
     movie->firstPair += needed;
 }
@@ -183,6 +190,29 @@ bool DecodeFrame(Bink* movie, const std::vector<U8>& frame)
     return movie->decoder->DecodePicture(frame.data() + at, frame.size() - at, movie->isKey[movie->frameNum - 1], &movie->picture) && good;
 }
 
+// The next tick of the track from its pair `first` on. Returns how many pairs of the track were not there yet.
+int MixTrack(const SoundRate& r, const std::vector<float>& samples, int channels, long long firstPair, long long first, float loudness, S32 (*mix)[2])
+{
+    const int right = channels - 1;
+    const long long pairs = samples.size() / channels;
+    int missing = 0;
+    for (int n = 0; n < kTickPairs; n++) {
+        long long place = (first + n) * r.stride;
+        const float* weights = &r.weights[place % r.steps * kTaps];
+        long long from = place / r.steps - (kTaps / 2 - 1) - firstPair;
+        if (from + kTaps / 2 - 1 >= pairs) missing++;
+        float sums[2] = { 0, 0 };
+        for (int i = 0; i < kTaps; i++) {
+            if (from + i < 0 || from + i >= pairs) continue;
+            const float* pair = &samples[(from + i) * channels];
+            sums[0] += pair[0] * weights[i];
+            sums[1] += pair[right] * weights[i];
+        }
+        for (int side = 0; side < 2; side++) mix[n][side] += (S32)lrintf(sums[side] * loudness);
+    }
+    return missing;
+}
+
 // A source of sound (ai.h).
 void AddSound(S32 (*mix)[2])
 {
@@ -190,24 +220,35 @@ void AddSound(S32 (*mix)[2])
     if (!movie || !movie->decoded) return;
     long long first = movie->played;
     movie->played += kTickPairs;
-    if (!movie->decoder || !movie->soundChannels) return;
-    const int channels = movie->soundChannels, right = channels - 1;
-    const long long pairs = movie->samples.size() / channels;
-    const float loudness = movie->volume * 32768;
-    for (int n = 0; n < kTickPairs; n++) {
-        long long place = (first + n) * sStride;
-        const float* weights = &sWeights[place % sSteps * kTaps];
-        long long from = place / sSteps - (kTaps / 2 - 1) - movie->firstPair;
-        if (from + kTaps / 2 - 1 >= pairs) movie->missing++;
-        float sums[2] = { 0, 0 };
-        for (int i = 0; i < kTaps; i++) {
-            if (from + i < 0 || from + i >= pairs) continue;
-            const float* pair = &movie->samples[(from + i) * channels];
-            sums[0] += pair[0] * weights[i];
-            sums[1] += pair[right] * weights[i];
-        }
-        for (int side = 0; side < 2; side++) mix[n][side] += (S32)lrintf(sums[side] * loudness);
-    }
+    if (movie->decoder && movie->soundChannels) movie->missing += MixTrack(*movie->rate, movie->samples, movie->soundChannels, movie->firstPair, first, movie->volume * 32768, mix);
+}
+
+// What is decoded goes on without the game (sound_ahead.h).
+struct Copy {
+    const SoundRate* rate;
+    std::vector<float> samples;
+    int channels = 0;                   // 0: there is no sound
+    long long firstPair, played;
+    float loudness;
+} sKept, sCopy;
+void Keep()
+{
+    const Bink* m = sOpen;
+    sKept.channels = 0;
+    if (!m || !m->decoded || !m->decoder || !m->soundChannels) return;
+    sKept.rate = m->rate;
+    sKept.samples = m->samples;
+    sKept.channels = m->soundChannels;
+    sKept.firstPair = m->firstPair;
+    sKept.played = m->played;
+    sKept.loudness = m->volume * 32768;
+}
+void Begin() { sCopy = sKept; }
+void AddCopy(S32 (*mix)[2])
+{
+    if (!sCopy.channels) return;
+    MixTrack(*sCopy.rate, sCopy.samples, sCopy.channels, sCopy.firstPair, sCopy.played, sCopy.loudness, mix);
+    sCopy.played += kTickPairs;
 }
 }
 
@@ -226,7 +267,7 @@ void RADSetMemory(void* (*)(int size), int (*)(void* memory)) {}
 int BinkSetSoundSystem(void*, void*)
 {
     static bool done;
-    if (!done) Ai__AddSource(AddSound);
+    if (!done) Ai__AddSource(AddSound, { Keep, Begin, AddCopy });
     return done = true;
 }
 void BinkOpenNGCSound() {}
@@ -251,7 +292,7 @@ Bink* BinkOpen(const char* path, int)
     if (movie->decoder && format.soundRate) {
         movie->soundRate = format.soundRate;
         movie->soundChannels = format.soundChannels;
-        PrepareRate(format.soundRate);
+        movie->rate = PrepareRate(format.soundRate);
     }
     movie->frameNum = 1;
     BinkSetVolume(movie.get(), 0, 32767);

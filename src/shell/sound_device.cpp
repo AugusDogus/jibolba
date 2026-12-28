@@ -121,7 +121,9 @@ void Close()
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 
+void Lend(SoundQueue::Ahead ahead) { sQueue.Lend(ahead); }
 void Play(const short (*pairs)[2], int count) { if (sStream) sQueue.Put(pairs, count); }
+void GiveUp(double seconds) { if (sStream) sQueue.GiveUp(seconds); }
 
 void Rest(bool on)
 {

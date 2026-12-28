@@ -41,13 +41,15 @@ void (*sTickCallback)();
 void (*sAuxCallback)(void* buffers, ReverbEffect* reverb);
 ReverbEffect* sAuxReverb;
 
-S16 sPairs[kTickPairs][2];              // mixed in the last tick
-// The console mixes, works on the auxiliary bus and hears the result at the same time, so there are three buffers in turn. The voices write to
-// sAux[sAuxTurn], from the next one comes what is heard, and the one behind that is the callback's.
-AuxBuffers sAux[3];
-int sAuxTurn;
-bool sAuxOn;
-int sFades[kBusCount];                  // what is left of voices that broke off
+struct Mixed {
+    S16 pairs[kTickPairs][2];           // in the last tick
+    // The console mixes, works on the auxiliary bus and hears the result at the same time, so there are three buffers in turn. The voices write to
+    // aux[turn], from the next one comes what is heard, and the one behind that is the callback's.
+    AuxBuffers aux[3];
+    int turn;
+    bool auxOn;
+    int fades[kBusCount];               // what is left of voices that broke off
+} sMixed;
 
 Slot* Of(_AXVPB* voice) { return (Slot*)voice; }
 U32 Word(U16 high, U16 low) { return (U32)high << 16 | low; }
@@ -82,12 +84,10 @@ void Reset(Slot* v)
     Show(v);
 }
 
-void Exchange(Slot* v)
+void TakeChanges(MixerVoice& real, const MixerVoice& game, unsigned changes)
 {
-    MixerVoice &game = v->wanted, &real = v->real;
-    const unsigned changes = v->changes;
-    if (changes & kNewState) real.running = game.running; else game.running = real.running;
-    if (changes & kNewPlace) real.place = game.place; else game.place.current = real.place.current;
+    if (changes & kNewState) real.running = game.running;
+    if (changes & kNewPlace) real.place = game.place;
     if (changes & kNewType) real.streamed = game.streamed;
     if (changes & kNewDecoder) real.decoder = game.decoder;
     if (changes & kNewLoop) real.atLoop = game.atLoop;
@@ -95,18 +95,23 @@ void Exchange(Slot* v)
     if (changes & kNewRatio) real.source.ratio = game.source.ratio;
     else if (changes & kNewSource) real.source = game.source;
     if (changes & kNewVolumes) real.volumes = game.volumes;
+}
+void Exchange(Slot* v)
+{
+    TakeChanges(v->real, v->wanted, v->changes);
+    if (!(v->changes & kNewState)) v->wanted.running = v->real.running;
+    if (!(v->changes & kNewPlace)) v->wanted.place.current = v->real.place.current;
     v->changes = 0;
     Show(v);
 }
 
 // A voice that breaks off leaves a step in the sound, which is a click. The console lets its last value fall to 0 by at most 20 for each sample.
-void CollectCut(Slot* v)
+void CollectCut(MixerVoice& real, bool cut, Mixed& m)
 {
-    if (!v->cut && v->real.running) return;
-    v->cut = false;
+    if (!cut && real.running) return;
     for (int b = 0; b < kBusCount; b++) {
-        sFades[b] += v->real.last[b];
-        v->real.last[b] = 0;
+        m.fades[b] += real.last[b];
+        real.last[b] = 0;
     }
 }
 void AddFade(int& rest, int* bus)
@@ -118,17 +123,18 @@ void AddFade(int& rest, int* bus)
 
 S16 Saturate(int value) { return value < -32768 ? -32768 : value > 32767 ? 32767 : value; }
 
-void Mix()
+MixerVoice& VoiceOf(Slot& v) { return v.real; }
+MixerVoice& VoiceOf(MixerVoice& v) { return v; }
+template <class Voice> void Mix(Mixed& m, Voice (&voices)[kVoiceCount])
 {
-    static BusSamples buses;
-    memset(buses, 0, sizeof buses);
+    BusSamples buses = {};
     for (int b = 0; b < kBusCount; b++) {
-        if (gSoundAsReference) sFades[b] = 0;
-        AddFade(sFades[b], buses[b]);
+        if (gSoundAsReference) m.fades[b] = 0;
+        AddFade(m.fades[b], buses[b]);
     }
-    for (Slot& v : sVoices) if (v.real.running) Mixer__AddVoice(v.real, buses);
-    if (sAuxOn) {
-        AuxBuffers &in = sAux[sAuxTurn], &out = sAux[(sAuxTurn + 1) % 3];
+    for (Voice& v : voices) if (VoiceOf(v).running) Mixer__AddVoice(VoiceOf(v), buses);
+    if (m.auxOn) {
+        AuxBuffers &in = m.aux[m.turn], &out = m.aux[(m.turn + 1) % 3];
         memcpy(in.left, buses[kBusReverbLeft], sizeof in.left);
         memcpy(in.right, buses[kBusReverbRight], sizeof in.right);
         for (int i = 0; i < kTickPairs; i++) {
@@ -137,23 +143,71 @@ void Mix()
         }
     }
     for (int i = 0; i < kTickPairs; i++) {
-        sPairs[i][0] = Saturate(buses[kBusLeft][i]);
-        sPairs[i][1] = Saturate(buses[kBusRight][i]);
+        m.pairs[i][0] = Saturate(buses[kBusLeft][i]);
+        m.pairs[i][1] = Saturate(buses[kBusRight][i]);
     }
 }
+void Hear(const Mixed& m, S32 (*mix)[2]) { for (int i = 0; i < kTickPairs; i++) for (int side = 0; side < 2; side++) mix[i][side] += m.pairs[i][side]; }
 
 // What the last tick has mixed is heard in this one.
 void Tick(S32 (*mix)[2])
 {
-    for (int i = 0; i < kTickPairs; i++) for (int side = 0; side < 2; side++) mix[i][side] += sPairs[i][side];
+    Hear(sMixed, mix);
     for (int i = kPriorities - 1; i > 0; i--) for (Slot* v = sQueues[i].head; v; v = v->next) Exchange(v);
     for (Slot* v = sQueues[0].head; v; v = v->next) v->real.running = false;
-    for (Slot& v : sVoices) CollectCut(&v);
-    Mix();
-    if (sAuxCallback) sAuxCallback(&sAux[(sAuxTurn + 2) % 3], sAuxReverb);
-    sAuxTurn = (sAuxTurn + 1) % 3;
+    for (Slot& v : sVoices) {
+        CollectCut(v.real, v.cut, sMixed);
+        v.cut = false;
+    }
+    Mix(sMixed, sVoices);
+    if (sAuxCallback) sAuxCallback(&sMixed.aux[(sMixed.turn + 2) % 3], sAuxReverb);
+    sMixed.turn = (sMixed.turn + 1) % 3;
     if (sTickCallback) sTickCallback();
-    sAuxOn = sAuxCallback != 0;
+    sMixed.auxOn = sAuxCallback != 0;
+}
+
+// ---- A copy that goes on without the game (sound_ahead.h) ----
+struct Copy {
+    MixerVoice voices[kVoiceCount];     // with the changes of the game that they would get in the next tick
+    Mixed mixed;
+    AxReverb* reverb;
+    bool hasReverb, isNew;
+} sKept, sCopy;
+
+void Keep()
+{
+    sKept.mixed = sMixed;
+    for (int i = 0; i < kVoiceCount; i++) {
+        const Slot& v = sVoices[i];
+        MixerVoice& copy = sKept.voices[i] = v.real;
+        if (v.priority) TakeChanges(copy, v.wanted, v.changes); else copy.running = false;
+        CollectCut(copy, v.cut, sKept.mixed);
+    }
+    sKept.hasReverb = sMixed.auxOn && sAuxReverb && !sAuxReverb->tempDisable;
+    if (sKept.hasReverb) Reverb__Copy(sKept.reverb);
+}
+void Begin()
+{
+    AxReverb* reverb = sCopy.reverb;
+    sCopy = sKept;
+    sCopy.reverb = reverb;
+    sCopy.isNew = true;
+    if (sCopy.hasReverb) Reverb__Copy(reverb, sKept.reverb);
+}
+void AddCopy(S32 (*mix)[2])
+{
+    Copy& c = sCopy;
+    Hear(c.mixed, mix);
+    if (!c.isNew) for (MixerVoice& v : c.voices) CollectCut(v, false, c.mixed);
+    Mix(c.mixed, c.voices);
+    if (c.hasReverb) Reverb__Work(c.reverb, c.mixed.aux[(c.mixed.turn + 2) % 3]);
+    c.mixed.turn = (c.mixed.turn + 1) % 3;
+    if (!c.isNew) return;
+    c.isNew = false;                    // a new volume is reached within one tick, and then it stands (mix.cpp)
+    for (MixerVoice& v : c.voices) {
+        v.volumes.voice.step = 0;
+        for (Ramp& bus : v.volumes.buses) bus.step = 0;
+    }
 }
 }
 
@@ -174,7 +228,9 @@ void AXInit()
         Reset(&v);
         PutFirst(&v, 0);
     }
-    Ai__AddSource(Tick);
+    sKept.reverb = Reverb__New();
+    sCopy.reverb = Reverb__New();
+    Ai__AddSource(Tick, { Keep, Begin, AddCopy });
 }
 void AXSetCompressor(int on) { if (on) Sound__Stop("AXSetCompressor(1): this port has no compressor."); }
 void AXRegisterCallback(void (*callback)()) { sTickCallback = callback; }

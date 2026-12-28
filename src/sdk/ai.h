@@ -10,7 +10,13 @@ enum { kTickPairs = 160, kPairsPerSecond = 32000 };
 extern long long gSoundTicks;                           // since the game started the audio interface (AIInit)
 
 typedef void (*SoundSource)(S32 (*mix)[2]);             // adds its next kTickPairs pairs, left and right, to `mix`
-void Ai__AddSource(SoundSource source);                 // in every tick from now on. For the voices (AX) and the movies
+// How a source goes on while the game stands still (sound_ahead.h). All three may be called on another thread than the game's, one at a time.
+struct SoundCopy {
+    void (*keep)();             // on the game's thread: remembers where the source is
+    void (*begin)();            // from there `add` goes on
+    void (*add)(S32 (*mix)[2]); // as a SoundSource, as if the game did nothing more
+};
+void Ai__AddSource(SoundSource source, const SoundCopy& copy);      // in every tick from now on. For the voices (AX) and the movies
 
 extern bool gMusicAlone;                                // for tests: the sources run, but the sinks get the music only
 
