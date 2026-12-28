@@ -148,6 +148,8 @@ bool LockFile(const std::string& file)
     return handle != INVALID_HANDLE_VALUE || GetLastError() != ERROR_SHARING_VIOLATION;
 }
 
+double Load() { return -1; }
+
 std::string TimeAndSystem()
 {
     SYSTEMTIME t;

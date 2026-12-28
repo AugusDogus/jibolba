@@ -23,6 +23,7 @@ std::vector<std::string> Arguments(int argc, char** argv);              // of th
 bool HasTerminal();                             // somebody reads what the program prints
 bool PrintInto(const std::string& file);        // from now on stdout and stderr go to the end of this file
 bool LockFile(const std::string& file);         // false: another program has locked it. The lock holds as long as this program runs
+double Load();                                  // how many threads want a processor, of all programs, in the last minute; -1 where the system does not say
 std::string TimeAndSystem();                    // for the first line of the log
 
 // When the program dies, the place goes to stderr, and it is started once more with `arguments`, to tell the player: a program that has died cannot open

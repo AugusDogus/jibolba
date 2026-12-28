@@ -114,6 +114,16 @@ bool LockFile(const std::string& file)
     return handle < 0 || !flock(handle, LOCK_EX | LOCK_NB) || errno != EWOULDBLOCK;     // a file system without locks stops nobody
 }
 
+double Load()
+{
+#ifdef __ANDROID__
+    return -1;
+#else
+    double load;
+    return getloadavg(&load, 1) == 1 ? load : -1;
+#endif
+}
+
 std::string TimeAndSystem()
 {
     char text[64] = "";

@@ -24,6 +24,8 @@
 
 **The window is black until the first picture.** Aurora would show it in the middle of its start. It stays hidden until `gx_main::Show`, which draws a black picture at once: with Direct3D under Wine an empty window is white.
 
+**The log tells how it went** (`src/shell/game_session.cpp`): a line for each minute, one for each stretch in which something was wrong, with its time, level and retrace, and one for the whole session. They have the pictures a second, late ones and those left out, changes to 30, the latest retrace, lost time, gaps in the sound and joints, the range of its speed, waits for the disc, pictures that the screen never took, and the load of the computer. A new start begins a new log and keeps the one before.
+
 **No tearing.** The window takes pictures by "mailbox" where the system has it, and else in a queue (`ChooseQueue` in `window.cpp`).
 
 **While nobody can see the window** (minimized, hidden, a phone's background) the game stands still, and the time does not count.

@@ -27,6 +27,7 @@
 #include "options/options.h"
 #include "pace.h"
 #include "picture_options.h"
+#include "player_log.h"
 #include "player_options.h"
 #include "port/host_words.h"
 #include "probe/unit_order.h"
@@ -82,6 +83,7 @@ int FindLevel(const char* name)
 // The objects of the game must not be destroyed behind the window and the threads of others, so the program always leaves by _exit.
 void CloseAll()
 {
+    player_log::End();
     sound::Close();
     if (sInput) input::Stop();
     window::Close();
@@ -126,6 +128,7 @@ void UseMovies()
 
 void OnRetrace()
 {
+    player_log::Retrace();
     if (sState) StateLine__Write(sState);
     for (const Action& a : sActions) if (gRetraces == a.retrace && !window::Act(a.what)) Fail("Nothing called " + a.what + " can happen to the window.");
     if (gGame && !gWorld && sStart) gGame->setup.state = SETUP_LEVEL;
@@ -239,6 +242,7 @@ int main(int argc, char** argv)
     Disc__StartReadingAhead();
     pace::Log(sLog);
     pace::Start();
+    player_log::Start();
     Retrace__On(kRetraceTest, OnRetrace);
     if (sStart) {
         gSkipTitle = 1;
