@@ -114,7 +114,8 @@ void UpdateFirstSteps()
     if (sFirst.state == FirstSteps::kDone || !sSource.family || gWorld->setup->state != SETUP_LEVEL || gWorld->setup->level != LEVEL_ST1N1) return;
     PauseMenu& hud = *gWorld->hud;
     const CAvatar* player = gWorld->GetPlayer(0);
-    if (!player || gTime.mode == Clock::kPaused || gGame->cutscenePlayer->IsRunning() || !CWorld__IsAnyPlayerControlled(gWorld)) return;
+    const bool isShown = !sFirst.text.empty() && hud.hintBox.isOpen;        // then it follows the player's device in a pause too
+    if (!player || (!isShown && (gTime.mode == Clock::kPaused || gGame->cutscenePlayer->IsRunning() || !CWorld__IsAnyPlayerControlled(gWorld)))) return;
     if (sFirst.state == FirstSteps::kNotYet) {
         sFirst.state = FirstSteps::kWaits;
         sFirst.from = player->CActor::pos;

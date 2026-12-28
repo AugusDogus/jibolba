@@ -179,6 +179,10 @@ shot first_no_mouse
 set mouse_speed 0.5
 press START         # the pause does not end it
 wait 60
+device playstation
+wait 4
+reads Use_the_Left_Stick_to_walk_and_the_Right_Stick_to_look
+device keyboard
 press START
 wait 60
 reads Use_W,_A,_S_and_D_to_walk_and_the_mouse_to_look
