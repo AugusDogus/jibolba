@@ -39,6 +39,7 @@ RUNS = {
     "msaa": ("original,msaa=4", None, 0.05, 4),
     "full": ("full,msaa=1", None, 0.5, 12),
     "full msaa": ("full", None, 0.5, 12),
+    "60 original": ("original", None, 0, 0),
     "60 pictures": ("full,msaa=1", None, 0.5, 12),
     "switched on": ("original", "full", 0.5, 12),
     "switched off": ("full,msaa=1", "original", 0, 0),
@@ -48,12 +49,12 @@ RUNS = {
 PLACES = {
     "ST2RAA": [name for name in RUNS if name != "anisotropy"],
     "ST2RAB": ["original", "anisotropy", "full", "switched on", "switched off"],
-    "D_KrashKourse": ["original", "light", "occlusion", "full", "full msaa", "60 pictures", "switched on", "switched off"],
+    "D_KrashKourse": ["original", "light", "occlusion", "full", "full msaa", "60 original", "60 pictures", "switched on", "switched off"],
 }
 # Far mountains that are nothing but fog, and a white glow of particles in front of a corner: the retrace of the picture.
 HIDDEN = {"PLNTRM1A": 2700, "ST2MJINT": 2800}
 EVEN = 8                # pixels of the edge of a square in which the original has one colour
-SAME = {"60 pictures": "full", "switched on": "full", "switched off": "original"}
+SAME = {"60 original": "original", "60 pictures": "full", "switched on": "full", "switched off": "original"}
 
 
 def play(level, name, shot=SHOT):
@@ -64,7 +65,7 @@ def play(level, name, shot=SHOT):
     os.makedirs(out)
     os.makedirs(cache, exist_ok=True)
     command = [BUILD + "/picture_run", ISO, REF + "/tapes/ST1D1.t2rec", str(shot + 10), out, "--goto", level, "1500", "--shots", str(shot), "--size", "960", "720", "--cache", cache, "--look", look]
-    if name == "60 pictures":
+    if name.startswith("60 "):
         command.append("--60")
     if later:
         command += ["--change-look", str(CHANGE), later]
@@ -99,11 +100,11 @@ def check(level, faults):
             why.append(f"the colours are off by {off:.4f}, not {least} to {most}")
         if name in SAME and (p != pictures[SAME[name]]).any():
             why.append(f"not the picture of \"{SAME[name]}\"")
-        if name == "60 pictures":       # other places, but the same colours
-            between = np.asarray(Image.open(f"{out}/f{SHOT:05d}b.ppm")).astype(int)
-            tint, without = (abs(between.mean((0, 1)) - pictures[n].mean((0, 1))).max() for n in ("full", "original"))
-            if tint * 4 > without:
-                why.append(f"the picture in between has not the colours of the Look: {tint:.2f} from them, {without:.2f} from the original")
+        if name == "60 pictures" and "60 original" in pictures:     # the Look changes the picture in between as much as the game's own
+            between, plain = (np.asarray(Image.open(f"{OUT}/{level}/{n}/f{SHOT:05d}b.ppm")).astype(int) for n in ("60_pictures", "60_original"))
+            changed = abs(between - plain).mean()
+            if not 0.8 * off <= changed <= 1.25 * off:
+                why.append(f"the Look changes the picture in between by {changed:.2f}, the game's own by {off:.2f}")
         faults[name] = "; ".join(why)
         print("BAD " if why else "good", level, name, faults[name] or f"off by {off:.4f}")
     if pictures:
