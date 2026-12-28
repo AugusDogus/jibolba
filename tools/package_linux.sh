@@ -34,7 +34,7 @@ fi
 
 T=$(mktemp -d "$(dirname "$O")/.package.XXXXXX"); trap 'rm -rf "$T"' EXIT; A=$T/app; mkdir -p "$A/licences"
 cp "$B/jibolba" "$B/initial_pipeline_cache.db" "$R/assets/linux/AppRun" "$R/assets/linux/jibolba.desktop" "$A/"; strip --strip-debug "$A/jibolba"
-cp "$R/assets/icon.svg" "$A/jibolba.svg"; ln -s jibolba.svg "$A/.DirIcon"
+cp "$R/assets/icon.png" "$A/jibolba.png"; ln -s jibolba.png "$A/.DirIcon"
 "$R/tools/package_licences.py" "$B" "$A/licences"
 [ "${O%.AppImage}" = "$O" ] || cp "$R/assets/linux/licence_uruntime.txt" "$A/licences/uruntime_LICENSE.txt"
 # FFmpeg's libraries for the movies stay replaceable (LGPL), so they lie beside the program under the names it looks for

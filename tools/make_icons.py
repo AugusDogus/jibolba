@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""make_icons.py: draws assets/icon.svg in the sizes that systems ask for and writes assets/icon.ico (Windows, and the window on Linux) and assets/icon.icns
-(macOS). For whoever changes the drawing; a build takes the finished files. Needs rsvg-convert (librsvg)."""
+"""make_icons.py: writes assets/icon.png in the sizes that systems ask for into assets/icon.ico (Windows, and the window on Linux) and assets/icon.icns (macOS).
+For whoever changes the picture; a build takes the finished files. Needs ImageMagick 7."""
 import os
 import struct
 import subprocess
 
 ASSETS = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "../assets"))
-SVG = open(f"{ASSETS}/icon.svg").read()
 
 
-def png(size, svg=SVG):
-    return subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size)], input=svg.encode(), stdout=subprocess.PIPE, check=True).stdout
+def png(size, side=None):
+    """The picture with SIDE pixels in the middle of SIZE transparent ones."""
+    side = side or size
+    return subprocess.run(["magick", f"{ASSETS}/icon.png", "-filter", "Lanczos", "-resize", f"{side}x{side}", "-background", "none", "-gravity", "center",
+                           "-extent", f"{size}x{size}", "-strip", "-define", "png:compression-level=9", "png32:-"], stdout=subprocess.PIPE, check=True).stdout
 
 
 def ico():
@@ -24,13 +26,10 @@ def ico():
 
 
 def icns():
-    # On a Mac the tile takes 824 of 1024 pixels; in the drawing it takes 240 of 256.
-    side = 240 * 1024 / 824
-    svg = SVG.replace('viewBox="0 0 256 256"', f'viewBox="{128 - side / 2} {128 - side / 2} {side} {side}"')
-    assert svg != SVG
+    # On a Mac the tile takes 824 of 1024 pixels.
     # 32 and 64 are 16 and 32 points on a screen with two pixels for a point, and so on; other screens make those smaller
-    kinds = [("ic11", 32), ("ic12", 64), ("ic07", 128), ("ic13", 256), ("ic08", 256), ("ic14", 512), ("ic09", 512), ("ic10", 1024)]
-    parts = [(kind, png(size, svg)) for kind, size in kinds]
+    kinds = [("ic11", 32), ("ic12", 64), ("ic07", 128), ("ic13", 256), ("ic08", 256), ("ic14", 512), ("ic09", 512)]
+    parts = [(kind, png(size, round(size * 824 / 1024))) for kind, size in kinds]
     body = b"".join(kind.encode() + struct.pack(">I", 8 + len(picture)) + picture for kind, picture in parts)
     return b"icns" + struct.pack(">I", 8 + len(body)) + body
 

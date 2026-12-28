@@ -16,7 +16,7 @@ has() { if grep -q "$1" "$2"; then echo "good $3"; else echo "BAD  $3: no \"$1\"
 run() { timeout 900 ./Jibolba.AppImage --headless "$@" > /tmp/out 2>&1; }
 timeout 60 ./Jibolba.AppImage --help > /tmp/out 2>&1; is $? 0 "it starts"; has "add-to-menu" /tmp/out "and has its options"
 ./Jibolba.AppImage --add-to-menu > /tmp/out 2>&1; entry=$HOME/.local/share/applications/jibolba.desktop
-has "^Exec=\"$1/Jibolba.AppImage\" %f$" "$entry" "an entry in the menu"; [ -s "$HOME/.local/share/icons/hicolor/scalable/apps/jibolba.svg" ]; is $? 0 "with the icon"
+has "^Exec=\"$1/Jibolba.AppImage\" %f$" "$entry" "an entry in the menu"; [ -s "$HOME/.local/share/icons/hicolor/512x512/apps/jibolba.png" ]; is $? 0 "with the icon"
 ./Jibolba.AppImage --remove-from-menu > /tmp/out 2>&1; [ -e "$entry" ]; is $? 1 "which goes away again"
 run --until 30; code=$?; has "disc image $1/my game.iso" "$log" "the image beside the file is found"
 if grep -q '^Graphics: ' "$log"; then
