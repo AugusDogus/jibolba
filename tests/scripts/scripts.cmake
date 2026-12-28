@@ -17,11 +17,11 @@ if(failed)      # everything else can be built
 endif()
 
 add_library(game_units_logged OBJECT EXCLUDE_FROM_ALL ${sources})
-target_include_directories(game_units_logged PRIVATE ${SCRIPT_HOOKS} ${CMAKE_SOURCE_DIR} ${GAME_INCLUDES})
+target_include_directories(game_units_logged PRIVATE ${SCRIPT_HOOKS} ${GAME_INCLUDES})
 get_target_property(definitions game_units COMPILE_DEFINITIONS)
 get_target_property(options game_units COMPILE_OPTIONS)
 target_compile_definitions(game_units_logged PRIVATE ${definitions})
-target_compile_options(game_units_logged PRIVATE ${options})
+target_compile_options(game_units_logged PRIVATE -iquote${CMAKE_SOURCE_DIR} ${options})
 
 # Linked like level_run, but for the units.
 add_executable(script_run EXCLUDE_FROM_ALL tests/scripts/script_run.cpp tests/scripts/script_log.cpp tests/scripts/call_counts.cpp

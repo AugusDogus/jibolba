@@ -1,7 +1,6 @@
 # function_run: single functions of the game against the console's program, which the interpreter of the older app runs.
 add_library(console_program OBJECT tests/functions/console.cpp tests/functions/interpreter/ppc.cpp tests/functions/interpreter/guest_mem.cpp tests/functions/interpreter/dol.cpp)
-target_include_directories(console_program PRIVATE ${CMAKE_SOURCE_DIR})
-target_compile_options(console_program PRIVATE -std=gnu++20 -O2 -g1 -fsigned-char -fwrapv -fno-strict-aliasing -ffp-contract=off -frounding-math -w)
+target_compile_options(console_program PRIVATE -iquote${CMAKE_SOURCE_DIR} -std=gnu++20 -O2 -g1 -fsigned-char -fwrapv -fno-strict-aliasing -ffp-contract=off -frounding-math -w)
 file(GLOB function_tests CONFIGURE_DEPENDS tests/functions/tests/*.cpp)
 add_library(function_tests OBJECT tests/functions/function_run.cpp tests/functions/case.cpp tests/functions/load_level.cpp ${function_tests})
 target_link_libraries(function_tests PRIVATE port)
