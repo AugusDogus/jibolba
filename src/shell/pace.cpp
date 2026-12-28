@@ -10,7 +10,9 @@
 #include "sdk/vi.h"
 #include "screen.h"
 #include "sound_device.h"
+#include "stops.h"
 #include "window.h"
+#include <algorithm>
 #include <deque>
 #include <string.h>
 
@@ -61,9 +63,11 @@ void FollowScreen()
 
 void WaitForRetrace()
 {
+    static long long restedBefore;
+    const long long came = Now(), lost = sBeat.Read().lost;
+    stops::Ended(gRetraces + 1, came, sCounts.rested - restedBefore);
     FollowScreen();
-    const long long lost = sBeat.Read().lost;
-    long long at = sBeat.Next(gRetraces + 1, Now());
+    long long at = sBeat.Next(gRetraces + 1, came);
     if (const long long given = sBeat.Read().lost - lost) sound::GiveUp(given / 1e9);
     // The game reads the controllers right after the retrace, so this is the moment to look for news.
     host_clock::SleepAbout(at - kMillisecond);
@@ -71,6 +75,8 @@ void WaitForRetrace()
     Update();
     if (sCounts.rested != rested) at = sBeat.Next(gRetraces + 1, Now());
     host_clock::SleepUntil(at);
+    restedBefore = sCounts.rested;
+    stops::Began(std::max(at, sCounts.rested != rested ? Now() : came));
 }
 
 // While the game loads it may not wait for a long time. The system must not think that the program hangs.
@@ -153,6 +159,7 @@ void Start()
 {
     sLastUpdate = Now();
     sBeat.Start(sLastUpdate, gRetraces);
+    stops::Start();
     options::Provide("framerate", [](const char* value) { sSixty = !strcmp(value, "60"); });
     overlay::Start();
     gWaitForDueTime = [] { Threads__OnHostStack(WaitForRetrace); };

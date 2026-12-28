@@ -26,7 +26,20 @@
 
 **The window is black until the first picture.** Aurora would show it in the middle of its start. It stays hidden until `gx_main::Show`, which draws a black picture at once: with Direct3D under Wine an empty window is white.
 
-**The log tells how it went** (`src/shell/game_session.cpp`): a line for each minute, one for each stretch in which something was wrong, with its time, level and retrace, and one for the whole session. They have the pictures a second, late ones and those left out, changes to 30, the latest retrace, lost time, gaps in the sound and joints, the range of its speed, waits for the disc, pictures that the screen never took, and the load of the computer. A new start begins a new log and keeps the one before.
+**The log tells how it went** (`src/shell/game_session.cpp`): a line for each minute, one for each stretch in which something was wrong, with its time, level and retrace, and one for the whole session. They have the pictures a second, late ones and those left out, changes to 30, the latest retrace, lost time, gaps in the sound and joints, the range of its speed, waits for the disc, pictures that the screen never took, and the load of the computer. When the game stood still for 60 ms or more, a line says what for (`src/shell/stops.h`), with the longest part first:
+
+| In the log | Cause |
+|---|---|
+| for a pipeline | something was drawn for the first time, while the list of known pipelines was still being compiled ([Aurora](aurora.md)) |
+| for the drawing thread | two pictures were still on their way. The end of the line has what that thread did: worked, waited for a processor, or, in the time that is left, for the graphics driver, the card and the desktop |
+| for the graphics driver | the same on the game's own thread, which hands over textures and commands |
+| for the disc, for the memory card | reading the image, writing a save |
+| for a processor | other programs had them all (Linux only, like the next two) |
+| for memory | parts of the game's memory that were swapped out, or of the program that had to be read again |
+| of work | the game itself, for instance while it loads a level |
+| for something else | none of these; on systems other than Linux also the last four |
+
+A new start begins a new log and keeps the one before.
 
 **No tearing.** The window takes pictures by "mailbox" where the system has it, and else in a queue (`ChooseQueue` in `window.cpp`).
 

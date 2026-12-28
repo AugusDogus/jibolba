@@ -150,6 +150,8 @@ bool LockFile(const std::string& file)
 }
 
 double Load() { return -1; }
+int ThisThread() { return -1; }
+ThreadTimes TimesOf(int) { return {}; }
 
 std::string TimeAndSystem()
 {

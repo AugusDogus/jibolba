@@ -8,6 +8,7 @@
 #include "disc_ahead.h"
 #include "disc_image.h"
 #include "dvd.h"
+#include "host_waits.h"
 #include "os_thread.h"
 #include "vi.h"
 #include <algorithm>
@@ -267,6 +268,7 @@ int Disc__ReadFile(int entry, unsigned offset, void* to, unsigned size)
     const long long took = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - from).count();
     enum { kStream = 256 << 10, kPieceOfLevel = 512 << 10, kLevel = 4 << 20 };
     gDiscTime += took;
+    host_waits::gTime[host_waits::kDisc] += took;
     if (size < kPieceOfLevel) gDiscPiecesTime += took;
     if (good) {
         if (size < kStream && size < rest) ReadAhead(file, offset + size);

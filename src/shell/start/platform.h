@@ -23,6 +23,13 @@ std::vector<std::string> Arguments(int argc, char** argv);              // of th
 bool HasTerminal();                             // somebody reads what the program prints
 bool PrintInto(const std::string& file);        // from now on stdout and stderr go to the end of this file
 bool LockFile(const std::string& file);         // false: another program has locked it. The lock holds as long as this program runs
+// What a thread did, in nanoseconds since its start; -1 where the system does not say.
+struct ThreadTimes {
+    long long ran = -1, waited = -1;            // on a processor, and for one although it had work
+    long long pages = -1;                       // of memory that it had to wait for, because they were on a drive or swapped out; only of the thread that asks
+};
+int ThisThread();                               // a number for TimesOf, on any thread. It stays valid
+ThreadTimes TimesOf(int thread);
 double Load();                                  // how many threads want a processor, of all programs, in the last minute; -1 where the system does not say
 // The whole program gets a processor before others, where the priority of its threads is not enough for that. What came of it, for the log; "" where there is nothing to do.
 std::string GoBeforeOthers();

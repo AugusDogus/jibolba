@@ -1,5 +1,6 @@
 #include "gx_look.h"
 #include "host_clock.h"
+#include "host_waits.h"
 #include <aurora/aurora.h>
 #include <aurora/gfx.h>
 #include <aurora/gfx.hpp>
@@ -21,6 +22,7 @@
 #include <string.h>
 #include <string>
 #include <thread>
+#include <time.h>
 
 // Work for Aurora's drawing thread, behind all that it has already.
 namespace aurora::gfx::render_worker { void enqueue_work(std::function<void()> work); }
@@ -112,6 +114,23 @@ void CountPicture()
     });
 }
 
+// Aurora makes textures and reads the commands on the first thread, and the graphics driver may let it wait there. What this thread did not work of the time of a call was such a wait,
+// if it was not one for a pipeline, which is counted by itself.
+long long ThreadWork()
+{
+    timespec t;
+    return clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t) ? 0 : t.tv_sec * 1000000000ll + t.tv_nsec;
+}
+struct DriverScope {
+    const long long from = host_clock::Now(), work = ThreadWork(), pipeline = host_waits::gTime[host_waits::kPipeline];
+    ~DriverScope()
+    {
+        if (!work || std::this_thread::get_id() != sFirst) return;
+        const long long wait = host_clock::Now() - from - (ThreadWork() - work) - (host_waits::gTime[host_waits::kPipeline] - pipeline);
+        if (wait > 0) host_waits::gTime[host_waits::kDriver] += wait;
+    }
+};
+
 AuroraBackend Interface(const char* name)
 {
     const struct { const char* name; AuroraBackend backend; } all[] = { { "d3d12", BACKEND_D3D12 }, { "d3d11", BACKEND_D3D11 }, { "vulkan", BACKEND_VULKAN }, { "metal", BACKEND_METAL },
@@ -161,6 +180,9 @@ extern "C" bool Gx__ThreadPriority(SDL_ThreadPriority priority)
     const bool mine = std::this_thread::get_id() == sFirst;
     return SDL_SetCurrentThreadPriority(sPrompt && !mine && priority == SDL_THREAD_PRIORITY_NORMAL ? SDL_THREAD_PRIORITY_HIGH : priority);
 }
+// Aurora calls these two around the wait for a pipeline (extern/timed_pipelines.h). Its threads for compiling and writing wait there for work, which is not meant.
+extern "C" long long Gx__PipelineClock() { return host_clock::Now(); }
+extern "C" void Gx__WaitedForPipeline(long long from) { if (std::this_thread::get_id() == sFirst) host_waits::gTime[host_waits::kPipeline] += host_clock::Now() - from; }
 extern "C" bool Gx__ShowLater(SDL_Window*) { return true; }             // Aurora calls it in place of SDL_ShowWindow (extern/CMakeLists.txt): see gx_main::Show
 // Aurora calls it in place of wgpuSurfaceGetCapabilities (extern/CMakeLists.txt), to choose an interface. Dawn says of every window that OpenGL ES can draw into it, and finds out
 // at the first picture, where a failure ends the program. So this tries it at once, and after an error Aurora goes on to its next interface.
@@ -318,6 +340,7 @@ bool BeginPicture()
     if (sNextMode) Aurora__VIConfigure(sNextMode);      // here, because Aurora places the commands of a picture until it ends
     sNextMode = nullptr;
     VISetFrameBufferScale(sLook.resolution);
+    host_waits::Scope wait(host_waits::kDrawing);
     {
         std::unique_lock lock(sDrawingMutex);
         sDrawn.wait(lock, [] { return sDrawing < kMostPictures; });
@@ -334,7 +357,10 @@ bool BeginPicture()
 }
 void EndPicture()
 {
-    aurora_end_frame();
+    {
+        DriverScope scope;
+        aurora_end_frame();
+    }
     CountPicture();
     // Aurora ends the program without a word when a picture does not fit (extern/picture_room.h), so say it before.
     static bool said;

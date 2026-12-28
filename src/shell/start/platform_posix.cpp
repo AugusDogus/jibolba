@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/file.h>
+#include <sys/resource.h>
 #include <sys/utsname.h>
 #include <time.h>
 #include <unistd.h>
@@ -113,6 +114,27 @@ bool LockFile(const std::string& file)
     int handle = open(file.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
     return handle < 0 || !flock(handle, LOCK_EX | LOCK_NB) || errno != EWOULDBLOCK;     // a file system without locks stops nobody
 }
+
+#ifdef __linux__
+int ThisThread() { return open("/proc/thread-self/schedstat", O_RDONLY | O_CLOEXEC); }
+ThreadTimes TimesOf(int thread)
+{
+    ThreadTimes times;
+    char text[96];
+    const ssize_t length = thread < 0 ? 0 : pread(thread, text, sizeof(text) - 1, 0);
+    if (length > 0) {
+        text[length] = 0;
+        long long ran, waited;
+        if (sscanf(text, "%lld %lld", &ran, &waited) == 2) times.ran = ran, times.waited = waited;
+    }
+    rusage usage;
+    if (!getrusage(RUSAGE_THREAD, &usage)) times.pages = usage.ru_majflt;
+    return times;
+}
+#else
+int ThisThread() { return -1; }
+ThreadTimes TimesOf(int) { return {}; }
+#endif
 
 double Load()
 {

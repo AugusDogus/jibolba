@@ -1,6 +1,7 @@
 #include "window.h"
 #include "input.h"
 #include "screen.h"
+#include "stops.h"
 #include <aurora/aurora.h>
 #include <aurora/event.h>
 #include <aurora/gfx.h>
@@ -181,7 +182,10 @@ bool Open(const gx_main::Settings& settings)
     if (sIsWayland || !strcmp(SDL_GetCurrentVideoDriver(), "x11")) SetIcon();
     gx_main::Show();
     screen::Watch(sWindow);
-    gx_main::BeforeShown(screen::BeforePicture);
+    gx_main::BeforeShown([] {
+        stops::WatchDrawing();
+        screen::BeforePicture();
+    });
     SDL_AddEventWatch(Watch, nullptr);
     // While the mouse turns the view the pointer belongs to the game. Where there is nothing to point at it is out of sight, in a menu it is always seen, and
     // elsewhere for two seconds after its last move.

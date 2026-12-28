@@ -86,6 +86,8 @@ if(NOT EXISTS ${aurora}/lib/gx/static_geometry.hpp)       # the changed one has 
   # The drawing thread sleeps while there is nothing to draw (idle_worker.h).
   set_property(SOURCE ${aurora}/lib/gfx/render_worker.cpp TARGET_DIRECTORY aurora_gx APPEND PROPERTY COMPILE_OPTIONS -include ${CMAKE_CURRENT_SOURCE_DIR}/idle_worker.h)
   set_property(SOURCE ${aurora}/lib/gfx/render_worker.cpp TARGET_DIRECTORY aurora_gx APPEND PROPERTY COMPILE_DEFINITIONS AURORA_RENDER_WORKER="${aurora}/lib/gfx/render_worker.hpp")
+  # What is new to draw may wait for its pipeline. How long, is measured (timed_pipelines.h).
+  set_property(SOURCE ${aurora}/lib/gfx/pipeline_cache.cpp TARGET_DIRECTORY aurora_gx APPEND PROPERTY COMPILE_OPTIONS -include ${CMAKE_CURRENT_SOURCE_DIR}/timed_pipelines.h)
   # The reader of the commands copies a vertex array again each time the game comes back to it. src/sdk/gx_arrays.cpp gives it the copy that is there.
   set_property(SOURCE ${aurora}/lib/gx/command_processor.cpp TARGET_DIRECTORY aurora_gx APPEND PROPERTY COMPILE_DEFINITIONS push_storage=push_storage_once)
 endif()
