@@ -7,6 +7,8 @@
 #include <dolphin/gx/GXAurora.h>
 #include <dolphin/vi.h>
 #include <SDL3/SDL_error.h>
+#include <SDL3/SDL_hints.h>
+#include <SDL3/SDL_init.h>
 #include <SDL3/SDL_video.h>
 #include <atomic>
 #include <chrono>
@@ -23,7 +25,7 @@
 namespace aurora::gfx::render_worker { void enqueue_work(std::function<void()> work); }
 
 namespace {
-bool sRunning, sStopping;
+bool sRunning, sStarting, sStopping;
 GXRenderModeObj* sNextMode;
 gx_main::Look sLook;
 unsigned sLargest;      // anisotropy that Aurora has for GX_ANISO_4; GX_ANISO_2 is half of it
@@ -106,9 +108,59 @@ void Log(AuroraLogLevel level, const char* module, const char* message, unsigned
     fprintf(stderr, "aurora: %s: %.*s\n", module, (int)length, message);
     if (level == LOG_FATAL) { fflush(stderr); abort(); }
 }
+
+AuroraInfo Initialize(const AuroraConfig& config)
+{
+#if defined(SDL_PLATFORM_LINUX)
+    // Dawn has OpenGL ES only for windows of X11, and does not tell the driver whose windows it gets. A desktop with both says EGL_PLATFORM=wayland, or the driver guesses that,
+    // and then it refuses a window of X11 or crashes.
+    const char* set = getenv("EGL_PLATFORM");
+    const std::string platform = set ? set : "";
+    bool video = false, x11 = false;
+    if (config.surface.type != AURORA_SURFACE_HEADLESS) {
+        if (config.desiredBackend == BACKEND_OPENGLES) SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "x11,wayland", SDL_HINT_DEFAULT);
+        video = SDL_InitSubSystem(SDL_INIT_VIDEO);          // Aurora starts it once more, and says so if it cannot
+        x11 = video && !strcmp(SDL_GetCurrentVideoDriver(), "x11");
+    }
+    if (x11) setenv("EGL_PLATFORM", "x11", 1);
+#endif
+    sStarting = true;
+    AuroraInfo info = aurora_initialize(0, nullptr, &config);
+    sStarting = false;
+#if defined(SDL_PLATFORM_LINUX)
+    if (x11 && set) setenv("EGL_PLATFORM", platform.c_str(), 1);
+    else if (x11) unsetenv("EGL_PLATFORM");
+    if (video) SDL_QuitSubSystem(SDL_INIT_VIDEO);
+#endif
+    return info;
+}
 }
 
 extern "C" bool Gx__ShowLater(SDL_Window*) { return true; }             // Aurora calls it in place of SDL_ShowWindow (extern/CMakeLists.txt): see gx_main::Show
+// Aurora calls it in place of wgpuSurfaceGetCapabilities (extern/CMakeLists.txt), to choose an interface. Dawn says of every window that OpenGL ES can draw into it, and finds out
+// at the first picture, where a failure ends the program. So this tries it at once, and after an error Aurora goes on to its next interface.
+extern "C" WGPUStatus Gx__SurfaceCapabilities(WGPUSurface surface, WGPUAdapter adapter, WGPUSurfaceCapabilities* can)
+{
+    WGPUStatus status = wgpuSurfaceGetCapabilities(surface, adapter, can);
+    wgpu::AdapterInfo info;
+    if (!sStarting || status != WGPUStatus_Success || !can->formatCount || wgpu::Adapter(adapter).GetInfo(&info) != wgpu::Status::Success ||
+        info.backendType != wgpu::BackendType::OpenGLES) return status;
+    const std::string_view card = info.device;
+    if (card.starts_with("llvmpipe") || card.starts_with("softpipe")) {     // Mesa without a graphics card. Dawn does not say so, or Aurora would refuse it by allowCpuAdapter
+        fprintf(stderr, "OpenGL ES has no graphics card, the processor would draw (%.*s).\n", (int)card.size(), card.data());
+        return WGPUStatus_Error;
+    }
+    wgpu::Surface window(surface);
+    wgpu::Device device = aurora::gfx::device();
+    wgpu::SurfaceConfiguration c;
+    c.device = device;
+    c.format = (wgpu::TextureFormat)can->formats[0];
+    c.width = c.height = 16;
+    window.Configure(&c);
+    if (device.GetAdapter().GetInstance().WaitAny(device.GetLostFuture(), 0) == wgpu::WaitStatus::Success) return WGPUStatus_Error;      // Aurora has said why
+    window.Unconfigure();
+    return status;
+}
 extern "C" void Aurora__VIConfigure(const GXRenderModeObj* mode);        // extern/CMakeLists.txt gives it this name, because src/sdk has a VIConfigure
 
 namespace gx_main {
@@ -142,7 +194,7 @@ bool Start(const Settings& s)
         config.surface.height = s.height;
         config.surface.scale = 1;
     }
-    AuroraInfo info = aurora_initialize(0, nullptr, &config);
+    AuroraInfo info = Initialize(config);
     if (info.backend == BACKEND_NULL) {     // Aurora's last resort, it draws nothing
         fprintf(stderr, "No graphics card was found that Vulkan, Metal, Direct3D or OpenGL ES can use, so no picture can be drawn. A newer graphics driver may help.\n");
         aurora_shutdown();

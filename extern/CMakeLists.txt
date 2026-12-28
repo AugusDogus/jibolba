@@ -60,6 +60,8 @@ foreach(name OSInit OSGetTime OSGetTick OSGetSystemTime OSGetArenaLo OSGetArenaH
 endforeach()
 # All shaders are made by this function of WebGPU. src/sdk/gx_lighting.cpp takes its place, to light by the pixel.
 add_compile_definitions(wgpuDeviceCreateShaderModule=Gx__CreateShaderModule)
+# And this one says whether a window can be drawn into. src/sdk/gx_main.cpp tries it for OpenGL ES, where Dawn only finds out later.
+add_compile_definitions(wgpuSurfaceGetCapabilities=Gx__SurfaceCapabilities)
 add_subdirectory(${aurora} aurora EXCLUDE_FROM_ALL SYSTEM)
 if(WIN32)
   jibolba_aurora_for_mingw()

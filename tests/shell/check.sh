@@ -2,6 +2,7 @@
 # tests/shell/check.sh: the player's program with its window (tests/shell/window.sh), then the pictures in between (between.py). Exit code 0: all good.
 # The window gets another size, goes to full screen and back, is minimized by the desktop, hidden, and put into the background as on a phone, with 30 and with 60
 # pictures. The game has to take the course of tape_run each time, and to stand still for as long as nobody can see it. Waiting threads have to sleep (wakes.py).
+# Without a graphics card that can draw into the window the player has to be told, and OpenGL ES in the settings must not keep the game from Vulkan.
 # Environment: TAK2_ISO, REF as in tools/check. QUIET=1: nothing else runs on this computer, so the pictures also have to come evenly.
 set -u
 R=$(cd "$(dirname "$0")/../.." && pwd); cd "$R" || exit 1
@@ -36,6 +37,22 @@ wakes() {   # the threads sleep while they wait. On a busy computer they wait le
     else echo "BAD  wakes: the first or the drawing thread wakes more than 500 times a second"; cat "$o/wakes.txt"; fail=1; fi
     wait $p || { echo "BAD  wakes: the program failed, see $o/log"; fail=1; }
 }
+no_card() { # VIDEO: Vulkan has no driver, and OpenGL ES at most the processor. A zenity of our own takes the message and presses OK
+    local o=$O/no_card.$1; rm -rf "$o"; mkdir -p "$o/bin"
+    printf '#!/bin/bash\n[ "$1" = --version ] && echo 4.0.0 || printf "%%s\\n" "$@" >> %q\n' "$o/message" > "$o/bin/zenity"; chmod +x "$o/bin/zenity"
+    VIDEO=$1 timeout 100 tests/shell/window.sh "$o" env PATH="$o/bin:$PATH" VK_DRIVER_FILES=/nonexistent LIBGL_ALWAYS_SOFTWARE=1 "$B/jibolba" "$ISO" --folder "$o/folder" --until 30 > /dev/null
+    [ "$(cat "$o/exit")" = 1 ] && grep -q "no graphics card was found" "$o/message" || { echo "BAD  no graphics card, $1: ended with $(cat "$o/exit") and not with 1 and a message, see $o"; return 1; }
+    echo "good no graphics card, $1: the player is told"
+}
+opengl() {  # Dawn cannot draw into a window of Wayland with it
+    local o=$O/opengl; rm -rf "$o"; mkdir -p "$o"
+    timeout 100 tests/shell/window.sh "$o" "$B/jibolba" "$ISO" --folder "$o/folder" --set graphics=opengles --until 30 && grep -q "^Graphics: Vulkan" "$o/folder/jibolba.log" ||
+        { echo "BAD  opengles on Wayland: the game did not go on with Vulkan, see $o"; return 1; }
+    echo "good opengles on Wayland: $(grep "^Graphics: " "$o/folder/jibolba.log")"
+}
+no_card wayland || fail=1
+no_card x11 || fail=1
+opengl || fail=1
 play 60 wayland || fail=1
 play 30 x11 || fail=1
 wakes
