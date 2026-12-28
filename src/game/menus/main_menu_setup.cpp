@@ -7,6 +7,7 @@
 #include "game/main_menu.h"
 #include "game/sound.h"
 #include "game/world.h"
+#include "port/options.h"
 
 // Images of the background.
 enum MainMenuBackground {
@@ -138,6 +139,9 @@ void MainMenu::Setup() {
         AddItem("Options", kOptions);
         AddItem(dinkyGames, kDinkyGames);
         AddItem("Extras", kExtras);
+#if __GNUC__ >= 3
+        if (OptionsMenu__CanQuit()) AddItem("Quit Game", kQuit);
+#endif
         break;
     case kScreenExtras:
         if (gGame->choosingPlayers) {          // on the way to a Dinky game
@@ -317,6 +321,13 @@ void MainMenu::OnRight() {
             moved = 1;
             list.SelectPrev();
             break;
+#if __GNUC__ >= 3
+        case 5:             // "Quit Game", as from the entry above it
+            moved = 1;
+            list.previous = selected;
+            list.selected = list.GetItem(2);
+            break;
+#endif
         }
         if (moved) {
             Sfx__Play2D("menu_up", 1.0f, 0, 0.0f);
@@ -383,7 +394,11 @@ void MainMenu::OnLeft() {
         case 0:
             moved = 1;
             list.MarkUnchanged();
+#if __GNUC__ >= 3
+            list.selected = list.GetItem(4);
+#else
             list.SelectLast();
+#endif
             break;
         case 1:
             moved = 1;
@@ -399,6 +414,12 @@ void MainMenu::OnLeft() {
             list.MarkUnchanged();
             list.SelectFirst();
             break;
+#if __GNUC__ >= 3
+        case 5:
+            moved = 1;
+            list.SelectPrev();
+            break;
+#endif
         }
         if (moved) {
             Sfx__Play2D("menu_up", 1.0f, 0, 0.0f);

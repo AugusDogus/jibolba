@@ -77,7 +77,7 @@ The memory card is a file with the bytes of a card of the console (`src/sdk/card
 
 ## Settings
 
-The settings file is `settings.conf`; `src/shell/start/settings.cpp` has the table of its keys, `src/options/options.cpp` the pages of the menu. A part of the port says with `options::Provide` how it carries a setting out, and what nobody provides is not in the menu. An action answers with `options::Say`, on a page of its own. Only a program that calls `options::ShowPages` has these pages; the others open the game's original screen. The game itself does not notice any of these settings.
+The settings file is `settings.conf`; `src/shell/start/settings.cpp` has the table of its keys, `src/options/options.cpp` the pages of the menu. A part of the port says with `options::Provide` how it carries a setting out, and what nobody provides is not in the menu. An action answers with `options::Say`, on a page of its own. "Quit Game" in the main menu is there if somebody provides `quit`; it stands behind the entries of the console, which keep their places. Only a program that calls `options::ShowPages` has these pages; the others open the game's original screen. The game itself does not notice any of these settings.
 
 ## Maths and NaN
 

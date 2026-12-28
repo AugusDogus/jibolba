@@ -13,6 +13,7 @@
 #include "options/hints.h"
 #include "options/options.h"
 #include "port/menu_pointer.h"
+#include "port/options.h"
 #include "sdk/bink.h"
 #include "sdk/pad.h"
 #include <algorithm>
@@ -69,7 +70,7 @@ Place FindMenu()
     }
     PauseMenu& hud = *gWorld->hud;
     const GameSetup& setup = *gWorld->setup;
-    if (setup.state == SETUP_TITLE) return { kTitle, kTitle, kB };
+    if (setup.state == SETUP_TITLE && !OptionsMenu__IsAsking()) return { kTitle, kTitle, kB };
     if (setup.state != SETUP_LEVEL) return { kMenu, kMenu, kB };
     const int port = KeyboardPort();
     const Where now = PlayingAt(gWorld->GetPlayer(port > 0 && (U32)port < setup.numPlayers ? port : 0)), play = PlayingAfter(now, setup.level);

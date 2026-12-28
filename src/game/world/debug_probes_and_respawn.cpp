@@ -12,6 +12,7 @@
 #include "game/scene.h"
 #include "game/surface_types.h"
 #include "game/world.h"
+#include "port/options.h"
 
 extern "C" {
 S32 gShowPlants = 1;                        // 0 hides all plants
@@ -25,6 +26,9 @@ void CWorld__UpdateMenus(CWorld* self) {
         TitleScreen* title = (TitleScreen*)MenuPage__GetFirst();
         if (title) title->OnStateChanged();
     }
+#if __GNUC__ >= 3
+    if (self->setup->state == SETUP_TITLE && !gSkipTitleOnce && !gSkipTitle && TitleScreen__AsksToQuit()) return;
+#endif
     if (self->setup->state == SETUP_TITLE || self->setup->state == SETUP_TITLE_CLOSING) {
         if (!gSkipTitleOnce && !gSkipTitle) {
             if (MenuInput__JoinPressed(0)) {

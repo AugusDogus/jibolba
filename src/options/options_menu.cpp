@@ -90,6 +90,7 @@ struct Menus {
     OptionsMenu menus[2];
     int current;
     int entries[kPageCount];        // the entry of each page that led to another one last
+    bool isOnlyQuestion;            // "Quit?" was not opened from the first page
 };
 Menus* sMenus;
 
@@ -142,7 +143,8 @@ void OptionsMenu::Show(Page p, int select)
     rowCount = 0;
     if (page == kMenuPage) {
         list.AddItem("Sound and Rumble", kSoundEntry);
-        for (int k = kPicturePage; k <= kQuitPage; k++) if (HasSettings(Page(k))) list.AddItem(kPageNames[k], kFirstPage + k);
+        const int last = gGame->optionsFromMainMenu ? kGamePage : kQuitPage;       // the main menu has "Quit Game" itself
+        for (int k = kPicturePage; k <= last; k++) if (HasSettings(Page(k))) list.AddItem(kPageNames[k], kFirstPage + k);
     } else if (isNote) {
         list.AddItem("Back", kRefuse);
     } else {
@@ -515,7 +517,11 @@ void OptionsMenu::OnCancel()
 void OptionsMenu::Close()
 {
     Transition(0.2f, 0);
-    if (page != kMenuPage) {
+    if (sMenus->isOnlyQuestion && gWorld->setup->state == SETUP_TITLE) {
+        InputDevice__ClearPresses(gInput->GetPlayerDevice(0));
+        gInput->ResetPlayers();                     // whoever presses START first plays
+        TitleScreen__ShowLogo(1);
+    } else if (page != kMenuPage && !sMenus->isOnlyQuestion) {
         const Page from = page == kButtonKeysPage || page == kStickKeysPage || page == kViewKeysPage ? kControlsPage : page == kNotePage ? kGamePage : kMenuPage;
         DropNote();
         ShowPage(from, sMenus->entries[from]);
@@ -537,10 +543,8 @@ MenuPanel* options::OpenPanel() { return OpenMenu(); }
 int options::OpenPage() { return OpenMenu() ? OpenMenu()->page : -1; }
 const char* options::SelectedLabel() { return OpenMenu() && OpenMenu()->list.selected ? OpenMenu()->list.selected->text.text.GetString() : ""; }
 
-extern "C" {
-int OptionsMenu__Open()
+static void MakeMenus()
 {
-    if (!PagesShown()) return 0;
     if (!sMenus) {
         printf("The Options menu has:");
         for (int i = 0; i < Count(); i++) if (IsProvided(i)) printf(" %s", At(i).key);
@@ -549,10 +553,30 @@ int OptionsMenu__Open()
         for (OptionsMenu& menu : sMenus->menus) gWorld->hud->AddChild(&menu);
     }
     memset(sMenus->entries, 0, sizeof(sMenus->entries));
+    sMenus->isOnlyQuestion = false;
+}
+
+extern "C" {
+int OptionsMenu__Open()
+{
+    if (!PagesShown()) return 0;
+    MakeMenus();
     sMenus->current ^= 1;
     sMenus->menus[sMenus->current].Show(kMenuPage, 0);
     return 1;
 }
+
+int OptionsMenu__CanQuit() { return PagesShown() && HasSettings(kQuitPage); }
+int OptionsMenu__AskToQuit()
+{
+    if (!OptionsMenu__CanQuit()) return 0;
+    MakeMenus();
+    sMenus->isOnlyQuestion = true;
+    gGame->optionsFromMainMenu = 1;
+    ShowPage(kQuitPage);
+    return 1;
+}
+int OptionsMenu__IsAsking() { return OpenMenu() && sMenus->isOnlyQuestion && gWorld->setup->state == SETUP_TITLE; }
 
 int OptionsMenu__Return()
 {

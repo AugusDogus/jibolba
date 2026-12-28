@@ -133,14 +133,14 @@ void MainMenuBase::AddItem(const char* label, int id) { list.AddItem(label, id);
 // The entry under the pointer, or null: its stone on the first screen, its line on the others. They come into sight one after the other.
 static MainMenuItem* FindPointedAt(MainMenuBase* menu) {
     const float kSeen = 0.3f;
-    static const struct { F32 left, top, right, bottom; } kEmpty[5] = {         // what the pictures of the stones have around them
-        { 0.0f, 4.0f, 25.0f, 6.0f }, { 25.0f, 4.0f, 0.0f, 6.0f }, { 48.0f, 5.0f, 0.0f, 6.0f }, { 24.0f, 7.0f, 46.0f, 18.0f }, { 0.0f, 5.0f, 48.0f, 6.0f }
+    static const struct { F32 left, top, right, bottom; } kEmpty[6] = {         // what the pictures of the stones have around them
+        { 0.0f, 4.0f, 25.0f, 6.0f }, { 25.0f, 4.0f, 0.0f, 6.0f }, { 48.0f, 5.0f, 0.0f, 6.0f }, { 24.0f, 7.0f, 46.0f, 18.0f }, { 0.0f, 5.0f, 48.0f, 6.0f }, { 46.0f, 7.0f, 24.0f, 18.0f }
     }, kNothing = { 0.0f, 0.0f, 0.0f, 0.0f };
     int i = 0;
     for (MainMenuItem* item = menu->list.GetItem(0); item; item = item->GetNextItem(), i++) {
         if (item->place.props.treeColor.a < kSeen || item->glow.props.treeColor.a < kSeen) continue;
         F32 x, y;
-        const auto& empty = gGame->menuScreen == kScreenMain && i < 5 ? kEmpty[i] : kNothing;
+        const auto& empty = gGame->menuScreen == kScreenMain && i < 6 ? kEmpty[i] : kNothing;
         if (MenuPointer__Find(&item->icon, &x, &y) && x >= empty.left && x < item->icon.GetWidth() - empty.right && y >= empty.top && y < item->icon.GetHeight() - empty.bottom)
             return item;
     }

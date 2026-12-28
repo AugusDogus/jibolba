@@ -5,6 +5,7 @@
 #include "game/menu.h"
 #include "game/world.h"
 #include "port/hints.h"
+#include "port/options.h"
 
 void TitleScreen::Setup() {
     MenuPage::Setup();
@@ -88,6 +89,35 @@ void TitleScreen::Update() {
 }
 
 void TitleScreen::Clear() { logo.Clear(); }
+
+#if __GNUC__ >= 3
+extern "C" void TitleScreen__ShowLogo(int on) {
+    TitleScreen* title = (TitleScreen*)MenuPage__GetFirst();
+    if (on) {
+        title->logo.ShowSelf();
+        title->pressStart.ShowSelf();
+    } else {
+        title->logo.HideSelf();
+        title->pressStart.HideSelf();
+    }
+}
+
+// B, which is Escape on a keyboard. Nobody plays yet here, so whoever asks has the answer too.
+extern "C" int TitleScreen__AsksToQuit() {
+    if (OptionsMenu__IsAsking()) return 1;
+    if (!OptionsMenu__CanQuit()) return 0;
+    for (unsigned i = 0; i < gInput->GetNumDevices(); i++) {
+        InputDevice* device = gInput->GetDevice(i);
+        if (!device->IsConnected() || !device->IsPressed(PADKEY_B) || device->IsPressed(PADKEY_START)) continue;
+        gInput->ResetPlayers();
+        gInput->AssignDevice(0, i);
+        CWorld__InitControllers(gWorld);
+        TitleScreen__ShowLogo(0);
+        return OptionsMenu__AskToQuit();
+    }
+    return 0;
+}
+#endif
 
 void TitleScreen::OnUp() {}
 void TitleScreen::OnDown() {}

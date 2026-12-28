@@ -21,7 +21,7 @@ enum MainMenuImage {
     kImageGlowLast = 0x39
 };
 
-// Entry 0 is at the top left, the others follow clockwise: down goes 0 -> 4, 1 -> 2 -> 3, 4 -> 3.
+// Entry 0 is at the top left, the others follow clockwise: down goes 0 -> 4, 1 -> 2 -> 3, 4 -> 3. The player's program has one more below 3, "Quit Game".
 void MainMenu::OnDown() {
     MainMenuItem* item = list.GetSelected();
     if (gGame->menuScreen == kScreenMain) {
@@ -30,7 +30,11 @@ void MainMenu::OnDown() {
         case 0:
             moved = 1;
             list.MarkUnchanged();
+#if __GNUC__ >= 3
+            list.selected = list.GetItem(4);
+#else
             list.SelectLast();
+#endif
             break;
         case 1:
         case 2:
@@ -38,6 +42,12 @@ void MainMenu::OnDown() {
             list.SelectNext();
             break;
         case 3:
+#if __GNUC__ >= 3
+            if (!list.GetItem(5)) break;
+            moved = 1;
+            list.previous = item;
+            list.selected = list.GetItem(5);
+#endif
             break;
         case 4:
             moved = 1;
@@ -76,6 +86,13 @@ void MainMenu::OnUp() {
             list.MarkUnchanged();
             list.SelectFirst();
             break;
+#if __GNUC__ >= 3
+        case 5:
+            moved = 1;
+            list.previous = item;
+            list.selected = list.GetItem(3);
+            break;
+#endif
         }
         if (moved) {
             Sfx__Play2D("menu_up", 1.0f, 0, 0.0f);
@@ -237,6 +254,9 @@ void MainMenu::Choose(int id) {
         break;
     case kQuit:
         Hide();
+#if __GNUC__ >= 3
+        if (OptionsMenu__AskToQuit()) break;
+#endif
         gWorld->done = 1;
         break;
     case kOptions:
@@ -439,6 +459,9 @@ void MainMenu::OnItemSelected() {
         cursor.SetPos(GetScreenWidthF() * 0.5f + 14.0f, GetScreenHeightF() * 0.5f - 12.0f);
         break;
     case 3:
+#if __GNUC__ >= 3
+    case 5:
+#endif
         item->icon.SetImage(kImageBottomSelected, 0, 1, 1);
         ClearPanelTurn(this);
         panel.anims->rotation.SetKey(0.0f, Rotation(cursor));
@@ -487,6 +510,9 @@ void MainMenu::OnItemDeselected() {
         item->icon.SetImage(kImageSide, 0, 1, 1);
         break;
     case 3:
+#if __GNUC__ >= 3
+    case 5:
+#endif
         item->icon.SetImage(kImageBottom, 0, 1, 1);
         break;
     case 4:
@@ -563,9 +589,17 @@ void MainMenu::LayoutItems() {
                     item->place.SetPos(-210.0f, 180.0f);
                     item->label.SetOffset(110.0f, 31.0f);
                     break;
+#if __GNUC__ >= 3
+                case 5:
+                    item->icon.Init(GetTextures(), kImageBottom, 0, 1, 1);
+                    item->icon.SetUVRect(1.0f, 0.0f, 0.0f, 1.0f);
+                    item->place.SetPos(2.0f, 302.0f);
+                    item->label.SetOffset(102.0f, 26.0f);
+                    break;
+#endif
                 }
 #if __GNUC__ >= 3
-                if (i != 3) item->icon.wideFlags = kQuadMirrored;       // like the stones behind them. All but the one at the bottom end at the edge of the 4:3 screen
+                if (i != 3 && i != 5) item->icon.wideFlags = kQuadMirrored;       // like the stones behind them. All but the one at the bottom end at the edge of the 4:3 screen
 #endif
                 item->icon.SetColor(1.0f, 1.0f, 1.0f, 1.0f);
                 item->icon.SetWidth(item->icon.GetWidth() * 1.2f);
