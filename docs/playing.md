@@ -27,7 +27,7 @@ That is needed once for each version. A disc image that lies beside the app is f
 
 ## Controls
 
-The first level says how to walk and look around until you have walked. The game's own hints show the keys, the mouse buttons, or the buttons of an Xbox, PlayStation or Nintendo controller, whichever you used last. *Control Information* in the pause menu lists those of the level you are in.
+The first level says how to walk and look around until you have walked. The game's own hints show the keys, the mouse buttons, or the buttons of an Xbox, PlayStation or Nintendo controller, whichever you used last. *Control Information* in the pause menu lists those of the level you are in. While you cannot act, in a scene for instance, a hint that asks for a button waits until you can.
 
 ### Keyboard and mouse
 
@@ -43,6 +43,8 @@ The first level says how to walk and look around until you have walked. The game
 | Change the weapon | `Q` or the wheel |
 | Ready Jibolba | `F` |
 | Pause | `Escape` or `P` |
+
+On rivers, in races, and in some fights and Dinky games that show the whole field, the view is fixed and the mouse does not turn it. *Control Information* has *Look Around* where it does.
 
 `Shift` does nothing until Tak has learned his first juju power, in the second level, and it uses up mana.
 
@@ -93,7 +95,7 @@ The game's *Options* menu, in the main menu and in the pause menu, has pages of 
 
 They change only what you see and hear. The game takes the same course with every setting.
 
-The same settings and a few more, such as the graphics interface (`graphics`), are in the text file `settings.conf`, where each has a comment. The first start of this version takes the keys of 0.1 out of it, because they meant the buttons of a controller, and writes the new ones into it. `jibolba --help` lists the options of the command line.
+The same settings and a few more, such as the graphics interface (`graphics`), are in the text file `settings.conf`, where each has a comment. The first start after 0.1.0 or 0.1.1 takes the old keys out of it, because they meant the buttons of a controller, and writes the new standard ones into it. That happens once, and all other settings stay. `jibolba --help` lists the options of the command line.
 
 ## Your files
 
@@ -116,4 +118,4 @@ The saved games lie on a memory card, the file `MemoryCardA.USA.raw`. It has the
 - **"The disc image cannot be read any more"**: the file lies on a drive that is gone, or it was changed or is damaged. Plug the drive in again, or put the file back, and the game goes on by itself.
 - **No picture, or a wrong one**: update the graphics driver, or try another interface: `jibolba --set graphics=opengles` on Linux (it needs `libEGL.so`, which is in `libegl-dev` on Debian and Ubuntu and in `libglvnd-devel` on Fedora), `d3d11` or `vulkan` on Windows. OpenGL ES draws through X11 only, on a Wayland desktop through Xwayland.
 - **"No graphics card was found" on Linux**: the driver for Vulkan is missing; the packages are `mesa-vulkan-drivers` on Debian, Ubuntu and Fedora, or NVIDIA's own driver. For a card without Vulkan try `--set graphics=opengles`.
-- **The game has stopped**: `jibolba.log` says where, `jibolba.before.log` is the log of the run before. Send it along when you report the error. It also has a line for each minute with pictures and sound that came too late, which helps when the game does not run smoothly.
+- **The game has stopped**: `jibolba.log` says where, `jibolba.before.log` is the log of the run before. Send it along when you report the error. It also says for each minute, and for the whole session, how many pictures and how much sound came too late, which helps when the game does not run smoothly.

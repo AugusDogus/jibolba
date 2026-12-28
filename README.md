@@ -30,15 +30,15 @@ Put your disc image beside the program, or pick it in the window that opens.
 
 ## What works
 
-The whole game is there: all 44 levels, the Dinky games for two, music, voices, movies and saved games. Automatic tests have compared the levels with the console's program step by step. **But nobody has played the port from beginning to end, and 14 of the later levels and the Dinky games have only been played with random input.** So save often, and [report](https://github.com/AugusDogus/jibolba/issues) what breaks.
+The whole game is there: all 44 levels, the Dinky games for two, music, voices, movies and saved games. Automatic tests have compared the levels with the console's program step by step. **But nobody has played further by hand than into the fourth level, and 14 of the later levels and the Dinky games have only been played with random input.** So save often, and [report](https://github.com/AugusDogus/jibolba/issues) what breaks.
 
-- **Linux**: played by the automatic tests, with pictures and sound
+- **Linux**: played by the automatic tests, with pictures and sound; the first three levels and a part of the fourth also by hand, with keyboard and mouse
 - **Windows**: the same tests under Wine; nobody has played it on a real Windows computer yet
 - **macOS**: the same tests on an Intel Mac; on Apple silicon it has never run with a disc image
 - **Controllers**: tested with imitated ones only, not with real ones
 - **Phones and consoles**: nothing to play yet. The game's code compiles for Android
 
-Now and then there is a short stop the first time that something new is drawn. It is gone at the next start.
+In the first minutes there can be short stops, or something appears a moment late the first time you see it. That is gone at the next start.
 
 ## Building
 
