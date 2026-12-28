@@ -15,7 +15,7 @@
 #   strict    the same levels, inputs and retraces with every check for undefined behaviour, with no exceptions
 #   casts     44 levels in which no object may be used as one of a class that it does not have, but for what tests/levels/known_casts.txt explains
 #             (these four are tools/levels, which can also play single levels and find where two runs part)
-#   tape      a recorded run and its replays are the same run: state in opt and san, memory in san; six levels, and four with a mouse, 3,000 retraces each, where the mouse turns the view and Tak (tests/tape/look.py),
+#   tape      a recorded run and its replays are the same run: state in opt and san, memory in san; six levels, and four with a mouse, 3,000 retraces each, where the mouse turns the view and Tak (tests/tape/look.py), also in the opening of a new game (look_opening.py),
 #             and with the reference's tapes also the way from the start through the menus,
 #             which has to be the reference's own run; and what nine tapes read from the disc, against the reference
 #   threads   order, messages, mutexes and tasks, both clocks, the game's own tasks in a level, and a level whose retraces come in the middle of its loading
@@ -172,6 +172,7 @@ tape() {
         || { echo "BAD  menu: not the run of the reference up to retrace $same"; a=1; }
     [ ! -r "$ref" ] || BUILD=build/native/opt TAK2_ISO=$ISO tests/disc/reference.sh tapes || a=1
     tests/tape/look.py "$ISO" "$L/tape/look" || a=1
+    tests/tape/look_opening.py "$ISO" "$L/tape/look_opening" || a=1
     cat "$L/tape.result"; [ "$(grep -c ^good "$L/tape.result")" = "$(wc -l < "$L/tape.list")" ] && [ $a = 0 ]
 }
 threads() {

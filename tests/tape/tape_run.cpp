@@ -6,7 +6,7 @@
 //   --level LEVEL           starts in this level instead of with the title
 //   --goto LEVEL RETRACE    changes to a level at this retrace, as the reference does; a warp is not on the tape
 //   --record FILE           writes what the game got from the controllers as a new tape
-//   --view FILE             a line for each retrace: the place of the first player's camera and the direction of its view, the place of the player, and the heading that he turns to
+//   --view FILE             a line for each retrace: the place of the first player's camera and the direction of its view, the place of the player, the heading that he turns to, and whether he can act
 //   --hash EVERY            OUT/hash.tsv: a hash of the arena every so many retraces. Equal only without address randomisation (setarch -R)
 //   --retrace-every POLLS   retraces also come in the middle of things, after so many polls (sdk/os_time.h), so that threads change there
 //   --real                  the clock of the host instead of the counted one: the run takes as long as on the console and is never the same twice
@@ -205,8 +205,8 @@ void WriteView()
     const CCameraMgr& camera = *player->camera;
     const AvatarModeRoam& roam = *(const AvatarModeRoam*)(AvatarMode*)player->modes[AVATAR_MODE_ROAM];
     const Vec3f& at = player->CActor::pos;
-    fprintf(sView, "%lld\t%d\t%d\t%.4f\t%.4f\t%.4f\t%.5f\t%.5f\t%.5f\t%.4f\t%.4f\t%.4f\t%.5f\n", gRetraces, (int)camera.stack.cur->GetType(), (int)player->mode, camera.pos.x, camera.pos.y, camera.pos.z,
-        -camera.rot.m[6], -camera.rot.m[7], -camera.rot.m[8], at.x, at.y, at.z, roam.goalYaw);
+    fprintf(sView, "%lld\t%d\t%d\t%.4f\t%.4f\t%.4f\t%.5f\t%.5f\t%.5f\t%.4f\t%.4f\t%.4f\t%.5f\t%d\n", gRetraces, (int)camera.stack.cur->GetType(), (int)player->mode, camera.pos.x, camera.pos.y, camera.pos.z,
+        -camera.rot.m[6], -camera.rot.m[7], -camera.rot.m[8], at.x, at.y, at.z, roam.goalYaw, CAvatar__IsControlEnabled((CAvatar*)player));
 }
 
 void OnRetrace()
@@ -263,7 +263,7 @@ int main(int argc, char** argv)
     if (sOptions.view) {
         sView = fopen(sOptions.view, "w");
         if (!sView) Fail(std::string(sOptions.view) + " cannot be written");
-        fprintf(sView, "retrace\tcamera\tmode\teye x\ty\tz\tview x\ty\tz\tplayer x\ty\tz\tgoal\n");
+        fprintf(sView, "retrace\tcamera\tmode\teye x\ty\tz\tview x\ty\tz\tplayer x\ty\tz\tgoal\tcontrol\n");
     }
     if (sOptions.record) Pad__Record(&sRecorded);
     if (sOptions.sound && !SoundFile__Open(sOptions.sound)) Fail(std::string(sOptions.sound) + " cannot be written");

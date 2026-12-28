@@ -188,7 +188,7 @@ if(JIBOLBA_AURORA)
 endif()
 include(tests/functions/functions.cmake)
 
-jibolba_program(level_run tests/levels/level_run.cpp tests/levels/input.cpp tests/levels/exits.cpp tests/levels/state.cpp tests/levels/report_once.cpp tests/levels/probes.cpp tests/data/disc_chunks.cpp)
+jibolba_program(level_run tests/levels/level_run.cpp tests/levels/input.cpp tests/levels/exits.cpp tests/levels/state.cpp tests/levels/views.cpp tests/levels/report_once.cpp tests/levels/probes.cpp tests/data/disc_chunks.cpp)
 if(JIBOLBA_SANITIZE STREQUAL "memory")
   target_link_options(level_run PRIVATE -Wl,--wrap=__msan_warning_with_origin)
 endif()

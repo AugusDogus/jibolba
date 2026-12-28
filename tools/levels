@@ -64,7 +64,7 @@ one() {     # RUN INPUT LEVEL: "good" or "bad", then what is wrong
     if ! tail -1 "$o" | grep -qx 'exit 0' || ! grep -aqx finished "$o"; then
         why="$(tail -1 "$o"), last retrace $(grep -a '^state' "$o" | tail -1 | cut -d: -f1 | cut -d' ' -f2): $(grep -aE -m1 'ERROR: |script cell|The game stopped|level_run:|Threads:|Retrace ' "$o" | sed -E 's/^==[0-9]+==//; s/0x[0-9a-f]+/N/g; s/ at pc .*//' | cut -c1-150) $(grep -a -m1 -A9 'ERROR: ' "$o" | grep -oE '#[0-9] .* in .*' | grep -vE 'asan_|interceptor' | head -3 | sed 's/^.* in //' | clean | tr '\n' '<')"
     fi
-    [ -n "$why" ] || why=$(grep -aE -m1 '^(hair|stuck) ' "$o")
+    [ -n "$why" ] || why=$(grep -aE -m1 '^(hair|stuck|held) ' "$o")
     found "$o" | sort -u > "$o.found"
     [ -n "$ACCEPT" ] || new=$(grep -vxFf <(grep -v '^#' "$known"; echo -) "$o.found")
     [ -z "$why" ] && [ -z "${new:-}" ] && { echo "good $1 $2 $3"; return; }

@@ -34,6 +34,7 @@
 #include "tests/levels/input.h"
 #include "tests/levels/probes.h"
 #include "tests/levels/state.h"
+#include "tests/levels/views.h"
 #include <chrono>
 #include <stdio.h>
 #include <stdlib.h>
@@ -137,6 +138,7 @@ void OnRetrace()
     if (gGame && !started) gGame->setup.state = SETUP_LEVEL;        // no title: straight into the level
     if (now == sOptions.dumpPicture) Dump(sOptions.dumpFile);
     if (now % 30 == 0) State__Print(now);
+    Views__Check(now);
     if (now >= sOptions.actorsFrom && now <= sOptions.actorsTo) State__PrintActors(now);
     if (now >= sOptions.pictures || ((sOptions.input == INPUT_EXITS || sOptions.input == INPUT_TRIGGERS) && Exits__Done(now))) Finish(sStart);
 }
