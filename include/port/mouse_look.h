@@ -17,6 +17,7 @@ extern S32 gPadLooks[4][2];                     // that sum, right and up
 void MouseLook__Update();                       // before the actors move, so that they go by the new view
 float MouseLook__Right(int player);             // in this picture, in radians; 0 while he may not look around
 float MouseLook__Up(int player);
+int MouseLook__TurnsView(int player);           // whether a movement of his mouse would do so where he is now, or behind the cutscene that runs
 // For the follow camera
 int MouseLook__Holds(const FollowCamera* camera);
 void MouseLook__ComputeMatrix(FollowCamera* camera, Mtx44* out);

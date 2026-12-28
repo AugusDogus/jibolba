@@ -46,7 +46,7 @@ plays 1,500 retraces of a level with input at random and prints where Tak goes. 
 
 ## Options menu
 
-`options_run IMAGE SCRIPT OUT` presses buttons as a script says, writes pictures, and compares the settings with what the script expects; `tests/options/pages.txt` goes through every page of the Options menu, `hints.txt` through the hints with every kind of device. A tape through Options fits only a program with the same settings, which it lists in its log when the menu is opened.
+`options_run IMAGE SCRIPT OUT` presses buttons as a script says, writes pictures, and compares the settings with what the script expects; `tests/options/pages.txt` goes through every page of the Options menu, `hints.txt` through the hints with every kind of device, and `controls.txt` compares "Control Information" with what the mouse really does in each kind of level. A tape through Options fits only a program with the same settings, which it lists in its log when the menu is opened.
 
 ## Numbers
 

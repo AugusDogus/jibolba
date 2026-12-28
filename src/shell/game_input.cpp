@@ -49,6 +49,14 @@ Where PlayingAt(const CAvatar* avatar)
     }
 }
 
+// Where he will be when the menu closes. These levels are only about one thing, and begin before he has it.
+Where PlayingAfter(Where play, int level)
+{
+    if (level == LEVEL_D_TMPL) return kMenu;        // all of it is one
+    if (play != kFoot) return play;
+    return level == LEVEL_D_FLEA ? kFlea : level == LEVEL_D_PULT || level == LEVEL_ST1N4 ? kCatapult : kFoot;
+}
+
 Place FindPlace()
 {
     if (!gWorld || !gWorld->hud) return { kElsewhere, kElsewhere, kB };
@@ -57,13 +65,15 @@ Place FindPlace()
     if (setup.state == SETUP_TITLE) return { kTitle, kTitle, kB };
     if (setup.state != SETUP_LEVEL) return { kMenu, kMenu, kB };
     const int port = KeyboardPort();
-    const Where play = PlayingAt(gWorld->GetPlayer(port > 0 && (U32)port < setup.numPlayers ? port : 0));
+    const Where now = PlayingAt(gWorld->GetPlayer(port > 0 && (U32)port < setup.numPlayers ? port : 0)), play = PlayingAfter(now, setup.level);
+    const bool isTemple = setup.level == LEVEL_D_TMPL;
+    const Control backInPlay = isTemple ? kY : kB;
     if (hud.alchemy.IsOpen()) return { kMenu, play, kY };
     if (hud.pauseList.isOpen) return { kMenu, play, kStart };
     // Whatever takes A or B in place of the player on the screen. What is only shown for a while does not.
-    if (hud.messageOpen || hud.continueBox.isOpen || hud.warpDialog.isOpen || gDinkyModalShown) return { kMenu, play, kB };
-    if (setup.level == LEVEL_D_TMPL) return { kMenu, play, kY };
-    return { play, play, kB };
+    if (hud.messageOpen || hud.continueBox.isOpen || hud.warpDialog.isOpen || gDinkyModalShown) return { kMenu, play, kB, backInPlay };
+    if (isTemple) return { kMenu, play, backInPlay, backInPlay };
+    return { now, gDinkyMenu && gDinkyMenu->back ? play : now, kB };         // the page before a Dinky Game says what the buttons will do
 }
 }
 

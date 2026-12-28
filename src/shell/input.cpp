@@ -796,6 +796,11 @@ std::string Name(int port, Control control, bool us)
     return NameAt(port, control, place.now, place.back, us);
 }
 std::string NameIn(int port, Control control, Where where, bool us) { return NameAt(port, control, where, kB, us); }
+std::string NameInPlay(int port, Control control, bool us)
+{
+    const Place place = PlaceNow();
+    return NameAt(port, control, place.play, place.backInPlay, us);
+}
 
 // ---- Buttons on the screen ----
 

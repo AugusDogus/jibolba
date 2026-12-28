@@ -7,6 +7,10 @@
 //   wait N            so many retraces
 //   press BUTTON [N]  A B X Y START UP DOWN LEFT RIGHT, so many times
 //   walk N            the control stick is held up for so many retraces
+//   mouse ON          the mouse moves to the right, and that turns the view of the level by as much, or not at all: on, off
+//   info ON           "Control Information" is open, and an entry has the picture of the mouse as what turns the view: on, off
+//   in_menu NAME KEY  this button of the console is this key in the menu that is open, _ for a space
+//   in_play NAME KEY  the same for the pictures that say what it does when the player goes on
 //   to LABEL          moves down to the entry with this label, _ for a space
 //   level NAME        goes to this level
 //   shot NAME         writes the next picture
@@ -27,12 +31,15 @@
 //   say TITLE TEXT    an action says this, _ for a space; without a TEXT it takes that away again
 //   says ON           whether it is still there, or the player has gone back: on, off
 #include "game/functions.h"
+#include "game/avatar.h"
 #include "game/engine.h"
 #include "game/game_mgr.h"
 #include "game/level.h"
 #include "game/world.h"
 #include "options/hints.h"
 #include "options/option_table.h"
+#include "port/hints.h"
+#include "port/mouse_look.h"
 #include "probe/unit_order.h"
 #include "sdk/dvd.h"
 #include "sdk/gx_main.h"
@@ -44,6 +51,7 @@
 #include <algorithm>
 #include <fstream>
 #include <map>
+#include <math.h>
 #include <sstream>
 #include <stdio.h>
 #include <stdlib.h>
@@ -62,6 +70,9 @@ size_t sNext;
 std::string sOut, sShot;
 int sWait, sWalks, sPresses, sPhase, sButton, sPictures, sWrong, sChecks;
 bool sIsDown;
+int sMoves;                 // of the mouse, that are still to come, and one more
+float sHeading;             // of the view before them
+const float kTurn = 4;      // degrees for each
 InputTape sTape;
 std::map<std::string, std::string> sApplied, sKept;
 bool sListens, sWatches;
@@ -83,6 +94,8 @@ const std::map<std::string, int> kPageNames = { { "menu", options::kMenuPage }, 
 
 const std::map<std::string, hints::Family> kFamilies = { { "keyboard", hints::kKeyboard }, { "xbox", hints::kXbox }, { "playstation", hints::kPlayStation }, { "nintendo", hints::kNintendo },
     { "console", hints::kConsole } };
+
+const std::map<std::string, hints::Control> kHintNames = { { "A", hints::kA }, { "B", hints::kB }, { "X", hints::kX }, { "Y", hints::kY } };
 
 // The keyboard is the real one (shell/input.h), with the keys that the pages have set.
 std::string ButtonName(int player, hints::Control control, bool inPlay)
@@ -110,7 +123,7 @@ void ReadScript(const char* path)
 void Check(const Command& c, const std::string& found)
 {
     sChecks++;
-    const std::string& expected = c.name == "is" || c.name == "kept" ? c.b : c.a;
+    const std::string& expected = c.b.empty() ? c.a : c.b;
     if (WithSpaces(found) == WithSpaces(expected)) return;
     printf("wrong: line %d, retrace %lld: %s %s %s, but it is \"%s\"\n", c.line, gRetraces, c.name.c_str(), c.a.c_str(), c.b.c_str(), found.c_str());
     sWrong++;
@@ -125,6 +138,26 @@ std::string ShownPage()
     if (gWorld->hud->audioOptions.IsOpen()) add("sound");
     if (gWorld->hud->pauseList.IsOpen()) add("pause");
     return found.empty() ? "none" : found;
+}
+
+std::string Selected()
+{
+    if (gWorld && gWorld->hud && gWorld->hud->pauseList.isOpen && gWorld->hud->pauseList.selected) return gWorld->hud->pauseList.selected->text.text.GetString();
+    return options::SelectedLabel();
+}
+
+// Of the view, in degrees
+float Heading()
+{
+    const CAvatar* player = gWorld ? gWorld->GetPlayer(0) : 0;
+    return player && player->camera ? atan2f(-player->camera->rot.m[6], -player->camera->rot.m[8]) * (180.0f / kPi) : 0.0f;
+}
+
+std::string InfoHasMouse()
+{
+    if (!gWorld || !gWorld->hud || !gWorld->hud->controlInfo.isOpen) return "closed";
+    for (MenuListEntry* e = (MenuListEntry*)gWorld->hud->controlInfo.list.entries.GetFirstChild(); e; e = (MenuListEntry*)e->GetNext()) if (e->icons[0].buttonUse == kLooksAround) return e->icons[0].props.treeColor.a > 0 ? "on" : "hidden";
+    return "off";
 }
 
 // The action that was carried out last
@@ -178,8 +211,8 @@ void RunScript()
         const Command& c = sScript[sNext++];
         if (c.name == "to") {
             const std::string label = WithSpaces(c.a);
-            if (label == options::SelectedLabel()) { moves = 0; continue; }
-            if (++moves > 20) { Check(c, options::SelectedLabel()); moves = 0; continue; }
+            if (label == Selected()) { moves = 0; continue; }
+            if (++moves > 20) { Check(c, Selected()); moves = 0; continue; }
             sButton = kButtons.at("DOWN");
             sPresses = 1;
             sNext--;
@@ -207,6 +240,21 @@ void RunScript()
         else if (c.name == "set") options::Set(c.a.c_str(), c.b.c_str());
         else if (c.name == "listens") Check(c, sListens ? "on" : "off");
         else if (c.name == "key") { if (sListens) { sListens = false; options::Key(c.a == "-" ? "" : WithSpaces(c.a).c_str()); } }
+        else if (c.name == "mouse") {
+            enum { kReadings = 10, kSettles = 10 };
+            if (!sMoves) {
+                sMoves = kReadings + 1;             // that many readings turn it, and one more shows that they are over
+                sHeading = Heading();
+                sWait = kReadings + kSettles;
+                sNext--;
+                return;
+            }
+            sMoves = 0;
+            const float turned = remainderf(sHeading - Heading(), 360.0f);
+            Check(c, fabsf(turned - kReadings * kTurn) < 10 ? "on" : fabsf(turned) < 10 ? "off" : std::to_string(turned) + " degrees");
+        }
+        else if ((c.name == "in_menu" || c.name == "in_play") && kHintNames.count(c.a)) Check(c, GameHints__Name(0, kHintNames.at(c.a), c.name == "in_play"));
+        else if (c.name == "info") Check(c, InfoHasMouse());
         else if (c.name == "device" && kFamilies.count(c.a)) sFamily = kFamilies.at(c.a);
         else if (c.name == "lost") sLost = atoi(c.a.c_str());
         else if (c.name == "hint") {
@@ -256,6 +304,14 @@ void ReadPads(PadState* pads)
     if (sIsDown) pads[0].button = sButton;
     if (sWalks) pads[0].stickY = 100;
     hints::PressPause(pads);
+}
+
+void ReadLooks(PadLook* looks)
+{
+    for (int i = 0; i < 4; i++) looks[i] = { 0, 0 };
+    if (sMoves <= 1) return;
+    sMoves--;
+    looks[0].right = (S16)(kTurn * 65536 / 360);
 }
 
 void OnEndPicture()
@@ -317,6 +373,7 @@ int main(int argc, char** argv)
     options::ShowPages();
     hints::Use({ [](int) { return sFamily; }, ButtonName, [] { return sLost; }, [](int) { return sFamily == hints::kKeyboard; }, [] { return strcmp(options::Get("mouse_speed"), "off") != 0; } });
     gPadSource = ReadPads;
+    gLookSource = ReadLooks;
     Pad__Record(&sTape);
     Disc__Open(argv[1]);
     Disc__HideMovies();

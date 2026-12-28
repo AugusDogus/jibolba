@@ -47,11 +47,12 @@ Look& Of(const FollowCamera* camera) { return sLooks[camera->target->playerIndex
 
 // ---- When ----
 
-// The camera belongs to a cutscene or to a script.
-int IsTaken(const FollowCamera* camera)
+int IsCutscene() { return gGame->cutscenePlayer->IsRunning() || gGame->cutscenePlayer->bottomBar; }
+
+// The camera belongs to a script, or the level never lets go of it.
+int IsHeld(const FollowCamera* camera)
 {
-    CutscenePlayer* cutscene = gGame->cutscenePlayer;
-    return cutscene->IsRunning() || cutscene->bottomBar || (camera->target->ts->scriptFlags & kScriptCamTarget) || (camera->flags & kFollowUseTargetHeading)
+    return (camera->target->ts->scriptFlags & kScriptCamTarget) || (camera->flags & kFollowUseTargetHeading)
         || camera->mode != kFollowChase || (Level() == LEVEL_D_GLIDE && gWorld->GetPlayer(0)->cameraOverridden);
 }
 
@@ -73,6 +74,8 @@ int GoesByView(const CAvatar* avatar)
     default: return 1;
     }
 }
+
+int IsTaken(const FollowCamera* camera) { return IsCutscene() || IsHeld(camera); }
 
 int WantsCamera(const FollowCamera* camera)
 {
@@ -250,6 +253,25 @@ void MouseLook__Update()
 
 float MouseLook__Right(int player) { return sLooks[player & 3].right; }
 float MouseLook__Up(int player) { return sLooks[player & 3].up; }
+
+int MouseLook__TurnsView(int player)
+{
+    CAvatar* avatar = gWorld->GetPlayer(player);
+    if (!avatar || !avatar->camera) return 0;
+    CameraStack& cameras = avatar->camera->stack;
+    int camera = cameras.CurrentId();
+    if (gGame->cutscenePlayer->IsRunning()) camera = gGame->cutscenePlayer->flags & CUTSCENE_FOLLOW_CAMERA ? kFollowCam : gGame->cutscenePlayer->oldCameraMode;       // afterwards
+    if (camera == kFollowCam) return !IsHeld((FollowCamera*)CameraStack__Find(&cameras, kFollowCam));
+    // what he aims, with cameras of their own: the cannon, Jibolba and the telescope
+    if (avatar->mode == AVATAR_MODE_MOUNT) {
+        const CSimple* mover = AvatarModeMount__GetMover((AvatarModeMount*)(AvatarMode*)avatar->modes[AVATAR_MODE_MOUNT]);
+        return mover && mover->actorType == ACTOR_POWERCANNON;
+    }
+    if (avatar->mode != AVATAR_MODE_ROAM) return 0;
+    const AvatarModeRoam& roam = *(AvatarModeRoam*)(AvatarMode*)avatar->modes[AVATAR_MODE_ROAM];
+    const AvatarRoamState* state = roam.state;
+    return state == &roam.flea || state == &roam.look;
+}
 
 int MouseLook__Holds(const FollowCamera* camera)
 {

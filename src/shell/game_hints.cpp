@@ -18,7 +18,7 @@ std::string GameHints__Name(int player, hints::Control control, bool inPlay)
     const Control button = kControlOf[control];
     // Neither the pictures nor the game's font have Cyrillic letters, for example. A keyboard with those has the letters of the US one as well.
     for (const bool us : { false, true }) {
-        const std::string name = inPlay ? NameIn(player, button, PlaceToPlay(), us) : Name(player, button, us);
+        const std::string name = inPlay ? NameInPlay(player, button, us) : Name(player, button, us);
         bool isPlain = true;
         for (char c : name) isPlain = isPlain && (unsigned char)c < 0x80;
         if (isPlain) return name;

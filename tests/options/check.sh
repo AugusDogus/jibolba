@@ -4,7 +4,7 @@
 set -u
 cd "$(dirname "$0")/../.." || exit 1
 iso=$1 out=$2 b=${3:-build/native/san} a=0
-mkdir -p "$out/pages" "$out/hints" "$out/few" || exit 1
+mkdir -p "$out/pages" "$out/hints" "$out/controls" "$out/few" || exit 1
 play() {    # SCRIPT [options]
     timeout 1200 "$b/options_run" "$iso" "tests/options/$1.txt" "$out/$1" --cache "$out/$1" "${@:2}" > "$out/$1.txt" 2>&1; local rc=$?
     if [ $rc = 0 ] && ! grep -q 'runtime error:' "$out/$1.txt"; then echo "$1: $(tail -1 "$out/$1.txt")"; return 0; fi
@@ -12,6 +12,7 @@ play() {    # SCRIPT [options]
 }
 play pages || a=1
 play hints || a=1
+play controls || a=1
 # What the player reads does not change what happens: the same buttons with the hints for a keyboard and with those of the console
 course() {  # NAME TAPE RETRACES LEVEL [options]
     mkdir -p "$out/$1" && timeout 1200 "$b/picture_run" "$iso" "$2" "$3" "$out/$1" --level "$4" --from "$3" --cache "$out/hints" "${@:5}" > "$out/$1.txt" 2>&1 || { tail -3 "$out/$1.txt"; return 1; }

@@ -30,6 +30,7 @@ enum Where { kElsewhere, kTitle, kMenu, kFoot, kRiver, kBoard, kCatapult, kFlea,
 struct Place {
     Where now, play;                            // play: what it is when the menu closes
     Control back;                               // what leads back in this menu
+    Control backInPlay = kB;                    // the same for play, where that is a menu itself
 };
 struct Port {
     bool connected;
@@ -82,6 +83,7 @@ Device LastDevice(int port);                // with what somebody played in this
 // us: for a key its name on a US keyboard, as Key gives it.
 std::string Name(int port, Control control, bool us = false);
 std::string NameIn(int port, Control control, Where where, bool us = false);    // the same for another place than that of now
+std::string NameInPlay(int port, Control control, bool us = false);             // and for Place::play
 
 // Whose buttons Name names. The touch screen has the signs of the console, and so has a GameCube controller.
 enum Style { kConsoleStyle, kKeyStyle, kXboxStyle, kPlayStationStyle, kNintendoStyle };

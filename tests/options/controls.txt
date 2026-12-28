@@ -1,0 +1,202 @@
+# What stands in "Control Information" is true: the mouse turns the view where an entry says so, and nowhere else; and one action has one key on a screen.
+device keyboard
+wait 520
+press DOWN
+wait 28
+press A             # "Continue without save"
+wait 240
+press START
+wait 100
+
+# ---- The camera behind the player ----
+level ST1D1
+wait 900
+mouse on
+press START
+wait 40
+to Control_Information
+press A
+wait 40
+info on
+shot ST1D1
+press B
+wait 30
+press START
+wait 30
+
+level ANMLPZZL
+wait 900
+press A 10
+wait 60
+mouse on
+press START
+wait 40
+to Control_Information
+press A
+wait 40
+info on
+shot ANMLPZZL
+press B
+wait 30
+press START
+wait 30
+# nine entries, one more than the list shows by itself
+
+level D_ARENA
+wait 600
+press A 3
+wait 200
+mouse on
+press START
+wait 40
+to Control_Information
+press A
+wait 40
+info on
+shot D_ARENA
+press B
+wait 30
+press START
+wait 30
+
+# ---- Views that stay as they are ----
+level D_TENNIS
+wait 600
+press A 3
+wait 200
+mouse off
+press START
+wait 40
+to Control_Information
+press A
+wait 40
+info off
+shot D_TENNIS
+press B
+wait 30
+press START
+wait 30
+
+level D_DART
+wait 600
+press A 3
+wait 200
+mouse off
+press START
+wait 40
+to Control_Information
+press A
+wait 40
+info off
+shot D_DART
+press B
+wait 30
+press START
+wait 30
+
+level D_SNOW
+wait 600
+press A 3
+wait 200
+mouse off
+press START
+wait 40
+to Control_Information
+press A
+wait 40
+info off
+shot D_SNOW
+press B
+wait 30
+press START
+wait 30
+
+level ST1RR1
+wait 600
+press A 3
+wait 200
+mouse off
+press START
+wait 40
+to Control_Information
+press A
+wait 40
+info off
+shot ST1RR1
+press B
+wait 30
+press START
+wait 30
+
+level ST2RWB
+wait 600
+press A 3
+wait 200
+mouse off
+press START
+wait 40
+to Control_Information
+press A
+wait 40
+info off
+shot ST2RWB
+press B
+wait 30
+press START
+wait 30
+
+# ---- What it will be behind a cutscene, and on the catapult that comes then ----
+level ST1N4
+wait 900
+mouse off
+press START
+wait 40
+to Control_Information
+press A
+wait 40
+info on
+shot ST1N4
+in_play A W
+in_play X S
+press B
+wait 30
+press START
+wait 30
+
+# ---- Jibolba is not there yet when the page is shown ----
+level D_FLEA
+wait 600
+press A             # the page with the goal
+wait 60
+in_play A Mouse_Left
+shot flea_page
+press A
+wait 260
+in_play A Mouse_Left
+mouse on
+press START
+wait 40
+to Control_Information
+press A
+wait 40
+info on
+in_play A Mouse_Left
+shot D_FLEA
+press B
+wait 30
+press START
+wait 30
+
+# ---- The temple is a menu, and its hints are in the box of the game ----
+level D_TMPL
+wait 900
+in_menu A Return    # "Start Dinky Game"
+in_play A Return    # "Press ... to begin game"
+in_play Y Escape    # "Restart the Temple"
+shot temple
+press Y
+wait 60
+in_menu A Return
+in_menu B Escape
+in_play Y Escape    # the label behind the question
+shot temple_question

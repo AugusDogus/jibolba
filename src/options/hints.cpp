@@ -11,6 +11,7 @@
 #include "option_table.h"
 #include "lost_message.h"
 #include "port/hints.h"
+#include "port/mouse_look.h"
 #include "port/sdk.h"
 #include "sdk/input_tape.h"
 #include <ctype.h>
@@ -83,17 +84,8 @@ std::string Stick(Family family, Control up)
     return names;
 }
 
-// Whether this level has the camera that a mouse turns; the others are those of CWorld__RespawnPlayer. In the two with the cannon and the flea the mouse aims.
-bool LooksAround()
-{
-    switch (gWorld->setup->level) {
-    case LEVEL_ST1RR1: case LEVEL_ST1RR2: case LEVEL_ST2RR3: case LEVEL_D_KUALIFIER: case LEVEL_D_KRASHKOURSE:
-    case LEVEL_D_SNOW: case LEVEL_D_SANDAIR: case LEVEL_D_SNOWTRICK: case LEVEL_D_VINE:
-    case LEVEL_DRMTWR: case LEVEL_DRMFORT: case LEVEL_D_MUMMY: case LEVEL_D_HEAD: case LEVEL_D_FRENZY:
-    case LEVEL_D_SKEE: case LEVEL_D_FLEA: return false;
-    default: return gWorld->GetPlayer(0)->guises.current != GUISE_GUARDIAN;
-    }
-}
+// In these two the stick aims, and so does the mouse.
+bool AimsByStick() { return gWorld->setup->level == LEVEL_D_SKEE || gWorld->setup->level == LEVEL_D_FLEA; }
 
 const char kLookHint[] = "Rotate the camera to look at the Dream Juju";       // Hints__Text says with what
 const PauseMenu* sLesson;           // the menus that show it
@@ -288,7 +280,7 @@ bool Hints__AddControls(MenuList* list, int walkId, int lookId, int powerId)
     if (!list->FindItem(walkId)) list->AddItem("Walk", walkId);
     MenuListEntry* power = list->FindItem(powerId);
     if (power && !strcmp(power->text.text.GetString(), "Juju")) power->text.SetText("Juju/Run");
-    if (Hints__HasMouse() && LooksAround()) list->AddItem("Look Around", lookId);
+    if (Hints__HasMouse() && !AimsByStick() && MouseLook__TurnsView(0)) list->AddItem("Look Around", lookId);
     return list->entries.GetChildCount() != before;
 }
 
@@ -302,7 +294,6 @@ void Hints__ListControls(DinkyMenu* menu)
     menu->controller->Draw();
     int count = 0, row = 0;
     for (const DinkyMenuEntry& e : menu->entries) count += e.item && e.text;
-    const int level = gWorld->setup->level;
     for (int i = 0; i < 13; i++) {
         DinkyMenuEntry& e = menu->entries[i];
         if (!e.item || !e.text) continue;
@@ -321,7 +312,7 @@ void Hints__ListControls(DinkyMenu* menu)
         e.icon->SetPivot(0.5f, 0.5f);
         e.icon->SetPos(kIconX, y);
         e.icon->SetLayer(0x3000);
-        e.icon->buttonUse = i == 1 && (level == LEVEL_D_SKEE || level == LEVEL_D_FLEA) ? kLooksAround : kInPlay;
+        e.icon->buttonUse = i == 1 && AimsByStick() ? kLooksAround : kInPlay;
         e.icon->Draw();
     }
 }

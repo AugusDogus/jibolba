@@ -28,7 +28,6 @@ extern void* gControllerTextures;                  // fluff\gcCtrl_*.dbl, a pict
 extern void* gDinkyMenuTextures;                  // fluff\dinkymenus_GCN.dbl, the background and the two power ups
 extern DinkyMenuPlace gDinkyMenuPlaces[13];
 extern DinkyMenu gDinkyMenus[26];          // by menu number
-extern DinkyMenu* gDinkyMenu;             // the one on the screen
 }
 
 static inline int IsSplitSideBySide() { return (gLevels[gWorld->setup->level].flags & LEVEL_SPLIT_SIDE_BY_SIDE) != 0; }

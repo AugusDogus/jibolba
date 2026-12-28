@@ -248,6 +248,7 @@ SIZE_CHECK(DinkyMenu, 0xC8);
 extern "C" {
 extern DinkyHudElement* gDinkyHudElements[10];
 extern S32 gDinkyStartUpMenuShown;                    // a DinkyStartUpMenu is up
+extern DinkyMenu* gDinkyMenu;                   // the one on the screen, or the last one if it has no `back`
 extern S32 gDinkyModalShown;                    // a modal element is up
 extern F32 gDinkyScores[2];                 // scores by player
 }

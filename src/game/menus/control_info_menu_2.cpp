@@ -303,7 +303,8 @@ void ControlInfoMenu::Setup() {
 
 #if __GNUC__ >= 3
     if (Hints__AddControls(&list, kControlStick, kControlLook, kControlL)) {
-        const int many = list.entries.GetChildCount() > 5;
+        const int count = list.entries.GetChildCount(), many = count > 5;
+        list.SetSize(list.GetWidth(), Max(list.GetHeight(), 28.0f * (float)count + 8.0f));      // entries that do not fit in one column would not be shown in two either
         w = GetScreenWidthF() * (many ? 0.7f : 0.5f);
         h = GetScreenHeightF() * 0.63f;
         list.SetColumnCount(many ? 2 : 1);

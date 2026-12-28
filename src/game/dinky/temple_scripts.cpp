@@ -6,6 +6,7 @@
 #include "game/script.h"
 #include "game/text.h"
 #include "game/world.h"
+#include "port/hints.h"
 
 // The pictures of the mini games, by level from LEVEL_D_PHNX.
 static const char* gameTextureNames[18] = {
@@ -442,6 +443,9 @@ void DinkyTemple__InitializeText() {
     gGame->dinkyTemple->backIcon->SetPivot(0.0f, 0.0f);
     gGame->dinkyTemple->backIcon->SetPos(410.0f, 37.0f);
     gGame->dinkyTemple->backIcon->SetLayer(0x1000);
+#if __GNUC__ >= 3
+    gGame->dinkyTemple->backIcon->buttonUse = kInPlay;      // it stays on the screen behind a question, where another button leads back
+#endif
     gGame->dinkyTemple->backIcon->Hide();
     gGame->dinkyTemple->backIcon->Draw();
 
