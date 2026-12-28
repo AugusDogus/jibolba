@@ -4,17 +4,37 @@
 #   --remove-from-menu   takes it away again
 here=$(dirname "$(readlink -f "$0")")
 data=${XDG_DATA_HOME:-$HOME/.local/share}
-entry=$data/applications/jibolba.desktop icon=$data/icons/hicolor/512x512/apps/jibolba.png
-older=$data/icons/hicolor/scalable/apps/jibolba.svg      # of version 0.1.0
-case ${1:-} in
---add-to-menu)
+entry=$data/applications/jibolba.desktop ours=$here/usr/share/icons/hicolor icons=$data/icons/hicolor
+# "away all" takes away the icons of every version, "away old" only those that this one does not have. 0.1.0 had an .svg.
+away() {
+    for old in "$icons"/*/apps/jibolba.png "$icons"/*/apps/jibolba.svg "$icons"/*/apps/jibolba-[0-9]*.png; do
+        [ "$1" = old ] && { [ "$old" = "$icons/$picture" ] || [ -e "$ours/${old#"$icons/"}" ]; } || rm -f "$old"
+    done
+    [ ! -d "$icons" ] || touch "$icons"      # a cache of this folder is out of date now
+}
+# Launchers and panels keep a picture under its name or path until the end of the session, and some do not find a folder of icons that is new. So the entry names a
+# file, whose name is another one for another picture. The sizes beside it, with the name of the window's app id, are for whoever looks for that.
+add() {
+    picture=$(cksum < "$ours/128x128/apps/jibolba.png") && picture=128x128/apps/jibolba-${picture%% *}.png || return
+    for size in "$ours"/*; do
+        size=${size##*/}; mkdir -p "$icons/$size/apps" && cp "$ours/$size/apps/jibolba.png" "$icons/$size/apps/" || return
+    done
     # %, ", ` and the like have a meaning in such a file
     self=$(printf %s "${APPIMAGE:-$here/AppRun}" | sed 's/[\\"`$]/\\&/g; s/\\/\\\\/g; s/%/%%/g')
-    mkdir -p "${entry%/*}" "${icon%/*}" && cp "$here/jibolba.png" "$icon" && rm -f "$older" &&
-        while read -r line; do case $line in Exec=*) printf 'Exec="%s" %%f\n' "$self";; *) printf '%s\n' "$line";; esac; done < "$here/jibolba.desktop" > "$entry" ||
-        { echo "Jibolba: the entry $entry could not be written. The game itself is not affected."; exit 1; }
-    echo "Jibolba is in the menu now: $entry";;
---remove-from-menu) rm -f "$entry" "$icon" "$older" && echo "Jibolba is no longer in the menu. Settings and saved games are kept.";;
+    file=$(printf %s "$icons/$picture" | sed 's/\\/\\\\/g')
+    cp "$ours/128x128/apps/jibolba.png" "$icons/$picture" && mkdir -p "${entry%/*}" && while read -r line; do case $line in
+        Exec=*) printf 'Exec="%s" %%f\n' "$self";;
+        Icon=*) printf 'Icon=%s\n' "$file";;
+        *) printf '%s\n' "$line";;
+    esac; done < "$here/jibolba.desktop" > "$entry"
+}
+case ${1:-} in
+--add-to-menu)
+    add || { echo "Jibolba: the entry $entry or its icon in $icons could not be written. The game itself is not affected."; exit 1; }
+    away old
+    echo "Jibolba is in the menu now: $entry"
+    echo "If an older icon or none is shown, log out and in once: some desktops read the entries only then.";;
+--remove-from-menu) rm -f "$entry" && away all && echo "Jibolba is no longer in the menu. Settings and saved games are kept.";;
 --help|-h)
     "$here/jibolba" --help
     sed -n 's/^#   --/  --/p' "$0";;

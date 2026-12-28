@@ -15,9 +15,21 @@ is() { if [ "$1" = "$2" ]; then echo "good $3"; else echo "BAD  $3: $1, not $2";
 has() { if grep -q "$1" "$2"; then echo "good $3"; else echo "BAD  $3: no \"$1\" in $2"; tail -5 /tmp/out "$2" 2>/dev/null; bad=1; fi; }
 run() { timeout 900 ./Jibolba.AppImage --headless "$@" > /tmp/out 2>&1; }
 timeout 60 ./Jibolba.AppImage --help > /tmp/out 2>&1; is $? 0 "it starts"; has "add-to-menu" /tmp/out "and has its options"
-./Jibolba.AppImage --add-to-menu > /tmp/out 2>&1; entry=$HOME/.local/share/applications/jibolba.desktop
-has "^Exec=\"$1/Jibolba.AppImage\" %f$" "$entry" "an entry in the menu"; [ -s "$HOME/.local/share/icons/hicolor/512x512/apps/jibolba.png" ]; is $? 0 "with the icon"
-./Jibolba.AppImage --remove-from-menu > /tmp/out 2>&1; [ -e "$entry" ]; is $? 1 "which goes away again"
+# The menu, in a folder with a blank, where versions with other pictures and another program have left something
+export XDG_DATA_HOME="$HOME/my data"; icons=$XDG_DATA_HOME/icons/hicolor entry=$XDG_DATA_HOME/applications/jibolba.desktop
+mkdir -p "$icons/scalable/apps" "$icons/96x96/apps" "$icons/128x128/apps"
+for old in scalable/apps/jibolba.svg 96x96/apps/jibolba.png 128x128/apps/jibolba.png 128x128/apps/jibolba-1.png 128x128/apps/other.png; do echo old > "$icons/$old"; done
+all() { (cd "$icons" && find . -type f | sort | tr '\n' ' '); }
+./Jibolba.AppImage --add-to-menu > /tmp/out 2>&1; is $? 0 "it goes into the menu"; has "^Exec=\"$1/Jibolba.AppImage\" %f$" "$entry" "with its place"
+has "^StartupWMClass=jibolba$" "$entry" "with the app id of the window"
+icon=$(sed -n 's/^Icon=//p' "$entry"); case $icon in "$icons"/128x128/apps/jibolba-[0-9]*.png) is "$(cksum < "$icon")" "$(cksum < "$icons/128x128/apps/jibolba.png")" "with the file of its icon";; *) is "$icon" "a file" "with the file of its icon";; esac
+for size in 16 24 32 48 64 128 256 512; do    # width and height, as a PNG file has them
+    is "$(od -An -tu1 -j16 -N8 "$icons/${size}x$size/apps/jibolba.png" | tr -s ' ')" " 0 0 $((size / 256)) $((size % 256)) 0 0 $((size / 256)) $((size % 256))" "an icon of $size pixels"
+done
+is "$(all | wc -w)" 10 "nothing of older versions is left"; before=$(all)
+./Jibolba.AppImage --add-to-menu > /tmp/out 2>&1; is "$(all)" "$before" "a second time changes nothing"
+./Jibolba.AppImage --remove-from-menu > /tmp/out 2>&1; [ -e "$entry" ]; is $? 1 "the entry goes away again"; is "$(all)" "./128x128/apps/other.png " "and all icons but those of others"
+unset XDG_DATA_HOME
 run --until 30; code=$?; has "disc image $1/my game.iso" "$log" "the image beside the file is found"
 if grep -q '^Graphics: ' "$log"; then
     is $code 0 "the first start"; grep '^Graphics: ' "$log"

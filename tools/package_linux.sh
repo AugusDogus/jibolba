@@ -35,6 +35,19 @@ fi
 T=$(mktemp -d "$(dirname "$O")/.package.XXXXXX"); trap 'rm -rf "$T"' EXIT; A=$T/app; mkdir -p "$A/licences"
 cp "$B/jibolba" "$B/initial_pipeline_cache.db" "$R/assets/linux/AppRun" "$R/assets/linux/jibolba.desktop" "$A/"; strip --strip-debug "$A/jibolba"
 cp "$R/assets/icon.png" "$A/jibolba.png"; ln -s jibolba.png "$A/.DirIcon"
+# The sizes for the menu of a desktop (assets/linux/AppRun), out of the finished pictures, because neither builders nor players need ImageMagick
+python3 - "$R/assets" "$A/usr/share/icons/hicolor" <<'END'
+import os, struct, sys
+assets, out = sys.argv[1:]
+ico, pictures = open(f"{assets}/icon.ico", "rb").read(), {512: open(f"{assets}/icon.png", "rb").read()}
+for i in range(struct.unpack_from("<H", ico, 4)[0]):
+    width, length, at = struct.unpack_from("<B7x2I", ico, 6 + 16 * i)
+    pictures[width or 256] = ico[at:at + length]
+for size in 16, 24, 32, 48, 64, 128, 256, 512:
+    os.makedirs(f"{out}/{size}x{size}/apps")
+    with open(f"{out}/{size}x{size}/apps/jibolba.png", "wb") as f:
+        f.write(pictures[size])
+END
 "$R/tools/package_licences.py" "$B" "$A/licences"
 [ "${O%.AppImage}" = "$O" ] || cp "$R/assets/linux/licence_uruntime.txt" "$A/licences/uruntime_LICENSE.txt"
 # FFmpeg's libraries for the movies stay replaceable (LGPL), so they lie beside the program under the names it looks for

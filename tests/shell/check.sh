@@ -17,7 +17,7 @@ cat > "$O/minimize.sh" <<'END'
 s=$1/minimize.js
 kwin() { echo "for (const w of workspace.windowList()) if (w.caption == \"Jibolba\") $1" > "$s"; qdbus6 org.kde.KWin "/Scripting/Script$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$s" "$RANDOM")" org.kde.kwin.Script.run; }
 until grep -q '^[4-9][0-9][0-9]	' "$1/state.tsv" 2> /dev/null; do sleep 0.1; done
-[ "$SDL_VIDEO_DRIVER" != x11 ] || xprop -name Jibolba _NET_WM_ICON > "$1/icon.txt" 2>&1
+[ "$SDL_VIDEO_DRIVER" != x11 ] || xprop -name Jibolba WM_CLASS _NET_WM_ICON > "$1/icon.txt" 2>&1
 kwin "w.minimized = true;"; sleep 2; kwin "w.minimized = false;"
 END
 chmod +x "$O/minimize.sh"
@@ -26,7 +26,9 @@ play() {    # RATE VIDEO
     VIDEO=$2 DURING=$O/minimize.sh timeout 280 tests/shell/window.sh "$o" "$B/jibolba" "$ISO" --folder "$o/folder" --set window=960x720 --level ST1D1 --tape "$tape" --until $LAST --set framerate=$1 \
         --state "$o/state.tsv" --pace-log "$o/pace.txt" --at 150 1500x700 --at 200 full-screen --at 250 full-screen --at 300 hide+1000+show --at 350 background+1000+foreground || { echo "BAD  $1 $2: see $o"; return 1; }
     cmp -s "$O/tape/state.tsv" "$o/state.tsv" || { echo "BAD  $1 $2: another course than that of tape_run, $o/state.tsv"; return 1; }
-    [ $2 != x11 ] || grep -q "Icon (128 x 128)" "$o/icon.txt" || { echo "BAD  $1 $2: the window has no icon: $(head -1 "$o/icon.txt")"; return 1; }
+    [ $2 != x11 ] || grep -q "Icon (128 x 128)" "$o/icon.txt" || { echo "BAD  $1 $2: the window has no icon: $(head -2 "$o/icon.txt")"; return 1; }
+    # by this name a panel finds the entry in the menu, and its icon (StartupWMClass in assets/linux/jibolba.desktop). SDL takes the same for the app id on Wayland
+    [ $2 != x11 ] || grep -q '^WM_CLASS.* = "jibolba", "jibolba"$' "$o/icon.txt" || { echo "BAD  $1 $2: the window does not belong to jibolba.desktop: $(head -1 "$o/icon.txt")"; return 1; }
     rest=$(sed -n 's/.* ms lost, \([0-9]*\).* ms at rest$/\1/p' "$o/folder/jibolba.log")
     # hidden and in the background for a second each, minimized for two, of which a busy desktop may take its part before it says so
     [ "${rest:-0}" -ge 2200 ] || { echo "BAD  $1 $2: the game stood still for ${rest:-0} ms, not for the 4000 in which nobody could see it"; return 1; }
