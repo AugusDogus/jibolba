@@ -176,7 +176,10 @@ fn coloured(c: vec3f) -> vec3f {
     let w = textureLoad(source, inside(px - vec2i(1, 0)), 0).rgb;
     c = clamp(c + (c - (n + s + e + w) * 0.25) * u.sharpening * 1.2, min(min(n, s), min(e, w)) * 0.9, max(max(n, s), max(e, w)) * 1.1 + 0.02);
   }
-  c = c + textureSampleLevel(glow, linear, in.uv, 0.0).rgb * u.bloom;
+  // The levels of the glow add up to four times the light of a large bright place, like snow. So it only takes a share of what is left up to white: differences
+  // in what is bright already stay.
+  let g = textureSampleLevel(glow, linear, in.uv, 0.0).rgb * u.bloom;
+  c = c + (vec3f(1.0) - c) * g / (vec3f(1.0) + g);
   c = mix(c, coloured(c), u.colour);
   return vec4f(clamp(c, vec3f(0.0), vec3f(1.0)), old.a);
 }
