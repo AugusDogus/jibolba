@@ -189,9 +189,11 @@ bool sInverted;
 float sWayX, sWayY;                         // units of Port::lookX that no reading has had
 bool sWantsPointer;                         // a key or a click since the window got the focus
 bool sCaught;                               // at the last reading
-enum { kMostNotches = 4, kNotchEvery = 2 * kShortestPress, kSameTurn = 15, kZoomLasts = 6 };
+enum { kMostNotches = 4, kNotchEvery = 2 * kShortestPress, kZoomLasts = 6 };
+const Uint64 kSameTurn = 250 * SDL_NS_PER_MS;        // by the clock and not by readings, which are fewer on a busy computer
 int sNotches;                               // of the wheel, that a menu has not had; up is positive
-int sWheelWait;                             // readings until the wheel does something again
+int sWheelWait;                             // readings until a menu gets the next one
+Uint64 sTurnedAt;                           // when the last notch came that was not for a menu
 
 void SetHeld()
 {
@@ -396,8 +398,8 @@ void OnWheel(const SDL_MouseWheelEvent& wheel)
     const int action = (int)(std::find(sKeys, sKeys + kActions, kMouse + (notches > 0 ? kWheelUp : kWheelDown)) - sKeys);
     if (action == kActions && where == kTelescope) { Tap(Bit(notches > 0 ? kCUp : kCDown), kZoomLasts); return; }
     // One turn of the wheel has several notches, and there are only two weapons.
-    if (!sWheelWait) Tap(Pressing(action == kActions ? kWeapon : (Action)action, where), kShortestPress);
-    sWheelWait = kSameTurn;
+    if (wheel.timestamp - sTurnedAt >= kSameTurn) Tap(Pressing(action == kActions ? kWeapon : (Action)action, where), kShortestPress);
+    sTurnedAt = wheel.timestamp;
 }
 
 void OnMotion(const SDL_MouseMotionEvent& motion)

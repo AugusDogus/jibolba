@@ -347,9 +347,11 @@ static void Move(float x, float y, SDL_MouseID which = 1)
     e.motion.which = which;
     SDL_PushEvent(&e);
 }
-static void Turn(int notches)
+static Uint64 sWheelTime = SDL_NS_PER_SECOND;
+static void Turn(int notches, int after = 1000)     // milliseconds after the notch before
 {
     SDL_Event e = {};
+    e.wheel.timestamp = sWheelTime += after * SDL_NS_PER_MS;
     e.type = SDL_EVENT_MOUSE_WHEEL;
     e.wheel.integer_y = notches;
     e.wheel.y = (float)notches;
@@ -398,7 +400,7 @@ static void TestMouse()
     Move(100, 0, SDL_TOUCH_MOUSEID); Click(SDL_BUTTON_LEFT, true, SDL_TOUCH_MOUSEID); Move(100, 0, SDL_PEN_MOUSEID); Next(); EXPECT(p[0].lookX == 0 && p[0].buttons == 0);
 
     // the wheel: one turn of it, whatever its notches, is another weapon
-    Turn(1); Turn(1); EXPECT(Count(kR, 4) == 1); Turn(-1); EXPECT(Count(kR, 20) == 0); Turn(-2); EXPECT(Count(kR, 20) == 1);
+    Turn(1); Turn(1, 40); EXPECT(Count(kR, 9) == 1); Turn(1, 200); Turn(-1, 200); EXPECT(Count(kR, 9) == 0); Turn(-2, 300); EXPECT(Count(kR, 9) == 1);
     Go(kTelescope); Turn(1); Next(); EXPECT(p[0].cY == 100); for (int i = 0; i < 8; i++) Next(); EXPECT(p[0].cY == 0); Turn(-1); Next(); EXPECT(p[0].cY == -100); for (int i = 0; i < 20; i++) Next();
     Go(kFoot); EXPECT(SetKey(kReady, "Wheel Up")); Turn(1); EXPECT(Count(kZ, 20) == 1); Turn(-1); EXPECT(Count(kR, 20) == 1); EXPECT(SetKey(kReady, "F"));
 
