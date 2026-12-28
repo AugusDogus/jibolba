@@ -101,6 +101,42 @@ static void PlaceInPicture(Vec3f* corners, int plain, int across)
         x = (x - 0.5f) / WIDENING + 0.5f;
     }
 }
+
+// Ends an upright quad of one colour at `edge`, if a part of it lies beyond on this side (-1 left, 1 right).
+static void CutAtEdge(int n, float edge, int side)
+{
+    for (int i = 0; i < 4; i++) {
+        Vec3f& out = VERTEX_POS[n + i];
+        const float inside = VERTEX_POS[n + (i ^ 1)].x;         // the other end of the upper or lower side
+        if (!((out.x - edge) * side > 0.0f && (inside - edge) * side < 0.0f)) continue;
+        const float part = (edge - out.x) / (inside - out.x);
+        Vec2f& at = VERTEX_TEXCOORD[n + i];
+        const Vec2f& other = VERTEX_TEXCOORD[n + (i ^ 1)];
+        at.x += (other.x - at.x) * part;
+        at.y += (other.y - at.y) * part;
+        out.x = edge;
+    }
+}
+
+// Adds the mirror images of the quad at vertex `n`, one at the left edge of the 4:3 screen and one at the right, behind it. Returns the vertex of the last one.
+// The quad itself ends at these edges; what of the images lies outside the picture is not seen.
+static int AddMirrorImages(int n, const EffectHandle* q)
+{
+    const int from = n;
+    for (int side = -1; side <= 1; side += 2) CutAtEdge(from, 0.5f + 0.5f * side / WIDENING, side);
+    for (int side = -1; side <= 1; side += 2) {
+        const float twiceEdge = 1.0f + side / WIDENING;
+        n += 4;
+        for (int i = 0; i < 4; i++) {
+            const int other = from + (i ^ 1);       // left and right change places, so that it still faces the viewer
+            VERTEX_POS[n + i].Set(twiceEdge - VERTEX_POS[other].x, VERTEX_POS[other].y, VERTEX_POS[other].z);
+            VERTEX_TEXCOORD[n + i] = VERTEX_TEXCOORD[other];
+            VERTEX_COLOR[n + i] = VERTEX_COLOR[other];
+        }
+        BETWEEN(Quad((const char*)q + side, &VERTEX_POS[n].x, 0));
+    }
+    return n;
+}
 #endif
 
 // Draws the visible quads in the order of their priority. Quads that share texture and blend mode are drawn together,
@@ -112,8 +148,14 @@ extern "C" void EffectHandle__DrawAll()
     int visible = 0;
     int unsorted = 0;
     unsigned lastPriority = 0;
+#if __GNUC__ >= 3
+    int spare = gScreenQuads.count;         // so many more quads fit into the vertex arrays, if all in use are drawn
+#endif
     EffectHandle* q;
     for (q = (EffectHandle*)gScreenQuads.used.head; q; q = q->next) {
+#if __GNUC__ >= 3
+        spare--;
+#endif
         if (q->flags & kQuadHidden) {
             q->flags |= kQuadSkip;
         } else {
@@ -200,6 +242,12 @@ extern "C" void EffectHandle__DrawAll()
                         } else if (q->flags & kQuadTintAlpha) {
                             for (int i = 0; i < 4; i++) VERTEX_COLOR[n + i].a = ScaleColor(OWN_COLOR(q, i).a, q->alpha);
                         }
+#if __GNUC__ >= 3
+                        if ((q->flags & kQuadMirrored) && q->texture && WIDENING != 1.0f && spare >= 2) {
+                            spare -= 2;
+                            n = AddMirrorImages(n, q);
+                        }
+#endif
                         n += 4;
                     } else if (q->priority != priority) {
                         q = 0;

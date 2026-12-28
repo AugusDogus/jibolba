@@ -1,5 +1,6 @@
 // The main menu: moving through the entries, what each entry does, their layout and highlight.
 #include "game/functions.h"
+#include "game/effect.h"
 #include "game/engine.h"
 #include "game/gfx.h"
 #include "game/level.h"
@@ -563,6 +564,9 @@ void MainMenu::LayoutItems() {
                     item->label.SetOffset(110.0f, 31.0f);
                     break;
                 }
+#if __GNUC__ >= 3
+                if (i != 3) item->icon.wideFlags = kQuadMirrored;       // like the stones behind them. All but the one at the bottom end at the edge of the 4:3 screen
+#endif
                 item->icon.SetColor(1.0f, 1.0f, 1.0f, 1.0f);
                 item->icon.SetWidth(item->icon.GetWidth() * 1.2f);
                 CTextItem__SetTextStyle(&item->label, 34.5f, -4.0f, 0.0f, 0.0f, 0.0f);

@@ -20,8 +20,9 @@ OUT = ROOT + "/build/pictures/wide"
 LAST = 2900
 # Level, shape and pictures. Each has parted once when something was made for the picture alone: ST1RR2 by drops at the sides that make waves, d_Arena by the
 # animation of a fighter at the edge. There the picture at 1650 has the controller over the darkened level. In DRMFORT a
-# shadow was wrong at 854 columns only. What lies over the whole picture is drawn wider, so ST1N2 has no middle.
+# shadow was wrong at 854 columns only. "menu" is no level but the tape of that name: the main menu, Extras and Options. What lies over the whole picture is drawn wider, so ST1N2 has no middle.
 RUNS = [
+    ("menu", "21:9", "1400,1500,1680,2080"),
     ("ST1D1", "21:9", "1750,2150,2700"),
     ("ST1RR2", "21:9", "1750,2330,2700"),
     ("d_Arena", "21:9", "1650,1750,2330,2700"),
@@ -48,7 +49,8 @@ def play(level, shape, shots):
     os.makedirs(out)
     cache = f"{ROOT}/build/pictures/cache/wide_{level}_{across}"
     os.makedirs(cache, exist_ok=True)
-    command = [BUILD + "/place_run", ISO, REF + "/tapes/ST1D1.t2rec", str(LAST), out, "--goto", level, "1500", "--size", str(columns), "480", "--aspect", shape, "--cache", cache]
+    tape = ["menu.t2rec", str(LAST), out] if level == "menu" else ["ST1D1.t2rec", str(LAST), out, "--goto", level, "1500"]
+    command = [BUILD + "/place_run", ISO, REF + "/tapes/" + tape[0], *tape[1:], "--size", str(columns), "480", "--aspect", shape, "--cache", cache]
     if shots:
         command += ["--shots", shots]
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}

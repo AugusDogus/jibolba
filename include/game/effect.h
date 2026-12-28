@@ -51,7 +51,8 @@ enum {
     kQuadTintAlpha = 0x400,
     kQuadAdditive = 0x800,
 #if __GNUC__ >= 3
-    kQuadAcross = 0x1000            // its place goes with the width of the picture, also where that is wider than 4:3; its size does not
+    kQuadAcross = 0x1000,           // its place goes with the width of the picture, also where that is wider than 4:3; its size does not
+    kQuadMirrored = 0x2000          // the sides of a picture wider than 4:3 show its mirror images, if it has a texture
 #else
     kQuadAcross = 0
 #endif

@@ -315,7 +315,7 @@ int DinkyMenu__ShowNextPage(int number) {
         gDinkyMenu->back->SetLayer(0x1500);
         gDinkyMenu->back->SetScale(40.0f, 30.0f);
 #if __GNUC__ >= 3
-        gDinkyMenu->back->across = 1;       // it darkens the whole level: a picture of 16 by 16 equal texels, enlarged to the size of the screen
+        gDinkyMenu->back->wideFlags = kQuadAcross;       // it darkens the whole level: a picture of 16 by 16 equal texels, enlarged to the size of the screen
 #endif
         gDinkyMenu->back->Draw();
         if (gDinkyMenu->line1) {

@@ -1,5 +1,6 @@
 // The main menu: its background and entries on every screen, the way back, and the sound tests of "Art and Music".
 #include "game/functions.h"
+#include "game/effect.h"
 #include "game/engine.h"
 #include "game/gfx.h"
 #include "game/level.h"
@@ -38,6 +39,9 @@ void MainMenu::Setup() {
     list.SetPivot(half, half);
     list.SetScreenPos(half, half);
     DeleteItems();
+#if __GNUC__ >= 3
+    backgroundLeft.wideFlags = backgroundRight.wideFlags = kQuadMirrored;       // the stones go on to the edges of a wide picture
+#endif
     if (gGame->menuScreen == kScreenMain) {
         extrasTop.Clear();
         extrasTopBar.Clear();
