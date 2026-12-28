@@ -430,6 +430,9 @@ void AlchemyCardMenu::Setup()
         MenuItem* corner = &background[i];
         corner->SetSize(GetScreenWidthF() * 0.5f, GetScreenHeightF() * 0.5f);
         corner->SetLayer(0x7001);
+#if __GNUC__ >= 3
+        corner->wideFlags = kQuadMirrored;      // the stones go on to the edges of a wide picture
+#endif
     }
 
     cardPicture.Init(HudTextures(), kImageCard, 0, 1, 1);
