@@ -1,0 +1,4 @@
+# The game's pools look into memory that holds no object yet, or none any more.
+src:*/include/game/pool.h
+# The last entry of a list points to the list itself, which is no entry.
+src:*/src/game/menus/menu_list_selection.cpp

@@ -19,7 +19,7 @@ if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR MSVC)
   message(FATAL_ERROR "The game needs clang with the Itanium C++ ABI (on Windows the mingw target), not ${CMAKE_CXX_COMPILER_ID}.")
 endif()
 
-set(JIBOLBA_SANITIZE OFF CACHE STRING "ON: AddressSanitizer and UndefinedBehaviorSanitizer; memory: MemorySanitizer; strict: every check of UndefinedBehaviorSanitizer")
+set(JIBOLBA_SANITIZE OFF CACHE STRING "ON: AddressSanitizer and UndefinedBehaviorSanitizer; memory: MemorySanitizer; strict: every check of UndefinedBehaviorSanitizer; casts: objects used as one of another class")
 if(CMAKE_CROSSCOMPILING AND NOT WIN32 AND NOT ARM64_SYSROOT AND NOT LINUX_SYSROOT)
   option(JIBOLBA_AURORA "Build Aurora, which draws the pictures" OFF)      # not tried yet for other systems
 else()
@@ -57,6 +57,9 @@ if(JIBOLBA_SANITIZE)
     # Reads of memory that nobody has written. Destroyed objects do not count: the game's pools look into them on purpose.
     set(SANITIZE_FLAGS -fsanitize=memory -fsanitize-recover=memory -fsanitize-memory-track-origins -fno-sanitize-memory-use-after-dtor
       -fsanitize-ignorelist=${CMAKE_SOURCE_DIR}/cmake/msan_ignore.txt)
+  elseif(JIBOLBA_SANITIZE STREQUAL "casts")
+    set(SANITIZE_FLAGS -fsanitize=vptr -fsanitize-ignorelist=${CMAKE_SOURCE_DIR}/cmake/casts_ignore.txt)      # an object that is used as one of a class that it does not have
+    add_link_options(-Wl,--unresolved-symbols=ignore-in-object-files)     # type information of six base classes whose first virtual function no source has
   elseif(JIBOLBA_SANITIZE STREQUAL "strict")
     set(SANITIZE_FLAGS -fsanitize=undefined -fno-sanitize=vptr,return)      # vptr needs run-time type information, return cannot go on
   else()
@@ -69,6 +72,10 @@ else()
   set(BUILD_FLAGS -O2 -g1)
   set(SANITIZE_FLAGS)
 endif()
+set(RTTI_FLAG -fno-rtti)
+if(JIBOLBA_SANITIZE STREQUAL "casts")
+  set(RTTI_FLAG -frtti)
+endif()
 set(GAME_INCLUDES ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)
 # Z_PREFIX: the game brings zlib 1.1.4, whose functions must not take the place of those that other libraries of the program call.
 set(GAME_DEFINES BUILD_VERSION=0 VERSION_G2FE78 Z_PREFIX)
@@ -77,7 +84,7 @@ foreach(name zlibVersion zError z_errmsg _length_code _dist_code inflate_mask)  
 endforeach()
 
 # Flags of everything that is written in the C++ of the game.
-set(GAME_FLAGS -std=gnu++98 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fwritable-strings -fno-exceptions -fno-rtti -fno-threadsafe-statics
+set(GAME_FLAGS -std=gnu++98 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fwritable-strings -fno-exceptions ${RTTI_FLAG} -fno-threadsafe-statics
   "SHELL:-include ${CMAKE_SOURCE_DIR}/include/port/game_new.h" "SHELL:-include ${CMAKE_SOURCE_DIR}/src/clib/game_libc.h" -Wno-everything -Werror=class-varargs -Werror=int-conversion -Werror=return-type -Wno-return-type-c-linkage
   -Werror=int-to-pointer-cast -Werror=int-to-void-pointer-cast)
 
@@ -149,7 +156,7 @@ add_library(port OBJECT ${port_sources})
 set_source_files_properties(src/options/options_menu.cpp src/options/lost_message.cpp PROPERTIES COMPILE_OPTIONS -fno-sized-deallocation)    # the game's heap has the plain delete only
 target_include_directories(port PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/gen)
 target_compile_definitions(port PUBLIC ${GAME_DEFINES})
-target_compile_options(port PUBLIC -std=gnu++20 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fno-exceptions -fno-rtti -fwritable-strings -w)
+target_compile_options(port PUBLIC -std=gnu++20 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fno-exceptions ${RTTI_FLAG} -fwritable-strings -w)
 
 # Stubs for the functions of the console's libraries that nothing else has. They are weak and in an archive: link it behind everything that has real ones.
 file(GLOB null_sources CONFIGURE_DEPENDS src/sdk/null_*.cpp)

@@ -8,9 +8,10 @@
 #             arm64     built by tools/cross linux-arm64, plays under QEMU, about 20 times slower than opt
 #             memory    MemorySanitizer: reads of memory that nobody has written; known places are in tests/levels/known_unwritten.txt
 #             strict    every check of UndefinedBehaviorSanitizer; known ones are in tests/levels/known_strict.txt
+#             casts     objects that are used as one of a class that they do not have; known ones are in tests/levels/known_casts.txt
 #   --inputs "idle random walk mash tour scenes deaths"    what presses the buttons, or "scenes" for the cutscenes (tests/levels/input.h)
 #   --pictures N    retraces (3000)     --seed N    of the input (7)     --no-build    takes the programs as they are
-#   --accept        writes the list of known places of memory or strict anew from this run. The lists may only become shorter.
+#   --accept        writes the list of known places of memory, strict or casts anew from this run. The lists may only become shorter.
 #   --where RUN INPUT LEVEL    plays one level in RUN and in the run it has to equal, and prints the first actors that differ
 # Environment: TAK2_ISO and JOBS as in tools/check. Output: build/native/levels/INPUT.LEVEL.RUN
 set -u
@@ -27,7 +28,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ $# -gt 0 ] && levels="$*" || levels=$(cat tests/levels/levels.txt)
-for r in $runs; do case $r in san|opt|filled|windows|arm64|memory|strict) ;; *) die "no run $r (san, opt, filled, windows, arm64, memory, strict)";; esac; done
+for r in $runs; do case $r in san|opt|filled|windows|arm64|memory|strict|casts) ;; *) die "no run $r (san, opt, filled, windows, arm64, memory, strict, casts)";; esac; done
 for i in $inputs; do case $i in idle|random|walk|mash|tour|scenes|deaths) ;; *) die "no input $i (idle, random, walk, mash, tour, scenes, deaths)";; esac; done
 [ -r "$ISO" ] || die "no disc image at $ISO: set TAK2_ISO to your own image"
 ISO=$(realpath "$ISO"); mkdir -p "$O"; result=$(mktemp "$O/result.XXXXXX")
@@ -59,7 +60,7 @@ found() {   # OUTPUT: what a sanitizer says, without numbers and lines, so that 
 }
 one() {     # RUN INPUT LEVEL: "good" or "bad", then what is wrong
     local o=$O/$2.$3.$1 known=/dev/null why= new; play "$@" > "$o"
-    case $1 in san) known=tests/levels/known_faults.txt;; memory) known=tests/levels/known_unwritten.txt;; strict) known=tests/levels/known_strict.txt;; esac
+    case $1 in san) known=tests/levels/known_faults.txt;; memory) known=tests/levels/known_unwritten.txt;; strict) known=tests/levels/known_strict.txt;; casts) known=tests/levels/known_casts.txt;; esac
     if ! tail -1 "$o" | grep -qx 'exit 0' || ! grep -aqx finished "$o"; then
         why="$(tail -1 "$o"), last retrace $(grep -a '^state' "$o" | tail -1 | cut -d: -f1 | cut -d' ' -f2): $(grep -aE -m1 'ERROR: |script cell|The game stopped|level_run:|Threads:|Retrace ' "$o" | sed -E 's/^==[0-9]+==//; s/0x[0-9a-f]+/N/g; s/ at pc .*//' | cut -c1-150) $(grep -a -m1 -A9 'ERROR: ' "$o" | grep -oE '#[0-9] .* in .*' | grep -vE 'asan_|interceptor' | head -3 | sed 's/^.* in //' | clean | tr '\n' '<')"
     fi
@@ -101,7 +102,7 @@ for r in $runs; do
     done; done
 done >> "$result"
 if [ -n "$accept" ]; then
-    for r in memory:known_unwritten strict:known_strict; do case " $runs " in *" ${r%:*} "*)
+    for r in memory:known_unwritten strict:known_strict casts:known_casts; do case " $runs " in *" ${r%:*} "*)
         f=tests/levels/${r#*:}.txt; { grep '^#' "$f"; for i in $inputs; do for l in $levels; do cat "$O/$i.$l.${r%:*}.found"; done; done | sort -u; } > "$result.list"; cp "$result.list" "$f"; echo "$f: $(grep -vc '^#' "$f") lines";; esac; done
 fi
 
