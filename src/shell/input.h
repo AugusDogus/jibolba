@@ -1,9 +1,9 @@
 #pragma once
-// Game controllers, keyboard and touch screen in the four ports of the console, and the rumble motors.
+// Game controllers, keyboard with mouse, and touch screen in the four ports of the console, and the rumble motors.
 //
 // The first port is player 1, the others are the other players of the Dinky Games. A controller takes the lowest port without one when a button on it is pressed for
 // the first time, so it does not matter in which order they were connected, or whether more are lying about. One that was pulled out and comes back has its port at
-// once. The keyboard and the touch screen play in the port that they are given, together with the controller there.
+// once. The keyboard and the touch screen play in the port that they are given, together with the controller there. The mouse belongs to the keyboard.
 //
 // Everything here belongs to the first thread, on which the game runs as well. Nothing depends on a clock, so a tape of what Read gave is the same run again; only the
 // motors look at the time. No header of the game is included here, nor its types: game_input.cpp hands this to the console's library.
@@ -19,11 +19,24 @@ enum Control {
     kLeft, kRight, kDown, kUp, kZ, kR, kL, kA, kB, kX, kY, kStart, kButtons,
     kStickLeft = kButtons, kStickRight, kStickDown, kStickUp, kCLeft, kCRight, kCDown, kCUp, kControls
 };
+// What the keys and the buttons of the mouse do. Which button of the console that is depends on where the player is; a key has one action, and an action one key.
+enum Action {
+    kJump, kAttack, kThrow, kUse, kPower, kWeapon, kReady, kPause,
+    kCareful,                                   // walks slowly while it is held
+    kForward, kBack, kGoLeft, kGoRight, kViewUp, kViewDown, kViewLeft, kViewRight, kActions
+};
+// Where the player is. The first three have a free pointer; in the others the mouse looks around.
+enum Where { kElsewhere, kTitle, kMenu, kFoot, kRiver, kBoard, kCatapult, kFlea, kTelescope };      // kElsewhere: logos, movies, loading
+struct Place {
+    Where now, play;                            // play: what it is when the menu closes
+    Control back;                               // what leads back in this menu
+};
 struct Port {
     bool connected;
     unsigned buttons;           // 1 << Control
     int stickX, stickY, cX, cY; // -100 to 100, as far as a stick of the console goes; up and right are positive
     int triggerL, triggerR;     // 0 to 255
+    int lookX, lookY;           // how far the mouse has turned the view since the last reading, 65536 for a full turn; right and up are positive
 };
 
 // Behind the start of SDL (window::Open). Finds the controllers that are there already.
@@ -44,13 +57,18 @@ void SetTouchPort(int port);                // the same for the touch screen
 void SetRumble(float strength);             // 0 to 1, at first 0.5. The game has its own switch for each player
 void SetMotors(unsigned ports);             // the motors that shall run from now on, bit 0 for the first port
 void Swap(int port, int other);             // the controllers of two ports change places
-bool SetKey(Control control, const char* key);      // SDL's name of a key on a US keyboard ("Return", "W", "Left Shift"). A key has one control. false: no such key
-std::string Key(Control control);           // that name, "" if there is none
+// SDL's name of a key on a US keyboard ("Return", "W", "Left Shift") or one of key_names.h. false: no such key. An action that had the key loses it.
+// Beside these keys, always: the arrows are the D-pad; Escape goes back in a menu and pauses the game; Return is A, and START on the title; in a menu the left button of
+// the mouse is A, the right one and Backspace go back, Delete is Y, and the wheel goes up and down. While the wheel has no action it changes the weapon, and zooms the telescope.
+bool SetKey(Action action, const char* key);
+std::string Key(Action action);             // that name, "" if there is none
 void CatchKey(void (*function)(const char* key));   // the next key goes there by its name, "" for Escape, and not into the game; 0: no longer
-// What Escape presses: asked each time it goes down, since "back" and "pause" are two buttons of the console. Without a function it does nothing.
-void OnEscape(Control (*control)());
-// Whether the key for A presses START now, asked each time it goes down: on the title screen, where START is all that does something, Return is the key one tries.
-void OnKeyA(bool (*isStart)());
+void OnPlace(Place (*place)());             // asked for each press, which stays what it was until the key goes up. Without a function the player is on foot
+Where PlaceToPlay();                        // Place::play of now
+void SetMouse(float speed, bool inverted);  // 0 to 1, at first 0.5: 0.07 degrees for each count of the mouse. inverted: away from the player looks down
+// Whether the pointer belongs to the game now (window.cpp): while somebody plays by keyboard and mouse. It is free in menus, without the focus until the next key or
+// click, and as soon as somebody plays by controller.
+bool CatchesPointer();
 
 // The ports whose controller was pulled out while somebody played with it, as bits, until one takes its place or he plays on by keyboard or touch. The game itself does
 // not notice; options/hints.h pauses it and tells the player.
@@ -59,9 +77,11 @@ unsigned Lost();
 // For hints
 enum Device { kNobody, kKeyboard, kController, kTouch };
 Device LastDevice(int port);                // with what somebody played in this port last
-// What is written on it: "Cross", "Right Bumper", "Return". The names are those of LastDevice, and change with it; before anybody has played, those of a controller, if
+// What is written on it: "Cross", "Right Bumper", "Space", "Mouse Left". The names are those of LastDevice, and change with it; before anybody has played, those of a controller, if
 // one is there, or of the keyboard. "" if there is no such button.
 std::string Name(int port, Control control);
+std::string NameIn(int port, Control control, Where where);     // the same for another place than that of now
+std::string UsName(int port, Control control);                  // for a key: its name on a US keyboard, as Key gives it
 
 // Whose buttons Name names. The touch screen has the signs of the console, and so has a GameCube controller.
 enum Style { kConsoleStyle, kKeyStyle, kXboxStyle, kPlayStationStyle, kNintendoStyle };

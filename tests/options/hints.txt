@@ -24,12 +24,12 @@ wait 60
 to Controls
 press A
 wait 60
-to Button_Keys
+to Action_Keys
 press A
 wait 60
 shot button_keys
 press A             # another key for A: the pictures follow
-key Left_Shift
+key Backspace
 wait 4
 shot shift
 press B

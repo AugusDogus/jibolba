@@ -1,4 +1,12 @@
 // The ports of input.h behind the game's PADRead.
+#include "game/functions.h"
+#include "game/avatar.h"
+#include "game/avatar_modes.h"
+#include "game/dinky_hud.h"
+#include "game/level.h"
+#include "game/menu.h"
+#include "game/world.h"
+#include "game_hints.h"
 #include "input.h"
 #include "options/hints.h"
 #include "options/options.h"
@@ -13,19 +21,40 @@ unsigned PadButtons(unsigned buttons)
     return (buttons & 0x7F) | (buttons & 0xF80) << 1;
 }
 
-hints::Family FamilyOf(int player)
+using namespace input;
+
+// Where a player on foot, or on something else, is.
+Where PlayingAt(const CAvatar* avatar)
 {
-    static const hints::Family kFamilies[] = { hints::kConsole, hints::kKeyboard, hints::kXbox, hints::kPlayStation, hints::kNintendo };       // in the order of input::Style
-    return kFamilies[input::StyleOf(player)];
+    if (!avatar) return kFoot;
+    switch (avatar->mode) {
+    case AVATAR_MODE_BOARD: return kBoard;
+    case AVATAR_MODE_FLOAT: return kRiver;
+    case AVATAR_MODE_MOUNT: return AvatarModeMount__IsCatapult((AvatarModeMount*)(AvatarMode*)avatar->modes[AVATAR_MODE_MOUNT]) ? kCatapult : kFoot;
+    case AVATAR_MODE_ROAM: {
+        const AvatarModeRoam& roam = *(AvatarModeRoam*)(AvatarMode*)avatar->modes[AVATAR_MODE_ROAM];
+        const AvatarRoamState* state = roam.state;
+        return state == &roam.flea ? kFlea : state == &roam.look ? kTelescope : kFoot;
+    }
+    default: return kFoot;
+    }
 }
-std::string NameFor(int player, hints::Control control)
+
+Place FindPlace()
 {
-    using namespace input;
-    static const Control kControlOf[hints::kControls] = { kA, kB, kX, kY, kL, kR, kZ, kStart, kUp, kLeft, kDown, kRight, kStickUp, kStickLeft, kStickDown, kStickRight };
-    const std::string name = Name(player, kControlOf[control]);
-    // Neither the pictures nor the game's font have Cyrillic letters, for example. A keyboard with those has the letters of the US one as well.
-    for (char c : name) if ((unsigned char)c >= 0x80) return Key(kControlOf[control]);
-    return name;
+    if (!gWorld || !gWorld->hud) return { kElsewhere, kElsewhere, kB };
+    PauseMenu& hud = *gWorld->hud;
+    const GameSetup& setup = *gWorld->setup;
+    if (setup.state == SETUP_TITLE) return { kTitle, kTitle, kB };
+    if (setup.state != SETUP_LEVEL) return { kMenu, kMenu, kB };
+    const int port = KeyboardPort();
+    const Where play = PlayingAt(gWorld->GetPlayer(port > 0 && (U32)port < setup.numPlayers ? port : 0));
+    if (hud.alchemy.IsOpen()) return { kMenu, play, kY };
+    if (hud.pauseList.isOpen) return { kMenu, play, kStart };
+    // Whatever takes A or B in place of the player on the screen. What is only shown for a while does not.
+    if (hud.messageOpen || hud.continueBox.isOpen || hud.warpDialog.isOpen || gDinkyModalShown) return { kMenu, play, kB };
+    if (setup.level == LEVEL_D_TMPL) return { kMenu, play, kY };
+    return { play, play, kB };
 }
 }
 
@@ -50,6 +79,7 @@ void input::Connect()
         hints::PressPause(pads);
     };
     gPadMotors = SetMotors;
-    hints::Use({ FamilyOf, NameFor, Lost, [](int player) { return player == KeyboardPort(); } });
+    OnPlace(FindPlace);
+    GameHints__Start();
     options::Provide("keyboard", [](const char* player) { SetKeyboardPort(atoi(player) - 1); });
 }

@@ -197,11 +197,19 @@ press DOWN
 press RIGHT
 is keyboard 2
 press DOWN
-press A             # Button Keys; what was changed so far is kept
+press RIGHT 2
+is mouse_speed 0.7
+press DOWN
+press LEFT
+is mouse_invert on
+press DOWN
+press A             # Action Keys; what was changed so far is kept
 wait 60
 page button_keys
 kept keyboard 2
 kept rumble 0.7
+kept mouse_speed 0.7
+kept mouse_invert on
 shot button_keys
 press RIGHT         # nothing
 listens off
@@ -210,17 +218,17 @@ listens on
 shot key_waits
 key F
 listens off
-is key_a F
+is key_jump F
 press A
 key -               # Escape
-is key_a F
+is key_jump F
 press A
 key Up              # belongs to the menus
-is key_a F
+is key_jump F
 press A
-key Backspace       # the two change places
-is key_a Backspace
-is key_b F
+key Mouse_Left      # the two change places
+is key_jump Mouse_Left
+is key_attack F
 press A
 listens on
 press DOWN          # whoever takes the controller does not want a key
@@ -231,19 +239,19 @@ press B
 wait 60
 listens off
 page controls
-is key_a Return
-is key_b Backspace
+is key_jump Space
+is key_attack Mouse_Left
 press A
 wait 60
 press DOWN 7
 press A
-key Left_Shift
-is key_start Left_Shift
+key Backspace
+is key_pause Backspace
 press DOWN 2
 press A             # Done
 wait 60
 page controls
-kept key_start Left_Shift
+kept key_pause Backspace
 press DOWN
 press A
 wait 60
@@ -252,6 +260,18 @@ shot stick_keys
 press B
 wait 60
 page controls
+press DOWN
+press A
+wait 60
+page view_keys
+shot view_keys
+press A
+key T
+press DOWN 5
+press A             # Done
+wait 60
+page controls
+kept key_view_up T
 press DOWN 2
 press A             # Done
 wait 60

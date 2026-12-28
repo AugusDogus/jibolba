@@ -2,7 +2,7 @@
 // the devices of the computer.
 //   input_test                                      everything but the game
 //   input_test IMAGE TAPE LAST_RETRACE OUT DEVICE   plays the first controller of a tape on DEVICE: "controller", "third" (the last of three),
-//                                                   "keyboard" or "touch", as events of SDL, and writes OUT/state.tsv and what the game got, OUT/tape.t2rec
+//                                                   "keyboard", "mouse" (with the arrow keys) or "touch", as events of SDL, and writes OUT/state.tsv and what the game got, OUT/tape.t2rec
 //   input_test IMAGE TAPE LAST_RETRACE OUT two      the tape on a controller; behind it a game for two, in which only the second player moves, whose controller is
 //                                                   pulled out, which pauses the game, and put back, and the first player goes on by START. OUT/players.tsv: retrace, ports without their
 //                                                   controller, number of players, of each player the place and whether the motor runs, and whether the pause menu is open
@@ -17,7 +17,6 @@
 #include "sdk/pad.h"
 #include "sdk/vi.h"
 #include "probe/unit_order.h"
-#include "options/options.h"
 #include "options/options.h"
 #include "shell/input.h"
 #include "shell/shortcuts.h"
@@ -229,52 +228,66 @@ static void TestControllers()
     Start();
 }
 
+static Place sWhere;
+static void Go(Where now, Control back = kB) { sWhere = { now, now >= kFoot ? now : kFoot, back }; }
+
 static void TestKeyboard()
 {
     SetKeyboardPort(0);
+    Go(kFoot);
+    OnPlace([] { return sWhere; });
     Next(); EXPECT(Connected() == 1);
-    EXPECT(Name(0, kA) == "Return" && Name(0, kStickUp) == "W" && Name(1, kA) == "" && Key(kStart) == "Space");
+    EXPECT(Name(0, kA) == "Space" && Name(0, kB) == "Mouse Left" && Name(0, kY) == "Mouse Right" && Name(0, kL) == "Left Shift" && Name(0, kStickUp) == "W" && Name(0, kUp) == "Up" && Name(1, kA) == "");
+    EXPECT(Name(0, kStart) == "Escape" && Key(kPause) == "P" && Key(kAttack) == "Mouse Left" && Key(kCareful) == "Left Ctrl" && UsName(0, kX) == "E");
     EXPECT(StyleOf(0) == kKeyStyle && StyleOf(1) == kConsoleStyle && KeyboardPort() == 0);
-    Key(SDL_SCANCODE_W, true); Key(SDL_SCANCODE_RETURN, true); Key(SDL_SCANCODE_J, true); Next();
+    Key(SDL_SCANCODE_W, true); Key(SDL_SCANCODE_SPACE, true); Key(SDL_SCANCODE_J, true); Next();
     EXPECT(p[0].stickX == 0 && p[0].stickY == 100 && p[0].cX == -100 && p[0].buttons == 1u << kA && LastDevice(0) == kKeyboard);
     Key(SDL_SCANCODE_D, true); Next(); EXPECT(p[0].stickX == 71 && p[0].stickY == 71);
     Key(SDL_SCANCODE_A, true); Next(); EXPECT(p[0].stickX == 0 && p[0].stickY == 100);
+    // slowly
+    Key(SDL_SCANCODE_LCTRL, true, SDL_KMOD_LCTRL); Next(); EXPECT(p[0].stickX == 0 && p[0].stickY == 50 && p[0].cX == -100);
+    Key(SDL_SCANCODE_A, false, SDL_KMOD_LCTRL); Wait(); EXPECT(p[0].stickX == 41 && p[0].stickY == 41);
+    Key(SDL_SCANCODE_LCTRL, false); Wait(); EXPECT(p[0].stickX == 71 && p[0].stickY == 71);
     SDL_Event away = {};
     away.type = SDL_EVENT_WINDOW_FOCUS_LOST;
     SDL_PushEvent(&away); Wait(); EXPECT(p[0].stickY == 0 && p[0].buttons == 0);
     Key(SDL_SCANCODE_RETURN, true, SDL_KMOD_LALT); Next(); EXPECT(p[0].buttons == 0);          // full screen
     Key(SDL_SCANCODE_RETURN, false); Next();
+    // two keys for one button: it is up when both are
+    Key(SDL_SCANCODE_SPACE, true); Key(SDL_SCANCODE_RETURN, true); Wait(); EXPECT(p[0].buttons == 1u << kA);
+    Key(SDL_SCANCODE_SPACE, false); Wait(); EXPECT(p[0].buttons == 1u << kA); Key(SDL_SCANCODE_RETURN, false); Wait(); EXPECT(p[0].buttons == 0);
 
     // Given to player 4 it is player 1 until a controller plays there, or nobody could move through the menus.
-    Connect(); options::Set("keyboard", "4"); Next(); EXPECT(Connected() == 1 && KeyboardPort() == 0);
-    Key(SDL_SCANCODE_SPACE, true); Next(); EXPECT(p[0].buttons == 1u << kStart && p[3].buttons == 0); Key(SDL_SCANCODE_SPACE, false); Wait();
+    Connect(); OnPlace([] { return sWhere; });
+    options::Set("keyboard", "4"); Next(); EXPECT(Connected() == 1 && KeyboardPort() == 0);
+    Key(SDL_SCANCODE_P, true); Next(); EXPECT(p[0].buttons == 1u << kStart && p[3].buttons == 0); Key(SDL_SCANCODE_P, false); Wait();
     {
         Virtual first;
         first.Plug(0x054c, 0x0ce6, "DualSense"); Next(); EXPECT(Connected() == 1);
-        first.Button(SDL_GAMEPAD_BUTTON_SOUTH, true); Next(); EXPECT(Connected() == 9 && p[0].buttons == 1u << kA && Name(3, kA) == "Return" && Name(0, kA) == "Cross");
+        first.Button(SDL_GAMEPAD_BUTTON_SOUTH, true); Next(); EXPECT(Connected() == 9 && p[0].buttons == 1u << kA && Name(3, kA) == "Space" && Name(0, kA) == "Cross");
         first.Button(SDL_GAMEPAD_BUTTON_SOUTH, false); Wait();
-        Key(SDL_SCANCODE_SPACE, true); Next(); EXPECT(p[3].buttons == 1u << kStart && p[0].buttons == 0 && LastDevice(3) == kKeyboard); Key(SDL_SCANCODE_SPACE, false); Wait();
+        Key(SDL_SCANCODE_P, true); Next(); EXPECT(p[3].buttons == 1u << kStart && p[0].buttons == 0 && LastDevice(3) == kKeyboard); Key(SDL_SCANCODE_P, false); Wait();
         first.Unplug(); Next(); EXPECT(Connected() == 8 && Lost() == 1);          // player 4 does not become player 1 in the middle of a game
     }
     // with a controller in the same port
     options::Set("keyboard", "1");
-    Key(SDL_SCANCODE_SPACE, true); Next(); EXPECT(Lost() == 0 && p[0].buttons == 1u << kStart); Key(SDL_SCANCODE_SPACE, false); Wait();
+    Key(SDL_SCANCODE_P, true); Next(); EXPECT(Lost() == 0 && p[0].buttons == 1u << kStart); Key(SDL_SCANCODE_P, false); Wait();
     Virtual v;
     v.Plug(0x045e, 0x02ea, "Xbox One Controller"); Next(); EXPECT(Connected() == 1);
-    v.Button(SDL_GAMEPAD_BUTTON_SOUTH, true); v.Axis(SDL_GAMEPAD_AXIS_LEFTX, 0.3f); Key(SDL_SCANCODE_Q, true); Next();
+    v.Button(SDL_GAMEPAD_BUTTON_SOUTH, true); v.Axis(SDL_GAMEPAD_AXIS_LEFTX, 0.3f); Key(SDL_SCANCODE_LSHIFT, true); Next();
     EXPECT(p[0].buttons == (1u << kA | 1u << kL) && p[0].stickX == 30);
     Key(SDL_SCANCODE_W, true); Next(); EXPECT(p[0].stickX == 0 && p[0].stickY == 100);
     v.Unplug(); Next(); EXPECT(Lost() == 0 && p[0].connected);         // he plays with the keys: nobody misses it
     v.Plug(0x045e, 0x02ea, "Xbox One Controller"); Next();
     v.Button(SDL_GAMEPAD_BUTTON_SOUTH, true); Next(); EXPECT(LastDevice(0) == kController);
     v.Unplug(); Next(); EXPECT(Lost() == 1 && p[0].connected);
-    Key(SDL_SCANCODE_W, false); Key(SDL_SCANCODE_Q, false); Next();
+    Key(SDL_SCANCODE_W, false); Key(SDL_SCANCODE_LSHIFT, false); Next();
     Key(SDL_SCANCODE_E, true); Next(); EXPECT(Lost() == 0); Key(SDL_SCANCODE_E, false); Wait();
 
-    EXPECT(SetKey(kA, "Left Ctrl") && !SetKey(kB, "No such key") && input::Key(kA) == "Left Ctrl" && input::Key(kB) == "Backspace");
-    Key(SDL_SCANCODE_LCTRL, true, SDL_KMOD_LCTRL); Key(SDL_SCANCODE_W, true, SDL_KMOD_LCTRL); Next(); EXPECT(Pressed(0, kA) && p[0].stickY == 100);
-    Key(SDL_SCANCODE_LCTRL, false); Key(SDL_SCANCODE_W, false); Wait();
-    EXPECT(SetKey(kB, "Left Ctrl") && input::Key(kA) == "" && Name(0, kA) == "" && SetKey(kA, "Return") && SetKey(kB, "Backspace"));
+    EXPECT(SetKey(kJump, "Right Ctrl") && !SetKey(kAttack, "No such key") && input::Key(kJump) == "Right Ctrl" && input::Key(kAttack) == "Mouse Left");
+    Key(SDL_SCANCODE_RCTRL, true, SDL_KMOD_RCTRL); Key(SDL_SCANCODE_W, true, SDL_KMOD_RCTRL); Next(); EXPECT(Pressed(0, kA) && p[0].stickY == 100);
+    Key(SDL_SCANCODE_RCTRL, false); Key(SDL_SCANCODE_W, false); Wait();
+    EXPECT(SetKey(kAttack, "Right Ctrl") && input::Key(kJump) == "" && Name(0, kA) == "Return" && SetKey(kJump, "Mouse 5") && input::Key(kJump) == "Mouse 5" && SetKey(kJump, "Space") && SetKey(kAttack, "Mouse Left"));
 
     static std::string caught;
     caught = "none";
@@ -284,25 +297,140 @@ static void TestKeyboard()
     Key(SDL_SCANCODE_W, true); Next(); EXPECT(caught == "W" && p[0].stickY == 0);
     Key(SDL_SCANCODE_W, false); Key(SDL_SCANCODE_W, true); Next(); EXPECT(p[0].stickY == 100);  // only one key
     Key(SDL_SCANCODE_W, false); Wait();
-    CatchKey(keep); Key(SDL_SCANCODE_LCTRL, true, SDL_KMOD_LCTRL); Next(); EXPECT(caught == "Left Ctrl");
-    CatchKey(keep); Key(SDL_SCANCODE_ESCAPE, true); Next(); EXPECT(caught == "");
-    static Control escape = kB;
-    Key(SDL_SCANCODE_ESCAPE, true); Next(); EXPECT(p[0].buttons == 0); Key(SDL_SCANCODE_ESCAPE, false); Wait();
-    OnEscape([] { return escape; });
-    Key(SDL_SCANCODE_ESCAPE, true); Next(); EXPECT(p[0].buttons == 1u << kB);
-    escape = kStart; Next(); EXPECT(p[0].buttons == 1u << kB);
-    Key(SDL_SCANCODE_ESCAPE, false); Wait(); EXPECT(p[0].buttons == 0);
-    Key(SDL_SCANCODE_ESCAPE, true); Next(); EXPECT(p[0].buttons == 1u << kStart); Key(SDL_SCANCODE_ESCAPE, false); Wait();
-    // on the title the key for A is START, and stays it until it goes up
-    static bool isTitle;
-    isTitle = true;
-    OnKeyA([] { return isTitle; });
-    Key(SDL_SCANCODE_RETURN, true); Next(); EXPECT(p[0].buttons == 1u << kStart);
-    isTitle = false; Wait(); EXPECT(p[0].buttons == 1u << kStart);
-    Key(SDL_SCANCODE_RETURN, false); Wait(); EXPECT(p[0].buttons == 0);
-    Key(SDL_SCANCODE_RETURN, true); Next(); EXPECT(p[0].buttons == 1u << kA); Key(SDL_SCANCODE_RETURN, false); Wait(); EXPECT(p[0].buttons == 0);
+    CatchKey(keep); Key(SDL_SCANCODE_LCTRL, true, SDL_KMOD_LCTRL); Next(); EXPECT(caught == "Left Ctrl"); Key(SDL_SCANCODE_LCTRL, false);
+    CatchKey(keep); Key(SDL_SCANCODE_ESCAPE, true); Next(); EXPECT(caught == "" && p[0].buttons == 0); Key(SDL_SCANCODE_ESCAPE, false); Wait();
     CatchKey(keep); CatchKey(0); Key(SDL_SCANCODE_W, true); Next(); EXPECT(caught == "" && p[0].stickY == 100);
     Key(SDL_SCANCODE_W, false); Wait();
+
+    // What a key presses goes by the place where it went down.
+    const struct { Where where; Control back; SDL_Scancode key; unsigned pressed; } kPlaces[] = {
+        { kFoot, kB, SDL_SCANCODE_ESCAPE, 1u << kStart }, { kMenu, kB, SDL_SCANCODE_ESCAPE, 1u << kB }, { kMenu, kStart, SDL_SCANCODE_ESCAPE, 1u << kStart }, { kMenu, kY, SDL_SCANCODE_ESCAPE, 1u << kY },
+        { kMenu, kY, SDL_SCANCODE_BACKSPACE, 1u << kY }, { kMenu, kB, SDL_SCANCODE_DELETE, 1u << kY }, { kMenu, kB, SDL_SCANCODE_RETURN, 1u << kA }, { kMenu, kB, SDL_SCANCODE_SPACE, 1u << kA },
+        { kMenu, kB, SDL_SCANCODE_UP, 1u << kUp }, { kMenu, kB, SDL_SCANCODE_E, 1u << kX }, { kMenu, kB, SDL_SCANCODE_LCTRL, 0 },
+        { kTitle, kB, SDL_SCANCODE_RETURN, 1u << kStart }, { kTitle, kB, SDL_SCANCODE_KP_ENTER, 1u << kStart }, { kTitle, kB, SDL_SCANCODE_SPACE, 1u << kStart }, { kElsewhere, kB, SDL_SCANCODE_ESCAPE, 1u << kStart },
+        { kRiver, kB, SDL_SCANCODE_LCTRL, 1u << kX }, { kRiver, kB, SDL_SCANCODE_E, 1u << kX }, { kRiver, kB, SDL_SCANCODE_LSHIFT, 1u << kL },
+        { kBoard, kB, SDL_SCANCODE_LSHIFT, 1u << kZ }, { kBoard, kB, SDL_SCANCODE_Q, 1u << kL }, { kBoard, kB, SDL_SCANCODE_E, 1u << kR }, { kBoard, kB, SDL_SCANCODE_SPACE, 1u << kA },
+        { kCatapult, kB, SDL_SCANCODE_W, 1u << kA }, { kCatapult, kB, SDL_SCANCODE_S, 1u << kX }, { kFlea, kB, SDL_SCANCODE_SPACE, 1u << kA },
+    };
+    for (const auto& k : kPlaces) {
+        Go(k.where, k.back);
+        Key(k.key, true); Next();
+        if (p[0].buttons != k.pressed) { printf("in place %d the key %s presses %x and not %x\n", k.where, SDL_GetScancodeName(k.key), p[0].buttons, k.pressed); sBad++; }
+        Go(kFoot); Wait(); EXPECT(p[0].buttons == k.pressed);
+        Key(k.key, false); Wait(); EXPECT(p[0].buttons == 0);
+    }
+    // and the names go by the same table
+    Go(kMenu); EXPECT(Name(0, kA) == "Return" && Name(0, kB) == "Escape" && Name(0, kY) == "Delete" && NameIn(0, kB, kFoot) == "Mouse Left" && PlaceToPlay() == kFoot);
+    Go(kMenu, kY); EXPECT(Name(0, kY) == "Escape"); Go(kMenu, kStart); EXPECT(Name(0, kB) == "Escape" && Name(0, kStart) == "Escape");
+    Go(kTitle); EXPECT(Name(0, kStart) == "Space");
+    EXPECT(NameIn(0, kA, kCatapult) == "W" && NameIn(0, kA, kFlea) == "Mouse Left" && NameIn(0, kX, kRiver) == "E" && NameIn(0, kL, kBoard) == "Q" && NameIn(0, kZ, kBoard) == "Left Shift");
+    Go(kFoot);
+}
+
+// ---- Mouse ----
+
+static void Click(int button, bool down, SDL_MouseID which = 1)
+{
+    SDL_Event e = {};
+    e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+    e.button.button = (Uint8)button;
+    e.button.down = down;
+    e.button.which = which;
+    SDL_PushEvent(&e);
+}
+static void Move(float x, float y, SDL_MouseID which = 1)
+{
+    SDL_Event e = {};
+    e.type = SDL_EVENT_MOUSE_MOTION;
+    e.motion.xrel = x;
+    e.motion.yrel = y;
+    e.motion.which = which;
+    SDL_PushEvent(&e);
+}
+static void Turn(int notches)
+{
+    SDL_Event e = {};
+    e.type = SDL_EVENT_MOUSE_WHEEL;
+    e.wheel.integer_y = notches;
+    e.wheel.y = (float)notches;
+    e.wheel.which = 1;
+    SDL_PushEvent(&e);
+}
+static void Tell(Uint32 type)
+{
+    SDL_Event e = {};
+    e.type = type;
+    SDL_PushEvent(&e);
+}
+// How often a button goes down in so many readings
+static int Count(Control c, int readings)
+{
+    int count = 0;
+    bool before = Pressed(0, c);
+    for (int i = 0; i < readings; i++) {
+        Next();
+        count += Pressed(0, c) && !before;
+        before = Pressed(0, c);
+    }
+    return count;
+}
+
+static void TestMouse()
+{
+    // A new window: the pointer is free until the first key or click, and that click is no blow.
+    Tell(SDL_EVENT_WINDOW_FOCUS_LOST); Go(kFoot); Next(); EXPECT(!CatchesPointer());
+    Move(100, 100); Next(); EXPECT(p[0].lookX == 0 && p[0].lookY == 0 && !CatchesPointer());
+    Click(SDL_BUTTON_LEFT, true); Next(); EXPECT(p[0].buttons == 0 && CatchesPointer()); Click(SDL_BUTTON_LEFT, false); Wait();
+    Click(SDL_BUTTON_LEFT, true); Next(); EXPECT(p[0].buttons == 1u << kB); Click(SDL_BUTTON_LEFT, false); Wait();
+    Click(SDL_BUTTON_RIGHT, true); Next(); EXPECT(p[0].buttons == 1u << kY); Click(SDL_BUTTON_RIGHT, false); Wait(); EXPECT(p[0].buttons == 0);
+    // the way: right and up are positive, nothing is lost, and nothing comes twice
+    SetMouse(0.5f, false);
+    Move(100, -50); Next(); EXPECT(p[0].lookX == 1274 && p[0].lookY == 637);        // 7 and 3.5 degrees
+    Next(); EXPECT(p[0].lookX == 0 && p[0].lookY == 0);
+    int sum = 0;
+    for (int i = 0; i < 1000; i++) { Move(-1, 0); Next(); sum += p[0].lookX; }
+    EXPECT(abs(sum + 12743) <= 2);
+    Move(3, 0); Move(4, 0); Next(); EXPECT(abs(p[0].lookX - 89) <= 1);
+    SetMouse(1, true); Next(); Move(0, -100); Next(); EXPECT(abs(p[0].lookY + 2549) <= 1);
+    SetMouse(0, false); Move(100, 100); Next(); EXPECT(p[0].lookX == 0 && p[0].lookY == 0);
+    SetMouse(0.5f, false);
+    // fingers and pens send events of a mouse as well
+    Move(100, 0, SDL_TOUCH_MOUSEID); Click(SDL_BUTTON_LEFT, true, SDL_TOUCH_MOUSEID); Move(100, 0, SDL_PEN_MOUSEID); Next(); EXPECT(p[0].lookX == 0 && p[0].buttons == 0);
+
+    // the wheel: one turn of it, whatever its notches, is another weapon
+    Turn(1); Turn(1); EXPECT(Count(kR, 4) == 1); Turn(-1); EXPECT(Count(kR, 20) == 0); Turn(-2); EXPECT(Count(kR, 20) == 1);
+    Go(kTelescope); Turn(1); Next(); EXPECT(p[0].cY == 100); for (int i = 0; i < 8; i++) Next(); EXPECT(p[0].cY == 0); Turn(-1); Next(); EXPECT(p[0].cY == -100); for (int i = 0; i < 20; i++) Next();
+    Go(kFoot); EXPECT(SetKey(kReady, "Wheel Up")); Turn(1); EXPECT(Count(kZ, 20) == 1); Turn(-1); EXPECT(Count(kR, 20) == 1); EXPECT(SetKey(kReady, "F"));
+
+    // a menu: a free pointer, clicks that choose and go back, the wheel entry by entry
+    Move(50, 0); Go(kMenu); Next(); EXPECT(!CatchesPointer() && p[0].lookX == 0);
+    Move(50, 0); Next(); EXPECT(p[0].lookX == 0);
+    Click(SDL_BUTTON_LEFT, true); Next(); EXPECT(p[0].buttons == 1u << kA); Click(SDL_BUTTON_LEFT, false); Wait();
+    Click(SDL_BUTTON_RIGHT, true); Next(); EXPECT(p[0].buttons == 1u << kB); Click(SDL_BUTTON_RIGHT, false); Wait();
+    Turn(-1); Turn(-2); EXPECT(Count(kDown, 30) == 3); Turn(2); EXPECT(Count(kUp, 30) == 2 && !Pressed(0, kUp)); Turn(100); EXPECT(Count(kUp, 60) == 4);
+    // the click that closes it stays what it was, and the pointer is caught again at once
+    Click(SDL_BUTTON_LEFT, true); Next(); Go(kFoot); Move(100, 0); Next(); EXPECT(p[0].buttons == 1u << kA && CatchesPointer() && p[0].lookX == 0);
+    Move(100, 0); Click(SDL_BUTTON_LEFT, false); Next(); EXPECT(p[0].lookX == 1274); Wait();
+    Go(kElsewhere); Next(); EXPECT(CatchesPointer()); Go(kTitle); Next(); EXPECT(!CatchesPointer()); Go(kElsewhere); Next(); EXPECT(!CatchesPointer()); Go(kFoot); Next(); EXPECT(CatchesPointer());
+
+    // the window goes away with a button down
+    Click(SDL_BUTTON_LEFT, true); Move(10, 0); Next(); EXPECT(Pressed(0, kB));
+    Move(100, 0); Tell(SDL_EVENT_WINDOW_FOCUS_LOST); Next(); EXPECT(p[0].lookX == 0 && !CatchesPointer()); Wait(); EXPECT(p[0].buttons == 0);
+    Tell(SDL_EVENT_WINDOW_FOCUS_GAINED); Move(100, 0); Next(); EXPECT(p[0].lookX == 0 && !CatchesPointer());
+    Click(SDL_BUTTON_LEFT, false); Key(SDL_SCANCODE_W, true); Next(); EXPECT(p[0].stickY == 100 && CatchesPointer()); Key(SDL_SCANCODE_W, false); Wait();
+    Rest(true); EXPECT(!CatchesPointer()); Move(100, 0); Next(); Rest(false); Next(); EXPECT(p[0].lookX == 0 && CatchesPointer());
+
+    // who plays by controller has the pointer free, and a push against the mouse does nothing
+    Virtual v;
+    v.Plug(0x045e, 0x02ea, "Xbox One Controller"); Next(); v.Button(SDL_GAMEPAD_BUTTON_SOUTH, true); Next(); EXPECT(!CatchesPointer());
+    v.Button(SDL_GAMEPAD_BUTTON_SOUTH, false); Wait(); Move(100, 0); Next(); EXPECT(p[0].lookX == 0 && LastDevice(0) == kController);
+    Click(SDL_BUTTON_LEFT, true); Next(); EXPECT(p[0].buttons == 0 && CatchesPointer() && LastDevice(0) == kKeyboard); Click(SDL_BUTTON_LEFT, false); Wait();
+    v.Unplug(); Next();
+
+    static std::string caught;
+    const auto keep = [](const char* key) { caught = key; };
+    CatchKey(keep); Click(SDL_BUTTON_X1, true); Next(); EXPECT(caught == "Mouse 4" && p[0].buttons == 0); Click(SDL_BUTTON_X1, false);
+    CatchKey(keep); Turn(-1); Next(); EXPECT(caught == "Wheel Down"); Wait();
 }
 
 // F9 changes between the original look and what the player had.
@@ -391,9 +519,9 @@ void End()
 const struct { unsigned bit; Control control; SDL_GamepadButton button; SDL_Scancode key; const char* label; } kButtonTable[] = {
     { 0x001, kLeft, SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_SCANCODE_LEFT, "<" }, { 0x002, kRight, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_SCANCODE_RIGHT, ">" },
     { 0x004, kDown, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_SCANCODE_DOWN, "v" }, { 0x008, kUp, SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_SCANCODE_UP, "^" },
-    { 0x010, kZ, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_SCANCODE_V, "Z" }, { 0x040, kL, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_SCANCODE_Q, "L" },
+    { 0x010, kZ, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_SCANCODE_F, "Z" }, { 0x040, kL, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_SCANCODE_LSHIFT, "L" },
     { 0x100, kA, SDL_GAMEPAD_BUTTON_SOUTH, SDL_SCANCODE_RETURN, "A" }, { 0x200, kB, SDL_GAMEPAD_BUTTON_WEST, SDL_SCANCODE_BACKSPACE, "B" },
-    { 0x400, kX, SDL_GAMEPAD_BUTTON_EAST, SDL_SCANCODE_X, "X" }, { 0x800, kY, SDL_GAMEPAD_BUTTON_NORTH, SDL_SCANCODE_C, "Y" },
+    { 0x400, kX, SDL_GAMEPAD_BUTTON_EAST, SDL_SCANCODE_E, "X" }, { 0x800, kY, SDL_GAMEPAD_BUTTON_NORTH, SDL_SCANCODE_DELETE, "Y" },
     { 0x1000, kStart, SDL_GAMEPAD_BUTTON_START, SDL_SCANCODE_SPACE, "START" },
 };
 
@@ -436,7 +564,10 @@ void Act()
     for (const auto& b : kButtonTable) {
         if (!((now ^ before) & b.bit)) continue;
         const bool down = now & b.bit;
-        if (sRun.device == "keyboard") Key(b.key, down);
+        // In the menus, where this tape stays, the left button of the mouse is A, or START on the title, and the right one goes back.
+        const int click = sRun.device != "mouse" ? 0 : b.control == kA || b.control == kStart ? SDL_BUTTON_LEFT : b.control == kB ? SDL_BUTTON_RIGHT : 0;
+        if (click) Click(click, down);
+        else if (sRun.device == "keyboard" || sRun.device == "mouse") Key(b.key, down);
         else if (sRun.device == "touch") {
             const touch::Shape s = *ShapeOf(TouchShapes(), b.label);
             Finger((int)b.bit, down ? SDL_EVENT_FINGER_DOWN : SDL_EVENT_FINGER_UP, s.x / 1334, s.y / 750);
@@ -492,6 +623,7 @@ int main(int argc, char** argv)
     if (argc == 6) Play(argv);
     TestControllers();
     TestKeyboard();
+    TestMouse();
     TestShortcut();
     TestTouch();
     printf(sBad ? "input: %d things are not so\n" : "input: good\n", sBad);

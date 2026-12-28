@@ -75,19 +75,19 @@ std::string WithSpaces(std::string word)
 
 const std::map<std::string, int> kButtons = { { "LEFT", 1 }, { "RIGHT", 2 }, { "DOWN", 4 }, { "UP", 8 }, { "A", 0x100 }, { "B", 0x200 }, { "X", 0x400 }, { "Y", 0x800 }, { "START", 0x1000 } };
 const std::map<std::string, int> kPageNames = { { "menu", options::kMenuPage }, { "picture", options::kPicturePage }, { "look", options::kLookPage }, { "controls", options::kControlsPage },
-    { "game", options::kGamePage }, { "quit", options::kQuitPage }, { "button_keys", options::kButtonKeysPage }, { "stick_keys", options::kStickKeysPage }, { "note", options::kNotePage } };
+    { "game", options::kGamePage }, { "quit", options::kQuitPage }, { "button_keys", options::kButtonKeysPage }, { "stick_keys", options::kStickKeysPage }, { "view_keys", options::kViewKeysPage }, { "note", options::kNotePage } };
 
 const std::map<std::string, hints::Family> kFamilies = { { "keyboard", hints::kKeyboard }, { "xbox", hints::kXbox }, { "playstation", hints::kPlayStation }, { "nintendo", hints::kNintendo },
     { "console", hints::kConsole } };
 
 std::string ButtonName(int, hints::Control control)
 {
-    static const char* const kNames[][hints::kControls] = { {}, { "Return", "Backspace", "X", "C", "Q", "E", "V", "Space", "Up", "Left", "Down", "Right", "W", "A", "S", "D" },
+    static const char* const kNames[][hints::kControls] = { {}, { "Space", "Mouse Left", "E", "Mouse Right", "Left Shift", "Q", "F", "Escape", "Up", "Left", "Down", "Right", "W", "A", "S", "D" },
         { "A", "X", "B", "Y", "Left Trigger", "Right Trigger", "Right Bumper", "Menu", "", "", "", "", "Left Stick" }, { "Cross", "Square", "Circle", "Triangle", "L2", "R2", "R1", "Options", "", "", "", "", "Left Stick" },
         { "B", "Y", "A", "X", "ZL", "ZR", "R", "+", "", "", "", "", "Left Stick" } };
     const char* name = kNames[sFamily][control];
     if (sFamily == hints::kKeyboard && control <= hints::kZ) {          // as the pages with the keys have set them
-        static const char* const kKeys[] = { "key_a", "key_b", "key_x", "key_y", "key_l", "key_r", "key_z" };
+        static const char* const kKeys[] = { "key_jump", "key_attack", "key_use", "key_throw", "key_power", "key_weapon", "key_ready" };
         name = options::Get(kKeys[control]);
     }
     return name ? name : "";

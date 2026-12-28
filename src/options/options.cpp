@@ -16,7 +16,7 @@ const Choice kLightings[] = { { "pixel" }, { "original" }, {} };
 const Choice kColours[] = { { "off", "Original" }, { "natural", "Natural" }, { "vivid", "Vivid" }, { "warm", "Warm" }, {} };
 const Choice kPlayers[] = { { "1", "Player 1" }, { "2", "Player 2" }, { "3", "Player 3" }, { "4", "Player 4" }, {} };
 
-const char kKeyHelp[] = "Select, then press the new key";
+const char kKeyHelp[] = "Select, then press a key or a mouse button";
 
 // The keys and values are those of the older app, so that its settings files go on to work.
 const Option kOptions[] = {
@@ -38,27 +38,32 @@ const Option kOptions[] = {
 
     { kControlsPage, kBar, "rumble", "Rumble Power", "How hard the controller shakes", "0.5" },
     { kControlsPage, kChoice, "keyboard", "Keyboard", "Who gets the keyboard?", "1", kPlayers },
-    { kControlsPage, kLink, "button_keys", "Button Keys", "Keys for jumping, fighting and more", "", 0, 0, kButtonKeysPage },
-    { kControlsPage, kLink, "stick_keys", "Stick Keys", "Keys for walking and looking around", "", 0, 0, kStickKeysPage },
+    { kControlsPage, kBar, "mouse_speed", "Mouse Speed", "How far the mouse turns the view", "0.5" },
+    { kControlsPage, kSwitch, "mouse_invert", "Invert Mouse", "Push the mouse away to look down", "off", kOnOff },
+    { kControlsPage, kLink, "button_keys", "Action Keys", "Keys for jumping, fighting and more", "", 0, 0, kButtonKeysPage },
+    { kControlsPage, kLink, "stick_keys", "Walking Keys", "Keys for getting around", "", 0, 0, kStickKeysPage },
+    { kControlsPage, kLink, "view_keys", "Camera Keys", "For looking around without a mouse", "", 0, 0, kViewKeysPage },
 
-    // What the buttons do is what "Control Information" of the pause menu says. The names of the keys are those of SDL.
-    { kButtonKeysPage, kKey, "key_a", "Jump", kKeyHelp, "Return" },
-    { kButtonKeysPage, kKey, "key_b", "Use Weapon", kKeyHelp, "Backspace" },
-    { kButtonKeysPage, kKey, "key_y", "Throw/Ranged", kKeyHelp, "C" },
-    { kButtonKeysPage, kKey, "key_x", "Use", kKeyHelp, "X" },
-    { kButtonKeysPage, kKey, "key_l", "Juju", kKeyHelp, "Q" },
-    { kButtonKeysPage, kKey, "key_r", "Weapon Select", kKeyHelp, "E" },
-    { kButtonKeysPage, kKey, "key_z", "Ready Jibolba", kKeyHelp, "V" },
-    { kButtonKeysPage, kKey, "key_start", "Pause", kKeyHelp, "Space" },
+    // What the actions do is what "Control Information" of the pause menu says. The names of the keys are those of SDL, and of key_names.h for the mouse.
+    { kButtonKeysPage, kKey, "key_jump", "Jump", kKeyHelp, "Space" },
+    { kButtonKeysPage, kKey, "key_attack", "Attack", kKeyHelp, "Mouse Left" },
+    { kButtonKeysPage, kKey, "key_throw", "Throw/Special", kKeyHelp, "Mouse Right" },
+    { kButtonKeysPage, kKey, "key_use", "Use", kKeyHelp, "E" },
+    { kButtonKeysPage, kKey, "key_power", "Juju/Run", kKeyHelp, "Left Shift" },
+    { kButtonKeysPage, kKey, "key_weapon", "Change Weapon", kKeyHelp, "Q" },
+    { kButtonKeysPage, kKey, "key_ready", "Ready Jibolba", kKeyHelp, "F" },
+    { kButtonKeysPage, kKey, "key_pause", "Pause", kKeyHelp, "P" },
 
-    { kStickKeysPage, kKey, "key_walk_up", "Walk Up", kKeyHelp, "W" },
-    { kStickKeysPage, kKey, "key_walk_down", "Walk Down", kKeyHelp, "S" },
-    { kStickKeysPage, kKey, "key_walk_left", "Walk Left", kKeyHelp, "A" },
-    { kStickKeysPage, kKey, "key_walk_right", "Walk Right", kKeyHelp, "D" },
-    { kStickKeysPage, kKey, "key_look_up", "Look Up", kKeyHelp, "I" },
-    { kStickKeysPage, kKey, "key_look_down", "Look Down", kKeyHelp, "K" },
-    { kStickKeysPage, kKey, "key_look_left", "Look Left", kKeyHelp, "J" },
-    { kStickKeysPage, kKey, "key_look_right", "Look Right", kKeyHelp, "L" },
+    { kStickKeysPage, kKey, "key_forward", "Forward", kKeyHelp, "W" },
+    { kStickKeysPage, kKey, "key_back", "Back", kKeyHelp, "S" },
+    { kStickKeysPage, kKey, "key_left", "Left", kKeyHelp, "A" },
+    { kStickKeysPage, kKey, "key_right", "Right", kKeyHelp, "D" },
+    { kStickKeysPage, kKey, "key_careful", "Careful", kKeyHelp, "Left Ctrl" },
+
+    { kViewKeysPage, kKey, "key_view_up", "C Stick Up", kKeyHelp, "I" },
+    { kViewKeysPage, kKey, "key_view_down", "C Stick Down", kKeyHelp, "K" },
+    { kViewKeysPage, kKey, "key_view_left", "C Stick Left", kKeyHelp, "J" },
+    { kViewKeysPage, kKey, "key_view_right", "C Stick Right", kKeyHelp, "L" },
 
     { kGamePage, kSwitch, "movies", "Movies", "Off skips every movie", "on", kOnOff },
     { kGamePage, kAction, "import_save", "Import a Saved Game", "Adds a game from a .gci file", "", 0, 0, kMenuPage, "Only from the main menu" },

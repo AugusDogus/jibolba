@@ -1,10 +1,12 @@
 #include "settings.h"
 #include "platform.h"
+#include "../key_names.h"
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_stdinc.h>
+#include <algorithm>
 #include <stdio.h>
 #include <string.h>
 
@@ -59,8 +61,12 @@ bool Colour(const std::string& v)
     return v == "off" || (at != std::string::npos && OneOf(v.substr(0, at), "natural|vivid|warm") && Between(v.substr(at + 1), 0.01, 1));
 }
 
-// A key of the keyboard. The arrows, Escape, F9 and F11 keep their use, so that nobody can lock himself out of the menus.
-bool KeyName(const std::string& v) { return !OneOf(v, "Up|Down|Left|Right|Escape|F9|F11") && SDL_GetScancodeFromName(v.c_str()) != SDL_SCANCODE_UNKNOWN; }
+// A key of the keyboard or of the mouse. The arrows, Escape, F9 and F11 keep their use, so that nobody can lock himself out of the menus.
+bool KeyName(const std::string& v)
+{
+    for (const char* name : input::kMouseNames) if (v == name) return true;
+    return !OneOf(v, "Up|Down|Left|Right|Escape|F9|F11") && SDL_GetScancodeFromName(v.c_str()) != SDL_SCANCODE_UNKNOWN;
+}
 
 struct Row { const char* key; const char* standard; bool (*allowed)(const std::string&); const char* note; };
 const Row kRows[] = {
@@ -83,24 +89,32 @@ const Row kRows[] = {
     { "sound", "stereo", [](const std::string& v) { return OneOf(v, "stereo|mono"); }, "stereo, mono" },
     { "keyboard", "1", [](const std::string& v) { return OneOf(v, "1|2|3|4"); }, "the player on the keyboard, together with that player's gamepad" },
     { "rumble", "0.5", Strength, "off, 0.1 to 1.0: how hard the controllers shake; the game's options have a switch for each player" },
-    { "key_a", "Return", KeyName, "jump. These are the keys on a US keyboard, by their names in SDL" },
-    { "key_b", "Backspace", KeyName, "use the weapon" },
-    { "key_y", "C", KeyName, "throw" },
-    { "key_x", "X", KeyName, "use" },
-    { "key_l", "Q", KeyName, "juju" },
-    { "key_r", "E", KeyName, "select a weapon" },
-    { "key_z", "V", KeyName, "ready Jibolba" },
-    { "key_start", "Space", KeyName, "pause" },
-    { "key_walk_up", "W", KeyName, "the control stick" },
-    { "key_walk_down", "S", KeyName, "" },
-    { "key_walk_left", "A", KeyName, "" },
-    { "key_walk_right", "D", KeyName, "" },
-    { "key_look_up", "I", KeyName, "the C stick" },
-    { "key_look_down", "K", KeyName, "" },
-    { "key_look_left", "J", KeyName, "" },
-    { "key_look_right", "L", KeyName, "" },
+    { "mouse_speed", "0.5", Strength, "off, 0.1 to 1.0: how far the mouse turns the view; 0.5 is 0.07 degrees for each count" },
+    { "mouse_invert", "off", OnOff, "on, off: on: away from you looks down" },
+    { "key_jump", "Space", KeyName, "a key by its name in SDL, as on a US keyboard, or Mouse Left, Mouse Right, Mouse Middle, Mouse 4, Mouse 5, Wheel Up, Wheel Down" },
+    { "key_attack", "Mouse Left", KeyName, "hold for a stronger blow" },
+    { "key_throw", "Mouse Right", KeyName, "throw, special attacks; hold to throw further" },
+    { "key_use", "E", KeyName, "" },
+    { "key_power", "Left Shift", KeyName, "juju: run faster, jump higher, hit harder, once Tak has learned it" },
+    { "key_weapon", "Q", KeyName, "change the weapon; the wheel does it as well" },
+    { "key_ready", "F", KeyName, "ready Jibolba" },
+    { "key_pause", "P", KeyName, "Escape does it as well" },
+    { "key_careful", "Left Ctrl", KeyName, "walk slowly; duck on the river" },
+    { "key_forward", "W", KeyName, "" },
+    { "key_back", "S", KeyName, "" },
+    { "key_left", "A", KeyName, "" },
+    { "key_right", "D", KeyName, "" },
+    { "key_view_up", "I", KeyName, "the C stick, to look around without a mouse" },
+    { "key_view_down", "K", KeyName, "" },
+    { "key_view_left", "J", KeyName, "" },
+    { "key_view_right", "L", KeyName, "" },
     { "show_fps", "off", OnOff, "on, off" },
 };
+// The keys of version 0.1, one for each button of the console's controller. In a file that still has them the rows from mouse_speed to key_view_right take their place, with
+// their standard: the old values mean something else now.
+const char kRetired[] = "key_a|key_b|key_x|key_y|key_l|key_r|key_z|key_start|key_walk_up|key_walk_down|key_walk_left|key_walk_right|key_look_up|key_look_down|key_look_left|key_look_right";
+const char kFirstNew[] = "mouse_speed", kLastNew[] = "key_view_right";
+
 const Row* Find(const std::string& key)
 {
     for (const Row& row : kRows) if (key == row.key) return &row;
@@ -157,6 +171,30 @@ std::string Column(const std::string& text, const std::string& comment)
 }
 }
 
+std::string Settings::Line(const std::string& key) const
+{
+    const Row* row = Find(key);
+    return row ? Column(key + " = " + Standard(key), row->note) : "";
+}
+
+bool Settings::ReplaceRetired()
+{
+    std::vector<std::string> kept;
+    bool found = false;
+    for (const std::string& line : lines) {
+        std::string key, value;
+        if (!Split(line, &key, &value) || !OneOf(key, kRetired)) { kept.push_back(line); continue; }
+        if (found) continue;
+        found = true;
+        for (const Row* row = Find(kFirstNew); row <= Find(kLastNew); row++) {
+            const bool isThere = std::any_of(lines.begin(), lines.end(), [row](const std::string& other) { std::string k, v; return Split(other, &k, &v) && k == row->key; });
+            if (!isThere) kept.push_back(Line(row->key));
+        }
+    }
+    lines.swap(kept);
+    return found;
+}
+
 std::vector<std::string> Settings::Keys()
 {
     std::vector<std::string> keys;
@@ -186,7 +224,7 @@ void Settings::Open(const std::string& file, const std::string& older)
     if (path.empty()) return;
     if (!SDL_GetPathInfo(path.c_str(), 0)) {
         lines = { "# Jibolba: settings. The game's own options change this file too. Delete it to get the standard values back.", "" };
-        for (const Row& row : kRows) lines.push_back(Column(std::string(row.key) + " = " + Standard(row.key), row.note));
+        for (const Row& row : kRows) lines.push_back(Line(row.key));
         std::vector<std::string> before;
         if (!older.empty() && ReadLines(older, &before)) {
             for (const std::string& line : before) {
@@ -202,6 +240,10 @@ void Settings::Open(const std::string& file, const std::string& older)
         fprintf(stderr, "Settings: %s cannot be read (%s). The game uses the standard values and leaves the file alone.\n", path.c_str(), SDL_GetError());
         path.clear();
         return;
+    }
+    if (ReplaceRetired()) {
+        fprintf(stderr, "Settings: the game is played with keyboard and mouse now. The keys have new names and a new standard; those of an older version were taken out of %s.\n", path.c_str());
+        Write();
     }
     for (const std::string& line : lines) {
         std::string key, value;

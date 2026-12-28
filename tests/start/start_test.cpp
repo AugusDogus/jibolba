@@ -88,6 +88,23 @@ void TestSettings()
         s.Open(file, older);
         CHECK(s.Get("disc").empty());
     }
+    // Version 0.1 had a key for each button of the console. Its lines give place to the new ones, once; everything else stays.
+    Write(file, "# mine\nmsaa = 1\nkey_a = Space           # jump\nkey_b = Left Shift\nkey_start = Return\nkey_walk_up = W\nkey_look_right = L\nshow_fps = on\n# the end\n");
+    {
+        Settings s;
+        s.Open(file);
+        const std::string text = Read(file);
+        CHECK(!text.compare(0, 34, "# mine\nmsaa = 1\nmouse_speed = 0.5 ") && Has(text, "\nkey_view_right = L\nshow_fps = on\n# the end\n") && !Has(text, "key_a ") && !Has(text, "key_walk"));
+        CHECK(s.Get("key_jump") == "Space" && s.Get("key_attack") == "Mouse Left" && s.Get("key_power") == "Left Shift" && s.Get("mouse_speed") == "0.5" && s.Get("mouse_invert") == "off");
+        CHECK(s.Set("key_attack", "Wheel Up") && !s.Set("key_attack", "Mouse 6") && !s.Set("key_attack", "Escape"));
+    }
+    {
+        Settings s;
+        const std::string before = Read(file);
+        s.Open(file);
+        CHECK(Read(file) == before && s.Get("key_attack") == "Wheel Up" && s.Get("msaa") == "1");
+    }
+    SDL_RemovePath(file.c_str());
     Settings nowhere;
     nowhere.Open(sFolder + "/no such folder/a.conf");
     CHECK(nowhere.Set("msaa", "1") && nowhere.Get("msaa") == "1");

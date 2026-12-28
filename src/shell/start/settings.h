@@ -30,6 +30,8 @@ public:
 private:
     bool Write() const;
     void Replace(const std::string& key, const std::string& value);
+    std::string Line(const std::string& key) const;     // as a new file has it, with the comment
+    bool ReplaceRetired();
     std::string path;
     std::vector<std::string> lines;
     std::vector<std::pair<std::string, std::string>> forThisRun;

@@ -3,7 +3,7 @@
 # and no sound, on controllers that only exist in SDL.
 #   1. Everything but the game, in both builds.
 #   2. The game from its start through the menus, the way of the reference's tape "menu": the same presses on a controller, on the last of three, on the
-#      keyboard and on the touch screen. Each has to be the reference's own run, and what the game got has to be the tape.
+#      keyboard, with the mouse and on the touch screen. Each has to be the reference's own run, and what the game got has to be the tape.
 #   3. What the game got, played by tape_run, is this run again.
 #   4. A Dinky Game for two: the second controller moves the second player, is pulled out, which pauses the game, and put back, and shakes when the game wants it.
 # Environment: TAK2_ISO, REF as in tools/check. Exit code 0: all good.
@@ -38,7 +38,7 @@ play() {    # DEVICE
     cmp -s <(tail -c +12 "$tape" | head -c $((18 * (LAST - 1)))) <(tail -c +12 "$o/tape.t2rec") || { echo "BAD  $1: the game got something else than the tape"; return 1; }
     echo "good $1"
 }
-pids=(); for d in controller third keyboard touch two; do play $d & pids+=($!); done; for p in "${pids[@]}"; do wait "$p" || fail=1; done
+pids=(); for d in controller third keyboard mouse touch two; do play $d & pids+=($!); done; for p in "${pids[@]}"; do wait "$p" || fail=1; done
 o=$O/controller; mkdir -p "$o/again"
 timeout 300 build/native/opt/tape_run "$ISO" "$o/tape.t2rec" $LAST "$o/again" > "$o/again/log" 2>&1 && cmp -s "$o/state.tsv" "$o/again/state.tsv" && echo "good again" || { fail=1; echo "BAD  again: the tape is not the same run"; }
 exit $fail

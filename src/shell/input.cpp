@@ -1,4 +1,5 @@
 #include "input.h"
+#include "key_names.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -12,22 +13,23 @@ enum { kNoPort = -1 };
 
 // The game looks at the controllers for each of its pictures, that is at every second reading or less often. So a press lasts for some readings at least.
 enum { kShortestPress = 3 };
+enum { kSlowly = kControls, kPresses };     // the key for walking slowly is none of the console's
 const unsigned kAllControls = (1u << kControls) - 1;
 struct Presses {
     unsigned down = 0;          // 1 << Control
     unsigned ignored = 0;       // down since before the end of a rest
-    unsigned char left[kControls] = {};
+    unsigned char left[kPresses] = {};
 
     void Set(unsigned now)
     {
-        for (int i = 0; i < kControls; i++) if ((now & ~down) >> i & 1) left[i] = kShortestPress;
+        for (int i = 0; i < kPresses; i++) if ((now & ~down) >> i & 1) left[i] = kShortestPress;
         down = now;
         ignored &= now;
     }
     unsigned Read()
     {
         unsigned seen = down & ~ignored;
-        for (int i = 0; i < kControls; i++) if (left[i]) { left[i]--; seen |= 1u << i; }
+        for (int i = 0; i < kPresses; i++) if (left[i]) { left[i]--; seen |= 1u << i; }
         return seen;
     }
     void Forget()
@@ -68,22 +70,143 @@ Gone sGone[kPorts];
 Device sLast[kPorts];
 bool sStarted, sRests;
 
-// ---- Keyboard and fingers ----
+// ---- Keyboard, mouse and fingers ----
 
-SDL_Scancode sKeys[kControls] = {
-    SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_DOWN, SDL_SCANCODE_UP, SDL_SCANCODE_V, SDL_SCANCODE_E, SDL_SCANCODE_Q,
-    SDL_SCANCODE_RETURN, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_SPACE,
-    SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_S, SDL_SCANCODE_W, SDL_SCANCODE_J, SDL_SCANCODE_L, SDL_SCANCODE_K, SDL_SCANCODE_I,
+// A key: SDL's scancode, or behind those a place in kMouseNames.
+enum { kNoKey = SDL_SCANCODE_UNKNOWN, kMouse = SDL_SCANCODE_COUNT, kMouseLeft = kMouse, kMouseRight = kMouse + 2 };
+int sKeys[kActions] = {
+    SDL_SCANCODE_SPACE, kMouseLeft, kMouseRight, SDL_SCANCODE_E, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_Q, SDL_SCANCODE_F, SDL_SCANCODE_P, SDL_SCANCODE_LCTRL,
+    SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_I, SDL_SCANCODE_K, SDL_SCANCODE_J, SDL_SCANCODE_L,
 };
-Presses sKeyboard, sFingers;
+Presses sKeyboard, sWheel, sFingers;
+struct Held { int key; unsigned pressed; };     // a key that is down, and what it has pressed
+std::vector<Held> sHeld;
 touch::Controller sTouch;
 touch::Screen sScreen;
 int sKeyboardPort = 0, sTouchPort = 0;
 void (*sOnKey)(const char* key);
-Control (*sOnEscape)();
-unsigned sEscape;               // the button that Escape holds down
-bool (*sIsStart)();
-unsigned sKeyA;                 // the button that the key for A holds down
+Place (*sPlace)();
+
+Place PlaceNow() { return sPlace ? sPlace() : Place{ kFoot, kFoot, kB }; }
+bool IsPlay(Where where) { return where >= kFoot; }
+
+int KeyCalled(const char* name)
+{
+    for (int i = 0; i < kMouseKeys; i++) if (!strcmp(kMouseNames[i], name)) return kMouse + i;
+    return SDL_GetScancodeFromName(name);
+}
+const char* NameOf(int key) { return key >= kMouse ? kMouseNames[key - kMouse] : SDL_GetScancodeName((SDL_Scancode)key); }
+
+// ---- What an action presses ----
+
+constexpr unsigned Bit(int control) { return 1u << control; }
+
+unsigned Pressing(Action action, Where where)
+{
+    static const unsigned kUsual[kActions] = { Bit(kA), Bit(kB), Bit(kY), Bit(kX), Bit(kL), Bit(kR), Bit(kZ), Bit(kStart), Bit(kSlowly),
+        Bit(kStickUp), Bit(kStickDown), Bit(kStickLeft), Bit(kStickRight), Bit(kCUp), Bit(kCDown), Bit(kCLeft), Bit(kCRight) };
+    switch (where) {
+    case kElsewhere: case kFoot: break;
+    case kTitle: if (action == kJump) return Bit(kStart); break;                // all that does something there
+    case kMenu: if (action == kCareful) return 0; break;
+    case kRiver: if (action == kCareful) return Bit(kX); break;                 // ducks
+    case kBoard:
+        switch (action) {
+        case kPower: return Bit(kZ);                                            // turbo
+        case kWeapon: return Bit(kL);                                           // these two drift in the air
+        case kUse: return Bit(kR);
+        case kCareful: return Bit(kX);
+        default: break;
+        }
+        break;
+    case kCatapult:                                                             // it drives by buttons
+        switch (action) {
+        case kForward: return Bit(kStickUp) | Bit(kA);
+        case kBack: return Bit(kStickDown) | Bit(kX);
+        case kCareful: return Bit(kX);
+        default: break;
+        }
+        break;
+    case kFlea:
+        if (action == kAttack) return Bit(kA);                                  // throws it, and lets it bite
+        if (action == kThrow) return Bit(kZ);                                   // puts it away
+        break;
+    case kTelescope: if (action == kThrow) return Bit(kB); break;               // Y does not leave it
+    }
+    return kUsual[action];
+}
+
+// The key that is best named for a control in a place, kNoKey if there is none.
+int KeyFor(Control control, Where where, Control back)
+{
+    static const int kArrows[] = { SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_DOWN, SDL_SCANCODE_UP };
+    if (control <= kUp) return kArrows[control];
+    if (where == kMenu) {
+        if (control == kA) return SDL_SCANCODE_RETURN;
+        if (control == back || (control == kB && back == kStart)) return SDL_SCANCODE_ESCAPE;       // B closes what START closes
+        if (control == kY) return SDL_SCANCODE_DELETE;
+    }
+    if (control == kStart && where != kTitle) return SDL_SCANCODE_ESCAPE;
+    if (where == kFlea && control == kA && sKeys[kAttack]) return sKeys[kAttack];
+    if (where == kCatapult && control == kA && sKeys[kForward]) return sKeys[kForward];
+    if (where == kCatapult && control == kX && sKeys[kBack]) return sKeys[kBack];
+    for (int a = 0; a < kActions; a++) if (sKeys[a] && Pressing((Action)a, where) & Bit(control)) return sKeys[a];
+    return control == kA || control == kStart ? SDL_SCANCODE_RETURN : kNoKey;
+}
+
+// What a key presses now.
+unsigned PressingKey(int key)
+{
+    const Place place = PlaceNow();
+    if (key >= SDL_SCANCODE_RIGHT && key <= SDL_SCANCODE_UP) {
+        static const Control kArrows[] = { kRight, kLeft, kDown, kUp };         // in SDL's order
+        return Bit(kArrows[key - SDL_SCANCODE_RIGHT]);
+    }
+    if (key == SDL_SCANCODE_ESCAPE) return Bit(place.now == kMenu || place.now == kTitle ? place.back : kStart);
+    if (place.now == kMenu) {
+        if (key == kMouseLeft) return Bit(kA);
+        if (key == kMouseRight || key == SDL_SCANCODE_BACKSPACE) return Bit(place.back);
+        if (key == SDL_SCANCODE_DELETE) return Bit(kY);                         // deletes a saved game
+    }
+    if (key == kMouseLeft && place.now == kTitle) return Bit(kStart);
+    if (place.now == kElsewhere) {              // any button ends a movie; the message about the memory card at the start is a menu
+        if (key == kMouseLeft) return Bit(kA);
+        if (key == kMouseRight) return Bit(kB);
+    }
+    const bool isReturn = key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER;
+    if (isReturn && place.now == kMenu) return Bit(kA);
+    const int action = (int)(std::find(sKeys, sKeys + kActions, key) - sKeys);
+    if (action != kActions) return Pressing((Action)action, place.now);
+    return isReturn ? Bit(place.now == kTitle ? kStart : kA) : 0;
+}
+
+// ---- Mouse ----
+
+const float kDegreesPerCount = 0.14f;       // at full speed
+const float kUnitsPerDegree = 65536 / 360.0f;
+float sMouseSpeed = 0.5f;
+bool sInverted;
+float sWayX, sWayY;                         // units of Port::lookX that no reading has had
+bool sWantsPointer;                         // a key or a click since the window got the focus
+bool sCaught;                               // at the last reading
+enum { kMostNotches = 4, kNotchEvery = 2 * kShortestPress, kSameTurn = 15, kZoomLasts = 6 };
+int sNotches;                               // of the wheel, that a menu has not had; up is positive
+int sWheelWait;                             // readings until the wheel does something again
+
+void SetHeld()
+{
+    unsigned down = 0;
+    for (const Held& h : sHeld) down |= h.pressed;
+    sKeyboard.Set(down);
+}
+
+// Presses something for some readings.
+void Tap(unsigned pressed, int readings)
+{
+    sWheel.Set(pressed);
+    sWheel.Set(0);
+    for (int i = 0; i < kPresses; i++) if (pressed >> i & 1) sWheel.left[i] = (unsigned char)readings;
+}
 
 // ---- Motors ----
 
@@ -197,7 +320,7 @@ bool IsShortcut(SDL_Keymod mod)
         { SDL_KMOD_LCTRL, SDL_SCANCODE_LCTRL }, { SDL_KMOD_RCTRL, SDL_SCANCODE_RCTRL }, { SDL_KMOD_LALT, SDL_SCANCODE_LALT }, { SDL_KMOD_RALT, SDL_SCANCODE_RALT },
         { SDL_KMOD_LGUI, SDL_SCANCODE_LGUI }, { SDL_KMOD_RGUI, SDL_SCANCODE_RGUI },
     };
-    for (const auto& m : kModifiers) if (mod & m.bit && std::find(sKeys, sKeys + kControls, m.key) == sKeys + kControls) return true;
+    for (const auto& m : kModifiers) if (mod & m.bit && std::find(sKeys, sKeys + kActions, m.key) == sKeys + kActions) return true;
     return false;
 }
 
@@ -208,35 +331,81 @@ void Played(int port, Device device)
     sGone[port].lost = false;
 }
 
-// Ctrl and its like can be keys of the game too.
-bool Catch(const SDL_KeyboardEvent& key)
+bool Catch(int key)
 {
-    const bool alone = key.scancode >= SDL_SCANCODE_LCTRL && key.scancode <= SDL_SCANCODE_RGUI;
-    if (!sOnKey || !key.down || key.repeat || key.scancode == SDL_SCANCODE_UNKNOWN || (!alone && IsShortcut(key.mod))) return false;
+    if (!sOnKey) return false;
     auto function = sOnKey;
     sOnKey = 0;
-    function(key.scancode == SDL_SCANCODE_ESCAPE ? "" : SDL_GetScancodeName(key.scancode));
+    function(key == SDL_SCANCODE_ESCAPE ? "" : NameOf(key));
     return true;
+}
+
+void Press(int key, bool down)
+{
+    std::erase_if(sHeld, [key](const Held& h) { return h.key == key; });
+    if (down) {
+        const unsigned pressed = PressingKey(key);
+        if (!pressed) return;
+        sHeld.push_back({ key, pressed });
+        Played(KeyboardPort(), kKeyboard);
+    }
+    SetHeld();
 }
 
 void OnKey(const SDL_KeyboardEvent& key)
 {
-    if (Catch(key)) return;
-    if (key.scancode == SDL_SCANCODE_ESCAPE && sOnEscape && !key.repeat) {
-        if (key.down) sEscape = 1u << sOnEscape();
-        sKeyboard.Set(key.down ? sKeyboard.down | sEscape : sKeyboard.down & ~sEscape);
+    if (key.repeat || key.scancode == SDL_SCANCODE_UNKNOWN) return;
+    // Ctrl and its like can be keys of the game too.
+    const bool alone = key.scancode >= SDL_SCANCODE_LCTRL && key.scancode <= SDL_SCANCODE_RGUI;
+    if (key.down) {
+        if ((!alone || !sOnKey) && IsShortcut(key.mod)) return;
+        if (Catch(key.scancode)) return;
+        sWantsPointer = true;
+    }
+    Press(key.scancode, key.down);
+}
+
+// A finger or a pen on a screen sends events of a mouse as well.
+bool IsMouse(SDL_MouseID which) { return which != SDL_TOUCH_MOUSEID && which != SDL_PEN_MOUSEID && KeyboardPort() != kNoPort; }
+
+void OnMouseButton(const SDL_MouseButtonEvent& button)
+{
+    if (!IsMouse(button.which) || button.button < 1 || button.button > kMouseButtons) return;
+    const int key = kMouse + button.button - 1;
+    if (button.down) {
+        if (Catch(key)) return;
+        // A click that only gives the pointer back to the game is no blow.
+        const bool isFree = IsPlay(PlaceNow().now) && !CatchesPointer();
+        sWantsPointer = true;
+        if (isFree) { Played(KeyboardPort(), kKeyboard); return; }
+    }
+    Press(key, button.down);
+}
+
+void OnWheel(const SDL_MouseWheelEvent& wheel)
+{
+    const int notches = wheel.integer_y;            // a trackpad moves in small parts of one
+    if (!IsMouse(wheel.which) || !notches || Catch(kMouse + (notches > 0 ? kWheelUp : kWheelDown))) return;
+    const Where where = PlaceNow().now;
+    if (where == kMenu) {
+        if (notches > 0 != sNotches > 0) sNotches = 0;
+        sNotches = std::clamp(sNotches + notches, -(int)kMostNotches, (int)kMostNotches);
         return;
     }
-    if (key.repeat || (key.down && IsShortcut(key.mod))) return;
-    const int control = (int)(std::find(sKeys, sKeys + kControls, key.scancode) - sKeys);
-    if (control == kControls || key.scancode == SDL_SCANCODE_UNKNOWN) return;
-    unsigned pressed = 1u << control;
-    if (control == kA) {
-        if (key.down) sKeyA = 1u << (sIsStart && sIsStart() ? kStart : kA);
-        pressed = sKeyA;
-    }
-    sKeyboard.Set(key.down ? sKeyboard.down | pressed : sKeyboard.down & ~pressed);
-    if (key.down) Played(KeyboardPort(), kKeyboard);
+    if (!CatchesPointer()) return;
+    const int action = (int)(std::find(sKeys, sKeys + kActions, kMouse + (notches > 0 ? kWheelUp : kWheelDown)) - sKeys);
+    if (action == kActions && where == kTelescope) { Tap(Bit(notches > 0 ? kCUp : kCDown), kZoomLasts); return; }
+    // One turn of the wheel has several notches, and there are only two weapons.
+    if (!sWheelWait) Tap(Pressing(action == kActions ? kWeapon : (Action)action, where), kShortestPress);
+    sWheelWait = kSameTurn;
+}
+
+void OnMotion(const SDL_MouseMotionEvent& motion)
+{
+    if (!sCaught || !IsMouse(motion.which)) return;
+    const float units = kDegreesPerCount * kUnitsPerDegree * sMouseSpeed;
+    sWayX += motion.xrel * units;
+    sWayY += motion.yrel * (sInverted ? units : -units);
 }
 
 void OnFinger(const SDL_TouchFingerEvent& finger, bool lifted)
@@ -248,9 +417,17 @@ void OnFinger(const SDL_TouchFingerEvent& finger, bool lifted)
     if (!lifted) Played(sTouchPort, kTouch);
 }
 
-void LetGo()            // keys and fingers; SDL itself lets go of the controllers when the window loses them
+void ForgetMouse()
 {
-    sKeyboard.Set(0);
+    sWayX = sWayY = 0;
+    sNotches = sWheelWait = 0;
+}
+void LetGo()            // keys, mouse and fingers; SDL itself lets go of the controllers when the window loses them
+{
+    sHeld.clear();
+    SetHeld();
+    ForgetMouse();
+    sWantsPointer = false;
     sTouch.LiftAll();
     sFingers.Set(0);
 }
@@ -263,15 +440,45 @@ void Steer(int* toX, int* toY, float x, float y)        // of several sticks in 
     if (newX * newX + newY * newY > *toX * *toX + *toY * *toY) { *toX = newX; *toY = newY; }
 }
 
-// Keys as a stick: all the way, and on the diagonals as far as a round stick goes.
+// Keys as a stick: all the way, and on the diagonals as far as a round stick goes. Slowly is half of the speed: the game takes no notice of the first 19 of 100 and
+// of the last 22, on each axis (InputDevicePad::SetResponse).
 void SteerByKeys(int* toX, int* toY, unsigned down, Control left)
 {
+    const bool slowly = left == kStickLeft && down >> kSlowly & 1;
     float x = (float)(down >> (left + 1) & 1) - (float)(down >> left & 1), y = (float)(down >> (left + 3) & 1) - (float)(down >> (left + 2) & 1);
-    if (x != 0 && y != 0) { x *= 0.7071f; y *= 0.7071f; }
+    const float way = x != 0 && y != 0 ? (slowly ? 0.41f : 0.7071f) : slowly ? 0.5f : 1.0f;
+    x *= way;
+    y *= way;
     Steer(toX, toY, x, y);
 }
 
 enum { kButtonMask = (1 << kButtons) - 1 };
+
+// Whole units; the rest stays for the next time.
+int Take(float* way)
+{
+    const int whole = (int)*way;
+    *way -= (float)whole;
+    return whole;
+}
+
+// Before the keys are read: whose the pointer is, and what is left of the wheel.
+void ReadMouse(Port* port)
+{
+    const bool catches = CatchesPointer();
+    if (!catches || !sCaught) sWayX = sWayY = 0;            // what moved the free pointer does not turn the view
+    sCaught = catches;
+    if (sWheelWait) sWheelWait--;
+    if (PlaceNow().now != kMenu) sNotches = 0;
+    else if (sNotches && !sWheelWait) {
+        Tap(Bit(sNotches > 0 ? kUp : kDown), kShortestPress);
+        sNotches += sNotches > 0 ? -1 : 1;
+        sWheelWait = kNotchEvery;
+    }
+    if (!port) return;
+    port->lookX = Take(&sWayX);
+    port->lookY = Take(&sWayY);
+}
 
 // The size of the window for the buttons on the screen, in its own coordinates, which are those of the fingers.
 void MeasureWindow(SDL_Window* window)
@@ -335,6 +542,10 @@ void OnEvent(const SDL_Event& e)
         break;
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP: OnKey(e.key); break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP: OnMouseButton(e.button); break;
+    case SDL_EVENT_MOUSE_WHEEL: OnWheel(e.wheel); break;
+    case SDL_EVENT_MOUSE_MOTION: OnMotion(e.motion); break;
     case SDL_EVENT_FINGER_DOWN:
     case SDL_EVENT_FINGER_MOTION: OnFinger(e.tfinger, false); break;
     case SDL_EVENT_FINGER_UP:
@@ -365,7 +576,8 @@ void Read(Port* ports)
         p.triggerL = (int)std::lround(std::max(pad.axes[SDL_GAMEPAD_AXIS_LEFT_TRIGGER], 0.0f) * 255);
         p.triggerR = (int)std::lround(std::max(pad.axes[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER], 0.0f) * 255);
     }
-    const unsigned keys = sKeyboard.Read(), fingers = sFingers.Read();
+    ReadMouse(sRests || KeyboardPort() == kNoPort ? nullptr : &ports[KeyboardPort()]);
+    const unsigned keys = sKeyboard.Read() | sWheel.Read(), fingers = sFingers.Read();
     if (sRests) return;
     if (const int port = KeyboardPort(); port != kNoPort) {
         Port& p = ports[port];
@@ -394,7 +606,9 @@ void Rest(bool on)
     sRests = on;
     for (Pad& p : sPads) { p.presses.Forget(); Rumble(p); }
     sKeyboard.Forget();
+    sWheel.Forget();
     sFingers.Forget();
+    ForgetMouse();
 }
 
 void SetKeyboardPort(int port) { sKeyboardPort = port >= 0 && port < kPorts ? port : kNoPort; }
@@ -426,19 +640,33 @@ void Swap(int port, int other)
     if (b) PutIn(*b, port);
 }
 
-bool SetKey(Control control, const char* key)
+bool SetKey(Action action, const char* key)
 {
-    const SDL_Scancode code = SDL_GetScancodeFromName(key);
-    if (code == SDL_SCANCODE_UNKNOWN) return false;
-    sKeyboard.Set(0);
-    std::replace(sKeys, sKeys + kControls, code, SDL_SCANCODE_UNKNOWN);
-    sKeys[control] = code;
+    const int code = KeyCalled(key);
+    if (code == kNoKey) return false;
+    sHeld.clear();
+    SetHeld();
+    std::replace(sKeys, sKeys + kActions, code, (int)kNoKey);
+    sKeys[action] = code;
     return true;
 }
-void OnEscape(Control (*control)()) { sOnEscape = control; }
-void OnKeyA(bool (*isStart)()) { sIsStart = isStart; }
+std::string Key(Action action) { return NameOf(sKeys[action]); }
 void CatchKey(void (*function)(const char* key)) { sOnKey = function; }
-std::string Key(Control control) { return SDL_GetScancodeName(sKeys[control]); }
+void OnPlace(Place (*place)()) { sPlace = place; }
+Where PlaceToPlay() { return PlaceNow().play; }
+void SetMouse(float speed, bool inverted)
+{
+    sMouseSpeed = std::clamp(speed, 0.0f, 1.0f);
+    sInverted = inverted;
+}
+
+bool CatchesPointer()
+{
+    const int port = KeyboardPort();
+    if (!sStarted || sRests || !sWantsPointer || port == kNoPort || sLast[port] != kKeyboard) return false;
+    const Where where = PlaceNow().now;
+    return where == kElsewhere ? sCaught : IsPlay(where);       // between two levels it stays as it is, so that the pointer does not flicker
+}
 
 unsigned Lost()
 {
@@ -513,7 +741,7 @@ Style StyleOf(int port)
     return pad ? PadStyle(*pad) : device == kKeyboard ? kKeyStyle : kConsoleStyle;
 }
 
-std::string Name(int port, Control control)
+static std::string NameAt(int port, Control control, Where where, Control back)
 {
     const Pad* pad;
     const Device device = Named(port, &pad);
@@ -523,11 +751,23 @@ std::string Name(int port, Control control)
         return control < kButtons ? kNames[control] : "";
     }
     if (port != KeyboardPort()) return "";
+    const int key = KeyFor(control, where, back);
+    if (key >= kMouse) return NameOf(key);
     // the name on the player's own keyboard: the key W is Z on a French one
-    const SDL_Keycode code = SDL_GetKeyFromScancode(sKeys[control], SDL_KMOD_NONE, false);
-    const char* name = SDL_GetKeyName(code);
-    return name && *name ? name : SDL_GetScancodeName(sKeys[control]);
+    const char* name = SDL_GetKeyName(SDL_GetKeyFromScancode((SDL_Scancode)key, SDL_KMOD_NONE, false));
+    return name && *name ? name : NameOf(key);
 }
+std::string Name(int port, Control control)
+{
+    const Place place = PlaceNow();
+    return NameAt(port, control, place.now, place.back);
+}
+std::string UsName(int port, Control control)
+{
+    const Place place = PlaceNow();
+    return StyleOf(port) == kKeyStyle ? NameOf(KeyFor(control, place.now, place.back)) : Name(port, control);
+}
+std::string NameIn(int port, Control control, Where where) { return NameAt(port, control, where, kB); }
 
 // ---- Buttons on the screen ----
 

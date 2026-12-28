@@ -41,12 +41,12 @@ void Calm(UiAnimator& animator, float rest)
 struct Colour { float r, g, b; };
 const Colour kNormal = { 0.87f, 0.66f, 0.24f }, kSelected = { 0.643f, 0.651f, 0.929f };
 
-const char* const kPageNames[kPageCount] = { "Options", "Picture", "Look", "Controls", "Game", "Quit Game", "Button Keys", "Stick Keys", "" };
+const char* const kPageNames[kPageCount] = { "Options", "Picture", "Look", "Controls", "Game", "Quit Game", "Action Keys", "Walking Keys", "Camera Keys", "" };
 
 // The pictures of the buttons, as in "Control Information"
 struct ButtonPicture { const char* key; int image; };
-const ButtonPicture kButtonPictures[] = { { "key_a", kGadgetA }, { "key_b", kGadgetB }, { "key_y", kGadgetY }, { "key_x", kGadgetX }, { "key_l", kGadgetL },
-    { "key_r", kGadgetR }, { "key_z", kGadgetZ } };
+const ButtonPicture kButtonPictures[] = { { "key_jump", kGadgetA }, { "key_attack", kGadgetB }, { "key_throw", kGadgetY }, { "key_use", kGadgetX }, { "key_power", kGadgetL },
+    { "key_weapon", kGadgetR }, { "key_ready", kGadgetZ } };
 
 // What stands beside the label of a setting: two buttons, a text between arrows, or a bar.
 struct ValueGadgets {
@@ -457,7 +457,7 @@ void OptionsMenu::Close()
 {
     Transition(0.2f, 0);
     if (page != kMenuPage) {
-        const Page from = page == kButtonKeysPage || page == kStickKeysPage ? kControlsPage : page == kNotePage ? kGamePage : kMenuPage;
+        const Page from = page == kButtonKeysPage || page == kStickKeysPage || page == kViewKeysPage ? kControlsPage : page == kNotePage ? kGamePage : kMenuPage;
         DropNote();
         ShowPage(from, sMenus->entries[from]);
     } else if (gGame->optionsFromMainMenu) {

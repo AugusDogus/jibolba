@@ -5,15 +5,15 @@
 struct MenuPanel;
 
 namespace options {
-// kMenuPage: the entries that lead to the others up to kQuitPage, the question before leaving. The two behind it are opened from kControlsPage; kNotePage has what an
+// kMenuPage: the entries that lead to the others up to kQuitPage, the question before leaving. The three behind it are opened from kControlsPage; kNotePage has what an
 // action of kGamePage says (options::Say).
-enum Page { kMenuPage, kPicturePage, kLookPage, kControlsPage, kGamePage, kQuitPage, kButtonKeysPage, kStickKeysPage, kNotePage, kPageCount };
+enum Page { kMenuPage, kPicturePage, kLookPage, kControlsPage, kGamePage, kQuitPage, kButtonKeysPage, kStickKeysPage, kViewKeysPage, kNotePage, kPageCount };
 
 enum Kind {
     kSwitch,        // two values, the first is "on"
     kChoice,        // one of several, in the order of the table
     kBar,           // off or 0.1 to 1.0, in ten steps
-    kKey,           // a key of the keyboard
+    kKey,           // a key of the keyboard or the mouse
     kLink,          // leads to another page; is there if that has settings
     kAction         // something that is done when it is chosen
 };

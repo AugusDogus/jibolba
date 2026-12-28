@@ -1,4 +1,5 @@
 #include "window.h"
+#include "input.h"
 #include <aurora/aurora.h>
 #include <aurora/event.h>
 #include <aurora/gfx.h>
@@ -179,9 +180,9 @@ bool Open(const gx_main::Settings& settings)
     if (sIsWayland || !strcmp(SDL_GetCurrentVideoDriver(), "x11")) SetIcon();
     gx_main::Show();
     SDL_AddEventWatch(Watch, nullptr);
-    // The pointer of the mouse has no use in the game: out of sight two seconds after its last move.
+    // While the mouse turns the view the pointer belongs to the game. Else it is out of sight two seconds after its last move.
     (void)aurora::input::register_layer({ .label = "the game", .onEvent = [](const aurora::input::InputEvent&, void*) { return aurora::input::EventResult::Pass; },
-        .pointerMode = [](void*) { return aurora::input::PointerMode::AutoHide; } });
+        .pointerMode = [](void*) { return input::CatchesPointer() ? aurora::input::PointerMode::Relative : aurora::input::PointerMode::AutoHide; } });
     return true;
 }
 

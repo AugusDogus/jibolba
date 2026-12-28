@@ -14,42 +14,40 @@
 #include <stdio.h>
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 extern "C" void Gfx__SetPictureShape(float aspect);        // game/graphics/video.cpp
 
 namespace {
-template <input::Control control> void SetKeyOf(const char* key) { input::SetKey(control, key); }
+template <input::Action action> void SetKeyOf(const char* key) { input::SetKey(action, key); }
 
-// Escape goes one step back: START where the game pauses or goes on, B in every other menu.
-input::Control Escape()
+void SetMouse(const char*)      // two settings for one function
 {
-    if (!gWorld || !gWorld->hud) return input::kStart;              // logos and movies
-    const PauseMenu& hud = *gWorld->hud;
-    const bool inLevel = gWorld->setup->state == SETUP_LEVEL;
-    return inLevel && (hud.pauseList.isOpen || !hud.messageOpen) ? input::kStart : input::kB;
+    input::SetMouse((float)atof(options::Get("mouse_speed")), !strcmp(options::Get("mouse_invert"), "on"));
 }
 
 void ProvideInput()
 {
     options::Provide("rumble", [](const char* strength) { input::SetRumble(atof(strength)); });     // 0 for "off"
-    options::Provide("key_a", SetKeyOf<input::kA>);
-    options::Provide("key_b", SetKeyOf<input::kB>);
-    options::Provide("key_x", SetKeyOf<input::kX>);
-    options::Provide("key_y", SetKeyOf<input::kY>);
-    options::Provide("key_l", SetKeyOf<input::kL>);
-    options::Provide("key_r", SetKeyOf<input::kR>);
-    options::Provide("key_z", SetKeyOf<input::kZ>);
-    options::Provide("key_start", SetKeyOf<input::kStart>);
-    options::Provide("key_walk_up", SetKeyOf<input::kStickUp>);
-    options::Provide("key_walk_down", SetKeyOf<input::kStickDown>);
-    options::Provide("key_walk_left", SetKeyOf<input::kStickLeft>);
-    options::Provide("key_walk_right", SetKeyOf<input::kStickRight>);
-    options::Provide("key_look_up", SetKeyOf<input::kCUp>);
-    options::Provide("key_look_down", SetKeyOf<input::kCDown>);
-    options::Provide("key_look_left", SetKeyOf<input::kCLeft>);
-    options::Provide("key_look_right", SetKeyOf<input::kCRight>);
-    input::OnEscape(Escape);
-    input::OnKeyA([] { return gWorld && gWorld->setup->state == SETUP_TITLE; });
+    options::Provide("mouse_speed", SetMouse);
+    options::Provide("mouse_invert", SetMouse);
+    options::Provide("key_jump", SetKeyOf<input::kJump>);
+    options::Provide("key_attack", SetKeyOf<input::kAttack>);
+    options::Provide("key_throw", SetKeyOf<input::kThrow>);
+    options::Provide("key_use", SetKeyOf<input::kUse>);
+    options::Provide("key_power", SetKeyOf<input::kPower>);
+    options::Provide("key_weapon", SetKeyOf<input::kWeapon>);
+    options::Provide("key_ready", SetKeyOf<input::kReady>);
+    options::Provide("key_pause", SetKeyOf<input::kPause>);
+    options::Provide("key_careful", SetKeyOf<input::kCareful>);
+    options::Provide("key_forward", SetKeyOf<input::kForward>);
+    options::Provide("key_back", SetKeyOf<input::kBack>);
+    options::Provide("key_left", SetKeyOf<input::kGoLeft>);
+    options::Provide("key_right", SetKeyOf<input::kGoRight>);
+    options::Provide("key_view_up", SetKeyOf<input::kViewUp>);
+    options::Provide("key_view_down", SetKeyOf<input::kViewDown>);
+    options::Provide("key_view_left", SetKeyOf<input::kViewLeft>);
+    options::Provide("key_view_right", SetKeyOf<input::kViewRight>);
     options::ProvideKeys([](bool on) { input::CatchKey(on ? options::Key : 0); });
 }
 
