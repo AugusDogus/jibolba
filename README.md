@@ -2,8 +2,10 @@
 
 # Jibolba
 
-[![Check]][actions] [![Matching]](docs/contributing.md) [![License]](LICENSE)
+[![Release]][latest] [![Check]][actions] [![Matching]](docs/contributing.md) [![License]](LICENSE)
 
+[Release]: https://img.shields.io/github/v/release/AugusDogus/jibolba?label=download
+[latest]: https://github.com/AugusDogus/jibolba/releases/latest
 [Check]: https://github.com/AugusDogus/jibolba/actions/workflows/check.yml/badge.svg
 [actions]: https://github.com/AugusDogus/jibolba/actions/workflows/check.yml
 [Matching]: https://img.shields.io/badge/game%20source-100%25%20matching-brightgreen
@@ -16,14 +18,27 @@ It has 60 pictures a second, wide screen, high resolutions, better light, and co
 > [!IMPORTANT]
 > The game itself is not included, and none of its models, textures, sounds or movies. You need your own disc image of the USA version (`G2FE78`), as an `.iso` or `.rvz`.
 
+## Download
+
+| System | File | Start |
+|---|---|---|
+| Windows 10 or newer | [Jibolba-windows-x86_64.zip](https://github.com/AugusDogus/jibolba/releases/latest/download/Jibolba-windows-x86_64.zip) | Unpack the whole folder and start `jibolba.exe`. Windows warns, because the program is not signed: *More info*, *Run anyway* |
+| macOS 13 or newer | [Jibolba-macos-universal.zip](https://github.com/AugusDogus/jibolba/releases/latest/download/Jibolba-macos-universal.zip) | Unpack it, move `Jibolba.app` to *Applications* and open it. It is signed for no Apple account and not notarized, so macOS refuses at first. Then go to *System Settings*, *Privacy & Security*, click *Open Anyway* and enter your password ([older versions](docs/playing.md#macos-asks-before-the-first-start)) |
+| Linux on x86-64 | [Jibolba-linux-x86_64.AppImage](https://github.com/AugusDogus/jibolba/releases/latest/download/Jibolba-linux-x86_64.AppImage) | `chmod +x Jibolba-linux-x86_64.AppImage`, then start it. It needs glibc 2.28 (2018) and a driver for Vulkan |
+
+Put your disc image beside the program, or pick it in the window that opens.
+
 ## What works
 
-The whole game is there: all 44 levels, the Dinky games for two, music, voices, movies and saved games. The levels have been compared with the console's program step by step, but nobody has yet played the port from beginning to end.
+The whole game is there: all 44 levels, the Dinky games for two, music, voices, movies and saved games. Automatic tests have compared the levels with the console's program step by step. **But nobody has played the port from beginning to end, and 14 of the later levels have only been played with random input.** So save often, and [report](https://github.com/AugusDogus/jibolba/issues) what breaks.
 
-- **Linux** (x86-64): can be played
-- **macOS**: runs on an Intel Mac, so far in automatic tests only; the program for Apple silicon is built, but has never run
-- **Windows**: runs under Wine, also in tests only; nobody has tried it on a real Windows computer yet
+- **Linux**: played by the automatic tests, with pictures and sound
+- **Windows**: the same tests under Wine; nobody has played it on a real Windows computer yet
+- **macOS**: the same tests on an Intel Mac; on Apple silicon it has never run with a disc image
+- **Controllers**: tested with imitated ones only, not with real ones
 - **Phones and consoles**: nothing to play yet. The game's code compiles for Android
+
+Now and then there is a short stop the first time that something new is drawn. It is gone at the next start.
 
 ## Building
 
@@ -44,13 +59,7 @@ The first time takes a few minutes. [Building](docs/building.md) has macOS, Wind
 build/native/opt/jibolba /path/to/Tak2.iso
 ```
 
-The game remembers the image; without one it looks beside itself, then asks. Plug in a controller, or use the keyboard: `W` `A` `S` `D` to walk, `Return` to jump, `Backspace` to fight, `Space` for the pause menu. `F9` shows the original look, `F11` fills the screen. [Playing](docs/playing.md) has all keys, the options and where your saved games are.
-
-Known limit:
-
-- Now and then a short stop the first time that something new is drawn. It is gone at the next start.
-
-Next come a game played through to its end, real Windows computers and phones.
+The game remembers the image. Plug in a controller, or use the keyboard: `W` `A` `S` `D` to walk, `Return` to jump, `Backspace` to fight, `Space` for the pause menu. `F9` shows the original look, `F11` fills the screen. [Playing](docs/playing.md) has all keys, the options and where your saved games are.
 
 ## Finding your way
 
