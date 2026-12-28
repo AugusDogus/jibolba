@@ -79,9 +79,9 @@ enum Device { kNobody, kKeyboard, kController, kTouch };
 Device LastDevice(int port);                // with what somebody played in this port last
 // What is written on it: "Cross", "Right Bumper", "Space", "Mouse Left". The names are those of LastDevice, and change with it; before anybody has played, those of a controller, if
 // one is there, or of the keyboard. "" if there is no such button.
-std::string Name(int port, Control control);
-std::string NameIn(int port, Control control, Where where);     // the same for another place than that of now
-std::string UsName(int port, Control control);                  // for a key: its name on a US keyboard, as Key gives it
+// us: for a key its name on a US keyboard, as Key gives it.
+std::string Name(int port, Control control, bool us = false);
+std::string NameIn(int port, Control control, Where where, bool us = false);    // the same for another place than that of now
 
 // Whose buttons Name names. The touch screen has the signs of the console, and so has a GameCube controller.
 enum Style { kConsoleStyle, kKeyStyle, kXboxStyle, kPlayStationStyle, kNintendoStyle };

@@ -7,13 +7,14 @@
 #include "game/main_menu.h"
 #include "game/world.h"
 #include "option_table.h"
+#include "port/hints.h"
 #include "port/options.h"
 #include <string.h>
 
 using namespace options;
 
 namespace {
-enum { kMaxRows = 8, kBarSteps = 10 };
+enum { kMaxRows = kKeysOfRows, kBarSteps = 10 };
 enum { kFrameLayer = 20000, kGadgetLayer = 0x6000 };        // as in the screen with sound and rumble
 const int kDone = 0x80000001;
 
@@ -42,11 +43,6 @@ struct Colour { float r, g, b; };
 const Colour kNormal = { 0.87f, 0.66f, 0.24f }, kSelected = { 0.643f, 0.651f, 0.929f };
 
 const char* const kPageNames[kPageCount] = { "Options", "Picture", "Look", "Controls", "Game", "Quit Game", "Action Keys", "Walking Keys", "Camera Keys", "" };
-
-// The pictures of the buttons, as in "Control Information"
-struct ButtonPicture { const char* key; int image; };
-const ButtonPicture kButtonPictures[] = { { "key_jump", kGadgetA }, { "key_attack", kGadgetB }, { "key_throw", kGadgetY }, { "key_use", kGadgetX }, { "key_power", kGadgetL },
-    { "key_weapon", kGadgetR }, { "key_ready", kGadgetZ } };
 
 // What stands beside the label of a setting: two buttons, a text between arrows, or a bar.
 struct ValueGadgets {
@@ -149,7 +145,10 @@ void OptionsMenu::Show(Page p, int select)
         for (int i = 0; i < Count() && rowCount < kMaxRows; i++) {
             if (At(i).page != page || !IsProvided(i)) continue;
             list.AddItem(At(i).label, kFirstOption + i);
-            for (const ButtonPicture& b : kButtonPictures) if (!strcmp(b.key, At(i).key)) list.SetItemIcons(kFirstOption + i, textures, b.image, -1);
+            if (At(i).kind == kKey) {           // the picture that the hints of the game show for it
+                list.SetItemIcons(kFirstOption + i, textures, kGadgetA, -1);
+                list.FindItem(kFirstOption + i)->icons[0].buttonUse = kKeyOfRow + rowCount;
+            }
             rows[rowCount++] = i;
         }
         if (page == kQuitPage) list.AddItem("No", kRefuse);
@@ -314,7 +313,8 @@ void OptionsMenu::ShowValues()
             v.on.SetAlpha(alpha);
             v.off.SetAlpha(alpha);
             break;
-        case kChoice: case kKey:
+        case kKey: Hints__SetKey(n, Get(At(i).key));      // fall through
+        case kChoice:
             Write(v.text, ValueLabel(i));
             v.text.SetColor(c.r, c.g, c.b, alpha);
             v.less.SetColor(c.r, c.g, c.b, alpha);

@@ -42,6 +42,7 @@ MenuItem::MenuItem()
     queued = 0;
 #if __GNUC__ >= 3
     wideFlags = 0;
+    buttonUse = 0;
 #endif
     MenuItem::Reset();
 }

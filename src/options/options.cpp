@@ -60,10 +60,10 @@ const Option kOptions[] = {
     { kStickKeysPage, kKey, "key_right", "Right", kKeyHelp, "D" },
     { kStickKeysPage, kKey, "key_careful", "Careful", kKeyHelp, "Left Ctrl" },
 
-    { kViewKeysPage, kKey, "key_view_up", "C Stick Up", kKeyHelp, "I" },
-    { kViewKeysPage, kKey, "key_view_down", "C Stick Down", kKeyHelp, "K" },
-    { kViewKeysPage, kKey, "key_view_left", "C Stick Left", kKeyHelp, "J" },
-    { kViewKeysPage, kKey, "key_view_right", "C Stick Right", kKeyHelp, "L" },
+    { kViewKeysPage, kKey, "key_view_up", "Camera Up", kKeyHelp, "I" },
+    { kViewKeysPage, kKey, "key_view_down", "Camera Down", kKeyHelp, "K" },
+    { kViewKeysPage, kKey, "key_view_left", "Camera Left", kKeyHelp, "J" },
+    { kViewKeysPage, kKey, "key_view_right", "Camera Right", kKeyHelp, "L" },
 
     { kGamePage, kSwitch, "movies", "Movies", "Off skips every movie", "on", kOnOff },
     { kGamePage, kAction, "import_save", "Import a Saved Game", "Adds a game from a .gci file", "", 0, 0, kMenuPage, "Only from the main menu" },
@@ -335,6 +335,14 @@ bool IsSaying() { return sSaying; }
 
 // ---- For the menu ----
 
+// As players call them
+static const char* KeyLabel(const std::string& key)
+{
+    static const Choice kLabels[] = { { "Mouse Left", "Left Click" }, { "Mouse Right", "Right Click" }, { "Mouse Middle", "Middle Click" }, { "Return", "Enter" } };
+    for (const Choice& c : kLabels) if (key == c.value) return c.label;
+    return key.c_str();
+}
+
 int Count() { return kCount; }
 const Option& At(int i) { return kOptions[i]; }
 bool PagesShown() { return sPagesShown; }
@@ -359,7 +367,7 @@ bool HasSettings(Page page)
 
 const char* ValueLabel(int i)
 {
-    if (kOptions[i].kind == kKey) return i == sListensFor ? "Press a Key" : States()[i].value.c_str();
+    if (kOptions[i].kind == kKey) return i == sListensFor ? "Press a Key" : KeyLabel(States()[i].value);
     int k = Index(i);
     return k < 0 ? States()[i].value.c_str() : kOptions[i].choices[k].label;
 }

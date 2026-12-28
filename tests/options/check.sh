@@ -12,6 +12,11 @@ play() {    # SCRIPT [options]
 }
 play pages || a=1
 play hints || a=1
+# What the player reads does not change what happens: the same buttons with the hints for a keyboard and with those of the console
+course() {  # NAME [options]
+    mkdir -p "$out/$1" && timeout 1200 "$b/picture_run" "$iso" "$out/hints/tape.t2rec" 3500 "$out/$1" --level ST1RR1 --from 3500 --cache "$out/hints" "${@:2}" > "$out/$1.txt" 2>&1 || { tail -3 "$out/$1.txt"; return 1; }
+}
+course as_console && course as_keyboard --keys --host-words && cmp "$out/as_console/state.tsv" "$out/as_keyboard/state.tsv" && echo "the same course with other hints" || a=1
 play few --only lighting,specular,occlusion,bloom,colour,sharpening || a=1
 tests/options/program.sh "$b" "$iso" "$out/player" > "$out/player.txt" 2>&1 && echo "player: $(grep -c ^good "$out/player.txt") of 8 good" || { grep -E '^wrong|^BAD|^the ' "$out/player.txt"; a=1; }
 exit $a

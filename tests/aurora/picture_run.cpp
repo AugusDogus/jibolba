@@ -12,6 +12,7 @@
 //   --movies HOW            decoded, blank or skipped (tests/movies/show_movies.h); without it there are none
 //   --card FILE             this memory card is in the slot (sdk/card.h)
 //   --no-disc R-R           the disc image cannot be read from the first retrace up to the second (tests/disc/removable_image.h)
+//   --keys                  the hints are those for a player with keyboard and mouse. place_run does not have it
 //   --host-words            the messages about saved games and the disc image as the player's program has them (port/host_words.h)
 //   --measure R-R           prints what a picture costs from the first retrace to the second (measure.h, speed.sh)
 //   --look WORDS            the picture with the Look (gx_main.h), like full, or original,light,bloom=0.4: full or original, then what is different. Without it the console's
@@ -42,6 +43,7 @@
 #include "tests/scripts/old_memory.h"
 #include "tests/scripts/script_log.h"
 #else
+#include "shell/input.h"
 #include "tests/tape/state_line.h"
 #endif
 #include <algorithm>
@@ -279,6 +281,9 @@ int main(int argc, char** argv)
         else if (a == "--card") card = next();
         else if (a == "--no-disc") { if (!RemovableImage__Set(next())) Fail("--no-disc wants two retraces with a - between them"); }
         else if (a == "--host-words") gHostWords = true;
+#ifndef WITH_SCRIPT_LOG
+        else if (a == "--keys") input::Connect();       // the tape plays all the same
+#endif
         else if (a == "--shots") AddShots(next());
         else if (a == "--from") sFrom = atoi(next());
         else if (a == "--measure") { if (!sMeasure.Set(next())) Fail("--measure wants two retraces with a - between them"); }

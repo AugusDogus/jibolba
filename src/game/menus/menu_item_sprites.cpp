@@ -122,7 +122,7 @@ void MenuItem::UpdateSprites()
     Vec3f place[4];
     GetCorners(&props.matrix, place);
 #if __GNUC__ >= 3
-    Hints__FitCorners(this, place);
+    Hints__ShowButton(this, place);
 #endif
     Vec3f pos[4];
     Vec2f uv[4];
@@ -220,6 +220,9 @@ void MenuItem::UpdateShadowSprites()
             }
             EffectHandle__SetPriority(sprites.shadowQuads[i], (U16)(EffectHandle__GetPriority(sprites.quads[i]) - 1));
             PLACE_QUAD(sprites.shadowQuads[i], wideFlags);
+#if __GNUC__ >= 3
+            Hints__ShowButton(this, 0);
+#endif
             EffectHandle__Show(sprites.shadowQuads[i]);
         }
     }

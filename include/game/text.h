@@ -313,6 +313,7 @@ struct MenuItem {
     // vtable pointer at 0x198, vtable 0x80389160
 #if __GNUC__ >= 3
     S32 wideFlags;                          // for a picture wider than 4:3, given to its quads, not to its children: 0 or one of kQuadWideFlags (game/effect.h)
+    S32 buttonUse;                          // of the picture of a button: whose key is shown in its place, one of ButtonUse (port/hints.h)
 #endif
 
     MenuItem();                                                 // 0x802D208C

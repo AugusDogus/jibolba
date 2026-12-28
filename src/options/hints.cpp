@@ -1,4 +1,5 @@
 #include "game/functions.h"
+#include "game/avatar.h"
 #include "game/dinky_hud.h"
 #include "game/engine.h"
 #include "game/files.h"
@@ -7,6 +8,7 @@
 #include "game/texture.h"
 #include "game/world.h"
 #include "button_pictures.h"
+#include "option_table.h"
 #include "lost_message.h"
 #include "port/hints.h"
 #include "port/sdk.h"
@@ -25,30 +27,80 @@ struct Gadget {
     int image;
     Control control;
     bool isStick;
-    int texture;            // 0: not loaded yet
-    const HostPicture* picture;
+    int texture;            // the console's
 };
 Gadget sGadgets[] = { { kGadgetA, kA }, { kGadgetB, kB }, { kGadgetX, kX }, { kGadgetY, kY }, { kGadgetL, kL }, { kGadgetR, kR }, { kGadgetZ, kZ },
     { kGadgetStick, kUp, true }, { kGadgetControlStick, kStickUp, true } };
+enum { kGadgets = sizeof(sGadgets) / sizeof(sGadgets[0]) };
 const void* sDatabase;
+
+// The textures that take their places: each gadget as a button of a menu and as one of the game, the mouse, and the keys of a page. picture 0: the console's is right.
+struct Shown {
+    int texture;
+    const HostPicture* picture;
+};
+enum { kMouse = 2 * kGadgets, kFirstKey, kShown = kFirstKey + kKeysOfRows };
+Shown sShown[kShown];
+std::string sKeys[kKeysOfRows];
 
 bool AreTwo() { return gWorld && (gLevels[gWorld->setup->level].flags & LEVEL_DINKY_GAME) && gGame->twoPlayers; }
 
 // The one the hints are for: in a game for two whoever has opened the menu, else the first player.
 int Reader() { return AreTwo() && gGame->menuDevice > 0 ? gGame->menuDevice : 0; }
 
-const HostPicture* PictureFor(const Gadget& g, Family family, int player)
+const HostPicture* PictureFor(const Gadget& g, Family family, int player, bool inPlay)
 {
     if (family == kConsole || (g.isStick && family != kKeyboard)) return 0;
-    if (!g.isStick) return PictureOf(family, sSource.name(player, g.control));
+    if (!g.isStick) return PictureOf(family, sSource.name(player, g.control, inPlay));
     std::string names[4];
-    for (int i = 0; i < 4; i++) names[i] = sSource.name(player, Control(g.control + i));
+    for (int i = 0; i < 4; i++) names[i] = sSource.name(player, Control(g.control + i), inPlay);
     return PictureOfKeys(names);
 }
 
+// The gadget that an item shows, 0 for anything else.
+const Gadget* GadgetOf(const MenuItem* item)
+{
+    if (!sDatabase || item->props.textures != sDatabase) return 0;
+    for (const Gadget& g : sGadgets) if (g.image == (int)item->props.image) return &g;
+    return 0;
+}
+
+const Shown& ShownFor(const Gadget* gadget, int use)
+{
+    if (use >= kKeyOfRow) return sShown[kFirstKey + use - kKeyOfRow];
+    if (use == kLooksAround && sShown[kMouse].picture) return sShown[kMouse];
+    return sShown[gadget - sGadgets + (use == kInMenu ? 0 : kGadgets)];
+}
+
+bool HasKeyboard() { return sSource.family && sSource.family(0) == kKeyboard; }
+
+// "W, A, S and D", or "the Left Stick"
+std::string Stick(Family family, Control up)
+{
+    if (family != kKeyboard) return "the " + sSource.name(0, up, true);
+    std::string names;
+    for (int i = 0; i < 4; i++) names += (i == 0 ? "" : i == 3 ? " and " : ", ") + sSource.name(0, Control(up + i), true);
+    return names;
+}
+
+// Whether this level has the camera that a mouse turns; the others are those of CWorld__RespawnPlayer. In the two with the cannon and the flea the mouse aims.
+bool LooksAround()
+{
+    switch (gWorld->setup->level) {
+    case LEVEL_ST1RR1: case LEVEL_ST1RR2: case LEVEL_ST2RR3: case LEVEL_D_KUALIFIER: case LEVEL_D_KRASHKOURSE:
+    case LEVEL_D_SNOW: case LEVEL_D_SANDAIR: case LEVEL_D_SNOWTRICK: case LEVEL_D_VINE:
+    case LEVEL_DRMTWR: case LEVEL_DRMFORT: case LEVEL_D_MUMMY: case LEVEL_D_HEAD: case LEVEL_D_FRENZY:
+    case LEVEL_D_SKEE: case LEVEL_D_FLEA: return false;
+    default: return gWorld->GetPlayer(0)->guises.current != GUISE_GUARDIAN;
+    }
+}
+
+const char kLookHint[] = "Rotate the camera to look at the Dream Juju";
+const PauseMenu* sLesson;           // the menus that show it
+
 // ---- A lost controller ----
 
-std::string sShown;             // both lines of the message
+std::string sMessage;           // both lines of the message
 
 unsigned LostPlayers() { return sSource.lost ? sSource.lost() & (AreTwo() ? 3 : 1) : 0; }
 
@@ -88,10 +140,10 @@ void PressPause(PadState* pads)
 int PicturesShown()
 {
     int count = 0;
-    for (const Gadget& g : sGadgets) count += g.picture != 0;
+    for (int i = 0; i < kGadgets; i++) count += sShown[kGadgets + i].picture != 0;
     return count;
 }
-const char* Message() { return sShown.c_str(); }
+const char* Message() { return sMessage.c_str(); }
 }
 
 extern "C" {
@@ -105,31 +157,44 @@ void Hints__FindPictures(DatabaseFile* gadgets)
         const int index = set && set->partCount ? set->parts[g.image].texture : g.image;
         g.texture = set && index < (int)set->count ? TextureSet__GetTexture(set, index) : 0;
     }
+    if (!sSource.family && !options::PagesShown()) return;
+    static char white[4 * 4 * 4] __attribute__((aligned(32)));
+    for (Shown& s : sShown) {
+        s.texture = TexBind__Alloc();
+        TexBind__CreateFromPixels(s.texture, 4, 4, 4, white);
+        TexBind__AddFlags(s.texture, kTexBind_Persistent);
+    }
 }
 
 void Hints__BeforePicture()
 {
-    if (!sSource.family) return;
-    const int player = Reader();
-    const Family family = sSource.family(player);
-    for (Gadget& g : sGadgets) {
-        if (!g.texture) continue;
-        g.picture = PictureFor(g, family, player);
-        TexBind__SetPicture(g.texture, g.picture);
+    if (!sShown[0].texture) return;
+    for (int row = 0; row < kKeysOfRows; row++) sShown[kFirstKey + row].picture = sKeys[row].empty() ? 0 : PictureOf(kKeyboard, sKeys[row]);
+    if (sSource.family) {
+        const int player = Reader();
+        const Family family = sSource.family(player);
+        for (int i = 0; i < 2 * kGadgets; i++) sShown[i].picture = PictureFor(sGadgets[i % kGadgets], family, player, i >= kGadgets);
+        sShown[kMouse].picture = family == kKeyboard && sSource.mouse() ? PictureOf(kKeyboard, "Mouse") : 0;
     }
+    for (const Shown& s : sShown) TexBind__SetPicture(s.texture, s.picture);
 }
 
-void Hints__FitCorners(const MenuItem* item, Vec3f* corners)
+void Hints__SetKey(int row, const char* key) { if (row < kKeysOfRows) sKeys[row] = key; }
+
+void Hints__ShowButton(MenuItem* item, Vec3f* corners)
 {
-    if (!sDatabase || item->props.textures != sDatabase) return;
-    const Gadget* gadget = 0;
-    for (const Gadget& g : sGadgets) if (g.image == (int)item->props.image && g.picture) gadget = &g;
+    const Gadget* gadget = sShown[0].texture ? GadgetOf(item) : 0;
     if (!gadget) return;
+    const Shown& shown = ShownFor(gadget, item->buttonUse);
+    const int texture = shown.picture ? shown.texture : gadget->texture;        // changes when the player takes another device
+    if (item->sprites.quads && item->sprites.count) EffectHandle__SetTexture(item->sprites.quads[0], texture);
+    if (item->sprites.shadowQuads && item->sprites.shadowCount) EffectHandle__SetTexture(item->sprites.shadowQuads[0], texture);
+    if (!shown.picture || !corners) return;
     const float width = (item->props.width ? item->props.width : item->props.imageWidth) * item->props.scale.x;     // as MenuItem::GetCorners
     const float height = (item->props.height ? item->props.height : item->props.imageHeight) * item->props.scale.y;
     if (!(width > 0) || !(height > 0)) return;
     // The images of L, R and Z are larger than the others, and "Control Information" makes them wide.
-    const float size = fminf(fminf(width, height), 34.0f), partX = size / width, partY = size / height;
+    const float size = fminf(sqrtf(width * height), 34.0f), partX = size / width, partY = size / height;
     const Vec3f from = corners[0], right = corners[1] - from, down = corners[3] - from;     // an item is a parallelogram
     const float left = 0.5f - partX * 0.5f, top = 0.5f - partY * 0.5f;
     corners[0] = from + right * left + down * top;
@@ -143,7 +208,7 @@ const char* Hints__StartText()
     static std::string text;
     text = "Press START";
     if (!sSource.family || sSource.family(0) == kConsole) return text.c_str();
-    std::string name = sSource.name(0, kStart);
+    std::string name = sSource.name(0, kStart, false);
     if (name.empty()) return text.c_str();
     if (name == "+") name = "Plus";
     for (char& c : name) c = (char)toupper((unsigned char)c);
@@ -153,17 +218,78 @@ const char* Hints__StartText()
 
 const char* Hints__Text(const char* text)
 {
+    // Both turn the view, which a mouse does as well.
+    static const struct { const char* words; Control stick; } kPhrases[] = { { "Use the Control Stick", kStickUp }, { "Rotate the camera", kLookUp } };
     static std::string changed;
-    const char kStick[] = "the Control Stick";
-    const char* place = strstr(text, kStick);
-    if (!place || !sSource.family) return text;
-    const Family family = sSource.family(0);
+    const Family family = sSource.family ? sSource.family(0) : kConsole;
     if (family == kConsole) return text;
-    std::string name;
-    if (family == kKeyboard) for (int i = 0; i < 4; i++) name += (i == 0 ? "" : i == 3 ? " and " : ", ") + sSource.name(0, Control(kStickUp + i));
-    else name = "the " + sSource.name(0, kStickUp);
-    changed = std::string(text, place) + name + (place + sizeof(kStick) - 1);
-    return changed.c_str();
+    for (const auto& p : kPhrases) {
+        const char* place = strstr(text, p.words);
+        if (!place) continue;
+        changed = std::string(text, place) + (Hints__HasMouse() ? "Move the mouse" : "Use " + Stick(family, p.stick)) + (place + strlen(p.words));
+        return changed.c_str();
+    }
+    return text;
+}
+
+bool Hints__HasMouse() { return HasKeyboard() && sSource.mouse(); }
+
+bool Hints__AddControls(MenuList* list, int walkId, int lookId, int powerId)
+{
+    if (!HasKeyboard()) return false;
+    const int before = list->entries.GetChildCount();
+    if (!list->FindItem(walkId)) list->AddItem("Walk", walkId);
+    MenuListEntry* power = list->FindItem(powerId);
+    if (power && !strcmp(power->text.text.GetString(), "Juju")) power->text.SetText("Juju/Run");
+    if (Hints__HasMouse() && LooksAround()) list->AddItem("Look Around", lookId);
+    return list->entries.GetChildCount() != before;
+}
+
+void Hints__ListControls(DinkyMenu* menu)
+{
+    // The gadgets in the order of the entries (gDinkyMenuPlaces); the others have no text.
+    static const int kImages[13] = { 0, kGadgetControlStick, 0, 0, 0, kGadgetB, kGadgetY, kGadgetX, kGadgetA, kGadgetR, 0, kGadgetL, kGadgetZ };
+    const float kRowHeight = 44, kIconSize = 34, kIconX = 200, kTextX = 232;
+    if (!sSource.family || sSource.family(0) == kConsole) return;
+    menu->controller->SetAlpha(0.0f);
+    menu->controller->Draw();
+    int count = 0, row = 0;
+    for (const DinkyMenuEntry& e : menu->entries) count += e.item && e.text;
+    const int level = gWorld->setup->level;
+    for (int i = 0; i < 13; i++) {
+        DinkyMenuEntry& e = menu->entries[i];
+        if (!e.item || !e.text) continue;
+        const float y = GetScreenHeightF() * 0.5f + kRowHeight * ((float)row++ - (float)(count - 1) * 0.5f);
+        std::string line;
+        for (const char* c = e.text; *c; c++) if (*c != '\n') line += *c; else if (!line.empty() && line.back() != '/') line += ' ';
+        e.item->SetText(line.c_str());
+        e.item->SetScale(1.0f, 1.0f);
+        e.item->SetPivot(0.0f, 0.5f);
+        e.item->SetJustify(0.0f);
+        e.item->SetPos(kTextX, y);
+        e.item->Draw();
+        if (!kImages[i] || !e.icon) continue;
+        e.icon->Init(gWorld->hud->textures, kImages[i], 0, 1, 1);
+        e.icon->SetSize(kIconSize, kIconSize);
+        e.icon->SetPivot(0.5f, 0.5f);
+        e.icon->SetPos(kIconX, y);
+        e.icon->SetLayer(0x3000);
+        e.icon->buttonUse = i == 1 && (level == LEVEL_D_SKEE || level == LEVEL_D_FLEA) ? kLooksAround : kInPlay;
+        e.icon->Draw();
+    }
+}
+
+// Only shown, past the game's own table of hints: what that remembers is saved, and must not depend on the player's device.
+void Hints__BeginLookLesson()
+{
+    if (!sSource.family || sSource.family(0) == kConsole || gGame->hints.current) return;
+    PauseMenu__OpenHintBox(gWorld->hud, kLookHint);
+    sLesson = gWorld->hud;
+}
+void Hints__EndLookLesson()
+{
+    if (sLesson && sLesson == gWorld->hud && !gGame->hints.current) gWorld->hud->CloseHintBox();
+    sLesson = 0;
 }
 
 const char* Hints__WithoutSigns(const char* text)
@@ -183,14 +309,14 @@ void Hints__UpdateMessage()
     std::string title = "Controller disconnected";
     if (AreTwo()) title = lost == 3 ? "Both controllers disconnected" : player ? "Controller of player 2 disconnected" : "Controller of player 1 disconnected";
     const std::string text = sSource.keyboard(player) ? "Connect it again, or play on with the keyboard" : "Connect it again, or press a button on another one";
-    if (sShown == title + "\n" + text) return;
-    sShown = title + "\n" + text;
+    if (sMessage == title + "\n" + text) return;
+    sMessage = title + "\n" + text;
     lost_message::Show(title.c_str(), text.c_str());
 }
 
 void Hints__DeleteMessage()
 {
     lost_message::Delete();
-    sShown.clear();
+    sMessage.clear();
 }
 }

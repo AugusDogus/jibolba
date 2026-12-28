@@ -238,7 +238,7 @@ static void TestKeyboard()
     OnPlace([] { return sWhere; });
     Next(); EXPECT(Connected() == 1);
     EXPECT(Name(0, kA) == "Space" && Name(0, kB) == "Mouse Left" && Name(0, kY) == "Mouse Right" && Name(0, kL) == "Left Shift" && Name(0, kStickUp) == "W" && Name(0, kUp) == "Up" && Name(1, kA) == "");
-    EXPECT(Name(0, kStart) == "Escape" && Key(kPause) == "P" && Key(kAttack) == "Mouse Left" && Key(kCareful) == "Left Ctrl" && UsName(0, kX) == "E");
+    EXPECT(Name(0, kStart) == "Escape" && Key(kPause) == "P" && Key(kAttack) == "Mouse Left" && Key(kCareful) == "Left Ctrl" && Name(0, kX, true) == "E");
     EXPECT(StyleOf(0) == kKeyStyle && StyleOf(1) == kConsoleStyle && KeyboardPort() == 0);
     Key(SDL_SCANCODE_W, true); Key(SDL_SCANCODE_SPACE, true); Key(SDL_SCANCODE_J, true); Next();
     EXPECT(p[0].stickX == 0 && p[0].stickY == 100 && p[0].cX == -100 && p[0].buttons == 1u << kA && LastDevice(0) == kKeyboard);
@@ -323,7 +323,7 @@ static void TestKeyboard()
     Go(kMenu); EXPECT(Name(0, kA) == "Return" && Name(0, kB) == "Escape" && Name(0, kY) == "Delete" && NameIn(0, kB, kFoot) == "Mouse Left" && PlaceToPlay() == kFoot);
     Go(kMenu, kY); EXPECT(Name(0, kY) == "Escape"); Go(kMenu, kStart); EXPECT(Name(0, kB) == "Escape" && Name(0, kStart) == "Escape");
     Go(kTitle); EXPECT(Name(0, kStart) == "Space");
-    EXPECT(NameIn(0, kA, kCatapult) == "W" && NameIn(0, kA, kFlea) == "Mouse Left" && NameIn(0, kX, kRiver) == "E" && NameIn(0, kL, kBoard) == "Q" && NameIn(0, kZ, kBoard) == "Left Shift");
+    EXPECT(NameIn(0, kA, kCatapult) == "W" && NameIn(0, kA, kFlea) == "Mouse Left" && NameIn(0, kX, kRiver) == "Left Ctrl" && NameIn(0, kL, kBoard) == "Q" && NameIn(0, kZ, kBoard) == "Left Shift");
     Go(kFoot);
 }
 

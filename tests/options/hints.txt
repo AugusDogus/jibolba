@@ -44,7 +44,15 @@ wait 10
 shot hint_keyboard
 hint 23
 wait 10
+reads Move_the_mouse_to_steer_Jibolba
 shot stick_keyboard
+set mouse_speed off
+hint 23
+reads Use_W,_A,_S_and_D_to_steer_Jibolba
+set mouse_speed 0.5
+hint 28             # the pictures of a mouse
+wait 10
+shot attack_keyboard
 hint 58
 wait 10
 shot juju_keyboard
@@ -59,6 +67,7 @@ wait 10
 shot juju_xbox
 hint 23
 wait 10
+reads Use_the_Left_Stick_to_steer_Jibolba
 shot stick_xbox
 device playstation
 hint 58
@@ -117,3 +126,30 @@ shot controls_keyboard
 device playstation
 wait 4
 shot controls_playstation
+press B
+wait 40
+press START
+wait 40
+
+# ---- The page with the console's controller, before a river, a board and the like, is a list of the player's own buttons ----
+device keyboard
+level ST1RR1
+wait 600
+press A
+wait 60
+shot river_keyboard
+press A
+wait 60
+level D_SNOW
+wait 600
+press A 3
+wait 60
+shot board_keyboard
+press A
+wait 60
+device xbox
+level D_ARENA
+wait 600
+press A 3
+wait 60
+shot arena_xbox

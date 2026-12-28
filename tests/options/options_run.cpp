@@ -16,10 +16,11 @@
 //   is KEY VALUE      the setting has this value, _ for a space, and it was carried out
 //   kept KEY VALUE    this value was the last one to be kept; - for none
 //   set KEY VALUE     as if a key of the keyboard changed the setting
-//   device NAME       the player holds this from now on: keyboard, xbox, playstation, nintendo, console
+//   device NAME       the player holds this from now on: keyboard (with a mouse, and the keys that are set), xbox, playstation, nintendo, console
 //   lost PORTS        the controllers of these players are pulled out, as bits
 //   pictures N        so many pictures of the console's buttons are replaced
 //   hint N            the game shows this one of its hints (level/hint_table.cpp), 0 takes it away
+//   reads TEXT        the hint that was shown last reads so, _ for a space
 //   message TEXT      the first line of the message about a lost controller, _ for a space; - for none
 //   done NAME         this action was chosen, since the last such line; nothing
 //   say TITLE TEXT    an action says this, _ for a space; without a TEXT it takes that away again
@@ -37,6 +38,8 @@
 #include "sdk/os_thread.h"
 #include "sdk/pad.h"
 #include "sdk/vi.h"
+#include "shell/game_hints.h"
+#include "shell/input.h"
 #include <algorithm>
 #include <fstream>
 #include <map>
@@ -80,17 +83,15 @@ const std::map<std::string, int> kPageNames = { { "menu", options::kMenuPage }, 
 const std::map<std::string, hints::Family> kFamilies = { { "keyboard", hints::kKeyboard }, { "xbox", hints::kXbox }, { "playstation", hints::kPlayStation }, { "nintendo", hints::kNintendo },
     { "console", hints::kConsole } };
 
-std::string ButtonName(int, hints::Control control)
+// The keyboard is the real one (shell/input.h), with the keys that the pages have set.
+std::string ButtonName(int player, hints::Control control, bool inPlay)
 {
-    static const char* const kNames[][hints::kControls] = { {}, { "Space", "Mouse Left", "E", "Mouse Right", "Left Shift", "Q", "F", "Escape", "Up", "Left", "Down", "Right", "W", "A", "S", "D" },
+    if (sFamily == hints::kKeyboard) return GameHints__Name(player, control, inPlay);
+    static const char* const kNames[][hints::kControls] = { {}, {},
         { "A", "X", "B", "Y", "Left Trigger", "Right Trigger", "Right Bumper", "Menu", "", "", "", "", "Left Stick" }, { "Cross", "Square", "Circle", "Triangle", "L2", "R2", "R1", "Options", "", "", "", "", "Left Stick" },
         { "B", "Y", "A", "X", "ZL", "ZR", "R", "+", "", "", "", "", "Left Stick" } };
     const char* name = kNames[sFamily][control];
-    if (sFamily == hints::kKeyboard && control <= hints::kZ) {          // as the pages with the keys have set them
-        static const char* const kKeys[] = { "key_jump", "key_attack", "key_use", "key_throw", "key_power", "key_weapon", "key_ready" };
-        name = options::Get(kKeys[control]);
-    }
-    return name ? name : "";
+    return name ? name : control >= hints::kLookUp ? "Right Stick" : "";
 }
 
 void ReadScript(const char* path)
@@ -209,6 +210,10 @@ void RunScript()
             HintTable__Clear(&gGame->hints);
             if (atoi(c.a.c_str())) HintTable__ShowCustom(&gGame->hints, 0, kHintTexts[atoi(c.a.c_str())], 1);     // locked, or the avatar takes it away
         }
+        else if (c.name == "reads") {
+            const char* text = gWorld && gWorld->hud ? gWorld->hud->hintBox.message.text.GetString() : 0;
+            Check(c, text ? text : "");
+        }
         else if (c.name == "pictures") Check(c, std::to_string(hints::PicturesShown()));
         else if (c.name == "message") {
             std::string message = hints::Message();
@@ -268,7 +273,14 @@ void OnEndPicture()
 }
 
 // One function for each setting, as an Apply has no argument to tell them apart. Smooth edges stand for what shows only after a new start.
-template <int N> void Carry(const char* value) { sApplied[options::At(N).key] = value; }
+template <int N> void Carry(const char* value)
+{
+    static const char* const kKeys[input::kActions] = { "key_jump", "key_attack", "key_throw", "key_use", "key_power", "key_weapon", "key_ready", "key_pause", "key_careful",
+        "key_forward", "key_back", "key_left", "key_right", "key_view_up", "key_view_down", "key_view_left", "key_view_right" };
+    const std::string key = options::At(N).key;
+    sApplied[key] = value;
+    for (int a = 0; a < input::kActions; a++) if (key == kKeys[a]) input::SetKey((input::Action)a, value);
+}
 template <int... N> void ProvideAll(const std::string& only, std::integer_sequence<int, N...>)
 {
     ([&] { if (N < options::Count() && (only.empty() || only.find("," + std::string(options::At(N).key) + ",") != std::string::npos)) options::Provide(options::At(N).key, Carry<N>, !strcmp(options::At(N).key, "msaa") ? options::kAtNextStart : options::kAtOnce); }(), ...);
@@ -293,11 +305,13 @@ int main(int argc, char** argv)
         else if (a == "--only") only = "," + std::string(next()) + ",";
         else Fail("unknown option " + a);
     }
+    input::Connect();
+    options::Provide("keyboard", 0);        // that comes from here too, or not, as --only says
     options::OnKeep([](const char* key, const char* value) { sKept[key] = value; });
     ProvideAll(only, std::make_integer_sequence<int, 64>());
     options::ProvideKeys([](bool on) { sListens = on; });
     options::ShowPages();
-    hints::Use({ [](int) { return sFamily; }, ButtonName, [] { return sLost; }, [](int) { return sFamily == hints::kKeyboard; } });
+    hints::Use({ [](int) { return sFamily; }, ButtonName, [] { return sLost; }, [](int) { return sFamily == hints::kKeyboard; }, [] { return strcmp(options::Get("mouse_speed"), "off") != 0; } });
     gPadSource = ReadPads;
     Pad__Record(&sTape);
     Disc__Open(argv[1]);

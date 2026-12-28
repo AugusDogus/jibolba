@@ -131,10 +131,12 @@ bool CanWrite(const std::string& text)
 
 // ---- Keys and buttons ----
 
-// "Left Shift" and "PageUp" have two words. Two names of SDL do not show theirs.
+// "Right Shift" and "PageUp" have two words. Two names of SDL do not show theirs. Of the keys that are there twice, everybody means the left one.
 std::vector<std::string> Words(const std::string& name)
 {
+    for (const char* twice : { "Shift", "Ctrl", "Alt" }) if (name == std::string("Left ") + twice) return { twice };
     if (name == "Backspace") return { "Back", "Space" };
+    if (name == "Escape") return { "Esc" };
     if (name == "Numlock") return { "Num", "Lock" };
     std::vector<std::string> words(1);
     for (size_t i = 0; i < name.size(); i++) {
@@ -162,12 +164,61 @@ void DrawKey(Canvas& canvas, const std::string& name, const Box& b)
     }
     if (name == "Return") {
         Draw(canvas, kReturn, { inner.left + width * 0.16f, inner.top, inner.right - width * 0.16f, inner.top + height * 0.52f }, size * 0.075f, kInk);
-        Write(canvas, { name }, { inner.left, inner.top + height * 0.62f, inner.right, inner.bottom }, kInk);
+        Write(canvas, { "Enter" }, { inner.left, inner.top + height * 0.62f, inner.right, inner.bottom }, kInk);
         return;
     }
     const std::vector<std::string> words = Words(name);
     const float less = name.size() == 1 ? height * 0.10f : 0;
     Write(canvas, words, { inner.left, inner.top + less, inner.right, inner.bottom - less }, kInk);
+}
+
+// ---- Mouse ----
+
+const Colour kMarked = { 0.96f, 0.45f, 0.08f }, kMarkedBelow = { 0.80f, 0.27f, 0.04f };
+
+// A mouse from above, with what is to be pressed in another colour: a button, or the wheel with an arrow. "Mouse" itself has arrows around it: move it.
+bool DrawMouse(Canvas& canvas, const std::string& name)
+{
+    if (name.compare(0, 5, "Mouse") && name.compare(0, 5, "Wheel")) return false;
+    const Colour kFace = { 0.98f, 0.96f, 0.90f }, kFaceBelow = { 0.80f, 0.77f, 0.70f };
+    const bool moves = name == "Mouse", turns = name == "Wheel Up" || name == "Wheel Down", isSide = name == "Mouse 4" || name == "Mouse 5";
+    const float middle = turns ? 0.34f : isSide ? 0.60f : 0.5f, half = moves ? 0.19f : 0.31f, top = moves ? 0.22f : 0.03f, bottom = moves ? 0.78f : 0.97f;
+    const float edge = moves ? 0.035f : 0.045f, line = moves ? 0.030f : 0.040f, split = top + (bottom - top) * 0.42f;
+    const Box body = { middle - half, top, middle + half, bottom };
+    const auto outer = Rounded(body, half), inner = Rounded({ body.left + edge, body.top + edge, body.right - edge, body.bottom - edge }, half - edge);
+    if (isSide) {                       // the two under the thumb, 5 in front of 4
+        for (const bool front : { true, false }) {
+            const bool marked = front == (name == "Mouse 5");
+            const float y = front ? 0.36f : 0.60f;
+            canvas.Fill(kOutline, Rounded({ body.left - 0.14f, y, body.left + 0.10f, y + 0.23f }, 0.06f));
+            canvas.Fill(marked ? kMarked : kFace, marked ? kMarkedBelow : kFaceBelow, Rounded({ body.left - 0.14f + edge, y + edge, body.left + 0.10f, y + 0.23f - edge }, 0.04f));
+        }
+    }
+    canvas.Fill(kOutline, outer);
+    canvas.Fill(kFace, kFaceBelow, inner);
+    const auto part = [&](float left, float right) { return [=](float x, float y) { return fmaxf(inner(x, y), fmaxf(fmaxf(left - x, x - right), y - split)); }; };
+    if (name == "Mouse Left") canvas.Fill(kMarked, kMarkedBelow, part(0, middle));
+    if (name == "Mouse Right") canvas.Fill(kMarked, kMarkedBelow, part(middle, 1));
+    canvas.Fill(kOutline, [=](float x, float y) { return fmaxf(inner(x, y), fabsf(y - split) - line / 2); });
+    canvas.Fill(kOutline, [=](float x, float y) { return fmaxf(inner(x, y), fmaxf(fabsf(x - middle) - line / 2, y - split)); });
+    const bool markedWheel = turns || name == "Mouse Middle";
+    const float wide = moves ? 0.045f : markedWheel ? 0.105f : 0.075f, from = top + (bottom - top) * 0.10f, to = split - (bottom - top) * 0.05f;
+    canvas.Fill(kOutline, Rounded({ middle - wide, from, middle + wide, to }, wide));
+    canvas.Fill(markedWheel ? kMarked : kFaceBelow, markedWheel ? kMarkedBelow : kFaceBelow,
+        Rounded({ middle - wide + line, from + line, middle + wide - line, to - line }, wide - line));
+    const auto arrow = [&](const char* lines, const Box& box) {
+        const float thick = turns ? 0.11f : 0.075f, around = turns ? 0.05f : 0.035f;
+        Draw(canvas, lines, { box.left - around, box.top - around, box.right + around, box.bottom + around }, thick + 2 * around, kOutline);
+        Draw(canvas, lines, box, thick, turns ? kMarked : kWhite);
+    };
+    if (turns) arrow(name == "Wheel Up" ? kArrowUp : kArrowDown, { 0.72f, 0.12f, 0.95f, 0.60f });
+    if (moves) {                        // only the heads of arrows, or they would be too thin
+        arrow("03 20 43", { 0.37f, 0.045f, 0.63f, 0.235f });
+        arrow("03 26 43", { 0.37f, 0.765f, 0.63f, 0.955f });
+        arrow("30 03 36", { 0.045f, 0.37f, 0.235f, 0.63f });
+        arrow("10 43 16", { 0.765f, 0.37f, 0.955f, 0.63f });
+    }
+    return true;
 }
 
 Colour Mix(const Colour& a, const Colour& b, float t) { return { a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t }; }
@@ -263,7 +314,8 @@ const HostPicture* PictureOf(Family family, const std::string& name)
         Canvas canvas;
         bool drawn = false;
         if (family == kKeyboard) {
-            if ((drawn = CanWrite(name))) DrawKey(canvas, name, { 0.03f, 0.03f, 0.97f, 0.97f });
+            drawn = DrawMouse(canvas, name);
+            if (!drawn && (drawn = CanWrite(name))) DrawKey(canvas, name, { 0.03f, 0.03f, 0.97f, 0.97f });
         } else if (family != kConsole) drawn = DrawButton(canvas, family, name);
         if (drawn) Finish(canvas, &made);
     }

@@ -5,6 +5,7 @@
 #include "game/level.h"
 #include "game/dinky_hud.h"
 #include "game/world.h"
+#include "port/hints.h"
 #include "port/picture_place.h"
 
 enum {
@@ -412,12 +413,18 @@ int DinkyMenu__ShowNextPage(int number) {
             gDinkyMenu->entries[i].item->SetJustify(1.0f);
             gDinkyMenu->entries[i].item->SetText(gDinkyMenu->entries[i].text);
             gDinkyMenu->entries[i].item->Draw();
+#if __GNUC__ >= 3
+            gDinkyMenu->entries[i].icon = new MenuItem;     // empty unless Hints__ListControls uses it
+#endif
             if (gDinkyMenu->entries[i].text && strcmp(gDinkyMenu->entries[i].text, "Juju hover") == 0) {
                 gDinkyMenu->entries[i].item->SetPivot(0.0f, gDinkyMenuPlaces[i].pivotY);
                 gDinkyMenu->entries[i].item->SetPos(GetScreenWidthF() * 0.5f + (gDinkyMenuPlaces[i].x + 5.0f), GetScreenHeightF() * 0.5f + gDinkyMenuPlaces[i].y);
             }
         }
     }
+#if __GNUC__ >= 3
+    Hints__ListControls(gDinkyMenu);
+#endif
     return 1;
 }
 
@@ -449,6 +456,10 @@ void DinkyMenu__Close() {
         if (gDinkyMenu->entries[i].used) {
             delete gDinkyMenu->entries[i].item;
             gDinkyMenu->entries[i].item = 0;
+#if __GNUC__ >= 3
+            delete gDinkyMenu->entries[i].icon;
+            gDinkyMenu->entries[i].icon = 0;
+#endif
         }
     }
     gDinkyMenu = 0;

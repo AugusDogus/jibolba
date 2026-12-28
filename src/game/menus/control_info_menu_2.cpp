@@ -5,6 +5,7 @@
 #include "game/level.h"
 #include "game/menu.h"
 #include "game/world.h"
+#include "port/hints.h"
 
 // Ids of the list entries, each gets the picture of one control.
 enum ControlId {
@@ -17,7 +18,8 @@ enum ControlId {
     kControlR = 0x11D,
     kControlL2 = 0x11E,             // L again, with a taller picture
     kControlStick = 0x120,
-    kControlZ = 0x121
+    kControlZ = 0x121,
+    kControlLook = 0x122            // the port's: the mouse
 };
 
 // Fills the list with the actions of the current level: one column, or two in a wider window.
@@ -299,6 +301,15 @@ void ControlInfoMenu::Setup() {
         break;
     }
 
+#if __GNUC__ >= 3
+    if (Hints__AddControls(&list, kControlStick, kControlLook, kControlL)) {
+        const int many = list.entries.GetChildCount() > 5;
+        w = GetScreenWidthF() * (many ? 0.7f : 0.5f);
+        h = GetScreenHeightF() * 0.63f;
+        list.SetColumnCount(many ? 2 : 1);
+        list.SetPos(w * (many ? 0.5f : 0.52f), list.GetHeight() * (many ? 0.6f : 0.36f) + frame.title.lineHeight);
+    }
+#endif
     SetSize(w, h);
     list.SetItemIcons(kControlY, GetTextures(), kGadgetY, -1);
     list.SetItemIcons(kControlB, GetTextures(), kGadgetB, -1);
@@ -310,6 +321,12 @@ void ControlInfoMenu::Setup() {
     list.SetItemIcons(kControlL2, GetTextures(), kGadgetL, -1);
     list.SetItemIcons(kControlStick, GetTextures(), kGadgetControlStick, -1);
     list.SetItemIcons(kControlZ, GetTextures(), kGadgetZ, -1);
+#if __GNUC__ >= 3
+    list.SetItemIcons(kControlLook, GetTextures(), kGadgetControlStick, -1);
+    for (MenuListEntry* e = (MenuListEntry*)list.entries.GetFirstChild(); e; e = (MenuListEntry*)e->GetNext()) e->icons[0].buttonUse = kInPlay;
+    const int level = gWorld->setup->level;
+    if (MenuListEntry* e = list.FindItem(level == LEVEL_D_SKEE || level == LEVEL_D_FLEA ? kControlStick : kControlLook)) e->icons[0].buttonUse = kLooksAround;
+#endif
     list.SetItemIconScale(kControlZ, 1.4f, 0.8f);
     list.SetItemIconOffset(kControlZ, -10.0f, 0.0f);
     list.SetItemIconScale(kControlL, 1.4f, 0.8f);

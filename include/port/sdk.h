@@ -80,6 +80,7 @@ void TexBind__ImageChanged(int id);
 // textures whose alpha is a second image.
 struct HostPicture { int width, height, levels; const void* pixels; const void* mask; };
 void TexBind__SetPicture(int id, const HostPicture* picture);
+void EffectHandle__SetTexture(int id, int texture);     // graphics/screen_quads.cpp
 // The mode for the pictures from the next one on. The structure is read when that one begins.
 void Gx__SetNextMode(const _GXRenderModeObj* mode);
 // The solid things of a view are drawn, and what is blended over them follows. again: more of them have come since the first call for this view.

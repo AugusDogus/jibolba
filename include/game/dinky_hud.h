@@ -223,6 +223,9 @@ struct DinkyMenuEntry {
     S32 used;
     const char* text;
     TextItem* item;
+#if __GNUC__ >= 3
+    MenuItem* icon;                         // the player's own button, in place of the picture of the controller
+#endif
 };
 
 // Texts and sprites of the menu before a Dinky game, one per menu number (descriptive name).

@@ -8,13 +8,16 @@
 struct PadState;
 
 namespace hints {
-enum Control { kA, kB, kX, kY, kL, kR, kZ, kStart, kUp, kLeft, kDown, kRight, kStickUp, kStickLeft, kStickDown, kStickRight, kControls };
+enum Control { kA, kB, kX, kY, kL, kR, kZ, kStart, kUp, kLeft, kDown, kRight, kStickUp, kStickLeft, kStickDown, kStickRight,
+    kLookUp, kLookLeft, kLookDown, kLookRight, kControls };
 enum Family { kConsole, kKeyboard, kXbox, kPlayStation, kNintendo };        // kConsole: what the game shows itself is right
 struct Source {
     Family (*family)(int player);
-    std::string (*name)(int player, Control control);       // in letters of ASCII: "Return", "Cross", "Left Trigger"
+    // In letters of ASCII: "Return", "Cross", "Left Trigger", "Mouse Left". inPlay: what it is when the player goes on, and not now, in a menu
+    std::string (*name)(int player, Control control, bool inPlay);
     unsigned (*lost)();                                     // the players whose controller was pulled out, as bits
     bool (*keyboard)(int player);                           // whether he can play on with the keyboard
+    bool (*mouse)();                                        // whether a mouse turns the view of whoever has the keyboard
 };
 void Use(const Source& source);
 

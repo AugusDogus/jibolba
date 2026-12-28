@@ -475,6 +475,13 @@ extern "C" void EffectHandle__SetWideFlags(int id, int flags)
     EffectHandle* q = gScreenQuads.Get(id);
     if (id && q->id == id) q->wideFlags = flags;
 }
+
+// Another texture, by its id, in a quad that was made with one.
+extern "C" void EffectHandle__SetTexture(int id, int texture)
+{
+    EffectHandle* q = gScreenQuads.Get(id);
+    if (id && q->id == id) q->texture = (U16)texture;
+}
 #endif
 
 // Sets the alpha that kQuadTint and kQuadTintAlpha multiply the colours with.

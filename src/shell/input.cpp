@@ -148,6 +148,7 @@ int KeyFor(Control control, Where where, Control back)
     }
     if (control == kStart && where != kTitle) return SDL_SCANCODE_ESCAPE;
     if (where == kFlea && control == kA && sKeys[kAttack]) return sKeys[kAttack];
+    if (where == kRiver && control == kX && sKeys[kCareful]) return sKeys[kCareful];
     if (where == kCatapult && control == kA && sKeys[kForward]) return sKeys[kForward];
     if (where == kCatapult && control == kX && sKeys[kBack]) return sKeys[kBack];
     for (int a = 0; a < kActions; a++) if (sKeys[a] && Pressing((Action)a, where) & Bit(control)) return sKeys[a];
@@ -743,7 +744,7 @@ Style StyleOf(int port)
     return pad ? PadStyle(*pad) : device == kKeyboard ? kKeyStyle : kConsoleStyle;
 }
 
-static std::string NameAt(int port, Control control, Where where, Control back)
+static std::string NameAt(int port, Control control, Where where, Control back, bool us)
 {
     const Pad* pad;
     const Device device = Named(port, &pad);
@@ -754,22 +755,17 @@ static std::string NameAt(int port, Control control, Where where, Control back)
     }
     if (port != KeyboardPort()) return "";
     const int key = KeyFor(control, where, back);
-    if (key >= kMouse) return NameOf(key);
+    if (key >= kMouse || us) return NameOf(key);
     // the name on the player's own keyboard: the key W is Z on a French one
     const char* name = SDL_GetKeyName(SDL_GetKeyFromScancode((SDL_Scancode)key, SDL_KMOD_NONE, false));
     return name && *name ? name : NameOf(key);
 }
-std::string Name(int port, Control control)
+std::string Name(int port, Control control, bool us)
 {
     const Place place = PlaceNow();
-    return NameAt(port, control, place.now, place.back);
+    return NameAt(port, control, place.now, place.back, us);
 }
-std::string UsName(int port, Control control)
-{
-    const Place place = PlaceNow();
-    return StyleOf(port) == kKeyStyle ? NameOf(KeyFor(control, place.now, place.back)) : Name(port, control);
-}
-std::string NameIn(int port, Control control, Where where) { return NameAt(port, control, where, kB); }
+std::string NameIn(int port, Control control, Where where, bool us) { return NameAt(port, control, where, kB, us); }
 
 // ---- Buttons on the screen ----
 

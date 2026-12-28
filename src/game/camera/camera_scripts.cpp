@@ -4,6 +4,7 @@
 #include "game/camera.h"
 #include "game/script.h"
 #include "game/world.h"
+#include "port/hints.h"
 
 static inline FollowCamera* GetFollowCamera() { return (FollowCamera*)CameraStack__Find(&gCameraMgr->stack, kFollowCam); }
 static inline UserCamera* GetUserCamera() { return (UserCamera*)CameraStack__Find(&gCameraMgr->stack, kUserCam); }
@@ -299,7 +300,12 @@ void Camera__DisableUserInput() {
     if (avatar) CActor__SetAnimScriptVarInt(avatar, "rollHitWall", 1, 0);
 }
 
-void Camera__EnableUserInput() { CWorld__SetPlayerControl(gWorld, 1); }
+void Camera__EnableUserInput() {
+#if __GNUC__ >= 3
+    Hints__EndLookLesson();
+#endif
+    CWorld__SetPlayerControl(gWorld, 1);
+}
 
 void Camera__DisableUserInputMaster() {
     CWorld__SetPlayerControl(gWorld, 0);
@@ -321,6 +327,9 @@ void Camera__EnableCamInput() {
     int on = 0;
     if (input->pad) on = 1;
     input->cameraEnabled = on;
+#if __GNUC__ >= 3
+    Hints__BeginLookLesson();
+#endif
 }
 
 // In radians, 0 when another camera is current.

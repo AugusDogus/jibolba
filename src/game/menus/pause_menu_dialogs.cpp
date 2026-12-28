@@ -887,6 +887,9 @@ extern "C" void PauseMenu__OpenHintBox(PauseMenu* menu, const char* text) {
         case kGadgetL: case kGadgetR: y += 2.0f; break;
         }
         menu->hintBox.SetItemIcons(i, gWorld->hud->textures, images[i], -1);
+#if __GNUC__ >= 3
+        entries[i]->icons[0].buttonUse = kInPlay;
+#endif
         entries[i]->icons[0].SetOffset(x - GetScreenWidthF() * 0.5f, y);
     }
 #if __GNUC__ >= 3
