@@ -9,6 +9,7 @@
 #include "game/query.h"
 #include "game/simple.h"
 #include "game/inline/helpers.h"
+#include "port/mouse_look.h"
 
 extern "C" {
 extern char PooledListChunk__vtable[];             // vtable of PooledListChunk
@@ -286,6 +287,12 @@ void FollowCamera::ComputeMatrix(Mtx44* out)
     target->isOnGround->Get(&grounded);
     if (target->mode == AVATAR_MODE_LEDGE) grounded = 1;
     if (grounded) flags |= kFollowGrounded;
+#if __GNUC__ >= 3
+    if (MouseLook__Holds(this)) {
+        MouseLook__ComputeMatrix(this, out);
+        return;
+    }
+#endif
     float frame = gTime.dt;
     up.Set(0.0f, 1.0f, 0.0f);
     float maxStep = 1.0f / 30.0f;

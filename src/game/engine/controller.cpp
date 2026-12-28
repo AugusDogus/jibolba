@@ -3,6 +3,8 @@
 #include "game/functions.h"
 #include "game/engine.h"
 
+#include "port/mouse_look.h"
+
 extern "C" void PADReset(U32 mask);
 
 // Buttons in PadState::button.
@@ -188,6 +190,9 @@ void CInputMgr__Shutdown(CInputMgr* manager) {
 void CInputMgr::BeginFrame() {
     struct PadStates { PadState pads[4]; };
     *(PadStates*)pads = *(PadStates*)gEngine->pads;
+#if __GNUC__ >= 3
+    Pad__TakeLooks();
+#endif
     resetMask = 0;
     for (unsigned int i = 0; i < kNumDevices; i++) {
         if (devices[i]) devices[i]->BeginFrame();

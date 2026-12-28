@@ -12,6 +12,7 @@
 #include "game/world.h"
 #include "math/geom.h"
 #include "game/weapons.h"
+#include "port/mouse_look.h"
 #include "port/save_order.h"
 
 enum {
@@ -226,6 +227,12 @@ void CPowerCannon::PreUpdate()
     SetY(aimAngles, Y(aimAngles) + turnSpeed * dt);
     float tiltSpeed = tiltInput * 0.6f;
     aimAngles.x += tiltSpeed * dt;
+#if __GNUC__ >= 3
+    if (occupied && aimPad && CWorld__IsAnyPlayerControlled(gWorld)) {
+        SetY(aimAngles, Y(aimAngles) - MouseLook__Right(gunner->playerIndex));
+        aimAngles.x -= MouseLook__Up(gunner->playerIndex);
+    }
+#endif
     aimAngles.x = Clamp(aimAngles.x, -0.75f, 0.53f);
     if (turnRange < 360.0f) {
         float half = Rad(turnRange * 0.5f);

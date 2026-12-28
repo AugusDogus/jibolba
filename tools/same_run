@@ -35,7 +35,7 @@ one() {     # level INPUT LEVEL, or tape NAME LAST_RETRACE [LEVEL]
 }
 export -f one
 start=$(date +%s)
-{   for i in ${INPUTS:-idle random walk mash tour scenes deaths}; do for l in ${LEVELS:-$(cat "$R/tests/levels/levels.txt")}; do echo "level $i $l"; done; done
+{   for i in ${INPUTS:-idle random walk mash tour look scenes deaths}; do for l in ${LEVELS:-$(cat "$R/tests/levels/levels.txt")}; do echo "level $i $l"; done; done
     [ ! -r "$TAPES/boot.t2rec" ] || printf 'tape %s\n' "boot 1600" "menu 3400" "newgame 6000" "ST1D1 6000 ST1D1" "ST1N1 6000 ST1N1" "ST1RR2 6000 ST1RR2" "ST2RAA 6000 ST2RAA" \
         "ST2MJINT 8000 ST2MJINT" "DRMFORT 8000 DRMFORT"
 } | xargs -P "${JOBS:-6}" -L1 bash -c 'one "$@"' _ > "$OUT/result"

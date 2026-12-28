@@ -197,7 +197,7 @@ InputKind Input__Kind(const char* name)
 {
     return !strcmp(name, "idle") ? INPUT_IDLE : !strcmp(name, "random") ? INPUT_RANDOM : !strcmp(name, "walk") ? INPUT_WALK :
         !strcmp(name, "mash") ? INPUT_MASH : !strcmp(name, "scenes") ? INPUT_SCENES : !strcmp(name, "tour") ? INPUT_TOUR : !strcmp(name, "deaths") ? INPUT_DEATHS :
-        !strcmp(name, "exits") ? INPUT_EXITS : !strcmp(name, "triggers") ? INPUT_TRIGGERS : INPUT_NONE;
+        !strcmp(name, "exits") ? INPUT_EXITS : !strcmp(name, "triggers") ? INPUT_TRIGGERS : !strcmp(name, "look") ? INPUT_LOOK : INPUT_NONE;
 }
 
 void Input__Begin(InputKind kind, U32 seed)
@@ -207,13 +207,29 @@ void Input__Begin(InputKind kind, U32 seed)
     Pads__SetIdle(sPads);
 }
 
+void Input__Look(PadLook* looks)
+{
+    static U32 seed = 1;            // of its own, so that the tour is the one without a mouse
+    static int left;
+    static PadLook now;
+    auto next = [] { seed = seed * 1103515245u + 12345u; return (int)(seed >> 16 & 0x7FFF); };
+    if (!left--) {
+        const int kind = next() % 4, most = kind == 0 ? 0 : kind == 1 ? 40 : kind == 2 ? 300 : 3000;        // up to 16 degrees in a reading
+        left = kind == 0 ? 60 + next() % 120 : 4 + next() % 40;
+        now.right = (S16)(most ? next() % (2 * most + 1) - most : 0);
+        now.up = (S16)(most ? (next() % (2 * most + 1) - most) / 3 : 0);
+    }
+    for (int i = 0; i < InputTape::kPorts; i++) looks[i] = PadLook();
+    if (sKind == INPUT_LOOK) looks[0] = now;
+}
+
 void Input__Read(PadState* pads)
 {
     static int reading;
     if (sKind == INPUT_RANDOM) Wander(reading);
     else if (sKind == INPUT_WALK) Walk(reading);
     else if (sKind == INPUT_MASH) Mash(reading);
-    else if (sKind == INPUT_TOUR) Tour(reading);
+    else if (sKind == INPUT_TOUR || sKind == INPUT_LOOK) Tour(reading);
     else if (sKind == INPUT_DEATHS) Deaths(reading);
     else if (sKind == INPUT_SCENES) Scenes(reading);
     else if (sKind == INPUT_EXITS || sKind == INPUT_TRIGGERS) Exits__Step(reading, sPads[0], sKind == INPUT_TRIGGERS);

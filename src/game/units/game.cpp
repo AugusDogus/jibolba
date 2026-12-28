@@ -181,6 +181,9 @@
 #include "game/camera/path_cameras.cpp"
 #include "game/camera/tak_cameras.cpp"
 #include "game/camera/user_camera.cpp"
+#if __GNUC__ >= 3
+#include "game/camera/mouse_look.cpp"
+#endif
 #include "game/camera/board_camera.cpp"
 #include "game/camera/flexible_camera.cpp"
 #include "game/avatar/roam_go_to.cpp"

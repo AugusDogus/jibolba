@@ -4,6 +4,8 @@
 #include "game/camera.h"
 #include "game/engine.h"
 #include "game/variables.h"
+#include "math/geom.h"
+#include "port/mouse_look.h"
 
 S32 gNextFreeCameraPort = 0;                // pad port of the next FreeCamera
 
@@ -290,6 +292,10 @@ void LinkCamera::ComputeMatrix(Mtx44* out)
         if (pitch < minPitch) pitch = minPitch;
         if (pitch > maxPitch) pitch = maxPitch;
         yaw += x * dt;
+#if __GNUC__ >= 3
+        yaw -= MouseLook__Right(port);
+        pitch = Clamp(pitch - MouseLook__Up(port), minPitch, maxPitch);
+#endif
     }
     Vec3f at;
     LinkCamera__GetLookPoint(this, &at);

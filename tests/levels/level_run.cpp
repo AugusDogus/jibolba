@@ -147,6 +147,7 @@ void OnRetrace()
     if (gLevelRequest.level < 0) Usage(("the game has no level " + std::string(sOptions.level)).c_str());
     Input__Begin(sOptions.input, sOptions.seed);
     gPadSource = Input__Read;
+    gLookSource = Input__Look;
     Retrace__On(kRetraceTest, OnRetrace);
     sStart = Now();
     static char* game[] = { program, 0 };

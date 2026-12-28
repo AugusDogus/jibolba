@@ -1,11 +1,12 @@
 // Runs the game from its own main with an input tape in place of the controllers, without a window, and writes what the reference writes about itself
 // (reference/README.md), so that a run can be compared with it and with a second run.
 //   tape_run IMAGE TAPE LAST_RETRACE OUT [options]          OUT/state.tsv: a line for each retrace, OUT/files.tsv: for each operation of the disc
-// TAPE is a file, or random:SEED for sticks and buttons by chance.
+// TAPE is a file, or random:SEED for sticks and buttons by chance, or mouse:SEED for these and a mouse that looks around.
 // Options:
 //   --level LEVEL           starts in this level instead of with the title
 //   --goto LEVEL RETRACE    changes to a level at this retrace, as the reference does; a warp is not on the tape
 //   --record FILE           writes what the game got from the controllers as a new tape
+//   --view FILE             a line for each retrace: the place of the first player's camera and the direction of its view, the place of the player, and the heading that he turns to
 //   --hash EVERY            OUT/hash.tsv: a hash of the arena every so many retraces. Equal only without address randomisation (setarch -R)
 //   --retrace-every POLLS   retraces also come in the middle of things, after so many polls (sdk/os_time.h), so that threads change there
 //   --real                  the clock of the host instead of the counted one: the run takes as long as on the console and is never the same twice
@@ -18,6 +19,9 @@
 // tape_run_logged is the same with the logged units of the game (tests/scripts), but writes no script log, and has
 //   --old-memory N,N=P,...  what the console's memory held for these enemies after the warp (tests/scripts/old_memory.py)
 #include "game/functions.h"
+#include "game/avatar.h"
+#include "game/avatar_modes.h"
+#include "game/camera.h"
 #include "game/engine.h"
 #include "game/game_mgr.h"
 #include "game/level.h"
@@ -63,12 +67,14 @@ struct Options {
     bool real = false;
     double gaps = 0;
     const char* sound = 0;
+    const char* view = 0;
     const char* oldMemory = "";
 } sOptions;
 InputTape sTape, sRecorded;
 U32 sSeed;
 FILE* sState;
 FILE* sHash;
+FILE* sView;
 
 [[noreturn]] void Fail(const std::string& why) { fprintf(stderr, "tape_run: %s\n", why.c_str()); _exit(2); }
 
@@ -84,6 +90,7 @@ void Parse(int argc, char** argv)
         else if (a == "--record") o.record = next();
         else if (a == "--card") o.card = next();
         else if (a == "--heap-fill") gHeapFill = atoi(next());
+        else if (a == "--view") o.view = next();
         else if (a == "--hash") o.hashEvery = atoi(next());
         else if (a == "--retrace-every") o.retraceEvery = atoi(next());
         else if (a == "--real") o.real = true;
@@ -101,7 +108,7 @@ void Parse(int argc, char** argv)
         else if (place == 3) { o.out = argv[i]; place++; }
         else Fail("one argument too many: " + a);
     }
-    if (!o.out || o.last <= 0) Fail("usage: tape_run IMAGE TAPE LAST_RETRACE OUT [--level LEVEL] [--goto LEVEL RETRACE] [--record FILE] [--hash EVERY]\n       [--retrace-every POLLS] [--real] [--card FILE] [--no-disc R-R] [--heap-fill BYTE] [--gaps MS] [--sound FILE]");
+    if (!o.out || o.last <= 0) Fail("usage: tape_run IMAGE TAPE LAST_RETRACE OUT [--level LEVEL] [--goto LEVEL RETRACE] [--record FILE] [--view FILE] [--hash EVERY]\n       [--retrace-every POLLS] [--real] [--card FILE] [--no-disc R-R] [--heap-fill BYTE] [--gaps MS] [--sound FILE]");
 }
 
 // Another direction and other buttons every 15 readings, START now and then.
@@ -118,6 +125,18 @@ void RandomPads(PadState* pads)
     }
     Pads__SetIdle(pads);
     pads[0] = now;
+}
+
+// Turns the view for a while, at another speed each time, and rests.
+void RandomLooks(PadLook* looks)
+{
+    static int reading;
+    static PadLook now;
+    static U32 seed = sSeed ^ 0x5A5A;
+    auto next = [] { seed = seed * 1103515245u + 12345u; return (int)(seed >> 16 & 0x7FFF); };
+    if (reading++ % 24 == 0) now = next() % 3 ? PadLook{ (S16)(next() % 1601 - 800), (S16)(next() % 601 - 300) } : PadLook();
+    memset(looks, 0, InputTape::kPorts * sizeof(PadLook));
+    looks[0] = now;
 }
 
 int FindLevel(const char* name)
@@ -150,7 +169,7 @@ __attribute__((no_sanitize("address"))) void WriteHash()        // it reads free
 
 [[noreturn]] void End()
 {
-    bool good = !fclose(sState) && (!sHash || !fclose(sHash)) && SoundFile__Close();
+    bool good = !fclose(sState) && (!sView || !fclose(sView)) && (!sHash || !fclose(sHash)) && SoundFile__Close();
     if (!good) Fail("the files could not be written to their end");
     if (sOptions.record) {
         std::string error = sRecorded.Save(sOptions.record);
@@ -163,9 +182,21 @@ __attribute__((no_sanitize("address"))) void WriteHash()        // it reads free
     _exit(0);       // the game never destroys its global objects
 }
 
+void WriteView()
+{
+    const CAvatar* player = gWorld ? gWorld->GetPlayer(0) : 0;
+    if (!player || !player->camera) return;
+    const CCameraMgr& camera = *player->camera;
+    const AvatarModeRoam& roam = *(const AvatarModeRoam*)(AvatarMode*)player->modes[AVATAR_MODE_ROAM];
+    const Vec3f& at = player->CActor::pos;
+    fprintf(sView, "%lld\t%d\t%d\t%.4f\t%.4f\t%.4f\t%.5f\t%.5f\t%.5f\t%.4f\t%.4f\t%.4f\t%.5f\n", gRetraces, (int)camera.stack.cur->GetType(), (int)player->mode, camera.pos.x, camera.pos.y, camera.pos.z,
+        -camera.rot.m[6], -camera.rot.m[7], -camera.rot.m[8], at.x, at.y, at.z, roam.goalYaw);
+}
+
 void OnRetrace()
 {
     StateLine__Write(sState);
+    if (sView) WriteView();
     if (sHash && gRetraces % sOptions.hashEvery == 0) WriteHash();
     ShowMovies__Write(sOptions.out);
     if (gGame && !gShowMovies) gGame->idleTime = 0;         // the title screen starts no movies by itself
@@ -191,9 +222,11 @@ int main(int argc, char** argv)
     UnitOrder__Check();
     Parse(argc, argv);
     setvbuf(stdout, 0, _IOLBF, 0);
-    if (!strncmp(sOptions.tape, "random:", 7)) {
-        sSeed = strtoul(sOptions.tape + 7, 0, 0);
+    const bool withMouse = !strncmp(sOptions.tape, "mouse:", 6);
+    if (withMouse || !strncmp(sOptions.tape, "random:", 7)) {
+        sSeed = strtoul(strchr(sOptions.tape, ':') + 1, 0, 0);
         gPadSource = RandomPads;
+        if (withMouse) gLookSource = RandomLooks;
     } else {
         std::string error = sTape.Load(sOptions.tape);
         if (!error.empty()) Fail(error);
@@ -211,6 +244,11 @@ int main(int argc, char** argv)
     sState = Create("state.tsv", STATE_LINE_HEAD);
     DiscLog__Open(Create("files.tsv", DISC_LOG_HEAD));
     if (sOptions.hashEvery > 0) sHash = Create("hash.tsv", "retrace\tarena");
+    if (sOptions.view) {
+        sView = fopen(sOptions.view, "w");
+        if (!sView) Fail(std::string(sOptions.view) + " cannot be written");
+        fprintf(sView, "retrace\tcamera\tmode\teye x\ty\tz\tview x\ty\tz\tplayer x\ty\tz\tgoal\n");
+    }
     if (sOptions.record) Pad__Record(&sRecorded);
     if (sOptions.sound && !SoundFile__Open(sOptions.sound)) Fail(std::string(sOptions.sound) + " cannot be written");
     Retrace__On(kRetraceTest, OnRetrace);

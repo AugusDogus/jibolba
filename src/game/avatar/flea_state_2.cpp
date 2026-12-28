@@ -14,6 +14,7 @@
 #include "game/world.h"
 #include "game/inline/helpers.h"
 #include "game/inline/avatar_helpers.h"
+#include "port/mouse_look.h"
 
 // AvatarRoamFlea::step
 enum FleaStep {
@@ -520,6 +521,10 @@ void AvatarRoamFlea::OnStick(float x, float y)
         AvatarRoamFlea__HoldFlick(this, &x, &flickX.value, &flickX.rate, stickX);
         AvatarRoamFlea__HoldFlick(this, &y, &flickY.value, &flickY.rate, stickY);
     }
+#if __GNUC__ >= 3
+    float right = MouseLook__Right(avatar->playerIndex), up = MouseLook__Up(avatar->playerIndex);
+    if (right == 0.0f && up == 0.0f)
+#endif
     if (Avatar__AreInputAxesNearZero(x, y)) return;
     if (this->step != FLEA_AIM && this->step != FLEA_FLY) return;
     float speed;
@@ -527,6 +532,15 @@ void AvatarRoamFlea::OnStick(float x, float y)
     else speed = Rad(120.0f);
     aimYaw += speed * -x * gTime.dt;
     aimPitch += speed * -y * gTime.dt;
+#if __GNUC__ >= 3
+    if (this->step == FLEA_FLY) {               // it does not turn on the spot: four times as fast as by the stick at most
+        const float most = Rad(40.0f) * gTime.dt;
+        right = Clamp(right, -most, most);
+        up = Clamp(up, -most, most);
+    }
+    aimYaw -= right;
+    aimPitch += up;
+#endif
     aimPitch = Max(aimPitch, Rad(-60.0f));
     aimPitch = Min(aimPitch, Rad(60.0f));
     Vec3f dir;

@@ -16,6 +16,7 @@
 #include "game/surface_types.h"
 #include "game/water.h"
 #include "game/world.h"
+#include "port/mouse_look.h"
 
 enum {
     kActionFollowCameraTest = 18,       // for FollowCamera; the function it calls is empty
@@ -58,6 +59,9 @@ int CWorld::Update() {
     CWorld__UpdateGameSpeed(this);
     ApproachZero(gPlantFeatherDelay, gTime.dt);
     ControllerMap__UpdateAll();
+#if __GNUC__ >= 3
+    MouseLook__Update();
+#endif
     if (!CWorld__SkipsMenuUpdate(this)) CWorld__UpdateMenus(this);
     DinkyHud__Update();
     if (leaving) CWorld__UpdateVolumeFade(this, 0.1f);

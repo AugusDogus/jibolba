@@ -10,6 +10,7 @@
 #include "game/model.h"
 #include "game/world.h"
 #include "math/geom.h"
+#include "port/mouse_look.h"
 
 extern "C" {
 extern Vec3f kUpVector;                              // up vector of the camera
@@ -123,12 +124,20 @@ void AvatarRoamTelescope::OnStick(float x, float y)
     float zoomX, zoomY;
     AvatarInput__GetCStick(avatar->input, &zoomX, &zoomY);
     zoomX = 0.0f;
+#if __GNUC__ >= 3
+    const float right = MouseLook__Right(avatar->playerIndex), up = MouseLook__Up(avatar->playerIndex);
+    if (right == 0.0f && up == 0.0f)
+#endif
     if (Avatar__AreInputAxesNearZero(x, y) && Avatar__AreInputAxesNearZero(zoomX, zoomY)) return;
 
     float slowest = Rad(5.0f);
     float speed = (Rad(30.0f) - slowest) * (zoom - 5.0f) * (1.0f / 35.0f) + slowest;
     yaw += speed * -x * gTime.dt;
     pitch += speed * -y * gTime.dt;
+#if __GNUC__ >= 3
+    yaw -= right * (zoom / 40.0f);              // as far on the screen, however near the telescope brings things
+    pitch += up * (zoom / 40.0f);
+#endif
     yaw = LimitedAngle(restYaw, OffsetFrom(restYaw, yaw));
     pitch = LimitedAngle(restPitch, OffsetFrom(restPitch, pitch));
 

@@ -96,6 +96,21 @@ static void TestFiles()
     back.Read(0, got); EXPECT(Same(got, idle));
     back.Read(1, got); EXPECT(Same(got, pads));
 
+    // with a mouse
+    InputTape mouse;
+    const PadLook looks[InputTape::kPorts] = { { 0x1234, -2 }, { 0, 0 }, { 0, 0 }, { -32768, 32767 } };
+    PadLook looked[InputTape::kPorts];
+    mouse.Add(3, pads, looks);
+    mouse.Add(4, pads);
+    EXPECT(mouse.Save(Path("mouse.t2rec").c_str()).empty());
+    const std::string bytes = Bytes(Path("mouse.t2rec"));
+    EXPECT(bytes.substr(0, 7) == "T2REC4\n" && bytes.size() == 11 + 2 * 68 && bytes.substr(11 + 52, 16) == std::string("\x34\x12\xFE\xFF\0\0\0\0\0\0\0\0\0\x80\xFF\x7F", 16));
+    EXPECT(back.Load(Path("mouse.t2rec").c_str()).empty());
+    back.Read(3, got, looked); EXPECT(Same(got, pads) && !memcmp(looked, looks, sizeof looks));
+    back.Read(4, got, looked); EXPECT(Same(got, pads) && looked[0].right == 0 && looked[3].up == 0);
+    looked[0].up = 5;
+    back.Read(9, got, looked); EXPECT(looked[0].up == 0);
+
     EXPECT(InputTape().Save(Path("empty.t2rec").c_str()).empty() && back.Load(Path("empty.t2rec").c_str()).empty() && back.records.empty());
     EXPECT(Fails(Path("nothing"), "cannot be read"));
     EXPECT(Fails(Write("bad", "T2REC2"), "too short"));
@@ -152,6 +167,16 @@ static void TestLibraries()
     gRetraces = 4;
     PADRead(got); EXPECT(Same(got, idle));              // behind its end
     Pad__Play(0);
+
+    // What a mouse did in several readings comes together, once.
+    gPadSource = [](PadState* to) { Pads__SetIdle(to); };
+    gLookSource = [](PadLook* to) { memset(to, 0, InputTape::kPorts * sizeof(PadLook)); to[0] = { 20000, -3 }; };
+    PADRead(got); Pad__TakeLooks();
+    PADRead(got); PADRead(got); PADRead(got); Pad__TakeLooks(); EXPECT(gPadLooks[0][0] == 60000 && gPadLooks[0][1] == -9 && gPadLooks[1][0] == 0);
+    Pad__TakeLooks(); EXPECT(gPadLooks[0][0] == 0 && gPadLooks[0][1] == 0);
+    for (int i = 0; i < 20; i++) PADRead(got);          // nobody has taken them for a long time, as while a level loads
+    Pad__TakeLooks(); EXPECT(gPadLooks[0][0] == 0 && gPadLooks[0][1] == 0);
+    gLookSource = 0;
 
     gPadMotors = [](unsigned ports) { sMotors = ports; };
     U32 commands[4] = { 1, 0, 2, 1 };

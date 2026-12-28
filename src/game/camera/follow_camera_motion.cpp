@@ -13,6 +13,7 @@
 #include "game/variables.h"
 #include "game/world.h"
 #include "game/inline/helpers.h"
+#include "port/mouse_look.h"
 
 // The heading in radians.
 extern "C" float FollowCamera__GetHeadingRadians(FollowCamera* self) { return Rad(self->heading); }
@@ -271,6 +272,9 @@ extern "C" void FollowCamera__Reset(FollowCamera* self)
     memset(gFollowCrumbs, 0, sizeof(gFollowCrumbs));
     self->acceleration = 16.0f;
     self->maxSpeed = 20.0f;
+#if __GNUC__ >= 3
+    MouseLook__OnReset(self);
+#endif
 }
 
 extern "C" void FollowCamera__SetFlags(FollowCamera* self, int bits) { self->flags |= bits; }

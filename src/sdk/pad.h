@@ -4,6 +4,8 @@
 
 // Fills in all four ports; the window, a test or a random generator. Called when the game reads the controllers, once in a retrace.
 extern void (*gPadSource)(PadState* pads);
+// How far the mouse of each port has turned the view since the last call; asked behind gPadSource. May be 0.
+extern void (*gLookSource)(PadLook* looks);
 // The rumble motors that shall run from now on, bit 0 for the first port. Called whenever the game sends commands. May be 0.
 extern void (*gPadMotors)(unsigned ports);
 

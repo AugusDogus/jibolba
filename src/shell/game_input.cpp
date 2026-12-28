@@ -11,6 +11,7 @@
 #include "options/hints.h"
 #include "options/options.h"
 #include "sdk/pad.h"
+#include <algorithm>
 #include <stdlib.h>
 
 namespace {
@@ -22,6 +23,8 @@ unsigned PadButtons(unsigned buttons)
 }
 
 using namespace input;
+
+int sLooks[kPorts][2];          // of the last reading
 
 // Where a player on foot, or on something else, is.
 Where PlayingAt(const CAvatar* avatar)
@@ -66,6 +69,8 @@ void input::Connect()
         Read(ports);
         for (int i = 0; i < kPorts; i++) {
             const Port& p = ports[i];
+            sLooks[i][0] = p.lookX;
+            sLooks[i][1] = p.lookY;
             pads[i] = PadState();
             if (!p.connected) { pads[i].error = -1; continue; }
             pads[i].button = PadButtons(p.buttons);
@@ -77,6 +82,10 @@ void input::Connect()
             pads[i].triggerR = p.triggerR;
         }
         hints::PressPause(pads);
+    };
+    gLookSource = [](PadLook* looks) {
+        auto limited = [](int units) { return (S16)std::clamp(units, -0x7FFF, 0x7FFF); };       // half a turn in a retrace
+        for (int i = 0; i < kPorts; i++) looks[i] = { limited(sLooks[i][0]), limited(sLooks[i][1]) };
     };
     gPadMotors = SetMotors;
     OnPlace(FindPlace);
