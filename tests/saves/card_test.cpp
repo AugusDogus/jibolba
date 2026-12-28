@@ -268,8 +268,8 @@ static void NoRoom()
     Card__Remove();
 }
 
-// As for a player, whose saves another thread writes. A pipe in the place of the new file is a drive that does nothing for a while and then fails: the game goes on, and the save is
-// written with the next try.
+// As for a player, whose saves another thread writes. A pipe in the place of the new file, whose reader goes away after the first bytes, is a drive that does nothing for a while and
+// then fails: the game goes on, and the save is written with the next try.
 static void Behind()
 {
     std::string path = Path("behind.raw");
@@ -294,7 +294,8 @@ static void Behind()
     const auto from = std::chrono::steady_clock::now();
     CHECK(Save("Tak2a.sav", 4) == 0 && Value("Tak2a.sav") == 4);
     CHECK(std::chrono::steady_clock::now() - from < std::chrono::seconds(1));
-    if (FILE* f = fopen((path + ".new").c_str(), "rb")) { while (fread(sWork, 1, kSize, f)) {} fclose(f); }
+    signal(SIGPIPE, SIG_IGN);
+    if (FILE* f = fopen((path + ".new").c_str(), "rb")) { CHECK(fgetc(f) != EOF); fclose(f); }      // not to the end: macOS can fsync a pipe, and it would become the card
     CHECK(Card__Finish().empty() && Value("Tak2a.sav") == 4 && Image(path).Check() == CardImage::kGood && Load(path) != before && !fs::exists(path + ".new"));
     Card__Remove();
     CHECK(Card__Insert(path).empty() && Value("Tak2a.sav") == 4);
