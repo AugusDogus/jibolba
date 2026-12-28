@@ -2,7 +2,8 @@
 # tools/mac HOST [PART...]: builds and checks Jibolba on a Mac that ssh reaches without a question, started on Linux. Exit code 0: all good.
 #   build     the files of this folder go there, and Apple's clang builds them
 #   small     the tests of maths, threads, tasks, heap, sound queue, controllers, the start of the program and the Options menu
-#   runs      tools/same_run there and here: 44 levels with six kinds of input and the tapes of the reference must be the same runs (4 minutes)
+#   runs      tools/same_run there and here: 44 levels with seven kinds of input and the tapes of the reference must be the same runs (4 minutes)
+#   routes    the ways of tests/routes through the story and later levels, played here and then there with the same input: the same runs, and the same cards where the game saves (3 minutes)
 #   saves     the memory card: what stops a save, cards of four levels with the bytes that this computer writes, and all levels that save and load
 #   movies    the 53 movies against the console's library, and a tape with movies there and here: the same run, and the same pictures of them
 #   pictures  tests/aurora/places.py with pictures that the Mac draws through Metal (9 minutes)
@@ -11,7 +12,7 @@
 #   app       Jibolba.app: whole, signed, without a library that only this Mac has; the program in it starts as for a player (tests/start/program.sh), shows the
 #             movies in front of the title in the run that this computer has, and plays ST1D1 for a minute with pictures at their time
 #   arm64     the app for Apple's processors, whole and signed; on an Intel Mac it cannot run
-# Without a part: build small runs saves movies pictures look speed app.
+# Without a part: build small runs routes saves movies pictures look speed app.
 # Nobody at the Mac sees or hears anything (tools/mac_quiet.sb), and its other programs go first. It needs Xcode, CMake, Ninja and timeout (coreutils).
 # Environment: MAC_DIR (folder there, default dev/jibolba-native), MAC_ISO (image there, default dev/tak2-disc/tak2.iso), both from the home folder;
 #   MAC_JOBS (default 8), PLACES (names for "pictures", default all), TAK2_ISO, REF and JOBS as in tools/check.
@@ -74,6 +75,26 @@ runs() {
     make_here level_run tape_run || return 1
     REF=$REF tools/same_run build/native/opt "$ISO" "$O/runs_here" || return 1
     tools/same_run --compare "$O/runs_here" "$O/runs"
+}
+routes() {
+    make_here route_run || return 1; local o=$O/routes bad=0 n
+    TAK2_ISO=$ISO TAPES=0 tests/routes/check.sh "$o" || return 1
+    for n in "$o"/*/way.t2rec; do n=${n%/way.t2rec}; echo "${n##*/} $(tail -1 "$n/state.tsv" | cut -f1)"; done > "$o/list"
+    far "$HOST" <<< 'rm -rf out/routes; mkdir -p out/routes' || return 1
+    rsync -a --include='*/' --include=way.t2rec --include=list --exclude='*' -e 'ssh -o BatchMode=yes' "$o/" "$HOST:$D/out/routes/" || return 1
+    far "$HOST" <<'H' || bad=1
+one() {     # NAME LAST: "load" begins with the card that "save" leaves
+    local o=out/routes/$1 l=; case $1 in story|save) ;; load) cp out/routes/save/card.raw $o/card.raw;; *) l="--level $1";; esac
+    quiet build/opt/tape_run "$ISO" $o/way.t2rec $2 $o --movies blank --card $o/card.raw $l > $o/log 2>&1 && grep -q '^finished$' $o/log || echo "BAD  $1: $(tail -1 $o/log)"
+}
+export -f one quiet; export ISO far; grep ^save out/routes/list | xargs -L1 bash -c 'one "$@"' _ > out/routes/result
+grep -v ^save out/routes/list | xargs -P $J -L1 bash -c 'one "$@"' _ >> out/routes/result
+cat out/routes/result; [ ! -s out/routes/result ]
+H
+    rsync -a --include='*/' --include=state.tsv --include=card.raw --exclude='*' -e 'ssh -o BatchMode=yes' "$HOST:$D/out/routes/" "$o/there/" || return 1
+    while read -r n _; do
+        cmp "$o/$n/state.tsv" "$o/there/$n/state.tsv" && { [ ! -e "$o/$n/card.raw" ] || cmp "$o/$n/card.raw" "$o/there/$n/card.raw"; } && echo "good $n" || { bad=1; echo "BAD  $n: another run there"; }
+    done < "$o/list"; return $bad
 }
 CARDS="ST1D1 ST1RR2 ST2RAA DRMFORT"
 saves() {
@@ -165,10 +186,10 @@ H
 }
 arm64() { make_there arm64 "all app" -DCMAKE_OSX_ARCHITECTURES=arm64 && whole arm64 arm64; }
 
-[ $# -gt 0 ] || set -- build small runs saves movies pictures look speed app
+[ $# -gt 0 ] || set -- build small runs routes saves movies pictures look speed app
 fail=0
 for part in "$@"; do
-    case $part in build|small|runs|saves|movies|pictures|look|speed|app|arm64) ;; *) echo "mac: no part $part, see the head of tools/mac"; exit 2;; esac
+    case $part in build|small|runs|routes|saves|movies|pictures|look|speed|app|arm64) ;; *) echo "mac: no part $part, see the head of tools/mac"; exit 2;; esac
     s=$(date +%s); echo "== $part"; if $part; then w=good; else w=BAD; fail=1; fi; echo "== $part: $w, $(( $(date +%s) - s )) s"
     [ $w = good ] || [ $part != build ] || break
 done
