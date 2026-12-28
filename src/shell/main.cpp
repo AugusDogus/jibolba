@@ -8,6 +8,7 @@
 //   --tape FILE             plays recorded input (sdk/input_tape.h) in place of the controllers. Without --card the slot of the memory card is then empty, as on the tapes of the reference
 //   --movies                the tape was recorded with movies; otherwise there are none while a tape plays
 //   --card FILE             another file for the memory card
+//   --pick FILE             what the player picks when the program asks for a file, in place of the system's window
 //   --level LEVEL           starts in this level instead of with the title
 //   --goto LEVEL RETRACE    changes to a level at this retrace
 //   --state FILE            a line of state for each retrace, as tape_run writes it
@@ -18,6 +19,7 @@
 #include "game/game_mgr.h"
 #include "game/world.h"
 #include "data/chunk_converter.h"
+#include "file_dialog.h"
 #include "input.h"
 #include "options/options.h"
 #include "pace.h"
@@ -25,6 +27,7 @@
 #include "player_options.h"
 #include "port/host_words.h"
 #include "probe/unit_order.h"
+#include "save_options.h"
 #include "sdk/ai.h"
 #include "sdk/bink.h"
 #include "sdk/card.h"
@@ -156,6 +159,7 @@ int main(int argc, char** argv)
         else if (a == "--mute") mute = true;
         else if (a == "--card") card = next();
         else if (a == "--import-save") import = next();
+        else if (a == "--pick") file_dialog::AnswerWith(next());
         else if (a == "--sound-driver") soundDriver = next();
         else if (a == "--sound-file") { if (!SoundFile__Open(next())) Fail(options[i] + " cannot be written."); }
         else if (a == "--tape") {
@@ -184,7 +188,8 @@ int main(int argc, char** argv)
     else UseMovies();
     if (sTape.records.empty()) Time__UseHostDate();
     if (!card.empty() || sTape.records.empty()) {
-        std::string problem = Card__Insert(card.empty() ? app::CardFile() : card);
+        if (card.empty()) card = app::CardFile();
+        std::string problem = Card__Insert(card);
         if (problem.empty() && !import.empty()) problem = Card__Import(import);
         if (!problem.empty()) app::Tell(problem);
     }
@@ -205,6 +210,8 @@ int main(int argc, char** argv)
         window::OnRest(input::Rest);
         sInput = true;
     }
+    file_dialog::Start();
+    SaveOptions__Start(card);
     PlayerOptions__Start(Quit);
     if (!mute && (!settings.headless || soundDriver)) {
         sound::Open(soundDriver);          // without a device now, there may be one later

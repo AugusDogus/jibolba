@@ -4,6 +4,7 @@
 // The file always holds a whole card. What the game writes is kept in memory until its save is complete; then the new card is written beside the old file and takes its
 // place in one step. If the program or the system stops before that, the old card is still there. An error on the way is one of the game's own card errors.
 #include <string>
+#include <vector>
 
 constexpr char kCardFileName[] = "MemoryCardA.USA.raw";      // the usual name of the file, the one that Dolphin and the older app give to it
 
@@ -13,3 +14,4 @@ std::string Card__Insert(const std::string& path);
 void Card__Remove();
 // Copies a save out of a .gci file (Dolphin, card readers) onto the card in the slot. Returns a sentence for the player, or "".
 std::string Card__Import(const std::string& gciPath);
+std::string Card__ImportBytes(const std::vector<unsigned char>& gci);      // the same with what is in the file; the sentence only says why not

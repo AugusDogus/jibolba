@@ -31,5 +31,10 @@ void OnKeep(void (*keep)(const char* key, const char* value));
 void ProvideKeys(void (*listen)(bool on));
 void Key(const char* name);
 
+// An action that has something to say, at once or later, says it on a page of its own: the note, which stays until the player goes back or another one takes its
+// place. An empty text takes it away. May be called at any time; the menu shows it with its next picture, and nothing happens if none is open.
+void Say(const std::string& title, const std::string& text);
+bool IsSaying();                                        // false once the player has gone back: then he does not wait for an answer any more
+
 void ShowPages();                                       // from now on Options opens the menu with all pages
 }

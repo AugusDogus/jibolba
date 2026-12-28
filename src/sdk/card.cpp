@@ -241,17 +241,27 @@ void Card__Remove()
 
 std::string Card__Import(const std::string& gciPath)
 {
-    if (!s.inserted) return "There is no memory card in the slot.";
-    std::string what = "The file " + gciPath + " was not copied to the memory card. ";
-    if (Load() || s.state != CardImage::kGood) return what + "The card is damaged and has to be formatted first.";
     Bytes bytes;
     int error = ReadFile(fs::path(std::u8string(gciPath.begin(), gciPath.end())), &bytes);
-    if (error) return what + "It cannot be read: " + strerror(error) + ".";
-    if (bytes.size() >= 6 && memcmp(bytes.data(), kGame, 6)) return what + "It is a save of another game, or of another country's version of this one.";
-    std::string wrong = s.card.AddGci(bytes);
-    if (!wrong.empty()) return what + wrong;
+    std::string wrong = error ? std::string("It cannot be read: ") + strerror(error) + "." : Card__ImportBytes(bytes);
+    return wrong.empty() ? "" : "The file " + gciPath + " was not copied to the memory card. " + wrong;
+}
+
+std::string Card__ImportBytes(const Bytes& gci)
+{
+    if (!s.inserted) return "There is no save file that it could go into.";
+    if (Load() || s.state != CardImage::kGood) return "Your save file is damaged. Load Game in the main menu offers to start a new one.";
+    if (gci.size() >= 6 && memcmp(gci.data(), kGame, 6)) return "It is a save of another game, or of another country's version of this one.";
+    if (gci.size() % CardImage::kBlockSize == 64) {         // a whole one. kSaveFileNames of the game: Tak2a.sav is its "Game 1"
+        const std::string name((const char*)&gci[8], strnlen((const char*)&gci[8], 32));
+        const int number = name.size() == 9 && !name.compare(0, 4, "Tak2") && !name.compare(5, 4, ".sav") ? name[4] - 'a' + 1 : 0;
+        if (number < 1 || number > 3) return "It is none of the three games that Load Game shows.";
+        if (s.card.Find(name, kGame) >= 0) return "Your save file already has a Game " + std::to_string(number) + ". Delete that one first, under Load Game in the main menu.";
+    }
+    std::string wrong = s.card.AddGci(gci);
+    if (!wrong.empty()) return wrong;
     Change();
-    return Store() ? "" : what + "The card's own file cannot be written.";
+    return Store() ? "" : "The save file cannot be written.";
 }
 
 extern "C" {

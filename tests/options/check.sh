@@ -13,5 +13,5 @@ play() {    # SCRIPT [options]
 play pages || a=1
 play hints || a=1
 play few --only lighting,specular,occlusion,bloom,colour,sharpening || a=1
-tests/options/program.sh "$b" "$iso" "$out/player" > "$out/player.txt" 2>&1 && echo "player: $(grep -c ^good "$out/player.txt") of 5 good" || { grep -E '^wrong|^BAD|^the ' "$out/player.txt"; a=1; }
+tests/options/program.sh "$b" "$iso" "$out/player" > "$out/player.txt" 2>&1 && echo "player: $(grep -c ^good "$out/player.txt") of 8 good" || { grep -E '^wrong|^BAD|^the ' "$out/player.txt"; a=1; }
 exit $a

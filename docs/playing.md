@@ -45,7 +45,7 @@ The game's *Options* menu, in the main menu and in the pause menu, has pages of 
 - **Picture**: full screen, shape (4:3 to 21:9), resolution, 30 or 60 pictures a second, smooth edges
 - **Look**: light, shadows, glow, colours, sharpness. *Original* looks like the console, *Enhanced* is the default
 - **Controls**: rumble, keys, whose the keyboard is
-- **Game**: movies on or off
+- **Game**: movies on or off, import a saved game, show where your saved games are
 
 They change only what you see and hear. The game takes the same course with every setting.
 
@@ -61,7 +61,9 @@ The same settings and a few more, such as the graphics interface (`graphics`), a
 
 `--folder FOLDER` puts everything into one folder instead.
 
-The saved games lie on a memory card, the file `MemoryCardA.USA.raw`. It has the format of Dolphin's, so you can carry a card over in both directions; close the game first. `jibolba --import-save FILE.gci` copies a single saved game onto it.
+The saved games lie on a memory card, the file `MemoryCardA.USA.raw`. It has the format of Dolphin's, so you can carry a card over in both directions; close the game first. *Options*, *Game*, *Show Saved Games* names the file and opens its folder.
+
+*Import a Saved Game*, on the same page, adds a single one from a `.gci` file, as Dolphin and card readers write them. It can be chosen in the main menu only, not while you play. A `.gci` file knows whether it was Game 1, 2 or 3; if you have that one already, delete yours first under *Load Game*. `jibolba --import-save FILE.gci` does the same where the system has no window to pick a file.
 
 ## If something goes wrong
 

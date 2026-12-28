@@ -216,6 +216,9 @@ static void Import()
     Store(gci, other);
     CHECK(Card__Import(gci).find("another") != std::string::npos);
     other = file;
+    other[8 + 4] = 'd';                                             // the game would never show it
+    CHECK(Card__ImportBytes(other).find("none of the three") != std::string::npos && Value("Tak2d.sav") == -4);
+    other = file;
     other.resize(other.size() - 1);
     other[8] = 'X';
     Store(gci, other);

@@ -44,6 +44,32 @@ to Rumble_Power
 press RIGHT 2       # given up
 press B
 wait 60
+to Game
+press A
+wait 60
+to Import_a_Saved_Game
+press A
+say Import_Done The_program_says_it_here.       # so that the tape goes the same way
+wait 60
+page note
+press A
+wait 60
+to Import_a_Saved_Game
+press A
+say Not_Imported The_same_game_once_more.
+wait 60
+press A
+wait 60
+to Show_Saved_Games
+press A
+say Saved_Games Their_place.
+wait 60
+page note
+press B
+wait 60
+page game
+press B
+wait 60
 to Quit_Game
 press A
 wait 60

@@ -61,6 +61,8 @@ const Option kOptions[] = {
     { kStickKeysPage, kKey, "key_look_right", "Look Right", kKeyHelp, "L" },
 
     { kGamePage, kSwitch, "movies", "Movies", "Off skips every movie", "on", kOnOff },
+    { kGamePage, kAction, "import_save", "Import a Saved Game", "Adds a game from a .gci file", "", 0, 0, kMenuPage, "Only from the main menu" },
+    { kGamePage, kAction, "save_folder", "Show Saved Games", "Opens the folder that they are in", "" },
     { kQuitPage, kAction, "quit", "Yes", "What you have not saved is lost", "" },
 };
 enum { kCount = sizeof(kOptions) / sizeof(kOptions[0]) };
@@ -79,6 +81,8 @@ void (*sKeep)(const char*, const char*);
 void (*sListen)(bool);
 int sListensFor = -1;
 bool sPagesShown, sHasOwn;
+Note sNote;
+bool sNoteIsNew, sSaying;
 
 State* States()
 {
@@ -316,6 +320,14 @@ void Key(const char* name)
 void OnKeep(void (*keep)(const char* key, const char* value)) { sKeep = keep; }
 void ShowPages() { sPagesShown = true; }
 
+void Say(const std::string& title, const std::string& text)
+{
+    sNote = { title, text };
+    sNoteIsNew = true;
+    sSaying = !text.empty();
+}
+bool IsSaying() { return sSaying; }
+
 // ---- For the menu ----
 
 int Count() { return kCount; }
@@ -390,6 +402,15 @@ void Forget()
 {
     for (int i = 0; i < kCount; i++) if (HasValue(i)) Change(i, States()[i].kept);
 }
+
+const Note& LastNote() { return sNote; }
+bool TakeNote()
+{
+    const bool isNew = sNoteIsNew;
+    sNoteIsNew = false;
+    return isNew;
+}
+void DropNote() { sNoteIsNew = sSaying = false; }
 
 void Act(int i)
 {

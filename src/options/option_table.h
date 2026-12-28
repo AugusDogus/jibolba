@@ -5,8 +5,9 @@
 struct MenuPanel;
 
 namespace options {
-// kMenuPage: the entries that lead to the others up to kQuitPage, the question before leaving. The last two are opened from kControlsPage.
-enum Page { kMenuPage, kPicturePage, kLookPage, kControlsPage, kGamePage, kQuitPage, kButtonKeysPage, kStickKeysPage, kPageCount };
+// kMenuPage: the entries that lead to the others up to kQuitPage, the question before leaving. The two behind it are opened from kControlsPage; kNotePage has what an
+// action of kGamePage says (options::Say).
+enum Page { kMenuPage, kPicturePage, kLookPage, kControlsPage, kGamePage, kQuitPage, kButtonKeysPage, kStickKeysPage, kNotePage, kPageCount };
 
 enum Kind {
     kSwitch,        // two values, the first is "on"
@@ -30,6 +31,7 @@ struct Option {
     const Choice* choices;      // up to one without a value
     const char* needs;          // key of a switch that must be on for this to show, or 0
     Page to;                    // of a link
+    const char* whilePlaying;   // of an action that has to wait until no level runs: the line that says so in place of `help`; 0: it can always be done
 };
 
 int Count();
@@ -56,4 +58,9 @@ bool PagesShown();
 int OpenPage();             // the page that is open now, -1: none
 const char* SelectedLabel();        // of the entry that is selected on it; "": no page is open
 MenuPanel* OpenPanel();     // the window of this page, 0: none
+
+struct Note { std::string title, text; };
+const Note& LastNote();
+bool TakeNote();            // whether there has been a new one since the last call
+void DropNote();            // the player has gone back
 }

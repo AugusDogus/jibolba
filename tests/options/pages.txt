@@ -272,6 +272,44 @@ press B
 wait 60
 kept movies -        # it was "on" before the page was opened
 is movies on
+press A
+wait 60
+to Import_a_Saved_Game
+shot game_import
+press A
+done import_save
+page game
+say Pick_a_File Another_window_has_opened._Pick_the_.gci_file_with_your_saved_game_there.
+wait 60
+page note
+says on
+shot note
+inside 360
+say Not_Imported Your_save_file_already_has_a_Game_1._Delete_that_one_first,_under_Load_Game_in_the_main_menu.
+wait 60             # one note after the other
+page note
+shot note_next
+press A             # Back
+wait 60
+page game
+says off
+to Show_Saved_Games # the entry that was chosen last is selected
+press A
+done save_folder
+say Saved_Games All_of_them_are_in_this_file:_C:\Users\A-Long-Name\AppData\Roaming\Jibolba\card\MemoryCardA.USA.raw
+wait 60
+shot note_path
+press B
+wait 60
+page game
+say Pick_a_File Pick_it.
+wait 60
+page note
+say -               # he has picked none
+wait 60
+page game
+press B
+wait 60
 
 # ---- Quit Game ----
 press DOWN
@@ -336,7 +374,18 @@ press A
 is style own          # the mixture from before is remembered
 press B
 wait 60
-press DOWN 3
+to Game
+press A
+wait 60
+shot pause_game     # the import is faint: not while a level runs
+to Import_a_Saved_Game
+shot pause_import
+press A
+done nothing
+page game
+press B
+wait 60
+to Quit_Game
 press A
 wait 60
 page quit

@@ -11,7 +11,7 @@
 //   shot NAME         writes the next picture
 //   key NAME          this key of the keyboard is pressed, _ for a space; - for Escape.
 //   listens ON        whether the menu waits for a key: on, off
-//   page NAME         this page is open: menu picture look controls game quit button_keys stick_keys, sound (the game's own screen), pause (the pause menu), none
+//   page NAME         this page is open: menu picture look controls game quit button_keys stick_keys, note (what an action says), sound (the game's own screen), pause (the pause menu), none
 //   inside N          for so many retraces the border of the open page never leaves the screen; its movement begins again after 360
 //   is KEY VALUE      the setting has this value, _ for a space, and it was carried out
 //   kept KEY VALUE    this value was the last one to be kept; - for none
@@ -21,7 +21,9 @@
 //   pictures N        so many pictures of the console's buttons are replaced
 //   hint N            the game shows this one of its hints (level/hint_table.cpp), 0 takes it away
 //   message TEXT      the first line of the message about a lost controller, _ for a space; - for none
-//   done NAME         this action was chosen, since the last such line
+//   done NAME         this action was chosen, since the last such line; nothing
+//   say TITLE TEXT    an action says this, _ for a space; without a TEXT it takes that away again
+//   says ON           whether it is still there, or the player has gone back: on, off
 #include "game/functions.h"
 #include "game/engine.h"
 #include "game/game_mgr.h"
@@ -73,7 +75,7 @@ std::string WithSpaces(std::string word)
 
 const std::map<std::string, int> kButtons = { { "LEFT", 1 }, { "RIGHT", 2 }, { "DOWN", 4 }, { "UP", 8 }, { "A", 0x100 }, { "B", 0x200 }, { "X", 0x400 }, { "Y", 0x800 }, { "START", 0x1000 } };
 const std::map<std::string, int> kPageNames = { { "menu", options::kMenuPage }, { "picture", options::kPicturePage }, { "look", options::kLookPage }, { "controls", options::kControlsPage },
-    { "game", options::kGamePage }, { "quit", options::kQuitPage }, { "button_keys", options::kButtonKeysPage }, { "stick_keys", options::kStickKeysPage } };
+    { "game", options::kGamePage }, { "quit", options::kQuitPage }, { "button_keys", options::kButtonKeysPage }, { "stick_keys", options::kStickKeysPage }, { "note", options::kNotePage } };
 
 const std::map<std::string, hints::Family> kFamilies = { { "keyboard", hints::kKeyboard }, { "xbox", hints::kXbox }, { "playstation", hints::kPlayStation }, { "nintendo", hints::kNintendo },
     { "console", hints::kConsole } };
@@ -121,6 +123,16 @@ std::string ShownPage()
     if (gWorld->hud->audioOptions.IsOpen()) add("sound");
     if (gWorld->hud->pauseList.IsOpen()) add("pause");
     return found.empty() ? "none" : found;
+}
+
+// The action that was carried out last
+std::string TakeAction()
+{
+    for (int i = 0; i < options::Count(); i++) {
+        const std::string key = options::At(i).key;
+        if (options::At(i).kind == options::kAction && sApplied.erase(key)) return key;
+    }
+    return "nothing";
 }
 
 // How far the border of the open page has left the screen, in units of 640 x 480. Its pieces at the corners have two points that reach furthest out of the
@@ -203,7 +215,9 @@ void RunScript()
             message = message.empty() ? "-" : message.substr(0, message.find('\n'));
             Check(c, message);
         }
-        else if (c.name == "done") { Check(c, sApplied.count(c.a) ? c.a : "nothing"); sApplied.erase(c.a); }
+        else if (c.name == "done") Check(c, TakeAction());
+        else if (c.name == "say") options::Say(WithSpaces(c.a), WithSpaces(c.b));
+        else if (c.name == "says") Check(c, options::IsSaying() ? "on" : "off");
         else if (c.name == "level") {
             int level = CGameMgr__FindLevel(gGame, c.a.c_str());
             if (level < 0 || !gWorld) Fail("the game cannot go to the level " + c.a);

@@ -21,7 +21,7 @@ const int kDone = 0x80000001;
 enum { kSoundEntry = 0x100, kDefaults, kRefuse, kFirstPage = 0x110, kFirstOption = 0x200 };
 
 // Sizes on a screen of 640 x 480
-const float kTitleHeight = 62, kHelpHeight = 24, kHintHeight = 40;
+const float kTitleHeight = 62, kHelpHeight = 24, kHintHeight = 40, kNoteHeight = 170;
 const float kValueWidth = 172;                                                      // of a bar, or from arrow to arrow
 
 // The border of a window is made of pieces of 128 units: at the sides they show a gap or stick out below unless the height suits them (WindowFrame::UpdateSprites).
@@ -41,7 +41,7 @@ void Calm(UiAnimator& animator, float rest)
 struct Colour { float r, g, b; };
 const Colour kNormal = { 0.87f, 0.66f, 0.24f }, kSelected = { 0.643f, 0.651f, 0.929f };
 
-const char* const kPageNames[kPageCount] = { "Options", "Picture", "Look", "Controls", "Game", "Quit Game", "Button Keys", "Stick Keys" };
+const char* const kPageNames[kPageCount] = { "Options", "Picture", "Look", "Controls", "Game", "Quit Game", "Button Keys", "Stick Keys", "" };
 
 // The pictures of the buttons, as in "Control Information"
 struct ButtonPicture { const char* key; int image; };
@@ -55,6 +55,9 @@ struct ValueGadgets {
     TextItem text;
     MenuItem bar[kBarSteps];
 };
+
+// A level runs behind the menu, and this has to wait until none does.
+bool HasToWait(int i) { return At(i).whilePlaying && !gGame->optionsFromMainMenu; }
 
 struct OptionsMenu : MenuList {
     MenuList list;
@@ -119,12 +122,12 @@ void OptionsMenu::Show(Page p, int select)
     page = p;
     fresh = true;
     textures = gWorld->hud->textures;
-    const bool isList = page == kMenuPage || page == kQuitPage;       // entries in the middle, without values
+    const bool isNote = page == kNotePage, isList = page == kMenuPage || page == kQuitPage || isNote;     // entries in the middle, without values
 
     Init(textures, kGadgetPanel, 0, 1, 1);
     SetColor(1.0f, 1.0f, 1.0f, 0.0f);
     SetMargins(0.0f, 0.0f, 0.0f, kHintHeight);
-    SetTitle(page == kMenuPage ? "" : page == kQuitPage ? "Quit?" : kPageNames[page]);
+    SetTitle(isNote ? LastNote().title.c_str() : page == kMenuPage ? "" : page == kQuitPage ? "Quit?" : kPageNames[page]);
     SetTitleStyle(48.0f, -4.0f, 0.5f);
     SetTitleShadow(1, 0xFF, 2, 2);
     SetTitleColor(0.82f, 0.48f, 0.14f, 1.0f);
@@ -140,6 +143,8 @@ void OptionsMenu::Show(Page p, int select)
     if (page == kMenuPage) {
         list.AddItem("Sound and Rumble", kSoundEntry);
         for (int k = kPicturePage; k <= kQuitPage; k++) if (HasSettings(Page(k))) list.AddItem(kPageNames[k], kFirstPage + k);
+    } else if (isNote) {
+        list.AddItem("Back", kRefuse);
     } else {
         for (int i = 0; i < Count() && rowCount < kMaxRows; i++) {
             if (At(i).page != page || !IsProvided(i)) continue;
@@ -150,14 +155,15 @@ void OptionsMenu::Show(Page p, int select)
         if (page == kQuitPage) list.AddItem("No", kRefuse);
         else list.AddItem("Default", kDefaults);
     }
-    if (page != kQuitPage) list.AddItem("Done", kDone);
+    if (page != kQuitPage && !isNote) list.AddItem("Done", kDone);
 
     const int entries = list.entries.GetChildCount();
-    const float around = kTitleHeight + (page == kMenuPage ? 0.0f : kHelpHeight) + kHintHeight;        // the first page has no help
-    const float width = isList ? kNarrow : kWide, height = FittingHeight(around + 32.0f * entries);
+    const float above = kTitleHeight + (isNote ? kNoteHeight : 0.0f);
+    const float around = above + (page == kMenuPage || isNote ? 0.0f : kHelpHeight) + kHintHeight;        // the first page has no help
+    const float width = isList && !isNote ? kNarrow : kWide, height = FittingHeight(around + 32.0f * entries);
     float rowHeight = 32.0f;
     if (rowHeight * entries > height - around) rowHeight = (height - around) / entries;
-    const float listHeight = rowHeight * entries, listTop = kTitleHeight + (height - around - listHeight) * 0.5f;
+    const float listHeight = rowHeight * entries, listTop = above + (height - around - listHeight) * 0.5f;
     SetSize(width, height);
     SetScreenPos(0.5f, 0.5f);
 
@@ -181,6 +187,14 @@ void OptionsMenu::Show(Page p, int select)
     help.SetTextStyle(24.0f, -4.0f, 0.5f, 0.0f, 0.0f);
     help.SetPivot(0.5f, 0.5f);
     help.SetPos(width * 0.5f, height - kHintHeight - kHelpHeight * 0.5f);
+    help.SetLineGap(0.0f);
+    help.SetMaxSize(0.0f, 0.0f);
+    if (isNote) {
+        help.SetTextStyle(28.0f, -4.0f, 0.5f, width - 48.0f, 0.0f);
+        help.SetPos(width * 0.5f, kTitleHeight + kNoteHeight * 0.5f);
+        help.SetLineGap(-6.0f);
+        help.SetMaxSize(0.0f, kNoteHeight);
+    }
     help.SetColor(1.0f, 1.0f, 1.0f, 1.0f);
     help.SetShadow(1, 0xFF, 2, 2);
     help.SetLayer(kGadgetLayer);
@@ -273,12 +287,12 @@ void OptionsMenu::ShowValues()
     const char* line = "";
     for (int n = 0; n < rowCount; n++) {
         const int i = rows[n];
-        const bool isSelected = selectedId == kFirstOption + i, usable = IsUsable(i);
+        const bool isSelected = selectedId == kFirstOption + i, usable = IsUsable(i) && !HasToWait(i);
         const float alpha = usable ? 1.0f : 0.35f;
         const Colour& c = isSelected ? kSelected : kNormal;
         ValueGadgets& v = values[n];
         if (MenuListEntry* entry = list.FindItem(kFirstOption + i)) entry->text.SetAlpha(alpha);
-        if (isSelected) line = ShowsAtNextStart(i) ? "Shows the next time you start the game" : At(i).help;
+        if (isSelected) line = HasToWait(i) ? At(i).whilePlaying : ShowsAtNextStart(i) ? "Shows the next time you start the game" : At(i).help;
         switch (At(i).kind) {
         case kSwitch:
             v.on.SetImage(IsOn(i) ? kGadgetRumbleBoxOn : kGadgetRumbleBoxOff, 0, 1, 1);
@@ -303,6 +317,7 @@ void OptionsMenu::ShowValues()
         case kLink: case kAction: break;
         }
     }
+    if (page == kNotePage) line = LastNote().text.c_str();
     if (page == kQuitPage) line = gGame->optionsFromMainMenu ? "" : At(rows[0]).help;
     Write(help, line);
 }
@@ -312,6 +327,14 @@ void OptionsMenu::Update()
     if (!IsOpen()) return;
     if (!fresh) PollInput();
     fresh = false;
+    if (IsOpen() && TakeNote()) {
+        if (IsSaying()) {
+            Transition(0.2f, 0);
+            ShowPage(kNotePage);
+        } else if (page == kNotePage) {
+            Close();
+        }
+    }
     if (IsOpen()) ShowValues();
 }
 
@@ -393,7 +416,16 @@ void OptionsMenu::OnSelect()
             Sfx__Play2D("menu_entry", 1.0f, 0, 0.0f);
             break;
         case kSwitch: case kChoice: Change(1, true); break;
-        case kBar: case kAction: break;
+        case kAction:
+            if (HasToWait(id - kFirstOption)) {
+                Sfx__Play2D("menu_error", 1.0f, 0, 2.0f);
+                break;
+            }
+            Keep();                         // what it says takes the place of this page
+            sMenus->entries[page] = id;
+            Act(id - kFirstOption);
+            break;
+        case kBar: break;
         }
         break;
     }
@@ -411,7 +443,8 @@ void OptionsMenu::Close()
 {
     Transition(0.2f, 0);
     if (page != kMenuPage) {
-        const Page from = page == kButtonKeysPage || page == kStickKeysPage ? kControlsPage : kMenuPage;
+        const Page from = page == kButtonKeysPage || page == kStickKeysPage ? kControlsPage : page == kNotePage ? kGamePage : kMenuPage;
+        DropNote();
         ShowPage(from, sMenus->entries[from]);
     } else if (gGame->optionsFromMainMenu) {
         gGame->menuScreen = kScreenMain;
@@ -458,6 +491,7 @@ int OptionsMenu__Return()
 void OptionsMenu__Delete()
 {
     StopListening();
+    DropNote();
     delete sMenus;
     sMenus = 0;
 }
