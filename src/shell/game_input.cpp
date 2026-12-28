@@ -1,5 +1,6 @@
 // The ports of input.h behind the game's PADRead.
 #include "game/functions.h"
+#include "game/actor_types.h"
 #include "game/avatar.h"
 #include "game/avatar_modes.h"
 #include "game/dinky_hud.h"
@@ -33,7 +34,12 @@ Where PlayingAt(const CAvatar* avatar)
     switch (avatar->mode) {
     case AVATAR_MODE_BOARD: return kBoard;
     case AVATAR_MODE_FLOAT: return kRiver;
-    case AVATAR_MODE_MOUNT: return AvatarModeMount__IsCatapult((AvatarModeMount*)(AvatarMode*)avatar->modes[AVATAR_MODE_MOUNT]) ? kCatapult : kFoot;
+    case AVATAR_MODE_MOUNT: {
+        AvatarModeMount* mount = (AvatarModeMount*)(AvatarMode*)avatar->modes[AVATAR_MODE_MOUNT];
+        if (AvatarModeMount__IsCatapult(mount)) return kCatapult;
+        const CSimple* mover = AvatarModeMount__GetMover(mount);
+        return mover && mover->actorType == ACTOR_POWERCANNON ? kCannon : kFoot;
+    }
     case AVATAR_MODE_ROAM: {
         const AvatarModeRoam& roam = *(AvatarModeRoam*)(AvatarMode*)avatar->modes[AVATAR_MODE_ROAM];
         const AvatarRoamState* state = roam.state;

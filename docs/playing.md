@@ -52,7 +52,7 @@ The game's own hints show the keys, the mouse buttons, or the buttons of an Xbox
 | River | `Ctrl` ducks, `Shift` hovers |
 | Catapult | `W` and `S` drive, left click fires, `Shift` is the boost |
 | Snowboard | Left click grabs, right click grinds, `Shift` is the turbo, `Q` and `E` drift in the air |
-| Jibolba | The mouse steers, left click throws him and lets him bite, right click puts him away, `E` puts an enemy to sleep |
+| Jibolba | The mouse or `W` `A` `S` `D` steer him (`W` is up), left click throws him and lets him bite, right click puts him away, `E` puts an enemy to sleep |
 | Telescope | The wheel zooms, any click leaves |
 
 | Always | |
@@ -62,7 +62,7 @@ The game's own hints show the keys, the mouse buttons, or the buttons of an Xbox
 
 All but the arrows, `Escape`, `F9`, `F11` and what the menus use can be changed under *Options*, *Controls*: select an action, then press a key, a mouse button or the wheel. *Mouse Speed* and *Invert Mouse* are there too, and *Default* brings the standard of a page back.
 
-The pointer belongs to the game while you play by keyboard and mouse. It is free in the menus, after you have switched to another window until the next key or click, and as soon as somebody plays with a controller. On some computers the trackpad rests while keys are held: that is a setting of the system, and `I` `J` `K` `L` still work.
+The pointer belongs to the game while you play by keyboard and mouse. It is free in the menus, after you have switched to another window until the next key or click, and as soon as somebody plays with a controller. Move the mouse, and you play with it again; a table that shakes is not enough. On some computers the trackpad rests while keys are held: that is a setting of the system, and `I` `J` `K` `L` still work.
 
 The voices in the game still speak of the buttons of a GameCube controller. What you have to press stands at the foot of the screen.
 

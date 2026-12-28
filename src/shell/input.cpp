@@ -106,7 +106,7 @@ unsigned Pressing(Action action, Where where)
     static const unsigned kUsual[kActions] = { Bit(kA), Bit(kB), Bit(kY), Bit(kX), Bit(kL), Bit(kR), Bit(kZ), Bit(kStart), Bit(kSlowly),
         Bit(kStickUp), Bit(kStickDown), Bit(kStickLeft), Bit(kStickRight), Bit(kCUp), Bit(kCDown), Bit(kCLeft), Bit(kCRight) };
     switch (where) {
-    case kElsewhere: case kFoot: break;
+    case kElsewhere: case kFoot: case kCannon: break;
     case kTitle: if (action == kJump) return Bit(kStart); break;                // all that does something there
     case kMenu: if (action == kCareful) return 0; break;
     case kRiver: if (action == kCareful) return Bit(kX); break;                 // ducks
@@ -188,8 +188,13 @@ const float kUnitsPerDegree = 65536 / 360.0f;
 float sMouseSpeed = 0.5f;
 bool sInverted;
 float sWayX, sWayY;                         // units of Port::lookX that no reading has had
-bool sWantsPointer;                         // a key or a click since the window got the focus
+bool sWantsPointer;                         // somebody has played, with whatever, since the window got the focus
 bool sCaught;                               // at the last reading
+// After a controller the mouse takes over when it has gone this far, in counts, within this time. A table that shakes moves it to and fro, which adds up to nothing.
+const float kTakesOver = 50;
+const Uint64 kTakesOverWithin = 500 * SDL_NS_PER_MS;
+float sPushX, sPushY;                       // since sPushedAt, and since somebody has done something with the controller
+Uint64 sPushedAt;
 enum { kMostNotches = 4, kNotchEvery = 2 * kShortestPress, kZoomLasts = 6 };
 const Uint64 kSameTurn = 250 * SDL_NS_PER_MS;        // by the clock and not by readings, which are fewer on a busy computer
 int sNotches;                               // of the wheel, that a menu has not had; up is positive
@@ -280,7 +285,11 @@ void Update(Pad& pad)
     bool plays = pressed;
     for (int a = SDL_GAMEPAD_AXIS_LEFTX; a <= SDL_GAMEPAD_AXIS_RIGHTY; a++) plays |= std::fabs(pad.axes[a]) >= kPlays;
     pad.presses.Set(now);
-    if (plays && pad.port != kNoPort) sLast[pad.port] = kController;
+    if (!plays || pad.port == kNoPort) return;
+    sLast[pad.port] = kController;
+    if (pad.port != KeyboardPort()) return;
+    sWantsPointer = true;
+    sPushX = sPushY = 0;
 }
 
 float Way(Sint16 value) { return std::max(value / 32767.0f, -1.0f); }
@@ -368,6 +377,9 @@ void OnKey(const SDL_KeyboardEvent& key)
     Press(key.scancode, key.down);
 }
 
+// Whether somebody has played with a controller where the mouse belongs, in the window as it is now.
+bool IsAfterController() { return sStarted && !sRests && sWantsPointer && KeyboardPort() != kNoPort && sLast[KeyboardPort()] == kController; }
+
 // A finger or a pen on a screen sends events of a mouse as well.
 bool IsMouse(SDL_MouseID which) { return which != SDL_TOUCH_MOUSEID && which != SDL_PEN_MOUSEID && KeyboardPort() != kNoPort; }
 
@@ -378,7 +390,7 @@ void OnMouseButton(const SDL_MouseButtonEvent& button)
     if (button.down) {
         if (Catch(key)) return;
         // A click that only gives the pointer back to the game is no blow.
-        const bool isFree = IsPlay(PlaceNow().now) && !CatchesPointer();
+        const bool isFree = IsPlay(PlaceNow().now) && !CatchesPointer() && !IsAfterController();
         sWantsPointer = true;
         if (isFree) { Played(KeyboardPort(), kKeyboard); return; }
     }
@@ -405,7 +417,17 @@ void OnWheel(const SDL_MouseWheelEvent& wheel)
 
 void OnMotion(const SDL_MouseMotionEvent& motion)
 {
-    if (!sCaught || !IsMouse(motion.which)) return;
+    if (!IsMouse(motion.which)) return;
+    if (IsAfterController() && (sMouseSpeed > 0 || !IsPlay(PlaceNow().now))) {
+        if (motion.timestamp - sPushedAt > kTakesOverWithin) {
+            sPushX = sPushY = 0;
+            sPushedAt = motion.timestamp;
+        }
+        sPushX += motion.xrel;
+        sPushY += motion.yrel;
+        if (std::hypot(sPushX, sPushY) >= kTakesOver) Played(KeyboardPort(), kKeyboard);
+    }
+    if (!sCaught) return;
     const float units = kDegreesPerCount * kUnitsPerDegree * sMouseSpeed;
     sWayX += motion.xrel * units;
     sWayY += motion.yrel * (sInverted ? units : -units);
@@ -453,6 +475,14 @@ void SteerByKeys(int* toX, int* toY, unsigned down, Control left)
     x *= way;
     y *= way;
     Steer(toX, toY, x, y);
+}
+
+// Who aims by the console's stick pushes it down to look up. Whoever has a mouse as well looks up with W, as he does with the mouse.
+bool Aims(Where where) { return where == kFlea || where == kTelescope || where == kCannon; }
+unsigned UpsideDown(unsigned keys)
+{
+    const unsigned both = Bit(kStickUp) | Bit(kStickDown), now = keys & both;
+    return now && now != both ? keys ^ both : keys;
 }
 
 enum { kButtonMask = (1 << kButtons) - 1 };
@@ -585,7 +615,7 @@ void Read(Port* ports)
     if (const int port = KeyboardPort(); port != kNoPort) {
         Port& p = ports[port];
         press(port, keys);
-        SteerByKeys(&p.stickX, &p.stickY, keys, kStickLeft);
+        SteerByKeys(&p.stickX, &p.stickY, Aims(PlaceNow().now) ? UpsideDown(keys) : keys, kStickLeft);
         SteerByKeys(&p.cX, &p.cY, keys, kCLeft);
     }
     if (sTouchPort != kNoPort) {

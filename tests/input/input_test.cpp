@@ -319,6 +319,17 @@ static void TestKeyboard()
         Go(kFoot); Wait(); EXPECT(p[0].buttons == k.pressed);
         Key(k.key, false); Wait(); EXPECT(p[0].buttons == 0);
     }
+    // Aiming, W looks up, which is the stick pulled back, also when it was down before; the stick of a controller is as on the console.
+    Key(SDL_SCANCODE_W, true); Next(); EXPECT(p[0].stickY == 100);
+    for (Where aims : { kFlea, kCannon, kTelescope }) { Go(aims); Next(); EXPECT(p[0].stickY == -100 && p[0].stickX == 0); }
+    Key(SDL_SCANCODE_D, true); Next(); EXPECT(p[0].stickY == -71 && p[0].stickX == 71); Key(SDL_SCANCODE_D, false);
+    Key(SDL_SCANCODE_S, true); Wait(); EXPECT(p[0].stickY == 0); Key(SDL_SCANCODE_W, false); Wait(); EXPECT(p[0].stickY == 100); Go(kFoot); Next(); EXPECT(p[0].stickY == -100); Key(SDL_SCANCODE_S, false); Wait();
+    {
+        Virtual v;
+        v.Plug(0x045e, 0x02ea, "Xbox One Controller"); Next(); v.Button(SDL_GAMEPAD_BUTTON_SOUTH, true); Next(); v.Button(SDL_GAMEPAD_BUTTON_SOUTH, false); v.Axis(SDL_GAMEPAD_AXIS_LEFTY, -1);
+        for (Where where : { kFoot, kFlea, kTelescope }) { Go(where); Wait(); EXPECT(p[0].stickY == 100); }
+        v.Unplug(); Next();
+    }
     // and the names go by the same table
     Go(kMenu); EXPECT(Name(0, kA) == "Return" && Name(0, kB) == "Escape" && Name(0, kY) == "Delete" && NameIn(0, kB, kFoot) == "Mouse Left" && PlaceToPlay() == kFoot);
     Go(kMenu, kY); EXPECT(Name(0, kY) == "Escape"); Go(kMenu, kStart); EXPECT(Name(0, kB) == "Escape" && Name(0, kStart) == "Escape");
@@ -338,9 +349,11 @@ static void Click(int button, bool down, SDL_MouseID which = 1)
     e.button.which = which;
     SDL_PushEvent(&e);
 }
-static void Move(float x, float y, SDL_MouseID which = 1)
+static void Move(float x, float y, SDL_MouseID which = 1, int after = 1000)     // milliseconds after the motion before
 {
+    static Uint64 time;
     SDL_Event e = {};
+    e.motion.timestamp = time += after * SDL_NS_PER_MS;
     e.type = SDL_EVENT_MOUSE_MOTION;
     e.motion.xrel = x;
     e.motion.yrel = y;
@@ -422,11 +435,26 @@ static void TestMouse()
     Click(SDL_BUTTON_LEFT, false); Key(SDL_SCANCODE_W, true); Next(); EXPECT(p[0].stickY == 100 && CatchesPointer()); Key(SDL_SCANCODE_W, false); Wait();
     Rest(true); EXPECT(!CatchesPointer()); Move(100, 0); Next(); Rest(false); Next(); EXPECT(p[0].lookX == 0 && CatchesPointer());
 
-    // who plays by controller has the pointer free, and a push against the mouse does nothing
+    // who plays by controller has the pointer free until he moves the mouse, on a table that does not only shake
     Virtual v;
+    const auto press = [&v] { v.Button(SDL_GAMEPAD_BUTTON_SOUTH, true); Next(); v.Button(SDL_GAMEPAD_BUTTON_SOUTH, false); Wait(); };
     v.Plug(0x045e, 0x02ea, "Xbox One Controller"); Next(); v.Button(SDL_GAMEPAD_BUTTON_SOUTH, true); Next(); EXPECT(!CatchesPointer());
-    v.Button(SDL_GAMEPAD_BUTTON_SOUTH, false); Wait(); Move(100, 0); Next(); EXPECT(p[0].lookX == 0 && LastDevice(0) == kController);
-    Click(SDL_BUTTON_LEFT, true); Next(); EXPECT(p[0].buttons == 0 && CatchesPointer() && LastDevice(0) == kKeyboard); Click(SDL_BUTTON_LEFT, false); Wait();
+    v.Button(SDL_GAMEPAD_BUTTON_SOUTH, false); Wait();
+    for (int i = 0; i < 200; i++) { Move(i % 2 ? 30 : -30, i % 3 ? 5 : -10, 1, 8); Next(); }
+    EXPECT(p[0].lookX == 0 && !CatchesPointer() && LastDevice(0) == kController);
+    for (int i = 0; i < 20; i++) Move(20, 0);       // now and then a push
+    Next(); EXPECT(LastDevice(0) == kController);
+    for (int i = 0; i < 10; i++) { Move(20, 0, 1, 8); v.Axis(SDL_GAMEPAD_AXIS_LEFTX, i % 2 ? 1 : 0.9f); Next(); EXPECT(LastDevice(0) == kController); }     // the hand is at the stick
+    v.Axis(SDL_GAMEPAD_AXIS_LEFTX, 0); Wait(); Move(1, 0);
+    for (int i = 0; i < 6; i++) Move(6, 8, 1, 8);
+    Next(); EXPECT(LastDevice(0) == kKeyboard && CatchesPointer() && Name(0, kA) == "Space");
+    Move(100, 0, 1, 8); Next(); EXPECT(p[0].lookX == 1274);
+    // in a menu too, but not while the mouse turns nothing, nor in a window that has just come back
+    Go(kMenu); press(); EXPECT(LastDevice(0) == kController); Move(60, 0); Next(); EXPECT(LastDevice(0) == kKeyboard); Go(kFoot);
+    press(); SetMouse(0, false); Move(60, 0); Next(); EXPECT(LastDevice(0) == kController); SetMouse(0.5f, false);
+    Tell(SDL_EVENT_WINDOW_FOCUS_LOST); Tell(SDL_EVENT_WINDOW_FOCUS_GAINED); Move(60, 0); Next(); EXPECT(LastDevice(0) == kController && !CatchesPointer());
+    // a click is a blow at once
+    press(); Click(SDL_BUTTON_LEFT, true); Next(); EXPECT(p[0].buttons == 1u << kB && CatchesPointer()); Click(SDL_BUTTON_LEFT, false); Wait();
     v.Unplug(); Next();
 
     static std::string caught;

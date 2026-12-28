@@ -26,7 +26,7 @@ enum Action {
     kForward, kBack, kGoLeft, kGoRight, kViewUp, kViewDown, kViewLeft, kViewRight, kActions
 };
 // Where the player is. The first three have a free pointer; in the others the mouse looks around.
-enum Where { kElsewhere, kTitle, kMenu, kFoot, kRiver, kBoard, kCatapult, kFlea, kTelescope };      // kElsewhere: logos, movies, loading
+enum Where { kElsewhere, kTitle, kMenu, kFoot, kRiver, kBoard, kCatapult, kFlea, kTelescope, kCannon };      // kElsewhere: logos, movies, loading
 struct Place {
     Where now, play;                            // play: what it is when the menu closes
     Control back;                               // what leads back in this menu
@@ -67,7 +67,7 @@ void OnPlace(Place (*place)());             // asked for each press, which stays
 Where PlaceToPlay();                        // Place::play of now
 void SetMouse(float speed, bool inverted);  // 0 to 1, at first 0.5: 0.07 degrees for each count of the mouse. inverted: away from the player looks down
 // Whether the pointer belongs to the game now (window.cpp): while somebody plays by keyboard and mouse. It is free in menus, without the focus until the next key or
-// click, and as soon as somebody plays by controller.
+// click, and as soon as somebody plays by controller, until he moves the mouse or clicks.
 bool CatchesPointer();
 
 // The ports whose controller was pulled out while somebody played with it, as bits, until one takes its place or he plays on by keyboard or touch. The game itself does
