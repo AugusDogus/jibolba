@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """gaps.py FILE [--from S] [--to S] [--least SHARE]: how evenly pictures came.
 
-FILE has a line for each picture with times in ms: --pace-log of jibolba (the third number of four, when it was handed to the screen), or the first number of
+FILE has a line for each picture with times in ms: --pace-log of jibolba (the third number, when it was handed to the screen), or the first number of
 a line, from a layer that logs vkQueuePresentKHR. --from and --to count seconds from the first picture.
 With --least the exit code is 1 if a smaller share (in %) of the gaps lies within 14 to 19 ms, for 60 pictures a second, or 31 to 36 ms, for 30.
 """

@@ -86,7 +86,7 @@ void WaitForDueTime()
     if (sTimed != kReady) return;
     sTimed = kShown;
     host_clock::SleepUntil(sTimes.due);
-    sTimes.woke = host_clock::Now();
+    sTimes.woke = sTimes.shown = host_clock::Now();
 }
 
 // Pictures that Aurora's drawing thread has not finished. It takes two; BeginPicture waits here for the older one, because Aurora would ask every 0.1 ms.
@@ -101,7 +101,6 @@ void CountPicture()
         WaitForDueTime();       // without a window, or if the window took no picture
         if (sTimed) {
             sTimed = kUntimed;
-            sTimes.shown = host_clock::Now();
             std::lock_guard lock(sShownMutex);
             sShown.push_back(sTimes);
         }
@@ -188,7 +187,9 @@ extern "C" WGPUStatus Gx__SurfacePresent(WGPUSurface surface)           // Auror
 {
     WaitForDueTime();
     if (sBeforeShown) sBeforeShown();
-    return wgpuSurfacePresent(surface);
+    const WGPUStatus status = wgpuSurfacePresent(surface);
+    sTimes.shown = host_clock::Now();
+    return status;
 }
 extern "C" void Aurora__VIConfigure(const GXRenderModeObj* mode);        // extern/CMakeLists.txt gives it this name, because src/sdk has a VIConfigure
 
