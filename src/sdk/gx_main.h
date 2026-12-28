@@ -39,6 +39,7 @@ struct Settings {
                                         // shows what is drawn. The game clears with Gx__Clear, so only commands recorded from the console's program need the copies
     unsigned msaa = 4;                  // samples for each pixel, for smooth edges: 1 or 4
     Look look;
+    bool prompt = false;                // this thread and Aurora's get a processor before other programs, as far as the system gives that to a player's program
     bool verbose = false;               // Aurora's information about the graphics card and more
 };
 struct Picture {
@@ -48,7 +49,8 @@ struct Picture {
 struct Shown {                          // times of the steady clock in nanoseconds
     long long due;                      // when the picture was to be shown
     long long ready;                    // when the graphics card had all its commands
-    long long shown;                    // when it was handed to the screen, `due` or later
+    long long woke;                     // when the drawing thread had waited for `due`, if it had to
+    long long shown;                    // when it had been handed to the screen, some time after `due`
 };
 struct Counters {                       // of the last picture that was finished
     uint32_t draws, merged_draws, pipelines_waiting, pipelines_made;
@@ -71,6 +73,7 @@ std::vector<Shown> TakeShown();         // the pictures of EndPictureAt that wer
 bool EndPictureAndRead(Picture* out);   // the same, and waits until the graphics card has drawn it. false: it could not be read
 void OnEndPicture(void (*function)());     // called where the game has drawn a picture to its end: the place for EndPicture and the next BeginPicture
 void OnPictureDrawn(void (*function)());   // called earlier, where nothing more is drawn for a picture and only its retraces are left to wait for. Not for every picture
+void BeforeShown(void (*function)());   // called on the drawing thread right before a picture of EndPictureAt is handed to the screen
 void WaitUntilDrawn();                  // everything handed over so far has gone to the graphics card
 
 void Commands(const void* bytes, size_t length);    // commands in the console's format, as GXCallDisplayList takes them, of any length

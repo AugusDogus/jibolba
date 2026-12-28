@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 90
     env:
       JOBS: 3
-      TESTS: libc_test thread_test heap_test sound_test voice_test input_test card_test tape_test empty_picture
+      TESTS: libc_test thread_test heap_test sound_test beat_test voice_test input_test card_test tape_test empty_picture
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

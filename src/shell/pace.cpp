@@ -1,4 +1,5 @@
 #include "pace.h"
+#include "beat.h"
 #include "options/options.h"
 #include "overlay.h"
 #include "sdk/host_clock.h"
@@ -7,58 +8,66 @@
 #include "sdk/os_thread.h"
 #include "sdk/os_time.h"
 #include "sdk/vi.h"
+#include "screen.h"
 #include "window.h"
-#include <algorithm>
 #include <deque>
 #include <string.h>
 
 using host_clock::kMillisecond, host_clock::Now;
 
 namespace {
-constexpr long long kSecond = 1000000000;
-constexpr long long kRetrace = kTicksPerRetrace * kSecond / kTicksPerSecond;
-constexpr long long kMostLate = 3 * kRetrace;           // the game catches up with so much; what is more counts as time that did not pass
-constexpr long long kMostDelay = 2 * kRetrace;
-constexpr long long kReserve = 3 * kMillisecond / 2;    // between the usual moment when a picture is ready and its time
-constexpr long long kUpdateWhileLoading = kSecond / 20;
+constexpr long long kLate = 5 * kMillisecond;
+constexpr long long kUpdateWhileLoading = Beat::kSecond / 20;
 
-long long sStart;                       // when retrace 0 was
+struct Waiting { long long base, handed; };     // a picture that is not on the screen yet: the time from which the delay counts, when it was handed over, or -1 behind another one
+
+Beat sBeat;
 long long sBegan;                       // the retrace after which the present picture began
 long long sLastUpdate;
-long long sDelay = 8 * kMillisecond;
-std::deque<long long> sWaiting;         // for each picture that is not shown yet: the retrace from which sDelay counts
+std::deque<Waiting> sWaiting;
 bool sSixty;
 bool sKeeps;                            // the commands of the present picture are kept, and no picture is open
-long long sSixtyTakes;                  // to send a picture of the game with the one in between, as a mean
 bool sHandedOver;                       // the present picture, before the game waited for its retraces
 FILE* sLog;
+long long sRefresh;                     // the last one of the screen that is known
 pace::Counts sCounts;
 
-long long TimeOf(long long retrace) { return sStart + retrace * kTicksPerRetrace * 2000 / 81; }      // 81 ticks are 2 microseconds
+void Rested(long long since)
+{
+    const long long time = Now() - since;
+    sBeat.Rested(time);
+    sCounts.rested += time;
+}
 
 void Update()
 {
     window::Update();
     if (window::IsResting()) {
-        long long from = Now();
+        const long long from = Now();
         window::Rest();
-        sStart += Now() - from;
-        sCounts.rested += Now() - from;
+        Rested(from);
     }
     sLastUpdate = Now();
 }
 
+void FollowScreen()
+{
+    screen::Refresh r;
+    if (!screen::Last(&r)) return;
+    sBeat.Refreshed(gRetraces, r.time, r.period);
+    sRefresh = r.time;
+}
+
 void WaitForRetrace()
 {
-    long long late = Now() - TimeOf(gRetraces + 1);
-    if (late > kMostLate) {
-        sStart += late;
-        sCounts.lost += late;
-    }
+    FollowScreen();
+    long long at = sBeat.Next(gRetraces + 1, Now());
     // The game reads the controllers right after the retrace, so this is the moment to look for news.
-    host_clock::SleepAbout(TimeOf(gRetraces + 1) - kMillisecond);
+    host_clock::SleepAbout(at - kMillisecond);
+    const long long rested = sCounts.rested;
     Update();
-    host_clock::SleepUntil(TimeOf(gRetraces + 1));
+    if (sCounts.rested != rested) at = sBeat.Next(gRetraces + 1, Now());
+    host_clock::SleepUntil(at);
 }
 
 // While the game loads it may not wait for a long time. The system must not think that the program hangs.
@@ -68,10 +77,9 @@ void Poll() { if (Now() - sLastUpdate > kUpdateWhileLoading) Threads__OnHostStac
 void Begin()
 {
     while (!gx_main::BeginPicture()) {
-        long long from = Now();
+        const long long from = Now();
         host_clock::SleepAbout(from + 10 * kMillisecond);
-        sStart += Now() - from;
-        sCounts.rested += Now() - from;
+        Rested(from);
         Update();
     }
 }
@@ -79,42 +87,40 @@ void Begin()
 void Learn()
 {
     for (const gx_main::Shown& p : gx_main::TakeShown()) {
-        long long needed = p.ready - sWaiting.front() + kReserve;
+        const Waiting w = sWaiting.front();
         sWaiting.pop_front();
-        sDelay = std::clamp(std::max(sDelay - sDelay / 160, needed), 0ll, kMostDelay);
+        sBeat.Ready(p.ready - w.base, w.handed < 0 ? -1 : p.ready - w.handed);
         sCounts.pictures++;
         overlay::Count(p.shown);
-        if (p.shown - p.due > kMillisecond) sCounts.late++;
-        if (sLog) fprintf(sLog, "%.3f %.3f %.3f %.3f\n", p.due / 1e6, p.ready / 1e6, p.shown / 1e6, sDelay / 1e6);
+        if (p.shown - p.due > kLate) sCounts.late++;
+        if (sLog) fprintf(sLog, "%.3f %.3f %.3f %.3f %.3f %.3f\n", p.due / 1e6, p.ready / 1e6, p.shown / 1e6, sBeat.Delay() / 1e6, p.woke / 1e6, sRefresh / 1e6);
     }
 }
 
-void Show(long long retrace)
+void Show(long long retrace, long long handed)
 {
     if (Vi__Next().black) gx_main::Blacken();
     overlay::Draw();
-    if (gx_main::EndPictureAt(retrace + sDelay)) sWaiting.push_back(retrace);
+    const long long base = sBeat.TimeOf(retrace);
+    const Waiting w = { base, sWaiting.empty() ? handed : -1 };
+    if (gx_main::EndPictureAt(base + sBeat.Delay())) sWaiting.push_back(w);
 }
 
 void HandOver()
 {
     Learn();
-    if (!sKeeps) Show(TimeOf(sBegan));
+    const long long now = Now();
+    if (!sKeeps) Show(sBegan, now);
     else {
-        // If the computer or its graphics card is not fast enough for 60 pictures, those of the game go first, or the game would become slow. Soon it is tried
-        // again. A single step may take longer than its two retraces: the next ones catch up.
-        long long from = Now();
-        bool between = gx_between::End() && sWaiting.size() < 2 && from + sSixtyTakes < TimeOf(sBegan) + 2 * kRetrace + 12 * kMillisecond;
-        if (between) {
+        if (gx_between::End() && sBeat.ShowsBetween(sBegan, now, (int)sWaiting.size())) {
             Begin();
             gx_between::SendBetween();
-            Show(TimeOf(sBegan));
+            Show(sBegan, now);
             sCounts.between++;
         }
         Begin();
         gx_between::SendReal();
-        Show(TimeOf(sBegan) + kRetrace);
-        sSixtyTakes += between ? (Now() - from - sSixtyTakes) / 8 : -sSixtyTakes / 8;
+        Show(sBegan + 1, now);
     }
     if (sSixty && !sKeeps) gx_between::Forget();
     sKeeps = sSixty;
@@ -142,7 +148,8 @@ namespace pace {
 
 void Start()
 {
-    sStart = sLastUpdate = Now();
+    sLastUpdate = Now();
+    sBeat.Start(sLastUpdate, gRetraces);
     options::Provide("framerate", [](const char* value) { sSixty = !strcmp(value, "60"); });
     overlay::Start();
     gWaitForDueTime = [] { Threads__OnHostStack(WaitForRetrace); };
@@ -155,7 +162,14 @@ void Start()
 Counts Read()
 {
     Counts now = sCounts;
-    now.delay = sDelay / 1e6;
+    now.beat = sBeat.Read();
+    now.delay = sBeat.Delay() / 1e6;
+    return now;
+}
+Counts ReadAnew()
+{
+    const Counts now = Read();
+    sBeat.ReadAnew();
     return now;
 }
 void Log(FILE* file) { sLog = file; }

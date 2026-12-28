@@ -112,7 +112,7 @@ jobs:
         working-directory: tests-windows
         run: |
           mkdir card
-          for test in thread_test heap_test 'libc_test sums.txt' sound_test voice_test 'card_test card'; do
+          for test in thread_test heap_test 'libc_test sums.txt' sound_test beat_test voice_test 'card_test card'; do
               echo "== $test"
               set -- $test; program=./$1.exe; shift
               timeout 300 "$program" "$@" || { echo "::error::$test ended with $?"; exit 1; }

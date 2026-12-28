@@ -37,7 +37,8 @@
 #   program   not in m1, needs a graphics card, no window: the player's program from outside (tests/start/program.sh)
 #   sound     not in m1, needs the reference: the music of nine tapes, and voices and music together, sample by sample (tests/sound/music.sh, voices.sh); the voices, their
 #             volumes and the reverb without the game (tests/sound/voice_test.cpp); and what waits between the game and
-#             the sound device, with clocks, delays and speeds that differ
+#             the sound device, with clocks, delays and speeds that differ; and the times of pictures and sound together, on computers, screens and devices of every kind, in counted time
+#             (tests/shell/beat_test.cpp)
 #   movies    not in m1: the 53 movies of the disc against the console's library, and the game with them (tests/movies/check.sh), 3 minutes
 #   options   not in m1, needs a graphics card, no window: every page of the Options menu and every value on it, from the main menu and from the pause menu
 #   window    not in m1, needs a graphics card, the reference, bwrap and KWin: the player's program on a desktop that nobody sees, with everything that can happen
@@ -48,7 +49,7 @@
 #             sanitizers (tests/routes/check.sh)
 #   m1        all of the above but those that say "not in m1": what milestone 1 of the port has to reach. The same without a part
 #   m2        those that say "not in m1": what one sees, hears and does, milestones 2 and 3 as far as they are checked
-#   quick     source, stubs, build of san, names of classes, start, libc with 200,000 calls, 20 calls of each of the single functions, disc, heap, the voices, the queue of the sound device and 300 pictures of each level with random input
+#   quick     source, stubs, build of san, names of classes, start, libc with 200,000 calls, 20 calls of each of the single functions, disc, heap, the voices, the queue of the sound device, the times of pictures and sound, and 300 pictures of each level with random input
 # Environment: TAK2_ISO (default orig/G2FE78/game.iso), PACKED (see start), JOBS (default 6), INPUT (seed, default 7),
 #   LEVELS (default all), WINDOWS=0 (levels without Wine). Output of the runs: build/native/levels. REF (default ~/.cache/jibolba/reference, if it is there): what reference/README.md makes.
 set -u
@@ -271,14 +272,15 @@ pictures() {
     TAK2_ISO=$ISO JOBS=$J tests/aurora/check.sh || a=1; return $a
 }
 sound_queue() { build/native/$1/sound_test > "$L/sound_queue.txt" 2>&1 || { grep -E 'BAD|ERROR|runtime error' "$L/sound_queue.txt" | head -5; return 1; }; echo "queue of the sound device: $(tail -1 "$L/sound_queue.txt")"; }
+beat() { build/native/$1/beat_test > "$L/beat.txt" 2>&1 && ! grep -q 'runtime error' "$L/beat.txt" || { grep -E 'BAD|ERROR|runtime error' "$L/beat.txt" | head -5; return 1; }; echo "times of pictures and sound: $(tail -1 "$L/beat.txt")"; }
 voices() { build/native/$1/voice_test > "$L/voices.txt" 2>&1 && ! grep -q 'runtime error' "$L/voices.txt" || { grep -E 'BAD|ERROR|runtime error|sum is' "$L/voices.txt" | head -5; return 1; }; echo "voices: $(tail -1 "$L/voices.txt")"; }
-sound() { build_one opt && voices opt && sound_queue opt && iso && reference && TAK2_ISO=$ISO JOBS=$J tests/sound/music.sh && TAK2_ISO=$ISO JOBS=$J tests/sound/voices.sh; }
+sound() { build_one opt && voices opt && sound_queue opt && beat opt && iso && reference && TAK2_ISO=$ISO JOBS=$J tests/sound/music.sh && TAK2_ISO=$ISO JOBS=$J tests/sound/voices.sh; }
 options() {
     iso || return 1; local o=$L/options_build.txt
     { cmake -S . -B build/native/san -G Ninja -DJIBOLBA_SANITIZE=ON && cmake --build build/native/san -j "$J" --target options_run jibolba; } > "$o" 2>&1 || { grep -E 'CMake Error|error:|undefined' -A3 "$o" | clean | cut -c1-240 | head -20; return 1; }
     tests/options/check.sh "$ISO" "$L/options"
 }
-window() { build_one opt && iso && reference && TAK2_ISO=$ISO JOBS=$J tests/shell/check.sh; }
+window() { build_one opt && beat opt && iso && reference && TAK2_ISO=$ISO JOBS=$J tests/shell/check.sh; }
 input() { build_one san && build_one opt && iso && TAK2_ISO=$ISO tests/input/check.sh; }
 routes() { build_one opt && build_one san && iso && TAK2_ISO=$ISO tests/routes/check.sh "$L/routes"; }
 program() { build_one opt && iso && tests/start/program.sh build/native/opt/jibolba "$ISO"; }
@@ -290,7 +292,7 @@ single_functions() {    # a short run of "functions", for quick
 }
 quick() {
     source_ && stubs && build_one san && names && libc san && iso && function_run san && single_functions || return 1
-    heap san && voices san && sound_queue san || return 1
+    heap san && voices san && sound_queue san && beat san || return 1
     start || return 1
     disc & local d=$!; run_levels quick 300 --input "${INPUT:-7}"; local a=$?; wait $d && [ $a = 0 ]
 }

@@ -62,12 +62,16 @@ endforeach()
 add_compile_definitions(wgpuDeviceCreateShaderModule=Gx__CreateShaderModule)
 # And this one says whether a window can be drawn into. src/sdk/gx_main.cpp tries it for OpenGL ES, where Dawn only finds out later.
 add_compile_definitions(wgpuSurfaceGetCapabilities=Gx__SurfaceCapabilities)
+# And this one hands a picture to the screen. src/sdk/gx_main.cpp waits there for its time.
+add_compile_definitions(wgpuSurfacePresent=Gx__SurfacePresent)
 add_subdirectory(${aurora} aurora EXCLUDE_FROM_ALL SYSTEM)
 if(WIN32)
   jibolba_aurora_for_mingw()
 endif()
 # Aurora shows its window in the middle of its start, long before there is a picture. gx_main::Show does it later.
 set_property(SOURCE ${aurora}/lib/window.cpp TARGET_DIRECTORY aurora_core APPEND PROPERTY COMPILE_DEFINITIONS SDL_ShowWindow=Gx__ShowLater)
+# Its threads ask for a processor as all programs do. src/sdk/gx_main.cpp puts them in front for a player.
+set_property(SOURCE ${aurora}/lib/thread.cpp TARGET_DIRECTORY aurora_core APPEND PROPERTY COMPILE_DEFINITIONS SDL_SetCurrentThreadPriority=Gx__ThreadPriority)
 if(LINUX_SYSROOT)
   add_library(older_glibc STATIC older_glibc.c)
   set_property(TARGET dawn::webgpu_dawn APPEND PROPERTY INTERFACE_LINK_LIBRARIES $<LINK_ONLY:older_glibc>)

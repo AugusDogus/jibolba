@@ -1,5 +1,6 @@
 #include "window.h"
 #include "input.h"
+#include "screen.h"
 #include <aurora/aurora.h>
 #include <aurora/event.h>
 #include <aurora/gfx.h>
@@ -179,6 +180,8 @@ bool Open(const gx_main::Settings& settings)
     sIsWayland = !strcmp(SDL_GetCurrentVideoDriver(), "wayland");
     if (sIsWayland || !strcmp(SDL_GetCurrentVideoDriver(), "x11")) SetIcon();
     gx_main::Show();
+    screen::Watch(sWindow);
+    gx_main::BeforeShown(screen::BeforePicture);
     SDL_AddEventWatch(Watch, nullptr);
     // While the mouse turns the view the pointer belongs to the game. Else it is out of sight two seconds after its last move.
     (void)aurora::input::register_layer({ .label = "the game", .onEvent = [](const aurora::input::InputEvent&, void*) { return aurora::input::EventResult::Pass; },
@@ -188,7 +191,10 @@ bool Open(const gx_main::Settings& settings)
 
 void Close()
 {
-    if (sWindow) SDL_RemoveEventWatch(Watch, nullptr);
+    if (sWindow) {
+        SDL_RemoveEventWatch(Watch, nullptr);
+        screen::Watch(nullptr);
+    }
     sWindow = nullptr;
     gx_main::Stop();
 }

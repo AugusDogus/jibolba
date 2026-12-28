@@ -136,7 +136,7 @@ void OnRetrace()
     }
     if (gRetraces == sLast) {
         pace::Counts c = pace::Read();
-        printf("%lld pictures, %lld in between, %lld late, delay %.1f ms, %.1f ms lost, %.1f ms at rest\n", c.pictures, c.between, c.late, c.delay, c.lost / 1e6, c.rested / 1e6);
+        printf("%lld pictures, %lld in between, %lld late, delay %.1f ms, %.1f ms lost, %.1f ms at rest\n", c.pictures, c.between, c.late, c.delay, c.beat.lost / 1e6, c.rested / 1e6);
         SoundQueue::Counts s = sound::Read();
         printf("%.1f s of sound, %d gaps, %d ticks left out, %.1f ms wait, %.1f ms shall, speed %.4f\n", (double)s.played / SoundQueue::kPairsPerSecond, s.gaps, s.dropped, s.waiting * 1000, s.aim * 1000, s.speed);
         Threads__OnHostStack(Quit);
@@ -151,7 +151,7 @@ int main(int argc, char** argv)
     int exitCode;
     if (!app::Start(platform::Arguments(argc, argv), &options, &exitCode)) app::End(exitCode);
     gx_main::Settings settings;
-    settings.wait_for_pipelines = true;
+    settings.wait_for_pipelines = settings.prompt = true;
     bool movies = false;
     bool mute = false;
     const char* soundDriver = 0;

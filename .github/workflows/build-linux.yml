@@ -33,12 +33,13 @@ jobs:
         run: JOBS=4 uv run tools/package_linux.sh out/Jibolba-linux-x86_64.AppImage
       - name: Tests that need no disc image
         run: |
-          uv run cmake --build build/native/linux-x86_64 -j 4 --target thread_test heap_test libc_test sound_test voice_test
+          uv run cmake --build build/native/linux-x86_64 -j 4 --target thread_test heap_test libc_test sound_test beat_test voice_test
           cd build/native/linux-x86_64
           ./thread_test
           ./heap_test
           ./libc_test ../../../tests/libc/sums.txt 200000
           ./sound_test
+          ./beat_test
           ./voice_test
       - name: Start the AppImage
         run: |

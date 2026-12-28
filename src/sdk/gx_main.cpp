@@ -9,6 +9,7 @@
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
+#include <SDL3/SDL_thread.h>
 #include <SDL3/SDL_video.h>
 #include <atomic>
 #include <chrono>
@@ -26,6 +27,8 @@ namespace aurora::gfx::render_worker { void enqueue_work(std::function<void()> w
 
 namespace {
 bool sRunning, sStarting, sStopping;
+bool sPrompt;           // Settings::prompt
+std::thread::id sFirst;
 GXRenderModeObj* sNextMode;
 gx_main::Look sLook;
 unsigned sLargest;      // anisotropy that Aurora has for GX_ANISO_4; GX_ANISO_2 is half of it
@@ -63,21 +66,27 @@ void MapPicture(const aurora::gfx::EncoderTaskCompletionContext&, const void*, s
         [](wgpu::MapAsyncStatus status, wgpu::StringView) { sRead.state = status == wgpu::MapAsyncStatus::Success ? Read::kDone : Read::kFailed; });
 }
 
-// EndPictureAt: a task of the picture that has nothing to draw. Aurora calls it on its drawing thread between the commands of the picture and handing it
-// to the screen, which is the place to wait.
+// EndPictureAt: a task of the picture that has nothing to draw. Aurora calls it on its drawing thread when the graphics card has all commands of the picture. Then Aurora draws it into
+// the window, and the wait comes before the very last step, the handing over (Gx__SurfacePresent): all that is done after it would make the picture late on a busy computer.
 aurora::gfx::EncoderTaskId sTimer;
 std::mutex sShownMutex;
 std::vector<gx_main::Shown> sShown;
+gx_main::Shown sTimes;                  // of the picture that is being shown, for the drawing thread alone
+enum { kUntimed, kReady, kShown } sTimed;
+void (*sBeforeShown)();
 void NothingToDraw(const aurora::gfx::EncoderTaskContext&, const wgpu::CommandEncoder&, const void*, size_t, void*) {}
-void WaitForDueTime(const aurora::gfx::EncoderTaskCompletionContext&, const void* payload, size_t, void*)
+void TakeDueTime(const aurora::gfx::EncoderTaskCompletionContext&, const void* payload, size_t, void*)
 {
-    gx_main::Shown times;
-    times.due = *(const long long*)payload;
-    times.ready = host_clock::Now();
-    host_clock::SleepUntil(times.due);
-    times.shown = host_clock::Now();
-    std::lock_guard lock(sShownMutex);
-    sShown.push_back(times);
+    sTimes.due = *(const long long*)payload;
+    sTimes.ready = host_clock::Now();
+    sTimed = kReady;
+}
+void WaitForDueTime()
+{
+    if (sTimed != kReady) return;
+    sTimed = kShown;
+    host_clock::SleepUntil(sTimes.due);
+    sTimes.woke = host_clock::Now();
 }
 
 // Pictures that Aurora's drawing thread has not finished. It takes two; BeginPicture waits here for the older one, because Aurora would ask every 0.1 ms.
@@ -89,6 +98,13 @@ void CountPicture()
 {
     { std::lock_guard lock(sDrawingMutex); sDrawing++; }
     aurora::gfx::render_worker::enqueue_work([] {
+        WaitForDueTime();       // without a window, or if the window took no picture
+        if (sTimed) {
+            sTimed = kUntimed;
+            sTimes.shown = host_clock::Now();
+            std::lock_guard lock(sShownMutex);
+            sShown.push_back(sTimes);
+        }
         { std::lock_guard lock(sDrawingMutex); sDrawing--; }
         sDrawn.notify_one();
     });
@@ -136,6 +152,13 @@ AuroraInfo Initialize(const AuroraConfig& config)
 }
 }
 
+// Aurora calls it in place of SDL_SetCurrentThreadPriority (extern/CMakeLists.txt) at the begin of each of its threads, first of all of the one that draws. The first
+// thread gets it at the end of gx_main::Start: on Linux a thread hands its priority on to those that it starts, and compiling pipelines and the driver's own work need none.
+extern "C" bool Gx__ThreadPriority(SDL_ThreadPriority priority)
+{
+    const bool mine = std::this_thread::get_id() == sFirst;
+    return SDL_SetCurrentThreadPriority(sPrompt && !mine && priority == SDL_THREAD_PRIORITY_NORMAL ? SDL_THREAD_PRIORITY_HIGH : priority);
+}
 extern "C" bool Gx__ShowLater(SDL_Window*) { return true; }             // Aurora calls it in place of SDL_ShowWindow (extern/CMakeLists.txt): see gx_main::Show
 // Aurora calls it in place of wgpuSurfaceGetCapabilities (extern/CMakeLists.txt), to choose an interface. Dawn says of every window that OpenGL ES can draw into it, and finds out
 // at the first picture, where a failure ends the program. So this tries it at once, and after an error Aurora goes on to its next interface.
@@ -161,6 +184,12 @@ extern "C" WGPUStatus Gx__SurfaceCapabilities(WGPUSurface surface, WGPUAdapter a
     window.Unconfigure();
     return status;
 }
+extern "C" WGPUStatus Gx__SurfacePresent(WGPUSurface surface)           // Aurora calls it in place of wgpuSurfacePresent (extern/CMakeLists.txt)
+{
+    WaitForDueTime();
+    if (sBeforeShown) sBeforeShown();
+    return wgpuSurfacePresent(surface);
+}
 extern "C" void Aurora__VIConfigure(const GXRenderModeObj* mode);        // extern/CMakeLists.txt gives it this name, because src/sdk has a VIConfigure
 
 namespace gx_main {
@@ -168,6 +197,8 @@ namespace gx_main {
 bool Start(const Settings& s)
 {
     if (sRunning) return true;
+    sPrompt = s.prompt;
+    sFirst = std::this_thread::get_id();
     AuroraConfig config = {};
     config.appName = s.title;
     config.userPath = config.cachePath = s.folder;
@@ -178,6 +209,8 @@ bool Start(const Settings& s)
     const AuroraBackend* all = aurora_get_available_backends(&interfaces);
     if (config.desiredBackend == BACKEND_AUTO && interfaces) config.desiredBackend = all[0];
     config.vsync = !s.headless;
+    // The first thread reads the commands of a picture itself: a millisecond of work. A thread for it would have to be waited for, and on a busy computer it waits for a processor.
+    config.gxProcessingMode = GX_PROCESSING_DRAIN;
     config.allowCpuAdapter = s.headless;        // for tests a picture may be drawn without a graphics card, slowly; a player is told that he has none
     config.emulateXfb = s.screen_copies;
     config.msaa = s.msaa;
@@ -203,7 +236,7 @@ bool Start(const Settings& s)
     GXInit(nullptr, 0);
     AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT);
     AuroraSetDrawsBlocking(s.wait_for_pipelines);
-    sTimer = aurora::gfx::register_encoder_task_type({ .label = "time of the picture", .callback = NothingToDraw, .afterSubmit = WaitForDueTime });
+    sTimer = aurora::gfx::register_encoder_task_type({ .label = "time of the picture", .callback = NothingToDraw, .afterSubmit = TakeDueTime });
     aurora::gfx::EncoderTaskDescriptor read;
     read.label = "Read a picture";
     read.callback = CopyPicture;
@@ -212,6 +245,7 @@ bool Start(const Settings& s)
     gx_look::Start();
     sLook = s.look;
     VISetFrameBufferScale(sLook.resolution);
+    if (sPrompt) SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH);
     if (!info.window) aurora_update();      // it would wait for an event while the window is hidden
     return sRunning = true;
 }
@@ -319,6 +353,8 @@ std::vector<Shown> TakeShown()
     std::lock_guard lock(sShownMutex);
     return std::move(sShown);
 }
+
+void BeforeShown(void (*function)()) { sBeforeShown = function; }
 
 void WaitUntilDrawn() { aurora::gfx::synchronize(); }
 
