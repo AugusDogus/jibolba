@@ -30,7 +30,7 @@ Put your disc image beside the program, or pick it in the window that opens.
 
 ## What works
 
-The whole game is there: all 44 levels, the Dinky games for two, music, voices, movies and saved games. Automatic tests have compared the levels with the console's program step by step. **But nobody has played the port from beginning to end, and 14 of the later levels have only been played with random input.** So save often, and [report](https://github.com/AugusDogus/jibolba/issues) what breaks.
+The whole game is there: all 44 levels, the Dinky games for two, music, voices, movies and saved games. Automatic tests have compared the levels with the console's program step by step. **But nobody has played the port from beginning to end, and 14 of the later levels and the Dinky games have only been played with random input.** So save often, and [report](https://github.com/AugusDogus/jibolba/issues) what breaks.
 
 - **Linux**: played by the automatic tests, with pictures and sound
 - **Windows**: the same tests under Wine; nobody has played it on a real Windows computer yet

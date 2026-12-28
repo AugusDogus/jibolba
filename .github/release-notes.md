@@ -1,6 +1,6 @@
 *Tak 2: The Staff of Dreams* as a program of your own computer: 60 pictures a second, wide screen, high resolutions and better light, or the look of 2004.
 
-**You need your own disc image of the USA version for the GameCube (`G2FE78`)**, as an `.iso` or `.rvz`. Nothing of the game is included.
+**You need your own disc image of the USA version for the GameCube (`G2FE78`)**, as an `.iso` or `.rvz`. The game is not included, and none of its models, textures, sounds or movies.
 
 | System | File | Start |
 |---|---|---|
@@ -16,6 +16,6 @@ Put the disc image beside the program, or pick it in the window that opens. Plug
 
 ## Less tested
 
-Nobody has played the port from beginning to end, and 14 of the later levels have only been played with random input. It has not been played on a real Windows computer, with a disc image on Apple silicon, or with real controllers. Save often, and [report](@ISSUES@) what breaks.
+Nobody has played the port from beginning to end, and 14 of the later levels and the Dinky games have only been played with random input. It has not been played on a real Windows computer, with a disc image on Apple silicon, or with real controllers. Save often, and [report](@ISSUES@) what breaks.
 
 [SHA256SUMS](@DOWNLOAD@/SHA256SUMS) has the checksums of the three files. The source is in this tag, with its [licence](@SOURCE@/LICENSE) and [those of the parts of others](@SOURCE@/THIRD_PARTY.md); each package has them too.
