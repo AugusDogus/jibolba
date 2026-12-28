@@ -48,7 +48,7 @@ The first level says how to walk and look around until you have walked. The game
 
 | In other places | |
 |---|---|
-| Menus | Arrows, `W` `A` `S` `D` or the wheel move, `Enter` or left click chooses, `Escape` or right click goes back, `Delete` deletes a saved game |
+| Menus | Point and click: a left click chooses what the pointer is at, or presses the button there, and does nothing beside that. Or move with the arrows, `W` `A` `S` `D` or the wheel and choose with `Enter`. `Escape` or right click goes back, `Delete` deletes a saved game |
 | River | `Ctrl` ducks, `Shift` hovers |
 | Catapult | `W` and `S` drive, left click fires, `Shift` is the boost |
 | Snowboard | Left click grabs, right click grinds, `Shift` is the turbo, `Q` and `E` drift in the air |
@@ -61,6 +61,8 @@ The first level says how to walk and look around until you have walked. The game
 | Full screen | `F11`, or `Alt` and `Enter` |
 
 All but the arrows, `Escape`, `F9`, `F11` and what the menus use can be changed under *Options*, *Controls*: select an action, then press a key, a mouse button or the wheel. *Mouse Speed* and *Invert Mouse* are there too, and *Default* brings the standard of a page back.
+
+In a menu a bar can be pulled, a click at one of two values or at an arrow takes that one, and a click at the name goes on to the next value. In the Dinky Temple a figure is chosen by a click at it, characters and games by the arrows at the sides. On a page that only has something to read there is no pointer, and any click goes on.
 
 The pointer belongs to the game while you play by keyboard and mouse. It is free in the menus, after you have switched to another window until the next key or click, and as soon as somebody plays with a controller. Move the mouse, and you play with it again; a table that shakes is not enough. On some computers the trackpad rests while keys are held: that is a setting of the system, and `I` `J` `K` `L` still work.
 

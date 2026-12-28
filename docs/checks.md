@@ -24,7 +24,7 @@ plays 1,500 retraces of a level with input at random and prints where Tak goes. 
 
 ## Tapes
 
-`tape_run IMAGE TAPE LAST_RETRACE OUT` starts the game's own `main` with recorded input and writes one line of state for each retrace, in the terms of `reference/README.md`. `TAPE` is a file (`src/sdk/input_tape.h` has the format, the reference plays the same files) or `random:SEED`; `--record FILE` makes a new one, and so does `jibolba --record FILE` of what a player does; `--level LEVEL` leaves out the title. `tools/check tape` proves that a tape gives the same run again, and `tests/tape/look.py` in it that the view and the way of Tak follow the mouse at once. `mouse:SEED` in place of `TAPE` moves a mouse at random, `--view FILE` writes where the camera looks. `--real` takes the clock of the host, `--retrace-every N` lets threads change in the middle of things, `--gaps MS` finds stretches in which they cannot. `--sound FILE` writes all that is played. A tape that was recorded with movies needs their time: `--movies decoded`, `blank` or `skipped`.
+`tape_run IMAGE TAPE LAST_RETRACE OUT` starts the game's own `main` with recorded input and writes one line of state for each retrace, in the terms of `reference/README.md`. `TAPE` is a file (`src/sdk/input_tape.h` has the format, the reference plays the same files) or `random:SEED`; `--record FILE` makes a new one, and so does `jibolba --record FILE` of what a player does; `--level LEVEL` leaves out the title. `tools/check tape` proves that a tape gives the same run again, and `tests/tape/look.py` in it that the view and the way of Tak follow the mouse at once. `mouse:SEED` in place of `TAPE` moves a mouse at random, and clicks in the menus, `--view FILE` writes where the camera looks. `--real` takes the clock of the host, `--retrace-every N` lets threads change in the middle of things, `--gaps MS` finds stretches in which they cannot. `--sound FILE` writes all that is played. A tape that was recorded with movies needs their time: `--movies decoded`, `blank` or `skipped`.
 
 ## The story
 
@@ -46,7 +46,7 @@ plays 1,500 retraces of a level with input at random and prints where Tak goes. 
 
 ## Options menu
 
-`options_run IMAGE SCRIPT OUT` presses buttons as a script says, writes pictures, and compares the settings with what the script expects; `tests/options/pages.txt` goes through every page of the Options menu, `hints.txt` through the hints with every kind of device, and `controls.txt` compares "Control Information" with what the mouse really does in each kind of level. A tape through Options fits only a program with the same settings, which it lists in its log when the menu is opened.
+`options_run IMAGE SCRIPT OUT` presses buttons as a script says, writes pictures, and compares the settings with what the script expects; `tests/options/pages.txt` goes through every page of the Options menu, `hints.txt` through the hints with every kind of device, `pointer.txt` through all menus with the pointer of the mouse, with clicks at entries and beside them (`point`, `click`, `selected`; its pictures have a cross where the pointer is), and `controls.txt` compares "Control Information" with what the mouse really does in each kind of level. A tape through Options fits only a program with the same settings, which it lists in its log when the menu is opened.
 
 ## Numbers
 
