@@ -35,6 +35,8 @@ The data of the disc is converted while a file loads, chunk by chunk (`src/data/
 
 A cell of the script machine has 32 bits, as on the console, and a pointer does not fit into it. So a cell holds the offset in the game's memory, or the number of a function or a global variable (`include/port/script_cell.h`). The stacks of all threads of the game lie in that memory too, because scripts point to variables on them.
 
+Scripts keep addresses of deleted actors, in lists of dead enemies for instance, and compare them with those of new ones. So freed memory waits until 134 MB of it have come together before it is used again (`src/data/heap_blocks.cpp`). Without that, a new enemy could be taken for a dead one, and the size of any structure of the port would decide about the course of the game.
+
 ## Threads and time
 
 Threads and tasks of the game have stacks of their own in the arena and take turns on one thread of the host (`src/sdk/os_thread.h`). A program starts the game with `Threads__Run`. Time is counted, not measured, until `Time__UseHostClock` (`src/sdk/os_time.h`): every run is then the same.
