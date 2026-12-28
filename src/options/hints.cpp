@@ -95,12 +95,59 @@ bool LooksAround()
     }
 }
 
-const char kLookHint[] = "Rotate the camera to look at the Dream Juju";
+const char kLookHint[] = "Rotate the camera to look at the Dream Juju";       // Hints__Text says with what
 const PauseMenu* sLesson;           // the menus that show it
+
+// ---- The first steps ----
+
+struct FirstSteps {
+    enum { kNotYet, kWaits, kDone } state;      // kWaits: the player stands where he was when he got the controls for the first time
+    Vec3f from;
+    std::string text;                           // what the hint box shows of this, "" if nothing
+};
+FirstSteps sFirst;
+
+// "" where the player's device has no names for these
+std::string FirstStepsText()
+{
+    const Family family = sSource.family(0);
+    if (sSource.name(0, kStickUp, true).empty()) return "";
+    return "Use " + Stick(family, kStickUp) + " to walk and " + (Hints__HasMouse() ? "the mouse" : Stick(family, kLookUp)) + " to look";
+}
+
+// In the first level, until the player has walked for half a second. Shown past the game's own table of hints, whose hints go first: what that remembers is saved,
+// and must not depend on the player's device.
+void UpdateFirstSteps()
+{
+    if (sFirst.state == FirstSteps::kDone || !sSource.family || gWorld->setup->state != SETUP_LEVEL || gWorld->setup->level != LEVEL_ST1N1) return;
+    PauseMenu& hud = *gWorld->hud;
+    const CAvatar* player = gWorld->GetPlayer(0);
+    if (!player || gTime.mode == Clock::kPaused || gGame->cutscenePlayer->IsRunning() || !CWorld__IsAnyPlayerControlled(gWorld)) return;
+    if (sFirst.state == FirstSteps::kNotYet) {
+        sFirst.state = FirstSteps::kWaits;
+        sFirst.from = player->CActor::pos;
+    }
+    const float kFarEnough = 3.0f;
+    const Vec3f way = player->CActor::pos - sFirst.from;
+    const bool isDone = way.x * way.x + way.z * way.z > kFarEnough * kFarEnough;
+    if (gGame->hints.current) sFirst.text.clear();
+    else if (isDone && !sFirst.text.empty()) hud.CloseHintBox();
+    else if (const std::string text = FirstStepsText(); !isDone && !text.empty() && (text != sFirst.text || !hud.hintBox.isOpen)) {
+        sFirst.text = text;
+        PauseMenu__OpenHintBox(&hud, text.c_str());
+    }
+    if (isDone) sFirst.state = FirstSteps::kDone;
+}
 
 // ---- A lost controller ----
 
 std::string sMessage;           // both lines of the message
+
+void DeleteMessage()
+{
+    lost_message::Delete();
+    sMessage.clear();
+}
 
 unsigned LostPlayers() { return sSource.lost ? sSource.lost() & (AreTwo() ? 3 : 1) : 0; }
 
@@ -303,8 +350,9 @@ const char* Hints__WithoutSigns(const char* text)
 
 void Hints__UpdateMessage()
 {
+    UpdateFirstSteps();
     const unsigned lost = LostPlayers();
-    if (!lost) { Hints__DeleteMessage(); return; }
+    if (!lost) { DeleteMessage(); return; }
     const int player = lost & 1 ? 0 : 1;
     std::string title = "Controller disconnected";
     if (AreTwo()) title = lost == 3 ? "Both controllers disconnected" : player ? "Controller of player 2 disconnected" : "Controller of player 1 disconnected";
@@ -316,7 +364,7 @@ void Hints__UpdateMessage()
 
 void Hints__DeleteMessage()
 {
-    lost_message::Delete();
-    sMessage.clear();
+    DeleteMessage();
+    sFirst = {};
 }
 }

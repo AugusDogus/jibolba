@@ -27,7 +27,7 @@ That is needed once for each version. A disc image that lies beside the app is f
 
 ## Controls
 
-The game's own hints show the keys, the mouse buttons, or the buttons of an Xbox, PlayStation or Nintendo controller, whichever you used last. *Control Information* in the pause menu lists those of the level you are in.
+The first level says how to walk and look around until you have walked. The game's own hints show the keys, the mouse buttons, or the buttons of an Xbox, PlayStation or Nintendo controller, whichever you used last. *Control Information* in the pause menu lists those of the level you are in.
 
 ### Keyboard and mouse
 

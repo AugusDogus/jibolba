@@ -6,6 +6,7 @@
 // The script has a command in each line, # begins a comment:
 //   wait N            so many retraces
 //   press BUTTON [N]  A B X Y START UP DOWN LEFT RIGHT, so many times
+//   walk N            the control stick is held up for so many retraces
 //   to LABEL          moves down to the entry with this label, _ for a space
 //   level NAME        goes to this level
 //   shot NAME         writes the next picture
@@ -20,7 +21,7 @@
 //   lost PORTS        the controllers of these players are pulled out, as bits
 //   pictures N        so many pictures of the console's buttons are replaced
 //   hint N            the game shows this one of its hints (level/hint_table.cpp), 0 takes it away
-//   reads TEXT        the hint that was shown last reads so, _ for a space
+//   reads TEXT        the hint box is open and reads so, _ for a space; - for closed
 //   message TEXT      the first line of the message about a lost controller, _ for a space; - for none
 //   done NAME         this action was chosen, since the last such line; nothing
 //   say TITLE TEXT    an action says this, _ for a space; without a TEXT it takes that away again
@@ -59,7 +60,7 @@ struct Command { int line; std::string name, a, b; };
 std::vector<Command> sScript;
 size_t sNext;
 std::string sOut, sShot;
-int sWait, sPresses, sPhase, sButton, sPictures, sWrong, sChecks;
+int sWait, sWalks, sPresses, sPhase, sButton, sPictures, sWrong, sChecks;
 bool sIsDown;
 InputTape sTape;
 std::map<std::string, std::string> sApplied, sKept;
@@ -170,6 +171,7 @@ void RunScript()
         return;
     }
     if (sWatches) sOutside = std::max(sOutside, Outside());
+    if (sWalks) sWalks--;
     if (sWait) { sWait--; return; }
     while (!sPresses && !sWait && sShot.empty() && sNext < sScript.size()) {
         static int moves;
@@ -185,6 +187,7 @@ void RunScript()
         }
         const auto button = kButtons.find(c.a);
         if (c.name == "wait") sWait = atoi(c.a.c_str());
+        else if (c.name == "walk") sWait = sWalks = atoi(c.a.c_str());
         else if (c.name == "press" && button != kButtons.end()) { sButton = button->second; sPresses = c.b.empty() ? 1 : atoi(c.b.c_str()); }
         else if (c.name == "inside") {
             sWatches = !sWatches;
@@ -211,7 +214,7 @@ void RunScript()
             if (atoi(c.a.c_str())) HintTable__ShowCustom(&gGame->hints, 0, kHintTexts[atoi(c.a.c_str())], 1);     // locked, or the avatar takes it away
         }
         else if (c.name == "reads") {
-            const char* text = gWorld && gWorld->hud ? gWorld->hud->hintBox.message.text.GetString() : 0;
+            const char* text = gWorld && gWorld->hud && gWorld->hud->hintBox.isOpen ? gWorld->hud->hintBox.message.text.GetString() : "-";
             Check(c, text ? text : "");
         }
         else if (c.name == "pictures") Check(c, std::to_string(hints::PicturesShown()));
@@ -251,6 +254,7 @@ void ReadPads(PadState* pads)
 {
     Pads__SetIdle(pads);
     if (sIsDown) pads[0].button = sButton;
+    if (sWalks) pads[0].stickY = 100;
     hints::PressPause(pads);
 }
 

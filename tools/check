@@ -277,7 +277,7 @@ voices() { build/native/$1/voice_test > "$L/voices.txt" 2>&1 && ! grep -q 'runti
 sound() { build_one opt && voices opt && sound_queue opt && beat opt && iso && reference && TAK2_ISO=$ISO JOBS=$J tests/sound/music.sh && TAK2_ISO=$ISO JOBS=$J tests/sound/voices.sh; }
 options() {
     iso || return 1; local o=$L/options_build.txt
-    { cmake -S . -B build/native/san -G Ninja -DJIBOLBA_SANITIZE=ON && cmake --build build/native/san -j "$J" --target options_run jibolba; } > "$o" 2>&1 || { grep -E 'CMake Error|error:|undefined' -A3 "$o" | clean | cut -c1-240 | head -20; return 1; }
+    { cmake -S . -B build/native/san -G Ninja -DJIBOLBA_SANITIZE=ON && cmake --build build/native/san -j "$J" --target options_run picture_run tape_run jibolba; } > "$o" 2>&1 || { grep -E 'CMake Error|error:|undefined' -A3 "$o" | clean | cut -c1-240 | head -20; return 1; }
     tests/options/check.sh "$ISO" "$L/options"
 }
 window() { build_one opt && beat opt && iso && reference && TAK2_ISO=$ISO JOBS=$J tests/shell/check.sh; }

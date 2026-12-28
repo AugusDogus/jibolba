@@ -13,10 +13,15 @@ play() {    # SCRIPT [options]
 play pages || a=1
 play hints || a=1
 # What the player reads does not change what happens: the same buttons with the hints for a keyboard and with those of the console
-course() {  # NAME [options]
-    mkdir -p "$out/$1" && timeout 1200 "$b/picture_run" "$iso" "$out/hints/tape.t2rec" 3500 "$out/$1" --level ST1RR1 --from 3500 --cache "$out/hints" "${@:2}" > "$out/$1.txt" 2>&1 || { tail -3 "$out/$1.txt"; return 1; }
+course() {  # NAME TAPE RETRACES LEVEL [options]
+    mkdir -p "$out/$1" && timeout 1200 "$b/picture_run" "$iso" "$2" "$3" "$out/$1" --level "$4" --from "$3" --cache "$out/hints" "${@:5}" > "$out/$1.txt" 2>&1 || { tail -3 "$out/$1.txt"; return 1; }
 }
-course as_console && course as_keyboard --keys --host-words && cmp "$out/as_console/state.tsv" "$out/as_keyboard/state.tsv" && echo "the same course with other hints" || a=1
+same_course() {     # TAPE RETRACES LEVEL
+    course as_console "$@" && course as_keyboard "$@" --keys --host-words && cmp "$out/as_console/state.tsv" "$out/as_keyboard/state.tsv" && echo "$3: the same course with other hints"
+}
+same_course "$out/hints/tape.t2rec" 3500 ST1RR1 || a=1
+# the first level, where the player reads how to walk and then walks
+mkdir -p "$out/first" && "$b/tape_run" "$iso" random:4 2400 "$out/first" --level ST1N1 --record "$out/first/tape.t2rec" > "$out/first.txt" 2>&1 && same_course "$out/first/tape.t2rec" 2400 ST1N1 || a=1
 play few --only lighting,specular,occlusion,bloom,colour,sharpening || a=1
 tests/options/program.sh "$b" "$iso" "$out/player" > "$out/player.txt" 2>&1 && echo "player: $(grep -c ^good "$out/player.txt") of 8 good" || { grep -E '^wrong|^BAD|^the ' "$out/player.txt"; a=1; }
 exit $a

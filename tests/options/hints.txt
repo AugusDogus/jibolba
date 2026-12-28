@@ -157,3 +157,36 @@ wait 60
 press A             # the goal
 wait 60
 shot arena_xbox
+
+# ---- The first level says how to walk and look, until the player has walked ----
+device keyboard
+level ST1N1
+wait 700
+reads -
+press A             # ends the first scene
+wait 300
+reads Use_W,_A,_S_and_D_to_walk_and_the_mouse_to_look
+shot first_keyboard
+device xbox
+wait 4
+reads Use_the_Left_Stick_to_walk_and_the_Right_Stick_to_look
+shot first_xbox
+device keyboard
+set mouse_speed off
+wait 4
+reads Use_W,_A,_S_and_D_to_walk_and_I,_J,_K_and_L_to_look
+shot first_no_mouse
+set mouse_speed 0.5
+press START         # the pause does not end it
+wait 60
+press START
+wait 60
+reads Use_W,_A,_S_and_D_to_walk_and_the_mouse_to_look
+walk 20             # a step
+wait 20
+reads Use_W,_A,_S_and_D_to_walk_and_the_mouse_to_look
+walk 40
+hint 0              # that of the cage in front of him
+wait 60
+reads -
+shot first_walked
