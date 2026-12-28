@@ -89,7 +89,12 @@ static inline unsigned ScaleColor(unsigned c, unsigned alpha)
 static void PlaceInPicture(Vec3f* corners, int plain, int across)
 {
     if (across) {
-        const float left = MinN(corners[0].x, corners[1].x), width = MaxN(corners[0].x, corners[1].x) - left;
+        float left = corners[0].x, right = left;        // a picture can be turned by 90 degrees, so any two corners may be the left ones
+        for (int i = 1; i < 4; i++) {
+            left = MinN(left, corners[i].x);
+            right = MaxN(right, corners[i].x);
+        }
+        const float width = right - left;
         if (width >= 1.0f) return;
         const float narrow = width / WIDENING, start = left / (1.0f - width) * (1.0f - narrow);     // at an edge it stays there
         for (int i = 0; i < 4; i++) corners[i].x = (corners[i].x - left) / WIDENING + start;
