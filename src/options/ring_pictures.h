@@ -5,26 +5,19 @@
 // The console's painting has places for five entries. Here its left half, with whole curved stones, stands on both sides of the ring, stones from its right edge
 // go on to the edges of a wide picture, and the frame of the ring is a picture of its own that lies over the ends of the entries. Places are on a screen of
 // 640 x 480, which is the middle of a wider picture. Only numbers go in and out, so this can work on any thread.
-#include <vector>
+#include "painting.h"
 
 namespace ring {
+using painting::Area;
+using painting::Dot;
+using painting::Picture;
 enum Row { kUpper, kMiddle, kLower, kRows };
 constexpr int kPaintingWidth = 512, kPaintingHeight = 512, kStoneWidth = 256, kStoneHeight = 64;
-
-struct Dot { float r, g, b, a; };                       // the colour is not multiplied by the alpha
 
 // What the disc has, from the top row on: the painting, both halves side by side, and the stones of the entries, first the normal one, then the lit one.
 struct Console {
     std::vector<Dot> painting;
     std::vector<Dot> blue[2], purple[2], red[2];
-};
-
-struct Area { float left, top, width, height; };
-
-struct Picture {
-    Area area;
-    int width, height, levels;                          // the levels stand one behind the other, each half as wide and high
-    std::vector<unsigned char> dots;                    // RGBA
 };
 
 struct Pictures {

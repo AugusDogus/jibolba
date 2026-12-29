@@ -2,13 +2,9 @@
 #include "game/functions.h"
 #include "game/gfx.h"
 #include "hints.h"
+#include "picture_maker.h"
 #include "port/main_menu_ring.h"
-#include "port/sdk.h"
 #include "ring_pictures.h"
-#include <condition_variable>
-#include <memory>
-#include <mutex>
-#include <thread>
 
 bool gHostMainMenu;
 bool gHostMainMenuSeen;
@@ -19,63 +15,21 @@ enum { kImages = 9, kLeftHalf = 0, kRightHalf = 1, kRing = 2 };
 const int kStoneImages[ring::kRows][2] = { { 7, 8 }, { 5, 6 }, { 3, 4 } };          // blue, purple, red; normal and lit
 const unsigned kExpected = 0x31FFEF55;         // of the dots of all but the ring, on the disc that this port is for
 
-struct Shown {                                  // stays where it is as long as a picture may still be drawn from it
-    ring::Pictures pictures;
-    HostPicture host[kImages];
-};
-
 int sTextures[kImages];                         // 0: no main menu is loaded
-bool sFits;
-bool sIsAttached, sHasChanged;
-std::unique_ptr<Shown> sShown, sLast;           // now, and before a change of the picture's shape
+bool sFits, sHasChanged;
 
-struct Work {                                   // for the thread
-    std::mutex mutex;
-    std::condition_variable news;
-    std::shared_ptr<const ring::Console> console;
-    std::unique_ptr<Shown> made;
-    int width;                                  // that is being made, 0: nothing
-};
-Work& TheWork() { static Work* work = new Work(); return *work; }           // the program leaves by _exit, while the thread may still be at work
-
-HostPicture Host(const ring::Picture& p) { return { p.width, p.height, p.levels, p.dots.data(), p.dots.data() }; }
-
-void Make(std::shared_ptr<const ring::Console> console, int width)
+std::vector<HostPicture> List(const ring::Pictures& p)     // of all images but the ring
 {
-    auto shown = std::make_unique<Shown>();
-    shown->pictures = ring::Make(*console, width);
-    const ring::Pictures& p = shown->pictures;
-    shown->host[kLeftHalf] = Host(p.wall);
-    shown->host[kRightHalf] = Host(p.frame);
-    for (int row = 0; row < ring::kRows; row++) for (int lit = 0; lit < 2; lit++) shown->host[kStoneImages[row][lit]] = Host(p.stones[row][lit]);
-    Work& work = TheWork();
-    { std::lock_guard lock(work.mutex); work.made = std::move(shown); }
-    work.news.notify_one();
+    std::vector<HostPicture> list(kImages);
+    list[kLeftHalf] = Host(p.wall);
+    list[kRightHalf] = Host(p.frame);
+    for (int row = 0; row < ring::kRows; row++) for (int lit = 0; lit < 2; lit++) list[kStoneImages[row][lit]] = Host(p.stones[row][lit]);
+    list.erase(list.begin() + kRing);
+    return list;
 }
-
-// Begins to make the pictures for the present shape, if there are none and nothing else is being made.
-void Begin()
-{
-    Work& work = TheWork();
-    std::lock_guard lock(work.mutex);
-    if (work.width || !work.console || (sShown && sShown->pictures.width == PICTURE_WIDTH)) return;
-    work.width = PICTURE_WIDTH;
-    std::thread(Make, work.console, work.width).detach();
-}
-
-void Take(bool waits)
-{
-    Work& work = TheWork();
-    std::unique_lock lock(work.mutex);
-    if (!work.width || (sShown && !sIsAttached)) return;        // no other ones before these were drawn, because the ones before them are given up then
-    if (waits) work.news.wait(lock, [&] { return work.made != 0; });
-    if (!work.made) return;
-    sLast = std::move(sShown);
-    sShown = std::move(work.made);
-    work.width = 0;
-    sIsAttached = false;
-    sHasChanged = true;
-}
+typedef PictureMaker<ring::Console, ring::Pictures> RingMaker;
+RingMaker& Maker() { static auto* maker = new RingMaker(ring::Make, List); return *maker; }         // the program leaves by _exit, while its thread may still be at work
+const ring::Pictures& Now() { return *Maker().Now(); }
 
 // The console's pictures as numbers. false: this disc has others
 bool Read(ring::Console* console)
@@ -111,21 +65,22 @@ extern "C" {
 void MainMenuRing__Prepare(void* textures)
 {
     for (int i = 0; i < kImages; i++) sTextures[i] = textures && gHostMainMenu ? hints::TextureOf((DatabaseFile*)textures, i) : 0;
-    sFits = sIsAttached = false;
+    sFits = false;
+    Maker().Use(0, {});
     if (!textures || !gHostMainMenu) return;
     auto console = std::make_shared<ring::Console>();
     sFits = Read(console.get());
     if (!sFits) return;
-    { std::lock_guard lock(TheWork().mutex); TheWork().console = console; }
+    std::vector<int> shownIn;
+    for (int i = 0; i < kImages; i++) if (i != kRing) shownIn.push_back(sTextures[i]);
+    Maker().Use(console, shownIn);
     sHasChanged = true;
-    Begin();
+    Maker().Begin();
 }
 
 void MainMenuRing__BeforePicture()
 {
-    if (!sFits || !sShown || sIsAttached) return;
-    for (int i = 0; i < kImages; i++) if (i != kRing) TexBind__SetPicture(sTextures[i], &sShown->host[i]);
-    sIsAttached = true;
+    Maker().Attach();
 }
 
 int MainMenuRing__IsOn() { return sFits; }
@@ -133,27 +88,28 @@ int MainMenuRing__IsOn() { return sFits; }
 void MainMenuRing__Finish()
 {
     gHostMainMenuSeen = true;
-    if (!sShown) Take(true);
+    Maker().Begin();
+    if (!Maker().Now()) sHasChanged |= Maker().Take(true);
 }
 
 int MainMenuRing__Update()
 {
     if (!sFits) return 0;
-    Take(false);
-    Begin();
+    Maker().Begin();
+    sHasChanged |= Maker().Take(false);
     static int width;
-    const bool has = sShown && (sHasChanged || width != PICTURE_WIDTH);
+    const bool has = Maker().Now() && (sHasChanged || width != PICTURE_WIDTH);
     if (has) sHasChanged = false;
     width = PICTURE_WIDTH;
     return has;
 }
-int MainMenuRing__IsWideEnough() { return sShown->pictures.width >= PICTURE_WIDTH; }
+int MainMenuRing__IsWideEnough() { return Now().width >= PICTURE_WIDTH; }
 
-RingPlace MainMenuRing__WallPlace() { return PlaceOf(sShown->pictures.wall.area); }
-RingPlace MainMenuRing__FramePlace() { return PlaceOf(sShown->pictures.frame.area); }
+RingPlace MainMenuRing__WallPlace() { return PlaceOf(Now().wall.area); }
+RingPlace MainMenuRing__FramePlace() { return PlaceOf(Now().frame.area); }
 RingPlace MainMenuRing__StonePlace(int entry)
 {
-    RingPlace place = PlaceOf(sShown->pictures.stones[RowOf(entry)][0].area);
+    RingPlace place = PlaceOf(Now().stones[RowOf(entry)][0].area);
     if (IsRight(entry)) place.left = 2 * ring::kAxis - place.left - place.width;
     return place;
 }
@@ -167,7 +123,7 @@ F32 MainMenuRing__StoneEnd(int entry)
 Vec2f MainMenuRing__TextPlace(int entry)
 {
     // The two short words in the middle have the stone up to the frame for themselves. In a wide picture they stand a little further out.
-    const float beside = fminf((sShown->pictures.width - ring::kNarrowest) * 0.5f, 107.0f);
+    const float beside = fminf((Now().width - ring::kNarrowest) * 0.5f, 107.0f);
     static const float kDown[ring::kRows] = { 71, 222, 373 };
     const float x = RowOf(entry) == ring::kMiddle ? 66 - 22 * beside / 107 : 113;
     Vec2f place;

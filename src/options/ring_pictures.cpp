@@ -1,25 +1,12 @@
 #include "ring_pictures.h"
 #include <algorithm>
 #include <math.h>
-#include <thread>
 
 namespace ring {
+using namespace painting;
 namespace {
-constexpr int kFiner = 2;                               // so many dots of ours for a unit. The painting has about one
 constexpr int kHeight = 480;
 
-// Does something for each number below count, on a few threads: the menu must not wait for this on a slow computer either.
-template <class F> void ForEach(int count, const F& function)
-{
-    const int threads = std::clamp((int)std::thread::hardware_concurrency(), 1, 4);
-    const auto part = [&](int t) { for (int i = count * t / threads; i < count * (t + 1) / threads; i++) function(i); };
-    std::vector<std::thread> others;
-    for (int t = 1; t < threads; t++) others.emplace_back(part, t);
-    part(0);
-    for (std::thread& t : others) t.join();
-}
-
-struct Point { float x, y; };
 // The frame of the ring as it is painted, from where its two halves meet
 const Point kFrameLeft[] = { { 324, 80 }, { 311.7f, 86 }, { 280, 84 }, { 255, 92.3f }, { 228.7f, 84.7f }, { 231.7f, 107.3f }, { 218.3f, 117.3f }, { 213.3f, 125 }, { 200, 127.3f }, { 190, 137.3f },
     { 179.3f, 150 }, { 175.3f, 160 }, { 167.7f, 168.3f }, { 165, 183.3f }, { 162.7f, 193.3f }, { 162.7f, 204.7f }, { 127.7f, 222.3f }, { 160, 237 }, { 162.7f, 246.7f }, { 165, 263.3f },
@@ -35,35 +22,6 @@ const Point kSideStones[] = { { 28, 60 }, { 28, 97 }, { 18, 107 }, { 8, 119 }, {
 struct Place { float left, top, end; };                 // of the first column of the console's picture; where the stone ends, also under the frame
 const Place kPlaces[kRows] = { { -25, 38, 284 }, { -34, 189, 184 }, { -2.4f, 340, 306 } };
 constexpr float kColumn = 1.2f;                         // units
-
-float Smooth(float from, float to, float x)
-{
-    const float t = std::clamp((x - from) / (to - from), 0.0f, 1.0f);
-    return t * t * (3 - 2 * t);
-}
-float Light(const Dot& d) { return d.r * 0.3f + d.g * 0.59f + d.b * 0.11f; }
-Dot operator*(const Dot& d, float k) { return { d.r * k, d.g * k, d.b * k, d.a * k }; }
-Dot operator+(const Dot& a, const Dot& b) { return { a.r + b.r, a.g + b.g, a.b + b.b, a.a + b.a }; }
-Dot Mix(const Dot& a, const Dot& b, float part) { return a * (1 - part) + b * part; }
-Dot Darker(const Dot& d, float light) { return { d.r * light, d.g * light, d.b * light, d.a }; }
-Dot Covered(const Dot& d) { return { d.r * d.a, d.g * d.a, d.b * d.a, d.a }; }        // the colour multiplied by the alpha, so that dots can be added
-
-// ---- Sampling ----
-
-// The four dots around a place between dots, and how much each counts (cubic, without overshooting much)
-struct Taps { int first; float weights[4]; };
-Taps TapsAt(float at)
-{
-    Taps t;
-    const float whole = floorf(at), x = at - whole;
-    t.first = (int)whole - 1;
-    t.weights[0] = ((-0.5f * x + 1) * x - 0.5f) * x;
-    t.weights[1] = (1.5f * x - 2.5f) * x * x + 1;
-    t.weights[2] = ((-1.5f * x + 2) * x + 0.5f) * x;
-    t.weights[3] = (0.5f * x - 0.5f) * x * x;
-    return t;
-}
-Dot Limited(const Dot& d) { return { std::clamp(d.r, 0.0f, 1.0f), std::clamp(d.g, 0.0f, 1.0f), std::clamp(d.b, 0.0f, 1.0f), std::clamp(d.a, 0.0f, 1.0f) }; }
 
 // The painting in our dots, 640 x 480 units, colours multiplied by the alpha
 struct Painting {
@@ -101,82 +59,6 @@ struct Painting {
         return Mix(Mix(At(i, j), At(i + 1, j), across - i), Mix(At(i, j + 1), At(i + 1, j + 1), across - i), down - j);
     }
 };
-
-// ---- Shapes ----
-
-// How much of each dot belongs to something, 0 to 1, in a part of the picture; nothing does outside. Dots are counted from the upper left corner of the 4:3 screen.
-struct Part { int left, top, width, height; };
-struct Mask {
-    Part part;
-    std::vector<float> values;
-
-    explicit Mask(const Part& part) : part(part), values((size_t)part.width * part.height) {}
-    float* Row(int y) { return &values[(size_t)(y - part.top) * part.width]; }          // from part.left on
-    const float* Row(int y) const { return &values[(size_t)(y - part.top) * part.width]; }
-    float At(int x, int y) const
-    {
-        const int i = x - part.left, j = y - part.top;
-        return i < 0 || j < 0 || i >= part.width || j >= part.height ? 0 : values[(size_t)j * part.width + i];
-    }
-};
-
-// The inside of a line around something
-Mask Inside(const Point* points, int count, const Part& part)
-{
-    constexpr int kFinerStill = 4;
-    Mask mask(part);
-    std::vector<float> crossings;
-    for (int j = 0; j < part.height; j++) for (int k = 0; k < kFinerStill; k++) {
-        const float y = (part.top + j + (k + 0.5f) / kFinerStill) / kFiner;
-        crossings.clear();
-        for (int i = 0; i < count; i++) {
-            const Point &a = points[i], &b = points[(i + 1) % count];
-            if ((a.y <= y) != (b.y <= y)) crossings.push_back((a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)) * kFiner - part.left);
-        }
-        std::sort(crossings.begin(), crossings.end());
-        float* row = mask.Row(part.top + j);
-        for (size_t c = 0; c + 1 < crossings.size(); c += 2) {
-            const float from = std::max(crossings[c], 0.0f), to = std::min(crossings[c + 1], (float)part.width);
-            for (int i = (int)from; i < to; i++) row[i] += (std::min(to, i + 1.0f) - std::max(from, (float)i)) / kFinerStill;
-        }
-    }
-    for (float& value : mask.values) value = std::min(value, 1.0f);
-    return mask;
-}
-
-// size: standard deviation in units
-Mask Blurred(const Mask& mask, float size)
-{
-    const float dots = size * kFiner;
-    const int reach = (int)(dots * 3) + 1, width = mask.part.width, height = mask.part.height;
-    std::vector<float> weights(reach + 1);
-    float all = 0;
-    for (int k = 0; k <= reach; k++) all += (weights[k] = expf(-(float)(k * k) / (2 * dots * dots))) * (k ? 2 : 1);
-    for (float& w : weights) w /= all;
-    Mask across(mask.part), result(mask.part);
-    const int top = mask.part.top;
-    ForEach(height, [&](int j) {
-        std::vector<float> longer(width + 2 * reach);
-        const float* from = mask.Row(top + j);
-        std::fill_n(longer.begin(), reach, from[0]);
-        std::copy_n(from, width, longer.begin() + reach);
-        std::fill_n(longer.begin() + reach + width, reach, from[width - 1]);
-        float* to = across.Row(top + j);
-        const float* middle = &longer[reach];
-        for (int i = 0; i < width; i++) to[i] = middle[i] * weights[0];
-        for (int k = 1; k <= reach; k++) for (int i = 0; i < width; i++) to[i] += (middle[i - k] + middle[i + k]) * weights[k];
-    });
-    ForEach(height, [&](int j) {
-        float* to = result.Row(top + j);
-        const float* middle = across.Row(top + j);
-        for (int i = 0; i < width; i++) to[i] = middle[i] * weights[0];
-        for (int k = 1; k <= reach; k++) {
-            const float *above = across.Row(top + std::max(j - k, 0)), *below = across.Row(top + std::min(j + k, height - 1));
-            for (int i = 0; i < width; i++) to[i] += (above[i] + below[i]) * weights[k];
-        }
-    });
-    return result;
-}
 
 // ---- The stones of the entries ----
 
@@ -297,51 +179,6 @@ Stone Recoloured(const Stone& stone, const Stone& red, int first)
 }
 
 // ---- Pictures ----
-
-struct Canvas {
-    Area area;
-    int width, height;
-    std::vector<Dot> dots;
-
-    explicit Canvas(const Area& area) : area(area), width((int)area.width * kFiner), height((int)area.height * kFiner), dots((size_t)width * height) {}
-    float X(int i) const { return area.left + (i + 0.5f) / kFiner; }
-    float Y(int j) const { return area.top + (j + 0.5f) / kFiner; }
-};
-
-Dot Uncovered(const Dot& d) { return d.a > 0.004f ? Dot { std::min(d.r / d.a, 1.0f), std::min(d.g / d.a, 1.0f), std::min(d.b / d.a, 1.0f), d.a } : Dot { 0, 0, 0, d.a }; }
-
-// Each level has the mean of four dots of the one before. In the end the colours are not multiplied by the alpha any more.
-Picture Finish(const Canvas& canvas)
-{
-    constexpr int kLevels = 3;                              // a small window has a third of our dots
-    Picture picture = { canvas.area, canvas.width, canvas.height, kLevels, {} };
-    size_t bytes = 0;
-    for (int l = 0; l < kLevels; l++) bytes += (size_t)(canvas.width >> l) * (canvas.height >> l) * 4;
-    picture.dots.resize(bytes);
-    unsigned char* to = picture.dots.data();
-    std::vector<Dot> smaller;
-    const std::vector<Dot>* level = &canvas.dots;
-    int width = canvas.width, height = canvas.height;
-    for (int l = 0;; l++) {
-        for (const Dot& covered : *level) {
-            const Dot d = Uncovered(covered);
-            *to++ = (unsigned char)(d.r * 255 + 0.5f);
-            *to++ = (unsigned char)(d.g * 255 + 0.5f);
-            *to++ = (unsigned char)(d.b * 255 + 0.5f);
-            *to++ = (unsigned char)(d.a * 255 + 0.5f);
-        }
-        if (l == kLevels - 1) return picture;
-        std::vector<Dot> next((size_t)(width / 2) * (height / 2));
-        for (int y = 0; y < height / 2; y++) for (int x = 0; x < width / 2; x++) {
-            const Dot* d = &(*level)[(size_t)(2 * y) * width + 2 * x];
-            next[(size_t)y * (width / 2) + x] = (d[0] + d[1] + d[width] + d[width + 1]) * 0.25f;
-        }
-        smaller = std::move(next);
-        level = &smaller;
-        width /= 2;
-        height /= 2;
-    }
-}
 
 constexpr float kGroove = 8;                            // as far as the dark groove around a stone goes. It belongs to the stone, so it fades in and out with it
 
@@ -464,15 +301,6 @@ private:
     }
 };
 
-bool IsInside(const Point* points, int count, float x, float y)
-{
-    bool inside = false;
-    for (int i = 0; i < count; i++) {
-        const Point &a = points[i], &b = points[(i + 1) % count];
-        if ((a.y <= y) != (b.y <= y) && x < a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)) inside = !inside;
-    }
-    return inside;
-}
 }
 
 Pictures Make(const Console& console, int width)
