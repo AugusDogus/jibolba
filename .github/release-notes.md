@@ -8,18 +8,22 @@
 | macOS 13 or newer | [Jibolba-macos-universal.zip](@DOWNLOAD@/Jibolba-macos-universal.zip) | Unpack it, move `Jibolba.app` to *Applications* and open it. It is not notarized by Apple, so macOS refuses at first: *System Settings*, *Privacy & Security*, *Open Anyway* ([older versions](@SOURCE@/docs/playing.md#macos-asks-before-the-first-start)) |
 | Linux on x86-64 | [Jibolba-linux-x86_64.AppImage](@DOWNLOAD@/Jibolba-linux-x86_64.AppImage) | `chmod +x Jibolba-linux-x86_64.AppImage`, then start it. With `--add-to-menu` it puts itself into your launcher. It needs glibc 2.28 (2018) and a driver for Vulkan |
 
-## New in 0.1.2
+## New in 0.1.3
 
-- **Keyboard and mouse as in other games**: the mouse looks around, its buttons attack and throw, `Space` jumps. Nearly every key can be changed.
-- **The mouse works in every menu**: point at an entry and click.
-- **Hints show your own keys and buttons**, also the sign for Jibolba's hint and *Controls* in the pause menu. The first level says how to walk and look around.
-- **Smoother**: the sound keeps its pitch and the pictures come more evenly while other programs are busy, and the disc image is read ahead.
-- **A pause menu in a better order**: *Continue* and *Save Game* first, *Main Menu* last. *Control Information* is called *Controls* now.
-- **A main menu with room for six entries**: *Quit Game* has a place of its own at the ring. It is made from the game's own stones. `Escape` on the title screen asks to quit as well.
+- **A main menu with room for six entries**: *Quit Game* has a place of its own at the ring, no longer below the others. It is made from the game's own stones.
 - **Another main menu to choose**: *Options*, *Picture*, *Main Menu*, *List* puts the entries one below the other, with the game's logo beside them.
-- **A log that says how a session went**: pictures, sound, and the cause of each stop. Send it along with a report.
+- **Menus stay in one piece at 60 pictures a second**: a window that spins open takes its frame and all its letters along.
+- **Fewer short stops** in the second, fourth and fifth level, where something is seen for the first time.
 
-**If you have played 0.1.0 or 0.1.1**: keys that you had changed yourself are replaced by the new ones, once, at the first start. Change them again under *Options*, *Controls*. Your saved games and all other settings stay as they are.
+**If you have not played 0.1.2**, this is new as well:
+
+- **Keyboard and mouse as in other games**, also in every menu. Nearly every key can be changed.
+- **Hints show your own keys and buttons.** The first level says how to walk and look around.
+- **Smoother** pictures and sound while other programs are busy.
+- **A pause menu in a better order**, and *Quit Game*, also with `Escape` on the title screen.
+- **A log that says how a session went.** Send it along with a report.
+
+Keys that you had changed yourself in 0.1.0 or 0.1.1 are replaced by the new ones, once, at the first start. Change them again under *Options*, *Controls*. Your saved games and all other settings stay as they are.
 
 ## First steps
 
@@ -42,6 +46,6 @@ Picture, look, keys and the speed of the mouse are in the game's own *Options* m
 
 ## Less tested
 
-By hand, only the first three levels and a part of the fourth have been played, with keyboard and mouse on Linux. Automatic tests have played the rest, but nobody has gone from beginning to end, and 14 of the later levels and the Dinky games have only been played with random input. It has not been played on a real Windows computer, with a disc image on Apple silicon, or with real controllers. Save often, and [report](@ISSUES@) what breaks.
+By hand, only the first four levels and the beginning of the fifth have been played, with keyboard and mouse on Linux. Automatic tests have played the rest, but nobody has gone from beginning to end, and 14 of the later levels and the Dinky games have only been played with random input. It has not been played on a real Windows computer, with a disc image on Apple silicon, or with real controllers. Save often, and [report](@ISSUES@) what breaks.
 
 [SHA256SUMS](@DOWNLOAD@/SHA256SUMS) has the checksums of the three files. The source is in this tag, with its [licence](@SOURCE@/LICENSE) and [those of the parts of others](@SOURCE@/THIRD_PARTY.md); each package has them too.
