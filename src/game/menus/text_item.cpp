@@ -3,6 +3,7 @@
 #include "game/effect.h"
 #include "game/gfx.h"
 #include "game/text.h"
+#include "port/between.h"
 #include "port/menu_pointer.h"
 #include "port/picture_place.h"
 
@@ -92,6 +93,7 @@ void TextItem::Clear()
 void TextItem::UpdateSprites()
 {
     MenuItem::UpdateSprites();
+    BETWEEN(ItemReads(this, text.GetString()));
     Layout(0, 0);
 }
 
@@ -393,7 +395,7 @@ void TextItem::Layout(int measure, TextBounds* bounds)
             EffectHandle__Update(quads[i].quad, 0, (U16)depth, 0, pos, texCoord, colors);
             EffectHandle__Show(quads[i].quad);
         }
-        PLACE_QUAD(quads[i].quad, wideFlags);
+        PLACE_QUAD_OF(this, quads[i].quad, 0);
     }
     for (i = quadCount; i < glyphs.count; i++)
         if (quads[i].quad) EffectHandle__Hide(quads[i].quad);
@@ -442,7 +444,7 @@ void TextItem::Layout(int measure, TextBounds* bounds)
             EffectHandle__Update(shadowQuads[i], 0, (U16)(depth - 1), 0, pos, texCoord, colors);
             EffectHandle__Show(shadowQuads[i]);
         }
-        PLACE_QUAD(shadowQuads[i], wideFlags);
+        PLACE_QUAD_OF(this, shadowQuads[i], 1);
     }
 }
 

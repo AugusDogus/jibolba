@@ -29,7 +29,9 @@ constexpr bool IsSudden(double now, double before, double least) { return now > 
 constexpr double kSuddenTurn = 5, kSuddenMove = 1.5;
 // What the player himself turns by mouse does not count for these. Beyond this nobody can say in which direction it went.
 constexpr double kMostTurned = 120;
-constexpr float kMostOnScreen = 0.06f;      // of a quad on the screen, which is 1 wide
+// Of what lies on the screen, which is 1 wide: if it goes farther and did not go nearly so fast before, as a mark that is on the next entry now. A window that spins
+// open goes much farther in each picture.
+constexpr double kSuddenOnScreen = 0.06;
 constexpr float kMostScroll = 0.1f;         // of a texture
 
 // ---- Matrices of the game: row vectors, so a * b does a first ----
@@ -171,11 +173,25 @@ struct View { float toView[16]; double turn, move, distance; };     // in degree
 struct Thing { float toWorld[16]; std::vector<float> bones; };
 struct Vertices { const void* data; int count; std::shared_ptr<std::vector<float>> positions; };
 struct Quad { float corners[12]; };
+// On the screen: `flat` in the space of its item, which is there as well. `moved`: the farthest that a corner went since the picture before, 1e9 if that is not known.
+struct ScreenQuad { float corners[12]; const void* item; float shadow[2]; double flat[4][2]; double moved; };
+struct Item {
+    const void* parent;
+    float toParent[16], parentToScreen[16], pivot[2], size[2], screen[2];
+    uint64_t text;
+    double moved;
+    bool gone;
+    // Worked out when all quads are known. `goes`: from the last picture to this one, and it did not jump there
+    bool isDone, goes, moves;
+    Matrix toScreen, back, half;
+};
 struct Texture { float matrix[16]; };
 Memory<View> sViews;
 Memory<Thing> sThings;
 Memory<Vertices> sVertices;
 Memory<Quad> sQuads;
+Memory<ScreenQuad> sScreenQuads;
+Memory<Item> sItems;
 Memory<Texture> sTextures;
 
 // ---- The commands, and what differs in the picture in between ----
@@ -235,6 +251,8 @@ struct { const float* array; uint32_t size; uint8_t stride; } sSet[kBetween_Arra
 Matrix sHalfTexture;                // world to the texture of the present projector
 struct HalfQuad { const float* at; float corners[12]; };
 std::vector<HalfQuad> sHalfQuads;
+bool sWatched;
+std::vector<gx_between::Watched> sWatchedQuads;
 
 // Halfway between the last picture and this for a thing in the present view. Returns whether it has moved.
 bool HalfWorldOf(const void* thing, const float* toWorld, Matrix* half, uint64_t* key)
@@ -253,6 +271,50 @@ bool HalfWorldOf(const void* thing, const float* toWorld, Matrix* half, uint64_t
     }
     *half = Matrix::From(toWorld);
     return false;
+}
+
+// ---- What lies on the screen ----
+void Transform(const Matrix& a, double x, double y, double* to) { for (int j = 0; j < 2; j++) to[j] = x * a.m[0][j] + y * a.m[1][j] + a.m[3][j]; }
+
+// How far apart two points of the parent of an item are on the screen.
+double OnScreen(const Item& item, const double* a, const double* b)
+{
+    const double x = a[0] - b[0], y = a[1] - b[1];
+    double most = 0;
+    for (int j = 0; j < 2; j++) most = fmax(most, fabs(x * item.parentToScreen[j] + y * item.parentToScreen[4 + j]) * item.screen[j]);
+    return most;
+}
+
+// Halfway of its place on its parent. The pivot goes in a straight line, and the item turns and grows about it.
+Matrix HalfwayOnParent(const Item& a, const Item& b)
+{
+    Matrix half = Halfway(a.toParent, b.toParent);
+    double from[2], to[2];
+    Transform(Matrix::From(a.toParent), a.pivot[0], a.pivot[1], from);
+    Transform(Matrix::From(b.toParent), b.pivot[0], b.pivot[1], to);
+    const double x = (double(a.pivot[0]) + b.pivot[0]) / 2, y = (double(a.pivot[1]) + b.pivot[1]) / 2;
+    for (int j = 0; j < 2; j++) half.m[3][j] = (from[j] + to[j]) / 2 - x * half.m[0][j] - y * half.m[1][j];
+    return half;
+}
+
+// Everything on an item goes with it, so this asks its parent first.
+const Item& Settle(uint64_t key)
+{
+    Item& now = *sItems.Now(key);
+    if (now.isDone) return now;
+    now.isDone = true;
+    const Item* before = sItems.Before(key);
+    if (before && (before->gone || before->parent != now.parent)) before = nullptr;
+    now.goes = before && before->text == now.text && !IsSudden(now.moved, before->moved, kSuddenOnScreen);
+    now.moves = now.goes && (memcmp(before->toParent, now.toParent, sizeof(now.toParent)) || memcmp(before->pivot, now.pivot, sizeof(now.pivot)));
+    now.half = now.moves ? HalfwayOnParent(*before, now) : Matrix::From(now.toParent);
+    const uint64_t parent = Key(now.parent);
+    if (now.parent && sItems.Now(parent)) {
+        const Item& p = Settle(parent);
+        now.half = now.half * p.half;
+        now.moves |= p.moves;
+    } else now.half = now.half * Matrix::From(now.parentToScreen);
+    return now;
 }
 }
 
@@ -402,9 +464,9 @@ void Between__Vertices(const void* buffer, const void* data, int count, int stri
     if (most < kMostVertexMove) sSet[kBetween_Vertices] = { half, uint32_t(count * 12), 12 };
 }
 
-void Between__Quad(const void* thing, const float* corners, int movesAsOne)
+void Between__Quad(const void* thing, const float* corners)
 {
-    uint64_t key = Key(thing, movesAsOne);
+    uint64_t key = Key(thing);
     if (!sQuads.Now(key)) {
         Quad now;
         memcpy(now.corners, corners, sizeof(now.corners));
@@ -415,21 +477,125 @@ void Between__Quad(const void* thing, const float* corners, int movesAsOne)
     const float* p = before->corners;
     HalfQuad half;
     half.at = corners;
-    if (movesAsOne) {
-        double moved = 0;
-        for (int j = 0; j < 3; j++) {
-            float shift = ((p[j] + p[6 + j]) - (corners[j] + corners[6 + j])) * 0.5f;       // from its middle to the one before
-            moved += shift * shift;
-            for (int i = 0; i < 4; i++) half.corners[i * 3 + j] = corners[i * 3 + j] + shift * 0.5f;
-        }
-        if (moved > kMostQuadMove * kMostQuadMove) return;
-    } else {
-        for (int i = 0; i < 12; i++) {
-            if (fabsf(p[i] - corners[i]) > kMostOnScreen) return;
-            half.corners[i] = (p[i] + corners[i]) * 0.5f;
+    double moved = 0;
+    for (int j = 0; j < 3; j++) {
+        float shift = ((p[j] + p[6 + j]) - (corners[j] + corners[6 + j])) * 0.5f;       // from its middle to the one before
+        moved += shift * shift;
+        for (int i = 0; i < 4; i++) half.corners[i * 3 + j] = corners[i * 3 + j] + shift * 0.5f;
+    }
+    if (moved > kMostQuadMove * kMostQuadMove) return;
+    sHalfQuads.push_back(half);
+}
+
+void Between__Item(const void* item, const void* parent, const float* toParent, const float* parentToScreen, const float* pivot, const float* size, float width, float height)
+{
+    static const float kScreen[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+    const uint64_t key = Key(item);
+    Item now = {};
+    now.parent = parent;
+    memcpy(now.toParent, toParent, sizeof(now.toParent));
+    memcpy(now.parentToScreen, parent ? parentToScreen : kScreen, sizeof(now.parentToScreen));
+    memcpy(now.pivot, pivot, sizeof(now.pivot));
+    memcpy(now.size, size, sizeof(now.size));
+    now.screen[0] = 1 / width;
+    now.screen[1] = 1 / height;
+    now.toScreen = Matrix::From(now.toParent) * Matrix::From(now.parentToScreen);
+    if (!Invert(now.toScreen, &now.back)) now.back = Matrix();      // as large as nothing
+    const Item* before = sItems.Before(key);
+    if (!before || before->gone || before->parent != parent) now.moved = 1e9;
+    else {
+        const Matrix a = Matrix::From(before->toParent), b = Matrix::From(now.toParent);
+        for (int i = 0; i < 4; i++) {
+            double from[2], to[2];
+            Transform(a, i & 1 ? before->size[0] : 0, i & 2 ? before->size[1] : 0, from);
+            Transform(b, i & 1 ? size[0] : 0, i & 2 ? size[1] : 0, to);
+            now.moved = fmax(now.moved, OnScreen(now, from, to));
         }
     }
-    sHalfQuads.push_back(half);
+    if (Item* already = sItems.Now(key)) *already = now;
+    else sItems.Add(key, now);
+}
+void Between__ItemReads(const void* item, const char* text)
+{
+    Item* now = sItems.Now(Key(item));
+    if (!now) return;
+    now->text = 1;
+    for (; text && *text; text++) now->text = Key(now->text, (unsigned char)*text);
+}
+void Between__ItemGone(const void* item)
+{
+    if (Item* now = sItems.Now(Key(item))) now->gone = true;
+    if (Item* before = sItems.Before(Key(item))) before->gone = true;
+}
+
+void Between__OnScreen(int id, const void* item, const float* shadow, const float* corners)
+{
+    const uint64_t key = Key((uint64_t)id);
+    if (sScreenQuads.Now(key)) return;
+    ScreenQuad now = {};
+    memcpy(now.corners, corners, sizeof(now.corners));
+    Item* on = item ? sItems.Now(Key(item)) : nullptr;
+    const ScreenQuad* before = sScreenQuads.Before(key);
+    if (on) {
+        now.item = item;
+        memcpy(now.shadow, shadow, sizeof(now.shadow));
+        for (int i = 0; i < 4; i++) Transform(on->back, (corners[i * 3] - shadow[0]) / on->screen[0], (corners[i * 3 + 1] - shadow[1]) / on->screen[1], now.flat[i]);
+        const Item* itemBefore = sItems.Before(Key(item));
+        if (before && before->item == item && itemBefore && itemBefore->text == on->text) {
+            for (int i = 0; i < 4; i++) {
+                double from[2], to[2];
+                Transform(Matrix::From(itemBefore->toParent), before->flat[i][0], before->flat[i][1], from);
+                Transform(Matrix::From(on->toParent), now.flat[i][0], now.flat[i][1], to);
+                on->moved = fmax(on->moved, OnScreen(*on, from, to));
+            }
+        }
+    } else if (!before) now.moved = 1e9;
+    else for (int i = 0; i < 12; i++) now.moved = fmax(now.moved, fabs(double(before->corners[i]) - corners[i]));
+    sScreenQuads.Add(key, now);
+}
+int Between__HalfwayOnScreen(int id, float* corners)
+{
+    const uint64_t key = Key((uint64_t)id);
+    const ScreenQuad* now = sScreenQuads.Now(key);
+    const ScreenQuad* before = sScreenQuads.Before(key);
+    if (!now) return 0;
+    if (before && before->item != now->item) before = nullptr;
+    const bool same = !before || !memcmp(before->corners, now->corners, sizeof(now->corners));
+    memcpy(corners, now->corners, sizeof(now->corners));
+    if (!now->item) {
+        if (same || IsSudden(now->moved, before->moved, kSuddenOnScreen)) return 0;
+        for (int i = 0; i < 12; i++) corners[i] = (before->corners[i] + now->corners[i]) * 0.5f;
+        return 1;
+    }
+    const Item& item = Settle(Key(now->item));
+    const bool goes = before && item.goes;
+    if (!item.moves && (same || !goes)) return 0;
+    for (int i = 0; i < 4; i++) {
+        double at[2];
+        Transform(item.half, goes ? (before->flat[i][0] + now->flat[i][0]) / 2 : now->flat[i][0], goes ? (before->flat[i][1] + now->flat[i][1]) / 2 : now->flat[i][1], at);
+        for (int j = 0; j < 2; j++) corners[i * 3 + j] = float(at[j] * item.screen[j] + now->shadow[j]);
+    }
+    return 1;
+}
+void Between__ScreenQuad(int id, const float* corners, const float* halfway)
+{
+    if (halfway) {
+        HalfQuad half;
+        half.at = corners;
+        memcpy(half.corners, halfway, sizeof(half.corners));
+        sHalfQuads.push_back(half);
+    }
+    if (!sWatched) return;
+    gx_between::Watched w = { id, nullptr, {}, {} };
+    if (const ScreenQuad* quad = sScreenQuads.Now(Key((uint64_t)id)))
+        for (const void* item = quad->item; item; ) {
+            w.window = item;
+            const Item* on = sItems.Now(Key(item));
+            item = on ? on->parent : nullptr;
+        }
+    memcpy(w.real, corners, sizeof(w.real));
+    memcpy(w.between, halfway ? halfway : corners, sizeof(w.between));
+    sWatchedQuads.push_back(w);
 }
 
 void Between__Stream(const float* positions, int count)
@@ -546,6 +712,7 @@ void Begin()
     sData.clear();
     sArrays.clear();
     sHalfQuads.clear();
+    sWatchedQuads.clear();
     sScenes.clear();
     sMoves = sJump = false;
     gBetweenOn = 1;
@@ -562,9 +729,14 @@ bool End()
     sThings.Next();
     sVertices.Next();
     sQuads.Next();
+    sScreenQuads.Next();
+    sItems.Next();
     sTextures.Next();
     return sMoves && !sJump && !sChanges.empty();
 }
+
+void Watch() { sWatched = true; }
+const std::vector<Watched>& ScreenQuads() { return sWatchedQuads; }
 
 void Swap()
 {
@@ -593,6 +765,8 @@ void Forget()
     sThings.Clear();
     sVertices.Clear();
     sQuads.Clear();
+    sScreenQuads.Clear();
+    sItems.Clear();
     sTextures.Clear();
 }
 }

@@ -73,7 +73,7 @@ extern "C" int Particle__AddQuad(Particle* p, int options, S32* next, int hidden
         }
     }
     *next += 4;
-    BETWEEN(Quad(p, &quad[0].x, 1));
+    BETWEEN(Quad(p, &quad[0].x));
     return 1;
 }
 

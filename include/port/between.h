@@ -28,10 +28,21 @@ void Between__ArraySet(int kind);
 
 // The vertices of a buffer that the game changes itself, before the SET_ARRAY. `data` is another block after each change.
 void Between__Vertices(const void* buffer, const void* data, int count, int stride);
-// A quad of a stream has been written to `corners`, four positions. movesAsOne: only its middle moves; otherwise each corner does.
-void Between__Quad(const void* key, const float* corners, int movesAsOne);
+// A quad of a stream has been written to `corners`, four positions. Only its middle moves.
+void Between__Quad(const void* key, const float* corners);
 // Before the SET_ARRAY: the positions of a stream that are drawn next, with the quads in it.
 void Between__Stream(const float* positions, int count);
+
+// An item of a menu lies on another one, or with parent 0 on the screen, which is width x height. `pivot` and `size` are in its own space, with the parent's matrix it
+// goes to the screen. A window goes halfway with all that is on it, and what lies on it goes its own way there: halfway, or, after a jump, not at all.
+void Between__Item(const void* item, const void* parent, const float* toParent, const float* parentToScreen, const float* pivot, const float* size, float width, float height);
+void Between__ItemReads(const void* item, const char* text);     // with another text its letters are others, and have not moved from the places of the last ones
+void Between__ItemGone(const void* item);
+// The quads that are drawn on the screen, 1 by 1: first all of them, by their ids, each with its item or 0. A shadow keeps
+// its distance `shadow` from the item, however large that is. HalfwayOnScreen returns 0 for a quad that stands still.
+void Between__OnScreen(int id, const void* item, const float* shadow, const float* corners);
+int Between__HalfwayOnScreen(int id, float* corners);
+void Between__ScreenQuad(int id, const float* corners, const float* halfway);   // written to a stream like that, `halfway` or 0
 
 // The texture matrix that is loaded now belongs to this layer of this thing.
 void Between__TextureLoaded(const void* thing, int layer, const float* matrix);

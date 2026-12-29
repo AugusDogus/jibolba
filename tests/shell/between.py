@@ -4,6 +4,8 @@
 Each place is played twice by picture_run, with and without them. The game has to take the same course, its own pictures have to be the same in every byte, and what is
 drawn in between has to lie halfway: as far from the picture before as from the one behind, and with few pixels that neither of the two has nearby.
 "mouse" turns the view by a tape with a mouse, slowly, quickly and in jerks: that is no jump of the camera, so none may be missing.
+"ring", "list" and "pause" open and close the windows of both main menus and of the pause menu, which spin, grow and shrink: a window has to go halfway as a whole, with
+every letter and every piece of its frame, and what jumps on it, as the mark of the selected entry or another text, may not be seen on the way.
 Environment: BUILD (default build/native/opt), TAK2_ISO, REF, JOBS as in tools/check; OUT (default build/pictures/between): pictures of a bad place stay there,
 red_*.png shows what neither neighbour has.
 """
@@ -34,6 +36,27 @@ BODIES = {"ST1D1": (280, 200, 420, 390)}
 HALF = (0.45, 0.85)         # distance to a neighbour, as a share of the distance between the two
 UNEVEN = 0.12               # by how much the two distances may differ
 STRANGE = 1.0               # % of the pixels, in the median of a place
+
+# The first bytes of the tape (src/sdk/input_tape.h), options, last retrace, the retraces from which on the windows are looked at, and presses.
+START, DOWN, UP, RIGHT, A, B = 0x1000, 4, 8, 2, 0x100, 0x200
+TITLE = [(523, DOWN), (565, A), (879, START)]
+WINDOWS = {
+    "ring": (b"T2REC7", [], 2400, 1050, TITLE + [(1053, DOWN), (1127, A), (1232, DOWN), (1276, B),       # Options
+                                                 (1450, RIGHT), (1524, A), (1840, B),                     # Load Game
+                                                 (2014, DOWN), (2027, RIGHT), (2101, A), (2216, DOWN), (2260, B)]),       # Extras
+    "list": (b"T2REC8", [], 2450, 1050, TITLE + [(1053, DOWN), (1065, DOWN), (1077, DOWN), (1089, DOWN), (1163, A), (1268, DOWN), (1312, B),
+                                                 (1486, DOWN), (1560, A), (1876, B),
+                                                 (2050, DOWN), (2062, DOWN), (2074, DOWN), (2148, A), (2264, DOWN), (2308, B)]),
+    "pause": (b"T2REC6", ["--level", "ST1D1"], 2700, 990, [(1000, START), (1060, DOWN), (1080, DOWN), (1100, DOWN), (1130, A), (1230, B),      # Options
+                                                           (1330, DOWN), (1360, A), (1460, B),            # Controls
+                                                           (1560, DOWN), (1590, A), (1690, B),            # "Main Menu?"
+                                                           (1800, UP), (1820, UP), (1840, UP), (1860, UP), (1900, A), (2100, B),          # Save Game
+                                                           (2300, DOWN), (2340, A), (2460, RIGHT), (2500, RIGHT)]),       # Juju Potions, and two other cards
+}
+SCREEN = np.array([640, 480])
+WINDOW = 12                 # quads at least that a window has
+LEAST_SPINS = 60            # pictures in which a window moved, in each of the three
+FAR = 0.06 * 640            # what goes farther than this in one picture and stood still before has jumped
 
 BUILD = os.environ.get("BUILD", "build/native/opt")
 ISO = os.environ.get("TAK2_ISO", "orig/G2FE78/game.iso")
@@ -130,11 +153,107 @@ def check_mouse():
     return ""
 
 
+def read_quads(name):
+    """For each picture its windows, for each of these its quads, for each of these its corners in the picture of the game and in the one before that."""
+    pictures = {}
+    with open(name) as f:
+        for line in f:
+            retrace, quad, window, *corners = line.split("\t")
+            if window not in ("(nil)", "0"):
+                pictures.setdefault(int(retrace), {}).setdefault(window, {})[int(quad)] = np.array(corners, float).reshape(2, 4, 2) * SCREEN
+    return pictures
+
+
+def fit(a, b):
+    """The affine map that takes the points a to b as well as one can."""
+    return np.linalg.lstsq(np.c_[a.reshape(-1, 2), np.ones(a.size // 2)], b.reshape(-1, 2), rcond=None)[0]
+
+
+def off(m, a, b):
+    return abs(a @ m[:2] + m[2] - b).max((1, 2))
+
+
+def common(a, b):
+    """Which quads share a movement, the one that most of them have."""
+    count, best = len(a), np.zeros(len(a), bool)
+    largest = np.argsort(-abs(a[:, 2] - a[:, 0]).prod(1))[:4]
+    for i in [*largest, *range(0, count, max(1, count // 12))]:
+        for j in range(i + 1, count, max(1, count // 3)):
+            same = off(fit(a[[i, j]], b[[i, j]]), a, b) < 1
+            if same.sum() > best.sum():
+                best = same
+    return best
+
+
+def look_at_windows(pictures):
+    """How many times a window moved, how often it did not go halfway, how many quads jumped, and what is wrong."""
+    moved, stayed, jumped, wrong, before, rested = 0, 0, 0, [], {}, set()
+    for retrace, windows in pictures.items():
+        rests = set()
+        for window, quads in windows.items():
+            ids = np.array([i for i in quads if i in before.get(window, ())])
+            if not len(ids):
+                continue
+            a = np.array([before[window][i][0] for i in ids])
+            b, half = (np.array([quads[i][k] for i in ids]) for k in (0, 1))
+            # How far it is from the middle of both places: nowhere, or on an arc, and as a whole
+            aside = half - (a + b) / 2
+            step = abs(b - a).max((1, 2))
+            jumps = np.array([far > FAR and i in rested for i, far in zip(ids, step)])
+            lost = jumps & (abs(half - b).max((1, 2)) > 2)      # not at its new place, but that may be on a window that moves
+            rests |= set(ids[step < 1])
+            every, new, between = ids, b, half
+            # While one window closes, the next one on the same screen can already open
+            while len(ids) >= WINDOW:
+                same = common(a, b)
+                if same.sum() < WINDOW or same.mean() < 0.4:        # things that each go their own way
+                    break
+                if off(fit(b[same], aside[same]), b, aside)[same].max() > 1:
+                    wrong.append(f"retrace {retrace}: a window is torn, of {len(ids)} quads")
+                way = abs(b - a)[same].max()
+                if way > 2:
+                    moved += 1
+                    stayed += abs(aside[same]).max() > 0.2 * way + 1
+                lost &= off(fit(b[same], half[same]), new, between) > 2
+                ids, a, b, half, aside = (x[~same] for x in (ids, a, b, half, aside))
+            jumped += jumps.sum()
+            wrong += [f"retrace {retrace}: quad {i} has jumped and is seen on the way" for i in every[lost]]
+        before, rested = windows, rests
+    return moved, stayed, jumped, wrong
+
+
+def check_windows(name):
+    head, options, last, first, presses = WINDOWS[name]
+    folder = f"{OUT}/{name}"
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder + "/cache")
+    records = [struct.pack("<I", at + i) + struct.pack(">H", button) + bytes(10) + struct.pack(">10xbx", -1) * 3 + bytes(24) for at, button in presses for i in range(4)]
+    with open(folder + "/tape.t2rec", "wb") as f:
+        f.write(head + b"\n" + struct.pack("<I", len(records)) + b"".join(records))
+    with open(folder + "/log", "w") as log:
+        code = subprocess.run([BUILD + "/picture_run", ISO, folder + "/tape.t2rec", str(last), folder, "--size", "64", "48", "--60", "--quads", f"{first}-{last}", "--host-words",
+                               "--card", folder + "/card.raw", "--cache", folder + "/cache"] + options, stdout=log, stderr=log).returncode
+    if code:
+        return f"picture_run ended with {code}, see {folder}/log"
+    moved, stayed, jumped, wrong = look_at_windows(read_quads(folder + "/quads.tsv"))
+    if wrong:
+        return f"{len(wrong)} faults in the windows, {wrong[0]}"
+    if moved < LEAST_SPINS or stayed > moved // 10 or not jumped:
+        return f"a window moved in {moved} pictures and did not go halfway in {stayed}, and {jumped} quads jumped, see {folder}"
+    shutil.rmtree(folder)
+    print(f"good {name}: a window moved in {moved} pictures and is whole in each one in between, {moved - stayed} times halfway; none of {jumped} quads that jumped is on the way", flush=True)
+    return ""
+
+
+def run(name):
+    return check_mouse() if name == "mouse" else check_windows(name) if name in WINDOWS else check(name)
+
+
 def main():
-    names = sys.argv[1:] or [*PLACES, "mouse"]
+    names = sys.argv[1:] or [*PLACES, "mouse", *WINDOWS]
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(max(1, int(os.environ.get("JOBS", "6")) // 2)) as pool:
-        for name, error in zip(names, pool.map(lambda name: check_mouse() if name == "mouse" else check(name), names)):
+        for name, error in zip(names, pool.map(run, names)):
             if error:
                 bad += 1
                 print(f"BAD  {name}: {error}", flush=True)

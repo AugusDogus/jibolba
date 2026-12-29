@@ -5,6 +5,7 @@
 #include "game/gfx.h"
 #include "game/text.h"
 #include "game/texture.h"
+#include "port/between.h"
 
 const int kQueueHistory = 16;
 
@@ -50,6 +51,7 @@ MenuItem::MenuItem()
 // Only the first child is taken out of the tree, the others keep a pointer to this item.
 MenuItem::~MenuItem()
 {
+    BETWEEN(ItemGone(this));
     MenuItem::UnqueueDraw();
     MenuItem::Clear();
     RemoveFromParent();

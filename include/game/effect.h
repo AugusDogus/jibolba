@@ -92,6 +92,8 @@ struct EffectHandle {
     GP(QuadColor) colors;           // 0x90
 #if __GNUC__ >= 3
     U32 wideFlags;                  // one of kQuadWideFlags or 0. Not in flags, which are those of the console
+    const struct MenuItem* item;    // whose quad this is, or 0
+    F32 shadowX, shadowY;           // how far it lies from the item on the screen, as its shadow
 #endif
 };
 SIZE_CHECK(EffectHandle, 0x94);

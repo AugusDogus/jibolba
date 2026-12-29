@@ -3,6 +3,7 @@
 #include "game/effect.h"
 #include "game/text.h"
 #include "game/texture.h"
+#include "port/between.h"
 #include "port/hints.h"
 #include "math/color.h"
 #include "port/picture_place.h"
@@ -46,10 +47,24 @@ void MenuItem::SetClipRect(float x0, float y0, float x1, float y1)
     SetClipQuad(x0, y0, x1, y0, x1, y1, x0, y1);
 }
 
+#if __GNUC__ >= 3
+// For the picture in between, while the matrix is the one to the parent.
+static void TellBetween(const MenuItem* item)
+{
+    const MenuItemProps& p = item->props;
+    const Vec2f size(p.width == 0.0f ? (float)p.imageWidth : p.width, p.height == 0.0f ? (float)p.imageHeight : p.height);
+    const Vec2f pivot(size.x * p.pivot.x, size.y * p.pivot.y);
+    Between__Item(item, item->parent, &p.matrix.m[0][0], item->parent ? &item->parent->props.matrix.m[0][0] : 0, &pivot.x, &size.x, GetScreenWidthF(), GetScreenHeightF());
+}
+#endif
+
 // The matrix of the parent must be up to date.
 void MenuItem::UpdateMatrix()
 {
     BuildLocalMatrix(&props.matrix);
+#if __GNUC__ >= 3
+    if (gBetweenOn) TellBetween(this);
+#endif
     if (parent) props.matrix = props.matrix * parent->props.matrix;
 }
 
@@ -116,7 +131,7 @@ void MenuItem::UpdateSprites()
     U16 priority = GetAccumulatedLayer();
     for (int i = 0; i < sprites.count; i++) EffectHandle__SetPriority(sprites.quads[i], priority);
 #if __GNUC__ >= 3
-    for (int i = 0; i < sprites.count; i++) PLACE_QUAD(sprites.quads[i], wideFlags);
+    for (int i = 0; i < sprites.count; i++) PLACE_QUAD_OF(this, sprites.quads[i], 0);
 #endif
 
     Vec3f place[4];
@@ -219,7 +234,7 @@ void MenuItem::UpdateShadowSprites()
                 to.colors[j].a = from.colors[j].a * props.shadow.alpha / 255;
             }
             EffectHandle__SetPriority(sprites.shadowQuads[i], (U16)(EffectHandle__GetPriority(sprites.quads[i]) - 1));
-            PLACE_QUAD(sprites.shadowQuads[i], wideFlags);
+            PLACE_QUAD_OF(this, sprites.shadowQuads[i], 1);
 #if __GNUC__ >= 3
             Hints__ShowButton(this, 0);
 #endif

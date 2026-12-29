@@ -114,37 +114,48 @@ static void PlaceInPicture(Vec3f* corners, int plain, unsigned wideFlags)
 }
 
 // Ends an upright quad of one colour at `edge`, if a part of it lies beyond on this side (-1 left, 1 right).
-static void CutAtEdge(int n, float edge, int side)
+static void CutAtEdge(Vec3f* corners, Vec2f* texCoord, float edge, int side)
 {
     for (int i = 0; i < 4; i++) {
-        Vec3f& out = VERTEX_POS[n + i];
-        const float inside = VERTEX_POS[n + (i ^ 1)].x;         // the other end of the upper or lower side
+        Vec3f& out = corners[i];
+        const float inside = corners[i ^ 1].x;          // the other end of the upper or lower side
         if (!((out.x - edge) * side > 0.0f && (inside - edge) * side < 0.0f)) continue;
         const float part = (edge - out.x) / (inside - out.x);
-        Vec2f& at = VERTEX_TEXCOORD[n + i];
-        const Vec2f& other = VERTEX_TEXCOORD[n + (i ^ 1)];
+        out.x = edge;
+        if (!texCoord) continue;
+        Vec2f& at = texCoord[i];
+        const Vec2f& other = texCoord[i ^ 1];
         at.x += (other.x - at.x) * part;
         at.y += (other.y - at.y) * part;
-        out.x = edge;
     }
 }
 
+// Left and right change places, so that it still faces the viewer.
+static void Mirror(const Vec3f* from, Vec3f* to, float twiceEdge)
+{
+    for (int i = 0; i < 4; i++) to[i].Set(twiceEdge - from[i ^ 1].x, from[i ^ 1].y, from[i ^ 1].z);
+}
+
 // Adds the mirror images of the quad at vertex `n`, one at the left edge of the 4:3 screen and one at the right, behind it. Returns the vertex of the last one.
-// The quad itself ends at these edges; what of the images lies outside the picture is not seen.
-static int AddMirrorImages(int n, const EffectHandle* q)
+// The quad itself ends at these edges; what of the images lies outside the picture is not seen. `halfway`: the quad in the picture in between, or 0.
+static int AddMirrorImages(int n, int id, Vec3f* halfway)
 {
     const int from = n;
-    for (int side = -1; side <= 1; side += 2) CutAtEdge(from, 0.5f + 0.5f * side / WIDENING, side);
+    for (int side = -1; side <= 1; side += 2) {
+        CutAtEdge(&VERTEX_POS[from], &VERTEX_TEXCOORD[from], 0.5f + 0.5f * side / WIDENING, side);
+        if (halfway) CutAtEdge(halfway, 0, 0.5f + 0.5f * side / WIDENING, side);
+    }
     for (int side = -1; side <= 1; side += 2) {
         const float twiceEdge = 1.0f + side / WIDENING;
         n += 4;
+        Mirror(&VERTEX_POS[from], &VERTEX_POS[n], twiceEdge);
         for (int i = 0; i < 4; i++) {
-            const int other = from + (i ^ 1);       // left and right change places, so that it still faces the viewer
-            VERTEX_POS[n + i].Set(twiceEdge - VERTEX_POS[other].x, VERTEX_POS[other].y, VERTEX_POS[other].z);
-            VERTEX_TEXCOORD[n + i] = VERTEX_TEXCOORD[other];
-            VERTEX_COLOR[n + i] = VERTEX_COLOR[other];
+            VERTEX_TEXCOORD[n + i] = VERTEX_TEXCOORD[from + (i ^ 1)];
+            VERTEX_COLOR[n + i] = VERTEX_COLOR[from + (i ^ 1)];
         }
-        BETWEEN(Quad((const char*)q + side, &VERTEX_POS[n].x, 0));
+        Vec3f image[4];
+        if (halfway) Mirror(halfway, image, twiceEdge);
+        BETWEEN(ScreenQuad(id, &VERTEX_POS[n].x, halfway ? &image[0].x : 0));
     }
     return n;
 }
@@ -178,6 +189,12 @@ extern "C" void EffectHandle__DrawAll()
     }
     if (!visible) return;
     if (unsorted) EffectHandle__SortByPriority();
+
+#if __GNUC__ >= 3
+    if (gBetweenOn) {
+        for (q = (EffectHandle*)gScreenQuads.used.head; q; q = q->next) if (!(q->flags & kQuadSkip)) Between__OnScreen(q->id, q->item, &q->shadowX, (const float*)q->pos);
+    }
+#endif
 
     // The screen is 1 by 1, with the origin at the top left
     Gfx__SetFullViewport();
@@ -226,9 +243,14 @@ extern "C" void EffectHandle__DrawAll()
                         q->flags |= kQuadSkip;
                         *(QuadPos*)&VERTEX_POS[n] = *q->pos;
 #if __GNUC__ >= 3
-                        if (WIDENING != 1.0f) PlaceInPicture(&VERTEX_POS[n], !q->texture, q->wideFlags);
+                        const int first = n;
+                        Vec3f halfway[4];
+                        const int moves = gBetweenOn && Between__HalfwayOnScreen(q->id, &halfway[0].x);
+                        if (WIDENING != 1.0f) {
+                            PlaceInPicture(&VERTEX_POS[n], !q->texture, q->wideFlags);
+                            if (moves) PlaceInPicture(halfway, !q->texture, q->wideFlags);
+                        }
 #endif
-                        BETWEEN(Quad((const void*)(AddrBits)q->id, &VERTEX_POS[n].x, 0));
                         if (q->texture) *(QuadTexCoord*)&VERTEX_TEXCOORD[n] = *q->texCoord;
                         if (q->flags & kQuadOneColor) {
                             *(U32*)&VERTEX_COLOR[n] = q->colors->c[0];
@@ -256,8 +278,9 @@ extern "C" void EffectHandle__DrawAll()
 #if __GNUC__ >= 3
                         if ((q->wideFlags & kQuadMirrored) && q->texture && WIDENING != 1.0f && spare >= 2) {
                             spare -= 2;
-                            n = AddMirrorImages(n, q);
+                            n = AddMirrorImages(n, q->id, moves ? halfway : 0);
                         }
+                        BETWEEN(ScreenQuad(q->id, &VERTEX_POS[first].x, moves ? &halfway[0].x : 0));
 #endif
                         n += 4;
                     } else if (q->priority != priority) {
@@ -378,6 +401,8 @@ extern "C" int EffectHandle__Create(int texture, int group, int priority, unsign
         }
     }
 #if __GNUC__ >= 3
+    q->item = 0;
+    q->shadowX = q->shadowY = 0.0f;
     q->wideFlags = flags & kQuadWideFlags;
     flags &= ~kQuadWideFlags;
 #endif
@@ -474,6 +499,16 @@ extern "C" void EffectHandle__SetWideFlags(int id, int flags)
 {
     EffectHandle* q = gScreenQuads.Get(id);
     if (id && q->id == id) q->wideFlags = flags;
+}
+
+extern "C" void EffectHandle__SetItem(int id, const MenuItem* item, int isShadow)
+{
+    EffectHandle* q = gScreenQuads.Get(id);
+    if (!id || q->id != id) return;
+    q->item = item;
+    q->shadowX = isShadow ? item->props.shadow.x / GetScreenWidthF() : 0.0f;
+    q->shadowY = isShadow ? item->props.shadow.y / GetScreenHeightF() : 0.0f;
+    q->wideFlags = item->wideFlags;
 }
 
 // Another texture, by its id, in a quad that was made with one.

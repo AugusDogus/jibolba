@@ -6,6 +6,8 @@
 //   --level LEVEL           starts in this level instead of with the title
 //   --goto LEVEL RETRACE    changes to a level at this retrace, as the reference does
 //   --60                    with the pictures in between (sdk/gx_between.h): of a wanted picture also f01234b.ppm, the one before it
+//   --quads R-R             with --60: writes OUT/quads.tsv, where the quads on the screen lie in the pictures from the first retrace to the second and in the ones before
+//                           them (tests/shell/between.py)
 //   --size WIDTH HEIGHT     of the pictures, default 640 480
 //   --aspect 16:9            of what the game draws, default 4:3
 //   --cache FOLDER          for compiled pipelines; must exist
@@ -72,6 +74,8 @@ InputTape sTape;
 int sPictures, sBetween;
 Measure sMeasure;
 bool sSixty;
+Shots sWatched = { -1, -1, true };
+FILE* sQuads;
 int sChangeLook = -1;
 gx_main::Look sOtherLook;
 
@@ -128,6 +132,16 @@ void AddShots(const char* text)
     }
 }
 
+void WriteQuads()
+{
+    if (!sQuads || gRetraces < sWatched.first || gRetraces > sWatched.last) return;
+    for (const gx_between::Watched& q : gx_between::ScreenQuads()) {
+        fprintf(sQuads, "%lld\t%d\t%p", gRetraces, q.id, q.window);
+        for (const float* corners : { q.real, q.between }) for (int i = 0; i < 4; i++) fprintf(sQuads, "\t%.6f\t%.6f", corners[i * 3], corners[i * 3 + 1]);
+        fputs("\n", sQuads);
+    }
+}
+
 // The number of the file for the picture that ends now, -1 for none.
 int Wanted()
 {
@@ -168,6 +182,7 @@ void OnEndPicture()
     if (keeps) {
         bool between = gx_between::End();
         if (between) {
+            WriteQuads();
             sBetween++;
             if (!gx_main::BeginPicture()) Fail("a picture was not begun");
             gx_between::SendBetween();
@@ -247,6 +262,7 @@ void OnRetrace()
         printf("shaders that light by the pixel %d, that could not be made so %d\n", n.pixel_shaders, n.unknown_shaders);
         printf("finished after %d pictures, %d in between\n", sPictures, sBetween);
         fflush(stdout);
+        if (sQuads && fclose(sQuads)) Fail("quads.tsv could not be written to its end");
         EndState();
         _exit(0);
     }
@@ -272,6 +288,7 @@ int main(int argc, char** argv)
         else if (a == "--goto") { sLevel = next(); sWarp = atoi(next()); }
         else if (a == "--size") { settings.width = atoi(next()); settings.height = atoi(next()); }
         else if (a == "--60") sSixty = true;
+        else if (a == "--quads") { if (sscanf(next(), "%d-%d", &sWatched.first, &sWatched.last) != 2) Fail("--quads wants two retraces with a - between them"); }
         else if (a == "--aspect") {
             float across, down;
             if (sscanf(next(), "%f:%f", &across, &down) != 2 || !(across > 0) || !(down > 0)) Fail("--aspect wants two numbers, as in 16:9");
@@ -300,6 +317,11 @@ int main(int argc, char** argv)
 #ifdef WITH_SCRIPT_LOG
     if (!(error = OldMemory__Set(oldMemory, sWarp)).empty()) Fail(error);
 #endif
+    if (sWatched.first >= 0) {
+        if (!sSixty) Fail("--quads needs --60");
+        gx_between::Watch();
+        if (!(sQuads = fopen((sOut + "/quads.tsv").c_str(), "w"))) Fail(sOut + "/quads.tsv cannot be written. The folder has to be there.");
+    }
     Pad__Play(&sTape);
     StartState();
     Disc__Open(argv[1]);
