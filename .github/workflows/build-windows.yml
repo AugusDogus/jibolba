@@ -53,7 +53,7 @@ jobs:
         run: |
           uv run tools/package_windows.py dist
           mkdir tests-windows
-          cp build/native/windows-x86_64/{{thread,heap,libc,sound,voice,card}_test,empty_picture}.exe tests/libc/sums.txt tests-windows
+          cp build/native/windows-x86_64/{{thread,heap,libc,sound,beat,voice,card}_test,empty_picture}.exe tests/libc/sums.txt tests-windows
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-windows
