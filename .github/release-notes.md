@@ -12,6 +12,7 @@
 
 - **A main menu with room for six entries**: *Quit Game* has a place of its own at the ring, no longer below the others. It is made from the game's own stones.
 - **Another main menu to choose**: *Options*, *Picture*, *Main Menu*, *List* puts the entries one below the other, with the game's logo beside them.
+- **A sharp logo** on the title screen and in that menu. The program makes it from the one on your disc. `F9` shows the old one.
 - **Menus stay in one piece at 60 pictures a second**: a window that spins open takes its frame and all its letters along.
 - **Fewer short stops** in the second, fourth and fifth level, where something is seen for the first time.
 
