@@ -37,7 +37,9 @@ WheelMenu* sMenu;
 
 struct WheelMenu : MainMenu {
     MenuItem dark, logo, wheel, frame, crystal, sparks;
-    MainMenuList leaving;                       // the entries of the screen before, which fade
+    MainMenuList leaving;                       // the entries of the screen before, which fade, or go back under the frame if they are the stones
+    ButtonHintBar leavingHints;                 // and its hints
+    S32 stonesLeave;                            // the entries in "leaving" are the stones
     WheelPlaces places;
     S32 isWheel;                                // this menu was opened the last time, not another screen
     S32 hasOpened;                              // since the level began: before that the title stood here
@@ -50,7 +52,7 @@ struct WheelMenu : MainMenu {
 
     WheelMenu()
     {
-        isWheel = hasOpened = 0;
+        isWheel = hasOpened = stonesLeave = 0;
         readyIn = wheelIn = leavingIn = logoIn = stonesFor = angle = turnsFrom = 0.0f;
         wallIn = logoMoved = turnedFor = 1.0f;
         turnsTo = 0;
@@ -72,11 +74,14 @@ struct WheelMenu : MainMenu {
 
     void Open();
     int GivesWay() { return !isWheel && !visible && gGame->menuScreen == kScreenMain && MainMenuWheel__IsWanted(); }      // the ring to the wheel
-    void KeepEntries();
+    int IsLeaving() { return leavingIn > 0.0f || (stonesLeave && stonesFor > 0.0f); }
+    void Keep(int areStones);
+    void DropKept();
     void ClearWall();
     void ShowWall(float part);
     void Advance(float seconds);
     void Place();
+    void PlaceEntries(MainMenuList* stones);
     void PlaceEntry(MainMenuItem* item, int i, int isLit);
     void PlaceHints();
 };
@@ -87,14 +92,40 @@ void PutAt(MenuItem* item, const WheelPlace& place, float right)
     item->SetSize(place.width, place.height);
 }
 
-// The entries that are there now go on in a list of their own.
-void WheelMenu::KeepEntries()
+// The entries that are there now go on in a list of their own, and the hints in a copy, from where they are.
+void WheelMenu::Keep(int areStones)
 {
     leaving.DeleteItems();
     leaving.CopyProperties(&list);
     while (list.firstChild) leaving.AddChild(list.firstChild);
+    leaving.selected = list.selected;
     list.selected = list.previous = 0;
-    leavingIn = 1.0f;
+    stonesLeave = areStones;
+    leavingIn = areStones ? logoIn : wallIn;
+
+    leavingHints.CopyProperties(&hints);
+    leavingHints.SetStacked(hints.stacked);
+    for (int i = 0; i < ButtonHintBar::kHints; i++) {
+        const ButtonHint& from = hints.hints[i];
+        ButtonHint& to = leavingHints.hints[i];
+        to.CopyProperties(&from);
+        to.on = from.on;
+        to.imageOn = from.imageOn;
+        to.imageOff = from.imageOff;
+        to.hintScale = from.hintScale;
+        to.icon.CopyProperties(&from.icon);
+        to.label.CopyText(&from.label);
+        to.label.style = from.label.style;
+    }
+    leavingHints.Show();                        // the screen before may have hidden its own
+}
+
+void WheelMenu::DropKept()
+{
+    leaving.DeleteItems();
+    leavingHints.ReleaseTreeSprites();
+    stonesLeave = 0;
+    leavingIn = 0.0f;
 }
 
 // What the other screens have behind their entries
@@ -133,8 +164,8 @@ void WheelMenu::Setup()
         wheelIn = stonesFor = logoIn = 0.0f;
         MainMenuWheel__Show(0);
     }
-    if (!was || !isFirstScreen) KeepEntries();
-    if (wallIn == 0.0f) leaving.DeleteItems();
+    if (!was || !isFirstScreen) Keep(was);
+    if (!stonesLeave && wallIn == 0.0f) DropKept();
     if (isWheel) Open();
     else {
         list.SetTreeColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -291,6 +322,14 @@ void WheelMenu::PlaceEntry(MainMenuItem* item, int i, int isLit)
     else item->label.SetColor(0.643f, 0.651f, 0.929f, 1.0f);
 }
 
+void WheelMenu::PlaceEntries(MainMenuList* stones)
+{
+    stones->SetTreeColor(1.0f, 1.0f, 1.0f, readyIn);
+    MainMenuItem* const lit = stones->GetSelected();
+    int i = 0;
+    for (MainMenuItem* item = stones->GetItem(0); item && i < kWheelEntries; item = item->GetNextItem(), i++) PlaceEntry(item, i, item == lit);
+}
+
 // At the lower right corner, one beside the other. Their pictures and so their widths change when the player takes another device.
 void WheelMenu::PlaceHints()
 {
@@ -332,17 +371,15 @@ void WheelMenu::Place()
     dark.SetColor(0.0f, 0.0f, 0.0f, Smooth(logoIn));
     for (int i = 0; i < 4; i++) dark.SetCornerColor(i, 1.0f, 1.0f, 1.0f, i < 2 ? 0.0f : 0.6f);
 
+    if (stonesLeave) PlaceEntries(&leaving);
     if (!isWheel) return;
-    list.SetTreeColor(1.0f, 1.0f, 1.0f, readyIn);
+    PlaceEntries(&list);
     PlaceHints();
-    MainMenuItem* const lit = list.GetSelected();
-    int i = 0;
-    for (MainMenuItem* item = list.GetItem(0); item && i < kWheelEntries; item = item->GetNextItem(), i++) PlaceEntry(item, i, item == lit);
 }
 
 void WheelMenu::Update()
 {
-    const int isSeen = isWheel || wheelIn > 0.0f || wallIn < 1.0f || leavingIn > 0.0f || logoIn > 0.0f || GivesWay();
+    const int isSeen = isWheel || wheelIn > 0.0f || wallIn < 1.0f || IsLeaving() || logoIn > 0.0f || GivesWay();
     if (isSeen) {
         Advance(gTime.delta * 0.001f);
         if (isWheel || wheelIn > 0.0f) MainMenuWheel__GetPlaces(&places);
@@ -353,10 +390,12 @@ void WheelMenu::Update()
     MenuItem* const parts[] = { &dark, &logo, &wheel, &frame, &crystal, &sparks };
     for (MenuItem* part : parts) part->Draw();
     if (wheelIn == 0.0f && !isWheel) for (MenuItem* part : parts) part->ReleaseSprites();
-    if (leavingIn > 0.0f) {
-        leaving.SetTreeColor(1.0f, 1.0f, 1.0f, leavingIn);
+    if (IsLeaving()) {
+        if (!stonesLeave) leaving.SetTreeColor(1.0f, 1.0f, 1.0f, leavingIn);
         leaving.Draw();
-    } else leaving.DeleteItems();
+        leavingHints.SetTreeColor(1.0f, 1.0f, 1.0f, leavingIn);
+        leavingHints.Draw();
+    } else DropKept();
     if (!isWheel) {
         list.SetTreeColor(1.0f, 1.0f, 1.0f, wallIn);
         hints.SetTreeColor(1.0f, 1.0f, 1.0f, wallIn);

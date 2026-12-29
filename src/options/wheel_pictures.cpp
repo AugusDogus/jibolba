@@ -32,7 +32,8 @@ float Contour(float away)
     return away < kHalf * 0.97f ? 172 * sqrtf(1 - (away / kHalf) * (away / kHalf)) : 30;
 }
 float Edge(int entry) { return std::max(Contour(fabsf(RowAt(entry))), 78.0f); }
-float Length(int width) { return 250 + 18 * Wide(width); }
+// Of a stone. The first one is longer in a narrow picture, where its text is the longest and has the least room.
+float Length(int entry, int width) { return 250 + (entry ? 0 : 8) + (entry ? 18 : 10) * Wide(width); }
 
 Point InPicture(const Point& dot, const Place& middle) { return { middle.x + (kEye.x - dot.x) * kAcross, middle.y + (dot.y - kEye.y) * kDown }; }
 
@@ -282,7 +283,7 @@ Picture MakeEntry(const Image (&images)[2], int entry, int width)
     const Area area = StoneArea(entry, width);
     const Place middle = MiddleOfWheel(width);
     const auto& stone = kStone[kLook[entry].shape];
-    const float length = Length(width), scale = length / (stone.right - stone.left), high = kStoneSize / (stone.bottom - stone.top);
+    const float length = Length(entry, width), scale = length / (stone.right - stone.left), high = kStoneSize / (stone.bottom - stone.top);
     const float joint = stone.left + (stone.right - stone.left) * 0.42f;        // what is behind it keeps its proportions, the dark part before it is as long as it has to be
     const float far = area.left, first = middle.y + RowAt(entry) - (stone.bottom + stone.top) * 0.5f * high;
     Canvas both({ area.left, 0, area.width, 2 * area.height });
@@ -320,7 +321,7 @@ Area StoneArea(int entry, int width)
 {
     const float middle = MiddleOfWheel(width).x, away = fabsf(RowAt(entry));
     const float under = middle + Contour(away + kStoneSize / 2 + 3) - 24, left = floorf(under < middle + 60 ? -30 : under);       // where the lower or the upper corner is under the frame, too
-    const float right = middle + Edge(entry) - 22 + Length(width) + kPush + 14;
+    const float right = middle + Edge(entry) - 22 + Length(entry, width) + kPush + 14;
     return { left, floorf(kMiddle + RowAt(entry)) - 32, 2 * ceilf((right - left) / 2), 76 };
 }
 
@@ -334,14 +335,15 @@ Area LogoArea(int width)
 
 float AngleTo(int entry, int width)
 {
-    // In a narrow picture the wheel is further out of it, and the crystal has to stay in sight at the first and the last entry
-    return atan2f(RowAt(entry), Edge(entry) + 5) * (180 / 3.14159265f) * (0.7f + 0.3f * Wide(width));
+    // In a narrow picture the wheel is further out of it, and the crystal has to stay in sight at the first and the last entry, all of it
+    const float wide = Wide(width), most = 28 + 40 * wide;
+    return std::clamp(atan2f(RowAt(entry), Edge(entry) + 5) * (180 / 3.14159265f) * (0.7f + 0.3f * wide), -most, most);
 }
 
 bool IsAtStone(int entry, bool lit, float x, float y, int width)
 {
     const Place middle = MiddleOfWheel(width);
-    if (fabsf(y - middle.y - RowAt(entry)) > kStoneSize / 2 + 1 || x > middle.x + Edge(entry) - 22 + Length(width) + kPush * lit) return false;
+    if (fabsf(y - middle.y - RowAt(entry)) > kStoneSize / 2 + 1 || x > middle.x + Edge(entry) - 22 + Length(entry, width) + kPush * lit) return false;
     if (x < StoneArea(entry, width).left) return false;
     const Point dot = { kEye.x - (x - middle.x) / kAcross, kEye.y + (y - middle.y) / kDown };
     if (IsInside(kFrame, std::size(kFrame), dot.x, dot.y)) return false;
