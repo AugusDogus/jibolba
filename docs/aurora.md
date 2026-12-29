@@ -27,7 +27,7 @@ All but the first two and `GX_PROCESSING_DRAIN` depend on names or texts inside 
 
 A pipeline is a program for the graphics card, made from the settings with which something is drawn. Compiling one takes 10 to 100 ms, and the picture waits for it. Aurora keeps the settings of all that a computer has ever needed and compiles them when the program starts, on a thread of its own. So only the first start stopped, at 50 to 80 places in the menus and the first level.
 
-Aurora also takes such settings from a file beside the program, `initial_pipeline_cache.db`, and needs no change for that. The build makes it from `extern/pipelines.txt`: the 330 pipelines of the menus, the movies, all 44 levels, the ways of the story, wide pictures and the pictures in between, in the order in which a new player needs them. It is the same file for every system and every graphics card, because it says what is to be compiled and has nothing that was compiled. The packages for players take it along.
+Aurora also takes such settings from a file beside the program, `initial_pipeline_cache.db`, and needs no change for that. The build makes it from `extern/pipelines.txt`: the 349 pipelines of the menus, the movies, all 44 levels, the ways of the story, wide pictures, the pictures in between, and what a player has met beyond that, in the order in which a new player needs them. It is the same file for every system and every graphics card, because it says what is to be compiled and has nothing that was compiled. The packages for players take it along.
 
 Measured with all caches empty, that of the graphics driver too, by a program that writes down each time the game waited for a pipeline. The computer was busy: about 100 programs wanted its 32 threads.
 
