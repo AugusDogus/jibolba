@@ -198,3 +198,23 @@ press UP
 press A
 wait 10
 done quit
+
+# ---- The hints keep their keys while the menu fades on the way into a level ----
+wait 60
+press DOWN          # this program does not end
+selected No
+press A
+wait 90
+page none
+press UP 3
+selected Dinky_Games
+in_menu A Return
+press A
+in_menu A Return
+wait 24
+in_menu A Return
+shot leaves
+wait 6
+in_menu A Return
+wait 6
+in_menu A Return

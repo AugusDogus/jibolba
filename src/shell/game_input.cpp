@@ -80,7 +80,7 @@ Place FindMenu()
     PauseMenu& hud = *gWorld->hud;
     const GameSetup& setup = *gWorld->setup;
     if (setup.state == SETUP_TITLE && !OptionsMenu__IsAsking()) return { kTitle, kTitle, kB };
-    if (setup.state != SETUP_LEVEL) {
+    if (setup.state != SETUP_LEVEL || setup.level == LEVEL_INTRO) {       // also while the main menu fades on the way into a level, or its hints would name other keys
         Place place = { kMenu, kMenu, kB };
         if (gGame->menuScreen == kScreenMain && gWorld->mainMenu && gWorld->mainMenu->IsVisible() && MainMenuRing__IsOn()) {
             // The wheel goes round the ring, to each of the six entries: down with the hands of a clock. By RingEntry
