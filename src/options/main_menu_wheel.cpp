@@ -2,6 +2,7 @@
 #include "game/functions.h"
 #include "hints.h"
 #include "picture_maker.h"
+#include "port/main_menu_logo.h"
 #include "port/main_menu_wheel.h"
 #include "wheel_pictures.h"
 #include <algorithm>
@@ -11,15 +12,14 @@ namespace {
 using painting::Dot;
 static_assert((int)kWheelEntries == (int)wheel::kEntries);
 
-// In whose place the pictures are shown: the images of frontend.dbl up to the last stone, and the logo, which is the only image of titlescr.dbl.
-enum { kFrontImages = kWheelFirstStoneImage + kWheelEntries, kLogo = kFrontImages, kImages };
-const unsigned kExpected = 0xAA7704B8;                   // the sum of the dots that they are made of, on the disc that this port is for
+// In whose place the pictures are shown: the images of frontend.dbl up to the last stone
+enum { kImages = kWheelFirstStoneImage + kWheelEntries };
+const unsigned kExpected = 0x7E087564;                   // the sum of the dots that they are made of, on the disc that this port is for
 
 std::vector<HostPicture> List(const wheel::Pictures& p)
 {
     std::vector<HostPicture> list = { Host(p.wheel), Host(p.frame), Host(p.crystal) };
     for (const painting::Picture& stone : p.stones) list.push_back(Host(stone));
-    list.push_back(Host(p.logo));
     return list;
 }
 typedef PictureMaker<wheel::Console, wheel::Pictures> WheelMaker;
@@ -47,7 +47,6 @@ bool Read(const std::vector<int>& textures, wheel::Console* console)
     if (!read(kWheelCrystalImage, wheel::kCrystalSize, wheel::kCrystalSize, console->crystal)) return false;
     static const int kStones[3][2] = { { 7, 8 }, { 5, 6 }, { 3, 4 } };      // blue, purple, red; normal and lit
     for (int colour = 0; colour < 3; colour++) for (int lit = 0; lit < 2; lit++) if (!read(kStones[colour][lit], wheel::kStoneWidth, wheel::kStoneHeight, console->stones[colour][lit])) return false;
-    if (!read(kLogo, wheel::kLogoWidth, wheel::kLogoHeight, console->logo)) return false;
     if (sum != kExpected) printf("The main menu as a list needs other textures than this disc has (%08X), so the ring stays.\n", sum);
     return sum == kExpected;
 }
@@ -58,8 +57,8 @@ void Begin()
     if (!sFrontend || !sIsWanted || sIsOther) return;
     if (!Maker().IsUsed()) {
         std::vector<int> textures;
-        for (int i = 0; i < kFrontImages; i++) textures.push_back(hints::TextureOf((DatabaseFile*)sFrontend, i));
-        textures.push_back(hints::TextureOf((DatabaseFile*)MainMenuWheel__LogoTextures(), 0));
+        for (int i = 0; i < kImages; i++) textures.push_back(hints::TextureOf((DatabaseFile*)sFrontend, i));
+        MainMenuLogo__Use(MainMenuWheel__LogoTextures());
         auto console = std::make_shared<wheel::Console>();
         if (!Read(textures, console.get())) { sIsOther = true; return; }
         Maker().Use(console, textures);
@@ -85,7 +84,7 @@ void MainMenuWheel__Prepare(void* textures)
 {
     sFrontend = textures;
     Maker().Use(0, {});
-    sIsShown = sIsWanted;                       // the logo of the title screen is the same one
+    sIsShown = sIsWanted;
     Begin();
 }
 

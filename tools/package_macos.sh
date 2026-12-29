@@ -15,7 +15,7 @@ check() {       # APP PROCESSOR...
     for x in "CFBundleShortVersionString $(cat "$R/VERSION")" "LSMinimumSystemVersion $OLDEST"; do
         l=$(plutil -extract "${x% *}" raw "$c/Info.plist"); [ "$l" = "${x#* }" ] || wrong "Info.plist has $l for ${x% *}, not ${x#* }"
     done
-    for x in Jibolba.icns initial_pipeline_cache.db licences/LICENSE.txt licences/THIRD_PARTY.md licences/dawn_LICENSE.txt licences/nod_LICENSE.txt licences/ffmpeg_COPYING.LGPLv2.1; do
+    for x in Jibolba.icns initial_pipeline_cache.db licences/LICENSE.txt licences/THIRD_PARTY.md licences/dawn_LICENSE.txt licences/nod_LICENSE.txt licences/realesrgan_LICENSE.txt licences/ffmpeg_COPYING.LGPLv2.1; do
         [ -s "$c/Resources/$x" ] || wrong "Resources/$x is missing"
     done
     for x in libavcodec libavutil; do ls "$c/Frameworks" | grep -q "^$x\." || wrong "$x for the movies is missing"; done

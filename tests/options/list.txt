@@ -3,10 +3,25 @@ wait 520
 press DOWN
 wait 28
 press A             # "Continue without save"
-wait 300
+wait 60
+shot title_early     # the logo may still be the console's
+logo_made
+wait 40
+logo sharp
+shot title
+set style original
+wait 2
+logo plain
+shot title_original
+set style enhanced
+wait 2
+logo sharp
+wait 150
 device keyboard
 press START
-wait 120
+wait 40             # on its way
+logo sharp
+wait 80
 selected New_Adventure
 shot list
 press UP            # nothing goes round, and there is nothing at the sides

@@ -9,6 +9,8 @@
 *.sh   text eol=lf
 *.sha1 text eol=lf
 
+*.f16  binary
+
 # decomp-toolkit writes files with LF
 config/**/*.txt  text eol=lf
 config/G2FE78/cxx_names.tsv merge=union

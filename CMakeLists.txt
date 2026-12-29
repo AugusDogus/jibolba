@@ -154,11 +154,17 @@ target_compile_options(beat_test PRIVATE -std=gnu++20 ${COMMON_FLAGS} ${BUILD_FL
 target_link_options(beat_test PRIVATE ${SANITIZE_FLAGS})
 
 # ---- The port ----
-file(GLOB port_sources CONFIGURE_DEPENDS src/data/*.cpp src/sdk/*.cpp src/options/*.cpp src/clib/console_*.cpp src/probe/*.cpp)
+file(GLOB port_sources CONFIGURE_DEPENDS src/data/*.cpp src/sdk/*.cpp src/options/*.cpp src/options/enlarger/*.cpp src/clib/console_*.cpp src/probe/*.cpp)
 list(FILTER port_sources EXCLUDE REGEX "/(gx_|null_)[^/]*$")
 add_library(port OBJECT ${port_sources})
 set_source_files_properties(src/options/options_menu.cpp src/options/lost_message.cpp src/options/wheel_menu.cpp PROPERTIES COMPILE_OPTIONS -fno-sized-deallocation)    # the game's heap has the plain delete only
 target_include_directories(port PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/gen)
+# The network that enlarges the logo, with its 1.2 MB of numbers as text for the compiler. The sanitizers would make minutes of its seconds.
+file(READ src/options/enlarger/animevideov3_x4.f16 numbers HEX)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/options/enlarger/animevideov3_x4.f16)
+string(REGEX REPLACE "(..)(..)(..)(..)" "0x\\4\\3\\2\\1,\n" numbers "${numbers}")
+file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/gen/enlarger_numbers.inc CONTENT "${numbers}" @ONLY)
+set_source_files_properties(src/options/enlarger/enlarger.cpp PROPERTIES COMPILE_OPTIONS "-O2;-fno-sanitize=all")
 target_compile_definitions(port PUBLIC ${GAME_DEFINES})
 # This folder is for "tests/..." only. With -I, a Mac takes the file VERSION in it for the header <version>: the names of its files know no capitals.
 target_compile_options(port PUBLIC -iquote${CMAKE_SOURCE_DIR} -std=gnu++20 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fno-exceptions ${RTTI_FLAG} -fwritable-strings -w)

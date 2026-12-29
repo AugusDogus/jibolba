@@ -5,6 +5,7 @@
 #include "game/menu.h"
 #include "game/world.h"
 #include "port/hints.h"
+#include "port/main_menu_logo.h"
 #include "port/options.h"
 
 void TitleScreen::Setup() {
@@ -18,6 +19,9 @@ void TitleScreen::Setup() {
 void TitleScreen::ShowTitle() {
     if (!gSkipTitleOnce && !gSkipTitle) gInput->ResetPlayers();
     LoadTextures("shell\\titlescr.dbl");
+#if __GNUC__ >= 3
+    MainMenuLogo__Use(GetTextures());
+#endif
     logo.Init(GetTextures(), 0, 0, 1, 1);
     logo.UseImageSize();
     logo.SetScale(1.2f, 1.2f);

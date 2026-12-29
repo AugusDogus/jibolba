@@ -77,9 +77,10 @@ int Bink__IsReady();
 void TexBind__ImageChanged(int id);
 // Before the first command of a picture: another picture for a texture, 0: its own again. The game goes on with the size of its own. RGBA of 8 bits, the top row
 // first, each level behind the one before and half as wide and high. The structure and its pixels have to stay. `mask` has the alpha in all four channels, for
-// textures whose alpha is a second image.
-struct HostPicture { int width, height, levels; const void* pixels; const void* mask; };
+// textures whose alpha is a second image. Nothing finer than `firstLevel` is shown.
+struct HostPicture { int width, height, levels; const void* pixels; const void* mask; float firstLevel; };
 void TexBind__SetPicture(int id, const HostPicture* picture);
+void TexBind__LevelChanged(int id);             // firstLevel of its picture is another one
 // The dots of a texture with a palette of 256 colours and another one for the alpha, as RGBA of 8 bits from the top row on. 0: it is none of this size
 int TexBind__ReadDots(int id, int width, int height, unsigned char* dots);
 const char* TexBind__GetImage(int id, int width, int height, int format);       // the texture's own image, if it has this size and format (GX_TF_RGBA8), else 0

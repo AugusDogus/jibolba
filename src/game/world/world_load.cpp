@@ -18,6 +18,7 @@
 #include "game/water.h"
 #include "game/world.h"
 #include "port/main_menu_ring.h"
+#include "port/main_menu_logo.h"
 #include "port/main_menu_wheel.h"
 #include "game/inline/placement_new.h"
 
@@ -199,6 +200,7 @@ CWorld::~CWorld() {
     delete hud;
     delete mainMenu;
 #if __GNUC__ >= 3
+    MainMenuLogo__Use(0);
     MainMenuWheel__Prepare(0);
     MainMenuRing__Prepare(0);
 #endif

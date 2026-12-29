@@ -30,6 +30,7 @@
 #include "player_log.h"
 #include "player_options.h"
 #include "port/host_words.h"
+#include "port/main_menu_logo.h"
 #include "port/main_menu_ring.h"
 #include "port/options.h"
 #include "probe/unit_order.h"
@@ -246,7 +247,7 @@ int main(int argc, char** argv)
         window::OnEvent(sound::OnEvent);
         window::OnRest(sound::Rest);
     }
-    gHostWords = true;
+    gHostWords = gHostLogo = true;
     if (sTape.records.empty()) {
         gHostPauseOrder = true;
         gHostMainMenu = OptionsMenu__CanQuit();

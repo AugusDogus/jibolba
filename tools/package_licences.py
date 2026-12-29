@@ -15,6 +15,7 @@ def licences(build, folder):
     shutil.copy(f"{ROOT}/THIRD_PARTY.md", f"{folder}/THIRD_PARTY.md")
     shutil.copy(f"{ROOT}/src/shell/start/licence_nod.txt", f"{folder}/nod_LICENSE.txt")      # the archives of these two have none
     shutil.copy(f"{ROOT}/extern/licence_dawn.txt", f"{folder}/dawn_LICENSE.txt")
+    shutil.copy(f"{ROOT}/src/options/enlarger/licence_realesrgan.txt", f"{folder}/realesrgan_LICENSE.txt")
     store = re.search(r"^JIBOLBA_DEPS:\w+=(.*)$", open(f"{build}/CMakeCache.txt").read(), re.M)[1]
     rules = open(f"{build}/build.ninja").read()
     used = set(re.findall(re.escape(store) + r"/([\w.+-]+)-[0-9a-f]{10}/", rules))

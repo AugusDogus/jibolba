@@ -612,8 +612,8 @@ static void WriteTexture(TexBind* bind, int unit, int second)
 {
     if (const HostPicture* p = bind->picture) {
         enum { kRgba8InRows = 0x46 };       // GX_TF_RGBA8_PC of Aurora
-        GDSetTexLookupMode(unit, bind->gxWrapS, bind->gxWrapT, GX_LIN_MIP_LIN, GX_LINEAR, 0.0f, (float)(p->levels - 1), 0.0f, 0, 1, 0);
-        Gd__LoadTexture(unit, second ? p->mask : p->pixels, p->width, p->height, kRgba8InRows, unit, p->levels > 1, bind->content + second);
+        GDSetTexLookupMode(unit, bind->gxWrapS, bind->gxWrapT, GX_LIN_MIP_LIN, GX_LINEAR, p->firstLevel, (float)(p->levels - 1), 0.0f, 0, 1, 0);
+        Gd__LoadTexture(unit, second ? p->mask : p->pixels, p->width, p->height, kRgba8InRows, unit, p->levels > 1, bind->content + (second && p->mask != p->pixels));
         return;
     }
     int palette = bind->flags & kTexBind_Palette;
@@ -669,6 +669,12 @@ void TexBind__SetPicture(int id, const HostPicture* picture)
     bind->picture = picture;
     NEW_CONTENT(bind);
     WriteListsAgain(bind);
+}
+
+void TexBind__LevelChanged(int id)
+{
+    TexBind* bind = gTexBinds ? FindTexBind(gTexBinds, id) : 0;
+    if (bind && bind->flags & kTexBind_Used && bind->picture) WriteListsAgain(bind);
 }
 
 const char* TexBind__GetImage(int id, int width, int height, int format)

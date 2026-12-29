@@ -10,20 +10,20 @@ using painting::Area;
 using painting::Dot;
 using painting::Picture;
 constexpr int kEntries = 6;
-constexpr int kPaintingSize = 512, kStoneWidth = 256, kStoneHeight = 64, kLogoWidth = 512, kLogoHeight = 256, kCrystalSize = 256;
+constexpr int kPaintingSize = 512, kStoneWidth = 256, kStoneHeight = 64, kCrystalSize = 256;
 
 // What the disc has, from the top row on
 struct Console {
     std::vector<Dot> painting;                          // both halves side by side
     std::vector<Dot> stones[3][2];                      // blue, purple, red; normal and lit
-    std::vector<Dot> crystal, logo;
+    std::vector<Dot> crystal;
 };
 
 struct Pictures {
     int width;                                          // of the whole picture that they are made for
     Picture wheel, frame;                               // from behind to the front: wheel, stones, frame
     Picture stones[kEntries];                           // two in one: the upper half is the normal one, the lower half the lit one, which reaches kPush further out
-    Picture crystal, logo;                              // without a place
+    Picture crystal;                                    // without a place
 };
 
 constexpr float kPush = 14, kRowHeight = 52, kMiddle = 232;     // kMiddle: of the wheel and the list

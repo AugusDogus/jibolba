@@ -360,7 +360,6 @@ Pictures Make(const Console& console, int width)
         { Ramp(console.stones[kRed][0]), Ramp(console.stones[kRed][1]) } };
     for (int i = 0; i < kEntries; i++) made.stones[i] = MakeEntry({ MakeStone(console, ramps, i, false), MakeStone(console, ramps, i, true) }, i, width);
     made.crystal = Enlarged(Plain(console.crystal, kCrystalSize, kCrystalSize), 2, 0.5f);
-    made.logo = Enlarged(Plain(console.logo, kLogoWidth, kLogoHeight), 3, 0.8f);
     return made;
 }
 }

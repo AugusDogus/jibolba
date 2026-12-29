@@ -8,6 +8,7 @@
 #include "game/level.h"
 #include "game/main_menu.h"
 #include "game/world.h"
+#include "port/main_menu_logo.h"
 #include "port/main_menu_ring.h"
 #include "port/main_menu_wheel.h"
 #include "port/options.h"
@@ -201,6 +202,7 @@ void WheelMenu::Open()
     dark.SetLayer(kDarkLayer);
     logo.Init(MainMenuWheel__LogoTextures(), 0, 0, 1, 1);
     logo.SetLayer(kLogoLayer);
+    MainMenuLogo__Use(MainMenuWheel__LogoTextures());
     wheel.Init(textures, kWheelImage, 0, 1, 1);
     wheel.SetLayer(kWheelLayer);
     frame.Init(textures, kWheelFrameImage, 0, 1, 1);
@@ -296,6 +298,7 @@ void WheelMenu::Advance(float seconds)
         stonesFor = fmaxf(stonesFor - seconds * kLeavesFaster, 0.0f);
         if (logoIn == 0.0f) logoMoved = 1.0f;
     }
+    MainMenuLogo__SetMoving(logoMoved < 1.0f);
     if (!isWheel) return;
     const int lit = list.GetItemIndex(list.GetSelected());
     for (int i = 0; i < kWheelEntries; i++) Go(&out[i], i == lit, seconds / kPushTime);

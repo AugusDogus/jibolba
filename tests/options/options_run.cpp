@@ -20,6 +20,8 @@
 //   ingredients N     so many of each of the three for the potions
 //   warp              the menu of a shrine
 //   text ON TEXT      whether this text can be read somewhere in the menus: on, off
+//   logo HOW          the logo of the title screen and the list is the console's, or the one with more dots, all of it: plain, sharp
+//   logo_made         waits until that one is made
 //   to LABEL          moves down to the entry with this label, _ for a space
 //   level NAME        goes to this level
 //   shot NAME         writes the next picture, with a cross where the pointer is, if there was one
@@ -55,6 +57,7 @@
 #include "options/option_table.h"
 #include "port/hints.h"
 #include "port/host_words.h"
+#include "port/main_menu_logo.h"
 #include "port/main_menu_ring.h"
 #include "port/main_menu_wheel.h"
 #include "port/mouse_look.h"
@@ -355,6 +358,8 @@ void RunScript()
             if (sOutside > 0) { printf("wrong: line %d, retrace %lld: the border of the page \"%s\" was %.1f units outside the screen\n", c.line, gRetraces, ShownPage().c_str(), sOutside); sWrong++; }
         }
         else if (c.name == "shot") sShot = c.a;
+        else if (c.name == "logo") Check(c, MainMenuLogo__IsSharp() ? "sharp" : "plain");
+        else if (c.name == "logo_made") MainMenuLogo__Finish();
         else if (c.name == "page") Check(c, ShownPage());
         else if (c.name == "is") { Check(c, options::Get(c.a.c_str())); if (sApplied.count(c.a)) Check(c, sApplied[c.a]); }
         else if (c.name == "kept") Check(c, sKept.count(c.a) ? sKept[c.a] : "-");
@@ -509,7 +514,7 @@ int main(int argc, char** argv)
     for (const std::string& s : set) if (const size_t is = s.find('='); is == s.npos || !options::Load(s.substr(0, is).c_str(), s.substr(is + 1).c_str())) Fail("there is no such setting: " + s);
     options::ProvideKeys([](bool on) { sListens = on; });
     options::ShowPages();
-    gHostWords = gHostPauseOrder = true;
+    gHostWords = gHostPauseOrder = gHostLogo = true;
     gHostMainMenu = OptionsMenu__CanQuit();
     hints::Use({ [](int) { return sFamily; }, ButtonName, [] { return sLost; }, [](int) { return sFamily == hints::kKeyboard; }, [] { return strcmp(options::Get("mouse_speed"), "off") != 0; } });
     gPadSource = ReadPads;
