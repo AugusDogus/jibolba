@@ -226,26 +226,9 @@ public:
 
     Dot At(int i, int j, float frameRight, float frameShadow) const
     {
-        const float right = canvas_.X(i), down = canvas_.Y(j);
-        const Dot d = Cut(i, j, frameRight, frameShadow);
-        // Where stones end that belong together no more, there is a joint. One sees it while the entries are away.
-        const float joint = std::max(Joint(down - 70, right), Joint(down - 372, right));
-        if (joint <= 0) return d;
-        return Darker(d, 1 - joint * (right < kAxis ? side_.At(first_ + i, j) : Smooth(403, 420, right)));
-    }
-
-private:
-    static_assert(kFiner == 2);
-    const Painting& painting_;
-    const Canvas& canvas_;
-    const int first_;
-    const Mask side_, dark_;
-
-    Dot Cut(int i, int j, float frameRight, float frameShadow) const
-    {
         const int x = first_ + i;
         const float right = canvas_.X(i), down = canvas_.Y(j);
-        const float band = Smooth(68, 72, down) * (1 - Smooth(370, 374, down));     // between the upper and the lower stones, whose places hide its ends
+        const float band = Smooth(68, 72, down) * (1 - Smooth(370, 374, down));     // between the upper and the lower stones, which hide its ends
         if (right < kAxis) return band < 1 ? Mix(Console(x, j, right, down), Side(x, j, right, down), band) : Side(x, j, right, down);
         const float keeps = std::max({ frameRight, 1 - Smooth(403, 407, right), 1 - band });
         const Dot own = keeps > 0 ? Console(x, j, right, down) : Dot {};
@@ -256,6 +239,13 @@ private:
         if (part < 1) d = Mix(Side((int)(4 * kAxis) - 1 - x, j, mirrored, down), d, part);
         return Mix(Darker(d, 1 - 0.45f * frameShadow), own, keeps);
     }
+
+private:
+    static_assert(kFiner == 2);
+    const Painting& painting_;
+    const Canvas& canvas_;
+    const int first_;
+    const Mask side_, dark_;
 
     static Mask SideMask(int first)
     {
@@ -289,14 +279,13 @@ private:
             d.a = std::max(d.a, dark * 0.9f);
         }
         if (part <= 0) return d;
-        // from column 330 to the edge at 640, and in a very wide picture back again behind a joint
+        // from column 330 to the edge at 640, and in a very wide picture back again: the two halves of a carving
         constexpr int kFirst = 330 * kFiner, kWay = 310 * kFiner;
         int at = std::max(526 * kFiner - 1 - x - kFirst, 0);
         const int way = at / kWay;
         at %= kWay;
-        const float edge = 526 - kNarrowest;
-        const float joint = Joint(right - edge, down), cut = expf(-(right + 2) * (right + 2) / 20.25f) * Smooth(286, 300, down);
-        const Dot stones = Darker(painting_.At(kFirst + (way & 1 ? kWay - 1 - at : at), j + 68 * kFiner), (1 - 0.8f * cut) * (1 - joint));
+        const float cut = expf(-(right + 2) * (right + 2) / 20.25f) * Smooth(286, 300, down);
+        const Dot stones = Darker(painting_.At(kFirst + (way & 1 ? kWay - 1 - at : at), j + 68 * kFiner), 1 - 0.8f * cut);
         return Mix(d, stones, part);
     }
 };
@@ -334,11 +323,15 @@ Pictures Make(const Console& console, int width)
         }
     }
     const Mask groove = Blurred(places, 2.4f);
-    for (std::vector<Canvas>& both : stones) for (Canvas& stone : both) {
+    // The console's painting ends behind the upper and the lower stones, so the wall has plain ones there, which one sees while the entries are away. They have a part of the groove.
+    const auto isInWall = [](int row) { return row != kMiddle; };
+    const auto lightInGroove = [&](int row, int x, int y) { const float light = 1 - 0.8f * groove.At(x, y); return isInWall(row) ? sqrtf(light) : light; };
+    const std::vector<Canvas> plain[kRows] = { { stones[kUpper][0] }, {}, { stones[kLower][0] } };
+    for (int row = 0; row < kRows; row++) for (Canvas& stone : stones[row]) {
         const int left = (int)stone.area.left * kFiner, top = (int)stone.area.top * kFiner;
         for (int j = 0; j < stone.height; j++) for (int i = 0; i < stone.width; i++) {
             Dot& d = stone.dots[(size_t)j * stone.width + i];
-            d.a += (1 - d.a) * groove.At(std::max(left + i, first), top + j) * 0.8f;
+            d.a += (1 - d.a) * (1 - lightInGroove(row, std::max(left + i, first), top + j));
         }
     }
 
@@ -363,6 +356,19 @@ Pictures Make(const Console& console, int width)
         Dot d = Uncovered(wall.dots[(size_t)y * wall.width + x - first]) * part;
         d.a = part + (1 - part) * dark;
         frame.dots[(size_t)j * frame.width + i] = d;
+    }
+
+    for (int row = 0; row < kRows; row++) for (const Canvas& stone : plain[row]) {
+        const int left = (int)stone.area.left * kFiner, top = (int)stone.area.top * kFiner;
+        for (int j = 0; j < stone.height; j++) for (int i = 0; i < stone.width; i++) {
+            const Dot& d = stone.dots[(size_t)j * stone.width + i];
+            for (const int x : { left + i, mirror - left - i }) if (x >= first && x < first + wall.width) {
+                Dot& to = wall.dots[(size_t)(top + j) * wall.width + x - first];
+                const float light = lightInGroove(row, x, top + j);
+                to = { to.r * light, to.g * light, to.b * light, 1 - (1 - to.a) * light };
+                to = Darker(d, 0.75f) + to * (1 - d.a);
+            }
+        }
     }
 
     Pictures made = { width, {}, {}, {} };
