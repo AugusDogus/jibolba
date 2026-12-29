@@ -1,5 +1,5 @@
 // Plays a script of button presses through the Options menu, draws without a window, and compares the settings with what the script expects.
-//   options_run IMAGE SCRIPT OUT [--size WIDTH HEIGHT] [--cache FOLDER] [--only KEY,KEY,...] [--card FILE]
+//   options_run IMAGE SCRIPT OUT [--size WIDTH HEIGHT] [--cache FOLDER] [--only KEY,KEY,...] [--card FILE] [--set KEY=VALUE]
 // This program has the words of the player's and provides every setting, or those behind --only: it notes what it is told to carry out and to keep. OUT must exist and gets NAME.ppm for
 // each picture and tape.t2rec, the buttons as a tape. Exit code 0: everything was as expected.
 //
@@ -56,6 +56,7 @@
 #include "port/hints.h"
 #include "port/host_words.h"
 #include "port/main_menu_ring.h"
+#include "port/main_menu_wheel.h"
 #include "port/mouse_look.h"
 #include "port/options.h"
 #include "probe/unit_order.h"
@@ -470,6 +471,7 @@ template <int N> void Carry(const char* value)
         "key_forward", "key_back", "key_left", "key_right", "key_view_up", "key_view_down", "key_view_left", "key_view_right" };
     const std::string key = options::At(N).key;
     sApplied[key] = value;
+    if (key == "main_menu") MainMenuWheel__Want(!strcmp(value, "list"));
     for (int a = 0; a < input::kActions; a++) if (key == kKeys[a]) input::SetKey((input::Action)a, value);
 }
 template <int... N> void ProvideAll(const std::string& only, std::integer_sequence<int, N...>)
@@ -482,10 +484,11 @@ int main(int argc, char** argv)
 {
     UnitOrder__Check();
     setvbuf(stdout, 0, _IOLBF, 0);
-    if (argc < 4) Fail("usage: options_run IMAGE SCRIPT OUT [--size WIDTH HEIGHT] [--cache FOLDER] [--only KEY,KEY,...] [--card FILE]");
+    if (argc < 4) Fail("usage: options_run IMAGE SCRIPT OUT [--size WIDTH HEIGHT] [--cache FOLDER] [--only KEY,KEY,...] [--card FILE] [--set KEY=VALUE]");
     ReadScript(argv[2]);
     sOut = argv[3];
     std::string only;
+    std::vector<std::string> set;
     gx_main::Settings settings;
     settings.headless = true;
     settings.pipelines = gx_main::Settings::kWait;
@@ -495,6 +498,7 @@ int main(int argc, char** argv)
         if (a == "--size") { settings.width = atoi(next()); settings.height = atoi(next()); }
         else if (a == "--cache") settings.folder = next();
         else if (a == "--card") { if (const std::string error = Card__Insert(next()); !error.empty()) Fail(error); }
+        else if (a == "--set") set.push_back(next());
         else if (a == "--only") only = "," + std::string(next()) + ",";
         else Fail("unknown option " + a);
     }
@@ -502,6 +506,7 @@ int main(int argc, char** argv)
     options::Provide("keyboard", 0);        // that comes from here too, or not, as --only says
     options::OnKeep([](const char* key, const char* value) { sKept[key] = value; });
     ProvideAll(only, std::make_integer_sequence<int, 64>());
+    for (const std::string& s : set) if (const size_t is = s.find('='); is == s.npos || !options::Load(s.substr(0, is).c_str(), s.substr(is + 1).c_str())) Fail("there is no such setting: " + s);
     options::ProvideKeys([](bool on) { sListens = on; });
     options::ShowPages();
     gHostWords = gHostPauseOrder = true;

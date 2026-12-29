@@ -16,6 +16,7 @@
 - **Smoother**: the sound keeps its pitch and the pictures come more evenly while other programs are busy, and the disc image is read ahead.
 - **A pause menu in a better order**: *Continue* and *Save Game* first, *Main Menu* last. *Control Information* is called *Controls* now.
 - **A main menu with room for six entries**: *Quit Game* has a place of its own at the ring. It is made from the game's own stones. `Escape` on the title screen asks to quit as well.
+- **Another main menu to choose**: *Options*, *Picture*, *Main Menu*, *List* puts the entries one below the other, with the game's logo beside them.
 - **A log that says how a session went**: pictures, sound, and the cause of each stop. Send it along with a report.
 
 **If you have played 0.1.0 or 0.1.1**: keys that you had changed yourself are replaced by the new ones, once, at the first start. Change them again under *Options*, *Controls*. Your saved games and all other settings stay as they are.

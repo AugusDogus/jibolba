@@ -5,6 +5,7 @@
 
 namespace options {
 namespace {
+const Choice kMenus[] = { { "ring", "Ring" }, { "list", "List" }, {} };
 const Choice kOnOff[] = { { "on" }, { "off" }, {} };
 const Choice kShapes[] = { { "4:3", "4:3" }, { "16:10", "16:10" }, { "16:9", "16:9" }, { "21:9", "21:9" }, {} };
 const Choice kResolutions[] = { { "1", "Original" }, { "2", "2x" }, { "3", "3x" }, { "4", "4x" }, { "6", "6x" }, { "8", "8x" }, { "window", "Best Fit" }, {} };
@@ -26,6 +27,7 @@ const Option kOptions[] = {
     { kPicturePage, kChoice, "framerate", "Frame Rate", "60 is smoother, 30 is the original", "60", kRates },
     { kPicturePage, kSwitch, "msaa", "Smooth Edges", "No more jaggies", "4", kEdges },
     { kPicturePage, kChoice, "anisotropy", "Sharp Ground", "Keeps the ground crisp far away", "16", kFilters },
+    { kPicturePage, kChoice, "main_menu", "Main Menu", "How the first menu looks", "ring", kMenus },
     { kPicturePage, kSwitch, "show_fps", "Show Frame Rate", "Counts the pictures in a corner", "off", kOnOff },
 
     { kLookPage, kChoice, "style", "Style", "Original looks like it did in 2004", "enhanced", kStyles },

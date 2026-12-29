@@ -134,6 +134,11 @@ static void TestFiles()
     EXPECT(one.Save(Path("main.t2rec").c_str()).empty() && Bytes(Path("main.t2rec")).substr(0, 7) == "T2REC7\n");
     EXPECT(read.Load(Path("main.t2rec").c_str()).empty() && read.hasHostPauseOrder && read.hasHostMainMenu && read.records.size() == 2);
     EXPECT(read.Load(Path("menu.t2rec").c_str()).empty() && !read.hasHostPauseOrder && !read.hasHostMainMenu);
+    // which was a list
+    one.hasListMenu = true;
+    EXPECT(one.Save(Path("list.t2rec").c_str()).empty() && Bytes(Path("list.t2rec")).substr(0, 7) == "T2REC8\n");
+    EXPECT(read.Load(Path("list.t2rec").c_str()).empty() && read.hasHostPauseOrder && read.hasHostMainMenu && read.hasListMenu && read.records.size() == 2);
+    EXPECT(read.Load(Path("main.t2rec").c_str()).empty() && read.hasHostMainMenu && !read.hasListMenu);
     looked[0].up = 5;
     back.Read(9, got, looked); EXPECT(looked[0].up == 0);
 

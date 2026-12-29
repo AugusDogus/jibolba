@@ -3,6 +3,7 @@
 #include "pad.h"
 #include "port/host_words.h"
 #include "port/main_menu_ring.h"
+#include "port/main_menu_wheel.h"
 #include "vi.h"
 #include <string.h>
 
@@ -23,6 +24,7 @@ void Pad__Play(const InputTape* tape)
     if (!tape) return;
     gHostPauseOrder = tape->hasHostPauseOrder;
     gHostMainMenu = tape->hasHostMainMenu;
+    MainMenuWheel__Want(tape->hasListMenu);
 }
 void Pad__Record(InputTape* tape) { sRecorded = tape; }
 
@@ -47,6 +49,7 @@ int PADRead(PadState* pads)
     if (!sPlayed && gPadSource && gLookSource) gLookSource(looks);
     if (!sPlayed && gPadSource && gPointSource) gPointSource(&point);
     if (sRecorded) {
+        if (sRecorded->records.empty()) sRecorded->hasListMenu = MainMenuWheel__IsSet();
         sRecorded->Add((U32)gRetraces, pads, looks, &point);
         sRecorded->hasHostPauseOrder |= gHostPauseOrderSeen;
         sRecorded->hasHostMainMenu |= gHostMainMenuSeen;

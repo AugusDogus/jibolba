@@ -85,6 +85,7 @@ const Row kRows[] = {
     { "bloom", "0.4", Strength, "off, 0.1 to 1.0: glow around bright places" },
     { "colour", "natural:0.6", Colour, "off, or natural, vivid, warm with a strength from 0.1 to 1.0" },
     { "sharpening", "0.3", Strength, "off, 0.1 to 1.0" },
+    { "main_menu", "ring", [](const std::string& v) { return OneOf(v, "ring|list"); }, "ring, list: the main menu around the ring of stones, or as a list beside it with the logo" },
     { "movies", "on", OnOff, "on, off" },
     { "sound", "stereo", [](const std::string& v) { return OneOf(v, "stereo|mono"); }, "stereo, mono" },
     { "keyboard", "1", [](const std::string& v) { return OneOf(v, "1|2|3|4"); }, "the player on the keyboard, together with that player's gamepad" },

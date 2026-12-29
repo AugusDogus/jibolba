@@ -158,6 +158,10 @@ press DOWN
 press LEFT
 is anisotropy 8
 press DOWN
+is main_menu ring
+press RIGHT
+is main_menu list
+press DOWN
 press LEFT
 is show_fps on
 shot picture_changed
@@ -171,6 +175,7 @@ is resolution window
 is framerate 60
 is msaa 4
 is anisotropy 16
+is main_menu ring
 is show_fps off
 kept aspect -
 press A             # the entry that was chosen last is selected
@@ -178,7 +183,7 @@ wait 60
 page picture
 press DOWN
 press RIGHT 2
-press DOWN 7
+press DOWN 8
 press A             # Done
 wait 60
 page menu

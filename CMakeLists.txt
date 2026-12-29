@@ -157,7 +157,7 @@ target_link_options(beat_test PRIVATE ${SANITIZE_FLAGS})
 file(GLOB port_sources CONFIGURE_DEPENDS src/data/*.cpp src/sdk/*.cpp src/options/*.cpp src/clib/console_*.cpp src/probe/*.cpp)
 list(FILTER port_sources EXCLUDE REGEX "/(gx_|null_)[^/]*$")
 add_library(port OBJECT ${port_sources})
-set_source_files_properties(src/options/options_menu.cpp src/options/lost_message.cpp PROPERTIES COMPILE_OPTIONS -fno-sized-deallocation)    # the game's heap has the plain delete only
+set_source_files_properties(src/options/options_menu.cpp src/options/lost_message.cpp src/options/wheel_menu.cpp PROPERTIES COMPILE_OPTIONS -fno-sized-deallocation)    # the game's heap has the plain delete only
 target_include_directories(port PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/gen)
 target_compile_definitions(port PUBLIC ${GAME_DEFINES})
 # This folder is for "tests/..." only. With -I, a Mac takes the file VERSION in it for the header <version>: the names of its files know no capitals.

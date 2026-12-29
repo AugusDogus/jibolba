@@ -88,7 +88,7 @@ X, B and Start held together start the game anew, as on the console (`E`, left c
 
 The game's *Options* menu, in the main menu and in the pause menu, has pages of its own for this port:
 
-- **Picture**: full screen, shape (4:3 to 21:9), resolution, 30 or 60 pictures a second, smooth edges
+- **Picture**: full screen, shape (4:3 to 21:9), resolution, 30 or 60 pictures a second, smooth edges, and *Main Menu*: *Ring* has the entries around the ring of stones, *List* has them one below the other, beside the wheel at the left edge and the game's logo. You see it when you are back in the main menu
 - **Look**: light, shadows, glow, colours, sharpness. *Original* looks like the console, *Enhanced* is the default
 - **Controls**: rumble, whose the keyboard is, speed and direction of the mouse, keys and mouse buttons
 - **Game**: movies on or off, import a saved game, show where your saved games are

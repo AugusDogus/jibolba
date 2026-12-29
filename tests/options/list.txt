@@ -1,0 +1,200 @@
+# The main menu as a list (main_menu = list): keys, pointer, every shape of the picture, the way to the other screens and back, and the change to the ring and back.
+wait 520
+press DOWN
+wait 28
+press A             # "Continue without save"
+wait 300
+device keyboard
+press START
+wait 120
+selected New_Adventure
+shot list
+press UP            # nothing goes round, and there is nothing at the sides
+selected New_Adventure
+press RIGHT
+press LEFT
+selected New_Adventure
+press DOWN
+selected Load_Game
+press DOWN
+selected Dinky_Games
+press DOWN
+selected Extras
+press DOWN
+selected Options
+press DOWN 2
+selected Quit_Game
+
+# ---- "No" leads back to "Quit Game" ----
+press A
+wait 60
+page quit
+selected No
+press A
+wait 90
+page none
+selected Quit_Game
+shot after_no
+
+# ---- The other screens ----
+press UP 2
+selected Extras
+press A
+wait 60
+selected Previews
+shot extras
+press B
+wait 60
+selected New_Adventure
+press DOWN 4
+press A
+wait 60
+page menu
+press B
+wait 60
+page none
+selected New_Adventure
+press DOWN
+press A             # "Load Game"
+wait 240
+press B
+wait 100
+selected New_Adventure
+
+# ---- The pointer: the stones only ----
+point Load_Game
+selected Load_Game
+point Quit_Game
+selected Quit_Game
+point Extras
+selected Extras
+point 340 101       # beside the end of "New Adventure"
+selected Extras
+point 540 178       # the logo
+selected Extras
+point 60 205        # the frame of the wheel, that lies over the stones
+click
+wait 60
+selected Extras
+page none
+point -20 232       # the black bar
+selected Extras
+point 40 361         # and the dark end of "Quit Game", in front of the wheel
+selected Quit_Game
+point New_Adventure
+selected New_Adventure
+click 477 455       # "Move" is no entry
+wait 60
+selected New_Adventure
+press DOWN          # the arrow keys go on from there, and the pointer that rests does not take it back
+wait 30
+selected Load_Game
+shape 1.6
+wait 60
+point Dinky_Games
+selected Dinky_Games
+point 10 361
+selected Quit_Game
+shot shape_16_10
+shape 1.7778
+wait 60
+point Options
+selected Options
+point 0 101
+selected New_Adventure
+point 205 101
+selected New_Adventure
+shot shape_16_9
+shape 2.3333
+wait 60
+point -110 101
+selected New_Adventure
+point Extras
+selected Extras
+point 320 101       # where the list was in the narrow picture
+selected Extras
+shot shape_21_9
+click Quit_Game
+wait 100
+page quit
+click No
+wait 100
+page none
+selected Quit_Game
+click Extras
+wait 60
+point Credits
+selected Credits
+click Cancel
+wait 60
+selected New_Adventure
+shape 1.3333
+wait 60
+
+# ---- To the ring and back ----
+press DOWN 4
+selected Options
+press A
+wait 60
+to Picture
+press A
+wait 60
+to Main_Menu
+is main_menu list
+press A
+is main_menu ring
+to Done
+press A
+wait 60
+kept main_menu ring
+press B
+wait 160
+selected New_Adventure
+press RIGHT         # to what lies beside it
+selected Load_Game
+shot ring
+press LEFT
+press DOWN
+selected Options
+press A
+wait 60
+to Picture
+press A
+wait 60
+to Main_Menu
+press A
+is main_menu list
+press B             # Cancel: it stays the ring
+wait 60
+is main_menu ring
+press B
+wait 160
+press RIGHT
+selected Load_Game
+press LEFT
+press DOWN
+press A
+wait 60
+to Picture
+press A
+wait 60
+to Main_Menu
+press A
+to Done
+press A
+wait 60
+kept main_menu list
+press B
+wait 120
+selected New_Adventure
+press RIGHT
+selected New_Adventure
+press DOWN 5
+selected Quit_Game
+shot list_again
+press A
+wait 60
+press UP
+press A
+wait 10
+done quit

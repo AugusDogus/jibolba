@@ -85,6 +85,8 @@ The console's main menu has stones for five entries around its ring. The player'
 
 Where the program cannot be ended, or the textures of the disc are not those that the places are measured on (a checksum says so), the console's menu comes, with *Quit Game* below it if there is one. All programs that are compared with the reference have the console's menu as well. The arrows go another way in the two, so a tape on which the new one was open says so (T2REC7 in `src/sdk/input_tape.h`) and is played with it; older tapes get the console's.
 
+Who sets `main_menu = list` gets a third one (`include/port/main_menu_wheel.h`): the wheel of stones at the left edge, the entries as a list, and the logo. `src/options/wheel_menu.cpp` is a `MainMenu` that goes its own way on the first screen while this is set, and is the one above otherwise; it also lets the wheel leave when *Extras* comes, and come back. `wheel_pictures.cpp` makes its pictures, with the same tools (`painting.h`) and on a thread in the same way (`picture_maker.h`) as those of the ring, and in place of the same textures, so only one of the two can be seen at a time. They are made only if the setting asks for them. This menu does not wait for them: until they are ready one sees the logo and the hints alone, and what buttons and clicks do does not depend on it. With other textures on the disc the ring comes. A tape says whether it began with the list (T2REC8).
+
 ## Maths and NaN
 
 The game never calls the host's `sinf`, `sprintf` or `atof`: `src/clib/game_libc.h` gives it the console's under names of their own, and `tools/check libc` fails if a unit uses the host's.

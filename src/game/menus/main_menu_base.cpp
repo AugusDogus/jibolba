@@ -5,6 +5,7 @@
 #include "game/main_menu.h"
 #include "game/world.h"
 #include "port/main_menu_ring.h"
+#include "port/main_menu_wheel.h"
 #include "port/menu_pointer.h"
 
 // Buttons of the cheat codes, as bits of the recorded input.
@@ -141,6 +142,10 @@ static MainMenuItem* FindPointedAt(MainMenuBase* menu) {
     for (MainMenuItem* item = menu->list.GetItem(0); item; item = item->GetNextItem(), i++) {
         if (item->place.props.treeColor.a < kSeen || item->glow.props.treeColor.a < kSeen) continue;
         F32 x, y;
+        if (MainMenuWheel__IsOpen()) {
+            if (MenuPointer__Place(&x, &y) && MainMenuWheel__IsAt(item, x, y)) return item;
+            continue;
+        }
         if (gGame->menuScreen == kScreenMain && MainMenuRing__IsOn()) {
             if (MenuPointer__Place(&x, &y) && MainMenuRing__IsAt(i, x, y)) return item;
             continue;

@@ -250,7 +250,7 @@ int main(int argc, char** argv)
     if (sTape.records.empty()) {
         gHostPauseOrder = true;
         gHostMainMenu = OptionsMenu__CanQuit();
-    }
+    } else options::Load("main_menu", sTape.hasListMenu ? "list" : "ring");       // the one that it was recorded with, also on the pages of the menu
     Disc__StartReadingAhead();
     pace::Log(sLog);
     pace::Start();

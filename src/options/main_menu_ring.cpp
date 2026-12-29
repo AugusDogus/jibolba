@@ -4,6 +4,7 @@
 #include "hints.h"
 #include "picture_maker.h"
 #include "port/main_menu_ring.h"
+#include "port/main_menu_wheel.h"
 #include "ring_pictures.h"
 
 bool gHostMainMenu;
@@ -75,15 +76,18 @@ void MainMenuRing__Prepare(void* textures)
     for (int i = 0; i < kImages; i++) if (i != kRing) shownIn.push_back(sTextures[i]);
     Maker().Use(console, shownIn);
     sHasChanged = true;
-    Maker().Begin();
+    if (!MainMenuWheel__IsShown()) Maker().Begin();
 }
 
 void MainMenuRing__BeforePicture()
 {
-    Maker().Attach();
+    // Both menus have the same textures.
+    if (MainMenuWheel__IsShown()) Maker().Detach();
+    MainMenuWheel__BeforePicture();
+    if (!MainMenuWheel__IsShown()) Maker().Attach();
 }
 
-int MainMenuRing__IsOn() { return sFits; }
+int MainMenuRing__IsOn() { return sFits && !MainMenuWheel__IsShown(); }
 
 void MainMenuRing__Finish()
 {
@@ -94,8 +98,8 @@ void MainMenuRing__Finish()
 
 int MainMenuRing__Update()
 {
-    if (!sFits) return 0;
-    Maker().Begin();
+    if (sFits && !MainMenuWheel__IsWanted()) Maker().Begin();
+    if (!MainMenuRing__IsOn()) return 0;
     sHasChanged |= Maker().Take(false);
     static int width;
     const bool has = Maker().Now() && (sHasChanged || width != PICTURE_WIDTH);

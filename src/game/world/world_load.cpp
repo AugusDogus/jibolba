@@ -18,6 +18,7 @@
 #include "game/water.h"
 #include "game/world.h"
 #include "port/main_menu_ring.h"
+#include "port/main_menu_wheel.h"
 #include "game/inline/placement_new.h"
 
 extern "C" {
@@ -38,6 +39,10 @@ CWorld::CWorld(CGameMgr* owner, GameSetup* settings) : game(owner), setup(settin
     MemHeap* heap = MemPool__SetCurrent(gRuntimeInfo.virtualHeap);
     hud = new PauseMenu;
     mainMenu = 0;
+#if __GNUC__ >= 3
+    if (gHostMainMenu && gLevelRequest.level == LEVEL_INTRO) mainMenu = MainMenuWheel__New();
+    else
+#endif
     if (gLevelRequest.level == LEVEL_INTRO || gLevelRequest.level == LEVEL_TAK2_END) mainMenu = new MainMenu;
     loadMenu = new LoadGameMenu;
     saveMenu = new SaveGameMenu;
@@ -194,6 +199,7 @@ CWorld::~CWorld() {
     delete hud;
     delete mainMenu;
 #if __GNUC__ >= 3
+    MainMenuWheel__Prepare(0);
     MainMenuRing__Prepare(0);
 #endif
     delete loadMenu;
@@ -347,6 +353,7 @@ int CWorld::Init() {
     if (mainMenu && setup->level == LEVEL_INTRO) {
         mainMenu->LoadTextures("shell\\frontend.dbl");
 #if __GNUC__ >= 3
+        if (gHostMainMenu) MainMenuWheel__Prepare(mainMenu->GetTextures());
         MainMenuRing__Prepare(mainMenu->GetTextures());
 #endif
         loadMenu->LoadTextures("shell\\gadgets.dbl");

@@ -6,6 +6,7 @@
 #include "input.h"
 #include "options/options.h"
 #include "player_options.h"
+#include "port/main_menu_wheel.h"
 #include "sdk/os_system.h"
 #include "sdk/os_thread.h"
 #include "shortcuts.h"
@@ -83,6 +84,7 @@ void PlayerOptions__Start(void (*quit)())
         Gfx__SetPictureShape(across / down);
         window::SetShape(fmaxf(across / down, 4 / 3.0f));
     });
+    options::Provide("main_menu", [](const char* value) { MainMenuWheel__Want(!strcmp(value, "list")); });
     sQuit = quit;
     options::Provide("quit", [](const char*) { Threads__OnHostStack(sQuit); });
     // The game's own screen changes this one.

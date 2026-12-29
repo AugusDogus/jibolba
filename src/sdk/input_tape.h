@@ -10,8 +10,9 @@
 //                the picture (tapes from before that have 0), 0
 //   "T2REC6\n"   as T2REC5, from a run in which the pause menu was open with the order of the player's program (port/host_words.h). All others mean the console's
 //   "T2REC7\n"   as T2REC6, and the main menu was open with six entries (port/main_menu_ring.h). All others mean the one with the entries of the console
+//   "T2REC8\n"   as T2REC7, and at the beginning the player wanted it as a list (port/main_menu_wheel.h)
 //   "T2REC1\n"   12 bytes: controller 1; the first record is retrace 0. Only read
-// A tape is written as T2REC2, which the reference plays as well, unless more than the first controller was there, somebody used a mouse, or it has to be T2REC6 or T2REC7.
+// A tape is written as T2REC2, which the reference plays as well, unless more than the first controller was there, somebody used a mouse, or it has to be one from T2REC6 on.
 #include "game/engine.h"
 #include "port/menu_pointer.h"
 #include "port/mouse_look.h"
@@ -22,8 +23,9 @@ struct InputTape {
     enum { kPorts = CInputMgr::kNumDevices };
     struct Record { U32 retrace; PadState pads[kPorts]; PadLook looks[kPorts]; PadPoint point; };
     std::vector<Record> records;        // the retraces only go up
-    bool hasHostPauseOrder = false;     // T2REC6 or T2REC7
-    bool hasHostMainMenu = false;       // T2REC7
+    bool hasHostPauseOrder = false;     // from T2REC6 on
+    bool hasHostMainMenu = false;       // from T2REC7 on
+    bool hasListMenu = false;           // T2REC8, with hasHostMainMenu
 
     // Both give an empty text if all is well, otherwise what is wrong. After a failure Load leaves the tape as it was.
     std::string Load(const char* path);
