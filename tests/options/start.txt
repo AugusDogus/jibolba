@@ -6,7 +6,6 @@ press A             # "Continue without save"
 wait 240
 press START
 wait 100
-press RIGHT
 press DOWN          # Options
 wait 30
 press A

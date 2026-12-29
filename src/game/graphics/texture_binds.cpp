@@ -677,6 +677,24 @@ const char* TexBind__GetImage(int id, int width, int height, int format)
     return bind && bind->flags & kTexBind_Used && bind->width == width && bind->height == height && bind->gxFormat[0] == format ? bind->image : 0;
 }
 
+int TexBind__ReadDots(int id, int width, int height, unsigned char* dots)
+{
+    const TexBind* bind = id && gTexBinds ? FindTexBind(gTexBinds, id) : 0;
+    if (!bind || !(bind->flags & kTexBind_Used) || !(bind->flags & kTexBind_Palette) || !(bind->state & kTexBind_SecondImage)) return 0;
+    if (bind->width != width || bind->height != height || bind->gxFormat[0] != GX_TF_C8 || bind->tlutFormat[0] != GX_TL_RGB565 || !bind->image || !bind->tlut) return 0;
+    const unsigned char* colours = (const unsigned char*)bind->tlut;            // with the high byte first
+    const unsigned char* alphas = colours + bind->tlutSize;
+    for (int y = 0; y < height; y++) for (int x = 0; x < width; x++, dots += 4) {
+        const int index = (unsigned char)bind->image[(y / 4 * (width / 8) + x / 8) * 32 + y % 4 * 8 + x % 8];       // tiles of 8 by 4 dots
+        const int colour = colours[2 * index] << 8 | colours[2 * index + 1], r = colour >> 11, g = colour >> 5 & 63, b = colour & 31;
+        dots[0] = r << 3 | r >> 2;
+        dots[1] = g << 2 | g >> 4;
+        dots[2] = b << 3 | b >> 2;
+        dots[3] = alphas[2 * index];
+    }
+    return 1;
+}
+
 // The same for all textures, if the player has changed the anisotropy since the last picture.
 void TexBind__CheckAnisotropy()
 {

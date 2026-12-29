@@ -7,6 +7,8 @@
 #include <string>
 struct PadState;
 
+struct DatabaseFile;
+
 namespace hints {
 enum Control { kA, kB, kX, kY, kL, kR, kZ, kStart, kUp, kLeft, kDown, kRight, kStickUp, kStickLeft, kStickDown, kStickRight,
     kLookUp, kLookLeft, kLookDown, kLookRight, kControls };
@@ -24,6 +26,9 @@ void Use(const Source& source);
 // For the reading of the controllers: presses START in it, once for each controller that is lost while a level runs. The game can be paused only at certain
 // moments (not in a cutscene, for instance); it waits for one.
 void PressPause(PadState* pads);
+
+// The texture of an image in a database, if that has one part. 0: there is none
+int TextureOf(DatabaseFile* pictures, int image);
 
 // For tests
 int PicturesShown();                // how many of the game's pictures of buttons have been replaced

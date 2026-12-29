@@ -2,6 +2,7 @@
 #include "game/functions.h"
 #include "pad.h"
 #include "port/host_words.h"
+#include "port/main_menu_ring.h"
 #include "vi.h"
 #include <string.h>
 
@@ -19,7 +20,9 @@ enum { kOldAfter = 8 };                         // readings: the game takes them
 void Pad__Play(const InputTape* tape)
 {
     sPlayed = tape;
-    if (tape) gHostPauseOrder = tape->hasHostPauseOrder;
+    if (!tape) return;
+    gHostPauseOrder = tape->hasHostPauseOrder;
+    gHostMainMenu = tape->hasHostMainMenu;
 }
 void Pad__Record(InputTape* tape) { sRecorded = tape; }
 
@@ -46,6 +49,7 @@ int PADRead(PadState* pads)
     if (sRecorded) {
         sRecorded->Add((U32)gRetraces, pads, looks, &point);
         sRecorded->hasHostPauseOrder |= gHostPauseOrderSeen;
+        sRecorded->hasHostMainMenu |= gHostMainMenuSeen;
     }
     sReadings++;
     AddPoint(point);

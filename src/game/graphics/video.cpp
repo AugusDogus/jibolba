@@ -11,6 +11,7 @@
 #include "math/color.h"
 #include "port/between.h"
 #include "port/hints.h"
+#include "port/main_menu_ring.h"
 
 enum { VI_NTSC = 0, VI_PAL = 1, VI_MPAL = 2 };
 
@@ -247,6 +248,7 @@ extern "C" int Gfx__BeginFrame()
 #if __GNUC__ >= 3
     TexBind__CheckAnisotropy();
     Hints__BeforePicture();
+    MainMenuRing__BeforePicture();
 #endif
     gDisplay.frame++;
     GXInvalidateVtxCache();

@@ -16,7 +16,6 @@ device keyboard
 press START
 wait 100
 shot main
-press RIGHT
 press DOWN          # Options
 wait 30
 press A

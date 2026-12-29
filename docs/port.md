@@ -49,7 +49,7 @@ A retrace of the picture comes when all threads wait. The player's program only 
 
 Aurora draws what the game sends to the console's graphics chip. [Aurora](aurora.md) says how it is used and what the *Look* adds: light by the pixel, occlusion, bloom, colours.
 
-Pictures wider than 4:3 (`Gfx__SetPictureShape`) show more of the level at the sides, from a wider projection and a second volume for culling (`View::wideFrustum`); menus and texts stay in the middle, what the game shows in the corners during play (juju flask, scores, times, items) stays as far from the edge as on the console, plain areas that touch an edge of the 4:3 screen go on to the edge of the picture, and the stones of the main menu go on as their mirror image (`port/picture_place.h`). The game asks what was drawn: particles live and actors move their bones only while they are seen, and Tak's boat feels the drops that fall into the water. All that still goes by the 4:3 picture. What only the sides show has particles (`effects/side_particles.cpp`) and poses (`models/side_poses.cpp`) of its own, so the run is the same at every width.
+Pictures wider than 4:3 (`Gfx__SetPictureShape`) show more of the level at the sides, from a wider projection and a second volume for culling (`View::wideFrustum`); menus and texts stay in the middle, what the game shows in the corners during play (juju flask, scores, times, items) stays as far from the edge as on the console, plain areas that touch an edge of the 4:3 screen go on to the edge of the picture, and the stones of the main menu go on (`port/picture_place.h`): those of the player's program are made for each shape, the console's as their mirror image. The game asks what was drawn: particles live and actors move their bones only while they are seen, and Tak's boat feels the drops that fall into the water. All that still goes by the 4:3 picture. What only the sides show has particles (`effects/side_particles.cpp`) and poses (`models/side_poses.cpp`) of its own, so the run is the same at every width.
 
 ## Sound
 
@@ -77,7 +77,13 @@ The memory card is a file with the bytes of a card of the console (`src/sdk/card
 
 ## Settings
 
-The settings file is `settings.conf`; `src/shell/start/settings.cpp` has the table of its keys, `src/options/options.cpp` the pages of the menu. A part of the port says with `options::Provide` how it carries a setting out, and what nobody provides is not in the menu. An action answers with `options::Say`, on a page of its own. "Quit Game" in the main menu is there if somebody provides `quit`; it stands behind the entries of the console, which keep their places. Only a program that calls `options::ShowPages` has these pages; the others open the game's original screen. The game itself does not notice any of these settings.
+The settings file is `settings.conf`; `src/shell/start/settings.cpp` has the table of its keys, `src/options/options.cpp` the pages of the menu. A part of the port says with `options::Provide` how it carries a setting out, and what nobody provides is not in the menu. An action answers with `options::Say`, on a page of its own. "Quit Game" in the main menu is there if somebody provides `quit`. Only a program that calls `options::ShowPages` has these pages; the others open the game's original screen. The game itself does not notice any of these settings.
+
+## Main menu
+
+The console's main menu has stones for five entries around its ring. The player's program has a sixth, *Quit Game*, and so a wall with six equal places (`gHostMainMenu` in `include/port/main_menu_ring.h`). No picture of it is in the repository: `src/options/ring_pictures.cpp` cuts the wall, the frame of the ring and longer stones out of the console's own textures while the title is loading, on a thread of its own, and `TexBind__SetPicture` shows them in place of those. The menu waits for them when it opens, so a run is the same on a slow computer; for another shape of the picture they are made anew, and until then, about a third of a second, the sides show a mirror image as in the console's menu. `main_menu_ring.cpp` knows where each part lies, which stone is at the pointer and where the arrows lead; `MainMenu` does the rest as before.
+
+Where the program cannot be ended, or the textures of the disc are not those that the places are measured on (a checksum says so), the console's menu comes, with *Quit Game* below it if there is one. All programs that are compared with the reference have the console's menu as well. The arrows go another way in the two, so a tape on which the new one was open says so (T2REC7 in `src/sdk/input_tape.h`) and is played with it; older tapes get the console's.
 
 ## Maths and NaN
 

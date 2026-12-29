@@ -4,6 +4,7 @@
 #include "game/level.h"
 #include "game/main_menu.h"
 #include "game/world.h"
+#include "port/main_menu_ring.h"
 #include "port/menu_pointer.h"
 
 // Buttons of the cheat codes, as bits of the recorded input.
@@ -140,6 +141,10 @@ static MainMenuItem* FindPointedAt(MainMenuBase* menu) {
     for (MainMenuItem* item = menu->list.GetItem(0); item; item = item->GetNextItem(), i++) {
         if (item->place.props.treeColor.a < kSeen || item->glow.props.treeColor.a < kSeen) continue;
         F32 x, y;
+        if (gGame->menuScreen == kScreenMain && MainMenuRing__IsOn()) {
+            if (MenuPointer__Place(&x, &y) && MainMenuRing__IsAt(i, x, y)) return item;
+            continue;
+        }
         const auto& empty = gGame->menuScreen == kScreenMain && i < 6 ? kEmpty[i] : kNothing;
         if (!MenuPointer__Find(&item->icon, &x, &y) || x < empty.left || y < empty.top || y >= item->icon.GetHeight() - empty.bottom) continue;
         // a line goes on to the right edge of the picture, however wide that is

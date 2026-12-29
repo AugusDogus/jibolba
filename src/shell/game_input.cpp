@@ -6,12 +6,14 @@
 #include "game/gfx.h"
 #include "game/dinky_hud.h"
 #include "game/level.h"
+#include "game/main_menu.h"
 #include "game/menu.h"
 #include "game/world.h"
 #include "game_hints.h"
 #include "input.h"
 #include "options/hints.h"
 #include "options/options.h"
+#include "port/main_menu_ring.h"
 #include "port/menu_pointer.h"
 #include "port/options.h"
 #include "sdk/bink.h"
@@ -62,6 +64,13 @@ Where PlayingAfter(Where play, int level)
     return level == LEVEL_D_FLEA ? kFlea : level == LEVEL_D_PULT || level == LEVEL_ST1N4 ? kCatapult : kFoot;
 }
 
+Place Sideways(Place place)
+{
+    place.wheelUp = kLeft;
+    place.wheelDown = kRight;
+    return place;
+}
+
 Place FindMenu()
 {
     if (!Movies__Progress().path.empty()) return { kElsewhere, kElsewhere, kB };        // the main menu shows some as well
@@ -71,17 +80,30 @@ Place FindMenu()
     PauseMenu& hud = *gWorld->hud;
     const GameSetup& setup = *gWorld->setup;
     if (setup.state == SETUP_TITLE && !OptionsMenu__IsAsking()) return { kTitle, kTitle, kB };
-    if (setup.state != SETUP_LEVEL) return { kMenu, kMenu, kB };
+    if (setup.state != SETUP_LEVEL) {
+        Place place = { kMenu, kMenu, kB };
+        if (gGame->menuScreen == kScreenMain && gWorld->mainMenu && gWorld->mainMenu->IsVisible() && MainMenuRing__IsOn()) {
+            // The wheel goes round the ring, to each of the six entries: down with the hands of a clock. By RingEntry
+            static const Control kOn[kRingEntries] = { kRight, kDown, kUp, kDown, kUp, kLeft }, kBack[kRingEntries] = { kDown, kLeft, kDown, kUp, kRight, kUp };
+            const int entry = gWorld->mainMenu->list.GetItemIndex(gWorld->mainMenu->list.GetSelected());
+            place.wheelDown = kOn[entry];
+            place.wheelUp = kBack[entry];
+        }
+        return place;
+    }
     const int port = KeyboardPort();
     const Where now = PlayingAt(gWorld->GetPlayer(port > 0 && (U32)port < setup.numPlayers ? port : 0)), play = PlayingAfter(now, setup.level);
     const bool isTemple = setup.level == LEVEL_D_TMPL;
     const Control backInPlay = isTemple ? kY : kB;
-    if (hud.alchemy.IsOpen()) return { .now = kMenu, .play = play, .back = kY, .sideways = !hud.alchemy.mixing };
+    if (hud.alchemy.IsOpen()) {
+        Place place = { .now = kMenu, .play = play, .back = kY };
+        return hud.alchemy.mixing ? place : Sideways(place);
+    }
     if (hud.pauseList.isOpen) return { kMenu, play, kStart };
     // Whatever takes A or B in place of the player on the screen. What is only shown for a while does not.
     if (hud.messageOpen || hud.warpDialog.isOpen) return { kMenu, play, kB, backInPlay };
     if (hud.continueBox.isOpen || gDinkyModalShown) return { .now = kMenu, .play = play, .back = kB, .backInPlay = backInPlay, .goesOn = true };       // a page that tells something before a game
-    if (isTemple) return { .now = kMenu, .play = play, .back = backInPlay, .backInPlay = backInPlay, .sideways = true };
+    if (isTemple) return Sideways({ .now = kMenu, .play = play, .back = backInPlay, .backInPlay = backInPlay });
     return { now, gDinkyMenu && gDinkyMenu->back ? play : now, kB };         // the page before a Dinky Game says what the buttons will do
 }
 Place FindPlace()

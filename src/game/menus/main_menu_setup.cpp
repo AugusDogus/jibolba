@@ -7,7 +7,13 @@
 #include "game/main_menu.h"
 #include "game/sound.h"
 #include "game/world.h"
+#include "port/main_menu_ring.h"
 #include "port/options.h"
+
+#if __GNUC__ >= 3
+int MoveInRing(MainMenu* menu, int right, int down);        // main_menu.cpp
+void PlaceRing(MainMenu* menu);
+#endif
 
 // Images of the background.
 enum MainMenuBackground {
@@ -43,6 +49,14 @@ void MainMenu::Setup() {
 #if __GNUC__ >= 3
     backgroundLeft.wideFlags = backgroundRight.wideFlags = kQuadMirrored;       // the stones go on to the edges of a wide picture
 #endif
+#if __GNUC__ >= 3
+    // Six places instead of five: the left half is the whole wall then, and the right one the frame of the ring, over the stones and under their texts
+    const int isRing = gGame->menuScreen == kScreenMain && MainMenuRing__IsOn();
+    if (isRing) {
+        MainMenuRing__Finish();
+        backgroundRight.wideFlags = 0;
+    }
+#endif
     if (gGame->menuScreen == kScreenMain) {
         extrasTop.Clear();
         extrasTopBar.Clear();
@@ -57,6 +71,9 @@ void MainMenu::Setup() {
         float rightWidth = GetScreenWidthF() * half;
         backgroundRight.SetSize(rightWidth, GetScreenHeightF());
         backgroundRight.SetPos(GetScreenWidthF() * half, 0.0f);
+#if __GNUC__ >= 3
+        backgroundRight.SetLayer(isRing ? 450 : 0);
+#endif
         panel.Init(GetTextures(), kImagePanel, 0, 1, 1);
         panel.SetLayer(0x3000);
         panel.SetPivot(half, half);
@@ -100,6 +117,9 @@ void MainMenu::Setup() {
         float rightWidth = GetScreenWidthF() * half;
         backgroundRight.SetSize(rightWidth, GetScreenHeightF());
         backgroundRight.SetPos(GetScreenWidthF() * half, 0.0f);
+#if __GNUC__ >= 3
+        backgroundRight.SetLayer(0);
+#endif
         extrasTop.Init(GetTextures(), kImageExtrasTop, 0, 1, 1);
         extrasTop.SetLayer(0x3000);
         extrasTop.SetPivot(half, half);
@@ -134,6 +154,17 @@ void MainMenu::Setup() {
     switch (gGame->menuScreen) {
     case kScreenMain:
     default:
+#if __GNUC__ >= 3
+        if (isRing) {           // in the order of RingEntry
+            AddItem(newAdventure, kNewAdventure);
+            AddItem("Load Game", kLoadGame);
+            AddItem("Options", kOptions);
+            AddItem("Extras", kExtras);
+            AddItem(dinkyGames, kDinkyGames);
+            AddItem("Quit Game", kQuit);
+            break;
+        }
+#endif
         AddItem(newAdventure, kNewAdventure);
         AddItem("Load Game", kLoadGame);
         AddItem("Options", kOptions);
@@ -272,10 +303,20 @@ void MainMenu::Setup() {
     hints.SetLabelStyles(32.0f, -4.0f, 0.5f);
     hints.SetHintScale(0, 0.8f, 0.8f);
     hints.SetLabelStyle(0, 40.0f, -4.0f, 0.5f);
+#if __GNUC__ >= 3
+    if (isRing) {               // under the middles of the lower stones. From where ButtonHintBar::UpdateSprites puts them
+        const float move = hints.hints[0].GetWidth() + 6.0f, select = hints.hints[1].GetWidth() + 6.0f, gap = (hints.props.width - move - select) * 0.33f;
+        hints.SetHintOffset(0, 113.0f - gap - move * 0.5f, 3.0f);
+        hints.SetHintOffset(1, 535.0f - 2.0f * gap - move - select * 0.5f, 3.0f);
+    }
+#endif
     SelectionChanged();
 }
 
 void MainMenu::Update() {
+#if __GNUC__ >= 3
+    if (MainMenuRing__Update() && gGame->menuScreen == kScreenMain && backgroundLeft.props.textures) PlaceRing(this);
+#endif
     MainMenuBase::Update();
     cursor.Draw();
     panel.Draw();
@@ -307,6 +348,9 @@ static inline void CenterLabel(MainMenuItem* item) {
 // sound of the entry.
 void MainMenu::OnRight() {
     MainMenuItem* selected = list.GetSelected();
+#if __GNUC__ >= 3
+    if (MoveInRing(this, 1, 0)) return;
+#endif
     if (gGame->menuScreen == kScreenMain) {
         int moved = 0;
         switch (list.GetItemIndex(selected)) {
@@ -388,6 +432,9 @@ void MainMenu::OnRight() {
 // The same to the left.
 void MainMenu::OnLeft() {
     MainMenuItem* selected = list.GetSelected();
+#if __GNUC__ >= 3
+    if (MoveInRing(this, -1, 0)) return;
+#endif
     if (gGame->menuScreen == kScreenMain) {
         int moved = 0;
         switch (list.GetItemIndex(selected)) {

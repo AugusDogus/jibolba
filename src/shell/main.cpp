@@ -30,6 +30,8 @@
 #include "player_log.h"
 #include "player_options.h"
 #include "port/host_words.h"
+#include "port/main_menu_ring.h"
+#include "port/options.h"
 #include "probe/unit_order.h"
 #include "save_options.h"
 #include "sdk/ai.h"
@@ -245,7 +247,10 @@ int main(int argc, char** argv)
         window::OnRest(sound::Rest);
     }
     gHostWords = true;
-    if (sTape.records.empty()) gHostPauseOrder = true;
+    if (sTape.records.empty()) {
+        gHostPauseOrder = true;
+        gHostMainMenu = OptionsMenu__CanQuit();
+    }
     Disc__StartReadingAhead();
     pace::Log(sLog);
     pace::Start();

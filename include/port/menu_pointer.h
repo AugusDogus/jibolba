@@ -34,6 +34,7 @@ int MenuPointer__IsLit(const TextItem* text);           // whether the pointer i
 int MenuPointer__Begin(const void* window, int player);
 int MenuPointer__TakeClick();                           // whether there was a click that nobody has had yet
 int MenuPointer__Holds();                               // whether the button is down since a click that has taken something
+int MenuPointer__Place(F32* x, F32* y);                 // on the 4:3 screen; 0: it is beside the picture
 // The place in an item as it was drawn last, from its upper left corner in its own units. 0: it was not drawn, or the pointer is beside the picture and does not pull something.
 int MenuPointer__Find(MenuItem* item, F32* x, F32* y, int pulls = 0);
 int MenuPointer__IsAt(MenuItem* item);

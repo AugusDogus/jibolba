@@ -55,7 +55,9 @@
 #include "options/option_table.h"
 #include "port/hints.h"
 #include "port/host_words.h"
+#include "port/main_menu_ring.h"
 #include "port/mouse_look.h"
+#include "port/options.h"
 #include "probe/unit_order.h"
 #include "sdk/card.h"
 #include "sdk/dvd.h"
@@ -503,6 +505,7 @@ int main(int argc, char** argv)
     options::ProvideKeys([](bool on) { sListens = on; });
     options::ShowPages();
     gHostWords = gHostPauseOrder = true;
+    gHostMainMenu = OptionsMenu__CanQuit();
     hints::Use({ [](int) { return sFamily; }, ButtonName, [] { return sLost; }, [](int) { return sFamily == hints::kKeyboard; }, [] { return strcmp(options::Get("mouse_speed"), "off") != 0; } });
     gPadSource = ReadPads;
     gLookSource = ReadLooks;

@@ -17,6 +17,7 @@
 #include "game/variables.h"
 #include "game/water.h"
 #include "game/world.h"
+#include "port/main_menu_ring.h"
 #include "game/inline/placement_new.h"
 
 extern "C" {
@@ -192,6 +193,9 @@ CWorld::~CWorld() {
     File__DestroyAll(0);
     delete hud;
     delete mainMenu;
+#if __GNUC__ >= 3
+    MainMenuRing__Prepare(0);
+#endif
     delete loadMenu;
     delete saveMenu;
     DBFileMgr__SetLevelLoading(1);
@@ -342,6 +346,9 @@ int CWorld::Init() {
     Profiler__Stop(PROFILE_WATER_INIT);
     if (mainMenu && setup->level == LEVEL_INTRO) {
         mainMenu->LoadTextures("shell\\frontend.dbl");
+#if __GNUC__ >= 3
+        MainMenuRing__Prepare(mainMenu->GetTextures());
+#endif
         loadMenu->LoadTextures("shell\\gadgets.dbl");
         saveMenu->LoadTextures("shell\\gadgets.dbl");
     }

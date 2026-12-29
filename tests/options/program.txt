@@ -6,7 +6,6 @@ press A             # "Continue without save"
 wait 240
 press START
 wait 100
-press RIGHT
 press DOWN          # Options
 wait 30
 press A
@@ -73,6 +72,7 @@ wait 60
 to Done
 press A
 wait 90
+press RIGHT
 to Quit_Game
 press A
 wait 60

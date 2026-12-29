@@ -245,6 +245,13 @@ const void* MenuPointer__Weigh(const void* lit, const void* under, int follows, 
     return entry;
 }
 
+int MenuPointer__Place(F32* x, F32* y)
+{
+    *x = sX;
+    *y = sY;
+    return !sIsBeside;
+}
+
 int MenuPointer__Find(MenuItem* item, F32* x, F32* y, int pulls)
 {
     if (sIsBeside && !pulls) return 0;

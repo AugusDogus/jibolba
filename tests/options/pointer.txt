@@ -8,6 +8,8 @@ point Load_Game
 selected Load_Game
 point Options
 selected Options
+point Extras
+selected Extras
 point Dinky_Games
 selected Dinky_Games
 point Quit_Game
@@ -19,21 +21,52 @@ wait 60
 selected Dinky_Games
 point 700 69
 selected Dinky_Games
-point -60 331
+point -60 222
 click
 wait 60
 selected Dinky_Games
-shape 1.7778            # there a wide picture shows more of the stones
-point 700 69
-selected Load_Game
-point -60 69
+point 145 222           # the point of the ring's frame lies over the stone
+selected Dinky_Games
+point 100 145           # the wall between two stones
+selected Dinky_Games
+point 255 95            # beside the broken end of "New Adventure"
+selected Dinky_Games
+point 245 50
 selected New_Adventure
+point 240 392           # and the end of "Dinky Games", which is broken above
+selected Dinky_Games
+shape 1.6               # a wider picture shows more of the stones
+wait 60                 # until its pictures are made
+point 690 222
+selected Extras
+point 710 69
+selected Extras
+shape 1.7778
+wait 60
+point 730 69
+selected Load_Game
+point -90 69
+selected New_Adventure
+point 740 222
+selected Extras
+point -90 373
+selected Dinky_Games
 shot wide
-point 524 331
-click -120 69           # beside that one too
+point -120 69           # beside that one too
+selected Dinky_Games
+shape 2.3333
+wait 60
+point -230 222
+selected Options
+point 870 373
+selected Quit_Game
+shot widest
+point Options
+click -250 69
 wait 60
 selected Options
 shape 1.3333
+wait 60
 point Quit_Game
 selected Quit_Game
 click Quit_Game
@@ -55,12 +88,13 @@ selected Quit_Game      # and not New_Adventure
 point Dinky_Games
 selected Dinky_Games
 click 320 200           # the hole in the middle
-click 460 410           # beside "Dinky Games"
+click 324 390           # between the two lower stones
+click 540 432           # "Select" is no entry
 wait 60
 selected Dinky_Games
-press LEFT              # the arrow keys go on from there, and the pointer that rests does not take it back
+press UP                # the arrow keys go on from there, and the pointer that rests does not take it back
 wait 30
-selected Extras
+selected Options
 click Extras
 wait 60
 point Credits

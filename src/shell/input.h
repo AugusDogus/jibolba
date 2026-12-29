@@ -33,7 +33,7 @@ struct Place {
     Control backInPlay = kB;                    // the same for play, where that is a menu itself
     bool goesOn = false;                        // a menu in which there is nothing to point at: any click goes on, and no pointer is shown
     float shape = 4 / 3.0f;                     // width : height of the picture, for the place of the pointer
-    bool sideways = false;                      // a menu that is gone through to the left and right: the wheel does that
+    Control wheelUp = kUp, wheelDown = kDown;   // where the wheel goes in a menu: to the left and right where one thing is beside the other
 };
 struct Port {
     bool connected;

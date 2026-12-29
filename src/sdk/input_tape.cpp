@@ -7,7 +7,7 @@
 namespace {
 enum { kNoController = -1 };
 enum { kNameSize = 7, kHeadSize = kNameSize + 4, kPadSize = 12, kSize1 = kPadSize, kSize2 = 4 + kPadSize + 2, kSize3 = 4 + InputTape::kPorts * kPadSize, kLookSize = 4, kSize4 = kSize3 + InputTape::kPorts * kLookSize, kPointSize = 8, kSize5 = kSize4 + kPointSize };
-const char kName1[] = "T2REC1\n", kName2[] = "T2REC2\n", kName3[] = "T2REC3\n", kName4[] = "T2REC4\n", kName5[] = "T2REC5\n", kName6[] = "T2REC6\n";
+const char kName1[] = "T2REC1\n", kName2[] = "T2REC2\n", kName3[] = "T2REC3\n", kName4[] = "T2REC4\n", kName5[] = "T2REC5\n", kName6[] = "T2REC6\n", kName7[] = "T2REC7\n";
 
 U32 Little(const U8* p) { return p[0] | p[1] << 8 | p[2] << 16 | (U32)p[3] << 24; }
 void PutLittle(std::vector<U8>& to, U32 v) { for (int i = 0; i < 4; i++) to.push_back((U8)(v >> 8 * i)); }
@@ -77,8 +77,8 @@ std::string InputTape::Load(const char* path)
     std::vector<U8> file;
     if (!ReadFile(path, file)) return name + " cannot be read.";
     if (file.size() < kHeadSize) return name + " is too short to be one.";
-    const bool is1 = !memcmp(file.data(), kName1, kNameSize), is2 = !memcmp(file.data(), kName2, kNameSize), is6 = !memcmp(file.data(), kName6, kNameSize), is5 = is6 || !memcmp(file.data(), kName5, kNameSize), is4 = is5 || !memcmp(file.data(), kName4, kNameSize), is3 = is4 || !memcmp(file.data(), kName3, kNameSize);
-    if (!is1 && !is2 && !is3) return name + " does not begin with T2REC1, T2REC2, T2REC3, T2REC4, T2REC5 or T2REC6, so it is something else or from a newer version.";
+    const bool is1 = !memcmp(file.data(), kName1, kNameSize), is2 = !memcmp(file.data(), kName2, kNameSize), is7 = !memcmp(file.data(), kName7, kNameSize), is6 = is7 || !memcmp(file.data(), kName6, kNameSize), is5 = is6 || !memcmp(file.data(), kName5, kNameSize), is4 = is5 || !memcmp(file.data(), kName4, kNameSize), is3 = is4 || !memcmp(file.data(), kName3, kNameSize);
+    if (!is1 && !is2 && !is3) return name + " does not begin with T2REC1, T2REC2, T2REC3, T2REC4, T2REC5, T2REC6 or T2REC7, so it is something else or from a newer version.";
     const size_t count = Little(&file[kNameSize]), size = is1 ? kSize1 : is2 ? kSize2 : is5 ? kSize5 : is4 ? kSize4 : kSize3;
     if ((unsigned long long)count * size != file.size() - kHeadSize)
         return name + " should have " + std::to_string(count) + " records, but its length is that of " + std::to_string((file.size() - kHeadSize) / size) + ". It is damaged or was not written to its end.";
@@ -104,12 +104,13 @@ std::string InputTape::Load(const char* path)
     }
     records.swap(all);
     hasHostPauseOrder = is6;
+    hasHostMainMenu = is7;
     return "";
 }
 
 std::string InputTape::Save(const char* path) const
 {
-    bool others = false, looks = false, points = hasHostPauseOrder;
+    bool others = false, looks = false, points = hasHostPauseOrder || hasHostMainMenu;
     for (const Record& r : records) {
         points |= r.point.did != 0;
         for (int port = 0; port < kPorts; port++) {
@@ -120,7 +121,7 @@ std::string InputTape::Save(const char* path) const
     looks |= points;
     others |= looks;
     std::vector<U8> file;
-    const char* name = hasHostPauseOrder ? kName6 : points ? kName5 : looks ? kName4 : others ? kName3 : kName2;
+    const char* name = hasHostMainMenu ? kName7 : hasHostPauseOrder ? kName6 : points ? kName5 : looks ? kName4 : others ? kName3 : kName2;
     file.insert(file.end(), name, name + kNameSize);
     PutLittle(file, (U32)records.size());
     for (const Record& r : records) {

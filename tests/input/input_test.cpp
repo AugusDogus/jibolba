@@ -14,6 +14,7 @@
 #include "game/main_menu.h"
 #include "game/menu.h"
 #include "game/world.h"
+#include "port/main_menu_ring.h"
 #include "sdk/dvd.h"
 #include "sdk/os_thread.h"
 #include "sdk/pad.h"
@@ -504,7 +505,7 @@ static void TestPointer()
         Place place = sWhere;
         place.goesOn = sGoesOn;
         place.shape = sShape;
-        place.sideways = sSideways;
+        if (sSideways) { place.wheelUp = kLeft; place.wheelDown = kRight; }
         return place;
     });
     Go(kMenu); Next(); EXPECT(!p[0].moved && !p[0].clicked && !p[0].held && ShowsPointer() && !HidesPointer());
@@ -675,17 +676,21 @@ const char* Selected()
     if (!gWorld || !gWorld->hud || !gWorld->hud->audioOptions.IsOpen()) return "";
     return gWorld->hud->audioOptions.list.selected->text.text.GetString();
 }
-const struct { int retrace; float x, y; bool clicks; const char* selected; } kPointerWay[] = {      // selected: 20 retraces later
+const struct { int retrace; float x, y; bool clicks; const char* selected; } kPointerWay[] = {      // selected: 20 retraces later. The main menu is the one of the player's program
     { 560, 320, 290, true, 0 },             // "Continue Without Save"
     { 805, 320, 240, true, 0 },             // the title
     { 910, 320, 200, true, "New Adventure" },   // beside everything
-    { 940, 524, 331, false, "Options" }, { 970, 503, 69, false, "Load Game" }, { 1000, 97, 331, true, 0 },
+    { 940, 97, 222, false, "Options" }, { 970, 503, 69, false, "Load Game" }, { 1000, 551, 222, true, 0 },       // "Extras"
     { 1100, 360, 370, false, "Credits" }, { 1130, 556, 420, true, 0 },      // "Cancel"
-    { 1230, 524, 331, true, 0 }, { 1320, 130, 210, false, "Music Volume" }, { 1350, 320, 20, true, "Music Volume" }, { 1380, 497, 431, true, 0 },       // "Cancel"
-    { 1480, 97, 69, false, "New Adventure" }, { 1505, 524, 331, false, "Options" },
+    { 1230, 97, 222, true, 0 }, { 1320, 130, 210, false, "Music Volume" }, { 1350, 320, 20, true, "Music Volume" }, { 1380, 497, 431, true, 0 },       // "Cancel"
+    { 1480, 97, 69, false, "New Adventure" }, { 1505, 97, 222, false, "Options" },
     { 1530, -60, 69, true, "Options" }, { 1560, 700, 69, false, "Options" },    // in the bars, where a wide picture would have more of "New Adventure" and "Load Game"
-    { 1590, 320, 406, true, 0 },            // "Dinky Games"
-    { 2390, 432, 220, true, 0 },            // two players
+    { 1780, 113, 373, true, 0 },            // "Dinky Games"
+    { 2580, 432, 220, true, 0 },            // two players
+};
+const struct { int retrace, notches; const char* selected; } kWheelWay[] = {        // the wheel goes round the ring, one entry with each notch
+    { 1590, -1, "New Adventure" }, { 1610, -1, "Load Game" }, { 1630, -1, "Extras" }, { 1650, -1, "Quit Game" }, { 1670, -1, "Dinky Games" }, { 1690, 1, "Quit Game" },
+    { 1710, 3, "New Adventure" }, { 1750, 2, "Dinky Games" },
 };
 void ActWithPointer()
 {
@@ -695,8 +700,13 @@ void ActWithPointer()
         if (gRetraces == step.retrace + 3 && step.clicks) to([](float x, float y) { ClickAt(x, y, false); }, step.x, step.y);
         if (gRetraces == step.retrace + 20 && step.selected && strcmp(Selected(), step.selected)) { printf("retrace %d: \"%s\" is selected and not \"%s\"\n", step.retrace, Selected(), step.selected); sBad++; }
     }
-    if (gRetraces == 2370 && (!gWorld || gWorld->setup->level != LEVEL_D_TMPL || gGame->twoPlayers)) { printf("this is not the start of the temple\n"); sBad++; }
-    if (gRetraces == 2490 && !gGame->twoPlayers) { printf("a click at the figure on the right has not chosen two players\n"); sBad++; }
+    for (const auto& step : kWheelWay) {
+        const int after = abs(step.notches) * 10 + 8;
+        if (gRetraces == step.retrace) Turn(step.notches);
+        if (gRetraces == step.retrace + after && strcmp(Selected(), step.selected)) { printf("retrace %d: the wheel leads to \"%s\" and not to \"%s\"\n", step.retrace, Selected(), step.selected); sBad++; }
+    }
+    if (gRetraces == 2560 && (!gWorld || gWorld->setup->level != LEVEL_D_TMPL || gGame->twoPlayers)) { printf("this is not the start of the temple\n"); sBad++; }
+    if (gRetraces == 2680 && !gGame->twoPlayers) { printf("a click at the figure on the right has not chosen two players\n"); sBad++; }
 }
 
 // The record of the tape for this retrace, as events.
@@ -739,7 +749,10 @@ void Play(char** a)
     for (int i = 0; i < count; i++) sRun.pads[i].Plug(i == 1 ? 0x054c : 0x045e, i == 1 ? 0x0ce6 : 0x02ea, "Controller");
     Start();
     Connect();
-    if (sRun.device == "pointer") SetTouchScreen({ 1000, 500 });
+    if (sRun.device == "pointer") {
+        SetTouchScreen({ 1000, 500 });
+        gHostMainMenu = true;
+    }
     if (sRun.device == "touch") {
         SetKeyboardPort(-1);
         SetTouchScreen({ 1334, 750, 0, 0, 0, 0, 326 });

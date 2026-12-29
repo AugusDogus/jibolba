@@ -578,7 +578,7 @@ void ReadMouse(Port* port)
     const Place place = PlaceNow();
     if (place.now != kMenu) sNotches = 0;
     else if (sNotches && !sWheelWait) {
-        Tap(Bit(place.sideways ? (sNotches > 0 ? kLeft : kRight) : sNotches > 0 ? kUp : kDown), kShortestPress);
+        Tap(Bit(sNotches > 0 ? place.wheelUp : place.wheelDown), kShortestPress);
         sNotches += sNotches > 0 ? -1 : 1;
         sWheelWait = kNotchEvery;
     }

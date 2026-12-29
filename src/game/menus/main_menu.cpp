@@ -7,6 +7,7 @@
 #include "game/main_menu.h"
 #include "game/sound.h"
 #include "game/world.h"
+#include "port/main_menu_ring.h"
 #include "port/options.h"
 
 // Images of the entries of the first screen.
@@ -21,9 +22,89 @@ enum MainMenuImage {
     kImageGlowLast = 0x39
 };
 
+#if __GNUC__ >= 3
+static inline int IsRing() { return gGame->menuScreen == kScreenMain && MainMenuRing__IsOn(); }
+
+// In the menu of the player's program an arrow leads to the entry that lies there, and nowhere at the edge. 0: this is another menu.
+int MoveInRing(MainMenu* menu, int right, int down) {
+    if (!IsRing()) return 0;
+    const int to = MainMenuRing__Neighbour(menu->list.GetItemIndex(menu->list.GetSelected()), right, down);
+    if (to < 0) return 1;
+    menu->list.MarkUnchanged();
+    menu->list.selected = menu->list.GetItem(to);
+    Sfx__Play2D(down > 0 ? "menu_down" : "menu_up", 1.0f, 0, 0.0f);
+    menu->SelectionChanged();
+    return 1;
+}
+
+static inline int RingImage(int entry, int lit) {
+    static const int kImages[3] = { kImageTop, kImageSide, kImageBottom };
+    return kImages[entry / 2] + lit;
+}
+
+// The ring turns the short way to the entry, and the sparks follow behind the crystal.
+static void TurnRing(MainMenu* menu, int entry) {
+    static const float kAngles[kRingEntries] = { -3.0f, 65.0f, -59.0f, 121.0f, -97.0f, 159.0f };
+    const float angle = kAngles[entry];
+    const int opens = !menu->list.GetPrevious();        // then it comes from the other side, as on the console
+    const float from = opens ? 65.0f : menu->panel.props.rotation;
+    if (!menu->panel.anims) menu->panel.EnsureAnimSet(0);
+    UiAnimator& turn = menu->panel.anims->rotation;
+    turn.ClearKeys();
+    turn.SetKey(0.0f, from);
+    turn.SetKey(0.5f, from + remainderf(angle - from, 360.0f));
+    turn.Restart(0);
+    if (entry == kRingNewAdventure) {
+        menu->cursor.SetHeight(273.0f);
+        menu->cursor.SetWidth(320.0f);
+        menu->cursor.SetRotation(angle + 4.0f);
+        menu->cursor.SetPos(324.0f, 212.0f);
+    } else {
+        const float side = (angle - 76.0f) * kPI / 180.0f;
+        menu->cursor.SetHeight(322.0f);
+        menu->cursor.SetWidth(322.0f);
+        menu->cursor.SetRotation(angle + 10.0f);
+        menu->cursor.SetPos(323.0f + 17.0f * sinf(side), 220.0f - 17.0f * cosf(side));
+    }
+}
+
+static inline void PutAt(MenuItem* item, const RingPlace& place) {
+    item->SetPos(place.left, place.top);
+    item->SetSize(place.width, place.height);
+}
+
+// Puts the wall, the frame of the ring, the stones and their texts where the pictures belong, which differs with the shape of the whole picture.
+void PlaceRing(MainMenu* menu) {
+    PutAt(&menu->backgroundLeft, MainMenuRing__WallPlace());
+    PutAt(&menu->backgroundRight, MainMenuRing__FramePlace());
+    const int wideFlags = MainMenuRing__IsWideEnough() ? 0 : kQuadMirrored;     // as the console's stones, in place of nothing
+    menu->backgroundLeft.wideFlags = wideFlags;
+    menu->backgroundLeft.Draw();
+    menu->backgroundRight.Draw();
+    const float listLeft = GetScreenWidthF() * 0.25f, listTop = GetScreenHeightF() * 0.25f;     // the list has half the size of the screen and lies in its middle
+    for (int i = 0; i < kRingEntries; i++) {
+        MainMenuItem* item = menu->list.GetItem(i);
+        if (!item) return;
+        RingPlace stone = MainMenuRing__StonePlace(i);
+        const Vec2f text = MainMenuRing__TextPlace(i);
+        // a chosen entry grows, and does so away from the ring
+        const float x = MainMenuRing__StoneEnd(i), y = stone.top + stone.height * 0.5f;
+        item->place.SetPos(x - listLeft, y - listTop);
+        item->label.SetPos(text.x - stone.left - item->label.GetTextWidth() * 0.5f, text.y - stone.top);
+        stone.left -= x;
+        stone.top -= y;
+        PutAt(&item->icon, stone);
+        item->icon.wideFlags = wideFlags;
+    }
+}
+#endif
+
 // Entry 0 is at the top left, the others follow clockwise: down goes 0 -> 4, 1 -> 2 -> 3, 4 -> 3. The player's program has one more below 3, "Quit Game".
 void MainMenu::OnDown() {
     MainMenuItem* item = list.GetSelected();
+#if __GNUC__ >= 3
+    if (MoveInRing(this, 0, 1)) return;
+#endif
     if (gGame->menuScreen == kScreenMain) {
         int moved = 0;
         switch (list.GetItemIndex(item)) {
@@ -68,6 +149,9 @@ void MainMenu::OnDown() {
 
 void MainMenu::OnUp() {
     MainMenuItem* item = list.GetSelected();
+#if __GNUC__ >= 3
+    if (MoveInRing(this, 0, -1)) return;
+#endif
     if (gGame->menuScreen == kScreenMain) {
         int moved = 0;
         switch (list.GetItemIndex(item)) {
@@ -428,6 +512,15 @@ void MainMenu::OnItemSelected() {
         item->label.EnableShadow();
         return;
     }
+#if __GNUC__ >= 3
+    if (IsRing()) {
+        const int entry = list.GetItemIndex(item);
+        item->icon.SetImage(RingImage(entry, 1), 0, 1, 1);
+        TurnRing(this, entry);
+        item->label.SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+        return;
+    }
+#endif
     switch (list.GetItemIndex(item)) {
     case 0:
     default:
@@ -498,6 +591,10 @@ void MainMenu::OnItemDeselected() {
         item->label.DisableShadow();
         return;
     }
+#if __GNUC__ >= 3
+    if (IsRing()) item->icon.SetImage(RingImage(list.GetItemIndex(item), 0), 0, 1, 1);
+    else
+#endif
     switch (list.GetItemIndex(item)) {
     case 0:
     default:
@@ -560,6 +657,12 @@ void MainMenu::LayoutItems() {
                 item->glow.SetUVRect(0.0f, 0.0f, 1.0f, 1.0f);
                 item->glow.SetColor(1.0f, 1.0f, 1.0f, 0.5f);
             } else {
+#if __GNUC__ >= 3
+                if (IsRing()) {
+                    item->icon.Init(GetTextures(), RingImage(i, 0), 0, 1, 1);
+                    if (i & 1) item->icon.SetUVRect(1.0f, 0.0f, 0.0f, 1.0f);
+                } else
+#endif
                 switch (i) {
                 case 0:
                 default:
@@ -599,9 +702,12 @@ void MainMenu::LayoutItems() {
 #endif
                 }
 #if __GNUC__ >= 3
-                if (i != 3 && i != 5) item->icon.wideFlags = kQuadMirrored;       // like the stones behind them. All but the one at the bottom end at the edge of the 4:3 screen
+                if (!IsRing() && i != 3 && i != 5) item->icon.wideFlags = kQuadMirrored;       // like the stones behind them. All but the one at the bottom end at the edge of the 4:3 screen
 #endif
                 item->icon.SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+#if __GNUC__ >= 3
+                if (!IsRing())
+#endif
                 item->icon.SetWidth(item->icon.GetWidth() * 1.2f);
                 CTextItem__SetTextStyle(&item->label, 34.5f, -4.0f, 0.0f, 0.0f, 0.0f);
                 item->label.SetColor(0.643f, 0.651f, 0.929f, 1.0f);
@@ -612,4 +718,7 @@ void MainMenu::LayoutItems() {
             item = item->GetNextItem();
         }
     }
+#if __GNUC__ >= 3
+    if (IsRing()) PlaceRing(this);
+#endif
 }

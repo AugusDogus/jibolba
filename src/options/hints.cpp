@@ -81,8 +81,9 @@ const Shown& ShownFor(const Gadget* gadget, int use)
     return sShown[gadget - sGadgets + (use == kInMenu ? 0 : kGadgets)];
 }
 
-// As MenuItem::RebuildSprites finds the texture of an image that has one part. 0: there is none.
-int TextureOf(DatabaseFile* pictures, int image)
+}
+
+int hints::TextureOf(DatabaseFile* pictures, int image)
 {
     TextureSet* set = pictures ? (TextureSet*)dblFindSection(kChunkTextures, "1000", pictures, 0) : 0;
     if (!set && pictures) set = (TextureSet*)dblFindSection(kChunkTextures86, "1000", pictures, 0);
@@ -91,6 +92,7 @@ int TextureOf(DatabaseFile* pictures, int image)
     return index < (int)set->count ? TextureSet__GetTexture(set, index) : 0;
 }
 
+namespace {
 const unsigned char* SignTiles(int texture) { return (const unsigned char*)TexBind__GetImage(texture, 128, 64, GX_TF_RGBA8); }      // as PictureOfSign needs them
 
 void ShowSign()

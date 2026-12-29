@@ -37,24 +37,33 @@ wait 60
 press START
 wait 160
 selected New_Adventure
+press UP                # six entries in two columns, and nothing goes round
+selected New_Adventure
 press LEFT
+selected New_Adventure
+press RIGHT
+selected Load_Game
+press RIGHT
+selected Load_Game
+press DOWN
 selected Extras
+press LEFT
+selected Options
 press DOWN
 selected Dinky_Games
 press DOWN
+selected Dinky_Games
+press RIGHT
 selected Quit_Game
 press DOWN
 selected Quit_Game
 shot main
+press UP 2
+selected Load_Game
 press LEFT
-selected Extras
-press DOWN 2
+selected New_Adventure
 press RIGHT
-selected Options
 press DOWN 2
-press UP
-selected Dinky_Games
-press DOWN
 press A
 wait 60
 page quit
@@ -73,7 +82,8 @@ done quit
 press B
 wait 90
 page none
-press RIGHT
+press UP
+press LEFT
 selected Options
 wait 30
 press A
@@ -404,8 +414,7 @@ press A
 wait 60
 page none
 shot back
-press RIGHT         # it begins with its first entry again, as on the console
-press DOWN
+press DOWN          # it begins with its first entry again, as on the console
 wait 30
 press A
 wait 60
