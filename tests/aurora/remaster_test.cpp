@@ -4,6 +4,7 @@
 #include "gx_main.h"
 #include "gx_paint.h"
 #include "gx_scenery.h"
+#include "gx_geode.h"
 #include "gx_slopes.h"
 #include "gx_banks.h"
 #include "game/gx.h"
@@ -28,6 +29,27 @@ void Check(bool ok, const char* why)
     if (ok) return;
     std::fprintf(stderr,"remaster_test failed: %s\n",why);
     std::exit(1);
+}
+
+void Geodes()
+{
+    using gx_scenery::Geode;
+    Check(Geode("ALCHMY_Crystal10Shape", "geode.tga", 73, LEVEL_ST1D1) == "geode_lake", "lake geode");
+    Check(Geode("geode_purpleShape", "geode_purple.tga", 73, LEVEL_ST2RAA) == "geode_plum", "purple geode");
+    Check(Geode("geode_blueShape", "geode_blue.tga", 73, LEVEL_ST2RAA) == "geode_cobalt", "blue geode");
+    Check(Geode("geode_blueShape", "geode_blue.tga", 73, LEVEL_ST2RWA) == "geode_dream", "rift blue geode");
+    Check(Geode("dream_geode1Shape", "geode_blue.tga", 73, LEVEL_ST2RWB) == "geode_dream", "dream geode");
+    Check(Geode("geode_purple_ntmare19Shape", "geode_purple_nightmare.tga", 73, LEVEL_ST1N4) == "geode_night",
+          "nightmare geode");
+    Check(Geode("crystal_pc0Shape", "geode.tga", 10, LEVEL_ST1D1) == "geode_lake_0", "lake fragment");
+    Check(Geode("geodeP_pc1Shape", "geode_blue.tga", 22, LEVEL_ST2RAA) == "geode_cobalt_1", "blue fragment with purple name");
+    Check(Geode("geodeP_pc1Shape", "geode_purple.tga", 22, LEVEL_ST1D2) == "geode_plum_1", "purple fragment");
+    Check(Geode("geodeB_pc7Shape", "geode_blue.tga", 5, LEVEL_ST2RWC) == "geode_dream_7", "rift fragment");
+    Check(Geode("geodeP_nm_pc3Shape", "geode_purple_nightmare.tga", 16, LEVEL_ST1N4) == "geode_night_3",
+          "nightmare fragment");
+    Check(Geode("geodeP_pc8Shape", "geode_purple.tga", 5, LEVEL_ST1D2).empty(), "unknown fragment");
+    Check(Geode("geode_blueShape", "geode_purple.tga", 73, LEVEL_ST2RAA).empty(), "mismatched geode paint");
+    Check(Geode("ShardShape", "crystal_shard_purple.tga", 8, LEVEL_ST1D1).empty(), "loose drops stay original");
 }
 
 void PaintedDetails()
@@ -595,6 +617,7 @@ extern "C" void Gx__SetModelArray(int attr, const void* data, unsigned size, int
 int main()
 {
     Textures();
+    Geodes();
     PaintedDetails();
     Landscape();
     Banks();

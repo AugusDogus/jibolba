@@ -16,8 +16,8 @@ BOUNDS = struct.Struct("<6f")
 VERTEX = struct.Struct("<4H4b4B")
 RECORD = struct.Struct("<32sII")
 MAGIC = b"JBM1"
-# Keep the alchemy studies in their Blender scenes. The game draws the original
-# geodes, veins and loose shards together with its matching shatter pieces.
+# Keep the first alchemy studies in the studio. The five breakable rocks
+# and their matching pieces are exported separately by geodes.js.
 STUDIES = {"amethyst", "geode_blue", "geode_purple", "vein_red", "vein_green", "vein_yellow",
            "shard_blue", "shard_purple", "shard_red", "shard_green", "shard_yellow"}
 

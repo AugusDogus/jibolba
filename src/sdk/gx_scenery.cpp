@@ -5,6 +5,7 @@
 #include "game/model.h"
 #include "gx_ground.h"
 #include "gx_geometry.h"
+#include "gx_geode.h"
 #include "gx_banks.h"
 #include "game/level.h"
 #include "game/texture.h"
@@ -73,6 +74,7 @@ const Mesh* Replacement(const Model& m, const float* world)
     if (n == "mini_dream_manaShape") return Find("dream_mana_mini");
     if (n == "dinkypickup_goodShape") return Find("dinky_good");
     if (n == "dinkypickup_badShape") return Find("dinky_bad");
+    if (paint.starts_with("geode")) return Find(Geode(n, paint, m.positionCount, sBatch.world.level));
     if (n == "brk_woody_tower7Shape" && m.positionCount == 333) return Find("lookout");
     if (n.starts_with("big_pine") && m.positionCount >= 800) {
         if (paint.find("_snw") == paint.npos) return Find("pine");
@@ -182,7 +184,7 @@ GxReplacement Place(const Model* model, const float* world, const Matrix* half, 
             return gx_ground::Lookouts(*model, world, sBatch);
         return {};
     }
-    if (sBatch.models.size() >= 2048 || alpha < 0.98f) return {};
+    if (sBatch.models.size() >= 2048 || alpha <= 0 || (alpha < 0.98f && !mesh->name.starts_with("geode_"))) return {};
     const Matrix real = Fit(*mesh, model->box, world);
     const bool plant = mesh->name.starts_with("jungle_") || mesh->name.starts_with("pine") ||
                        mesh->name == "meadow_tuft" || mesh->name == "alpine_flowers";

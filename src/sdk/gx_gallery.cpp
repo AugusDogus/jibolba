@@ -74,7 +74,7 @@ fn grain(in: Painted) -> vec3f {
     let c = in.color.rgb;
     // Project the same brush layers as the terrain, with the grain running
     // along the trunk. The coordinates move with the object, even in wind.
-    let p = in.local * 0.48;
+    let p = in.local * select(0.48, 1.14, in.style == 4u);
     let dx = dpdx(p);
     let dy = dpdy(p);
     if (in.style == 0u || in.style == 3u) { return c; }
@@ -83,6 +83,11 @@ fn grain(in: Painted) -> vec3f {
     let d = textureSampleGrad(relief, brush, p.yx, dx.yx, dy.yx);
     let w = in.weights * in.weights;
     let h = (w.x*a + w.y*b + w.z*d) / max(0.001,w.x+w.y+w.z) - 0.5;
+    if (in.style == 4u) {
+        // Dry brush marks on the stone, with a lighter touch on the facets.
+        let gem = smoothstep(0.055,0.12,c.b-c.g);
+        return c * (1.0 + h.g * mix(0.88,0.16,gem));
+    }
     let moss = smoothstep(0.015, 0.093, min(c.g-c.r, c.g-c.b));
     let snow = smoothstep(0.33,0.55,c.r);
     var value = mix(h.g*0.99, h.r*1.17, moss);
@@ -96,14 +101,19 @@ fn grain(in: Painted) -> vec3f {
 }
 @fragment fn paint(in: Painted) -> @location(0) vec4f {
     let diffuse = grain(in);
+    // Flying rock fragments fade using screen coverage so their back
+    // faces cannot block the scenery behind them as they disappear.
+    var cover = select(1.0, in.color.a, in.style == 4u);
     if (in.style == 1u) {
         // A camera can swing through the crown during a jump. Open a
         // sight line through nearby needles, with the same coverage test
         // in every layer so that overlapping branches fade together.
         let center = length(in.eye.xy*scene.proj.xy / max(0.01,-in.eye.z) - scene.shift);
-        let cover = max(smoothstep(0.24,0.62,center),smoothstep(0.62*scene.playerDepth,scene.playerDepth,-in.eye.z));
+        cover = max(smoothstep(0.24,0.62,center),smoothstep(0.62*scene.playerDepth,scene.playerDepth,-in.eye.z));
+    }
+    if (cover < 1.0) {
         let noise = fract(52.9829189 * fract(dot(floor(in.position.xy),vec2f(0.06711056,0.00583715))));
-        if (cover < 1.0 && cover <= noise) { discard; }
+        if (cover <= noise) { discard; }
     }
     let n = normalize(in.normal);
     let light = normalize(vec3f(scene.sun.x, 1.0, scene.sun.y));
@@ -123,7 +133,7 @@ fn grain(in: Painted) -> vec3f {
         let distance = fog.z * fog.w / (fog.z + d * (fog.w - fog.z));
         c = mix(c, scene.mist.rgb, saturate((distance - fog.x) / (fog.y - fog.x)));
     }
-    return vec4f(c, in.color.a);
+    return vec4f(c, select(in.color.a, 1.0, in.style == 4u));
 }
 )";
 
@@ -343,7 +353,8 @@ void Draw(const Batch& batch, bool halfway, const float* view, const float* p, c
         group.push_back({halfway ? model.half : model.world, model.alpha, model.wind, model.glow, model.tint});
         const auto name = model.mesh->name;
         auto& matrix = group.back().transform;
-        matrix[3] = name.starts_with("pine") ? 1 : name.starts_with("boulder") ? 2 : name.starts_with("butterfly") ? 3 : 0;
+        matrix[3] = name.starts_with("pine") ? 1 : name.starts_with("boulder") ? 2 :
+                    name.starts_with("butterfly") ? 3 : name.starts_with("geode_") ? 4 : 0;
         for (int i = 0; i < 3; ++i) matrix[7+i*4] = model.mesh->bounds[3+i];
     }
     for (size_t i = 0; i < std::size(kMeshes); ++i) {
