@@ -121,9 +121,39 @@ Normal Quantize(Point n)
     return {int8_t(std::lround(n.x*64)),int8_t(std::lround(n.y*64)),int8_t(std::lround(n.z*64))};
 }
 
+enum class Detail { None, Hand, Face, Eye };
+
+// The costumes share Tak's bind pose but not all of his bone numbers.
+// Use the wrists and chin in that pose, only on the corresponding skin.
+Detail Feature(std::string_view name, std::string_view paint, Point p)
+{
+    const bool tak = name == "Tak" || name == "TakCat" || name == "TakDragon" ||
+                     name == "TakEagle" || name == "TakPiranha";
+    if (tak) {
+        if (paint == "tk_eye.tga") return Detail::Eye;
+        if (paint == "tk_head.tga") return Detail::Face;
+        if (paint != "tk_skin.tga" && paint != "tk_dragon_skin.tga" &&
+            paint != "tk_eagle_skin.tga" && paint != "tk_piranha_skin.tga") return Detail::None;
+        if (std::abs(p.x) > 0.35f) return Detail::Hand;
+        if (p.y > 0.65f && p.z > 0.04f) return Detail::Face;
+    } else if (name == "Lok" || name == "Lok_prop") {
+        if (paint == "loc_eye.tga") return Detail::Eye;
+        if (paint != "loc_body.tga") return Detail::None;
+        if (std::abs(p.x) > 0.48f) return Detail::Hand;
+        if (p.y > 0.85f && p.z > 0.04f) return Detail::Face;
+    }
+    return Detail::None;
+}
+
+struct Surface {
+    int normal = -1;
+    Detail detail = Detail::None;
+    bool Facial() const { return detail == Detail::Face || detail == Detail::Eye; }
+};
+
 struct Rounded {
     Shape& shape;
-    std::vector<int> smooth;
+    std::vector<Surface> smooth;
     struct Middle { unsigned point, normal; };
     std::unordered_map<unsigned,Middle> edges;
     std::unordered_map<unsigned,unsigned> coords;
@@ -177,6 +207,7 @@ struct Rounded {
                 shape.points.push_back(center+(p+q)*scale);
                 const auto normal = Direction(shape.normals[a.normal])+Direction(shape.normals[b.normal]);
                 shape.normals.push_back(Quantize(Unit(normal)));
+                smooth.push_back({int(mid.normal)});
                 HalfUV(a.uv[0],b.uv[0],origin,scale);
             }
         }
@@ -184,24 +215,43 @@ struct Rounded {
 
     // Midpoint on a cubic edge with tangents taken from the two normal
     // planes. Adjacent triangles share it even across texture seams.
-    bool Split(Vertex a, Vertex b, Vertex& result, unsigned tex)
+    bool Split(Vertex a, Vertex b, Vertex& result, unsigned tex, bool fine)
     {
-        if (a.bone != b.bone || smooth[a.point] < 0 || smooth[b.point] < 0) return false;
+        if (a.bone != b.bone || smooth[a.point].normal < 0 || smooth[b.point].normal < 0) return false;
         if (a.point > b.point) std::swap(a,b);
+        const auto detail = smooth[a.point].detail == smooth[b.point].detail ? smooth[a.point].detail : Detail::None;
+        if (fine && (detail == Detail::None || !smooth[a.point].Facial())) return false;
         const unsigned key = (a.point<<16)|b.point;
         auto it = edges.find(key);
         if (it == edges.end()) {
             const Point p = shape.points[a.point], d = shape.points[b.point]-p;
             const Point n = Direction(shape.normals[a.normal]), m = Direction(shape.normals[b.normal]);
             const float length2 = Dot(d,d), turn = Dot(n,m);
-            if (!(length2 > 0.000016f && length2 < 0.16f && turn > 0.31f && turn < 0.997f)) return false;
+            if (!(length2 > 0.000016f && length2 < 0.16f && turn < 0.997f)) return false;
             const float x = Dot(n,d), y = Dot(m,d);
-            if (x*x > 0.49f*length2 || y*y > 0.49f*length2) return false;
-            const Point offset = (m*y - n*x)*0.108f;
-            if (Dot(offset,offset) < 0.000000025f) return false;
+            // The fingers have nearly square sections with smooth normals.
+            // Round the convex pads through a quarter turn. The fingers
+            // lie side by side along Z with as little as 1 mm between
+            // them, so keep the original rule on their facing walls.
+            const bool pad = detail == Detail::Hand && length2 < 0.0036f &&
+                             x < 0 && y > 0 && std::abs(n.z+m.z) < 1.f;
+            const float slope2 = (pad || detail == Detail::Face ? 0.64f : 0.49f)*length2;
+            if (!(turn > (pad ? -0.16f : 0.31f)) || x*x > slope2 || y*y > slope2) return false;
+            Point offset = (m*y - n*x)*(detail == Detail::Face ? 0.125f : 0.108f);
+            if (pad && Dot(offset,offset) > 0.0025f*0.0025f) offset = Unit(offset)*0.0025f;
+            if (detail == Detail::Eye) {
+                // Circular sagitta in the normal bisector plane. Each eye
+                // has its own pivot and painted UVs, even across the back.
+                const float cosine = std::sqrt((1+turn)*0.5f);
+                offset = Unit(n+m)*((y-x)/(4*(1+cosine)));
+            }
+            // Spend a second split only on bends visible in close-up.
+            const float minimum = detail == Detail::Eye ? 0.0004f : 0.0007f;
+            if (Dot(offset,offset) < (fine ? minimum*minimum : 0.000000025f)) return false;
             const Middle mid{unsigned(shape.points.size()),unsigned(shape.normals.size())};
             shape.points.push_back(p+d*0.5f+offset);
             shape.normals.push_back(Quantize(Unit(n+m)));
+            smooth.push_back({int(mid.normal),detail});
             it = edges.emplace(key,mid).first;
         }
         result = {a.bone,it->second.point,it->second.normal};
@@ -209,24 +259,29 @@ struct Rounded {
         return true;
     }
 
-    void Face(Triangles& draw, Vertex a, Vertex b, Vertex c)
+    void Face(Triangles& draw, Vertex a, Vertex b, Vertex c, bool fine = false)
     {
         auto same = [](Vertex u, Vertex v) { return u.point == v.point && u.bone == v.bone; };
         if (same(a,b) || same(b,c) || same(a,c)) return;
         Vertex ab{}, bc{}, ca{};
-        const bool x = Split(a,b,ab,draw.tex), y = Split(b,c,bc,draw.tex), z = Split(c,a,ca,draw.tex);
+        const bool x = Split(a,b,ab,draw.tex,fine), y = Split(b,c,bc,draw.tex,fine), z = Split(c,a,ca,draw.tex,fine);
+        const bool again = !fine && (smooth[a.point].Facial() || smooth[b.point].Facial() || smooth[c.point].Facial());
+        auto add = [&](Vertex u, Vertex v, Vertex w) {
+            if (again) Face(draw,u,v,w,true);
+            else draw.Add(u,v,w);
+        };
         if (x && y && z) {
-            draw.Add(a,ab,ca); draw.Add(ab,b,bc); draw.Add(bc,c,ca); draw.Add(ab,bc,ca);
+            add(a,ab,ca); add(ab,b,bc); add(bc,c,ca); add(ab,bc,ca);
         } else if (x && y) {
-            draw.Add(ab,b,bc); draw.Add(a,ab,bc); draw.Add(a,bc,c);
+            add(ab,b,bc); add(a,ab,bc); add(a,bc,c);
         } else if (y && z) {
-            draw.Add(bc,c,ca); draw.Add(b,bc,ca); draw.Add(b,ca,a);
+            add(bc,c,ca); add(b,bc,ca); add(b,ca,a);
         } else if (z && x) {
-            draw.Add(ca,a,ab); draw.Add(c,ca,ab); draw.Add(c,ab,b);
-        } else if (x) { draw.Add(a,ab,c); draw.Add(ab,b,c); }
-        else if (y) { draw.Add(b,bc,a); draw.Add(bc,c,a); }
-        else if (z) { draw.Add(c,ca,b); draw.Add(ca,a,b); }
-        else draw.Add(a,b,c);
+            add(ca,a,ab); add(c,ca,ab); add(c,ab,b);
+        } else if (x) { add(a,ab,c); add(ab,b,c); }
+        else if (y) { add(b,bc,a); add(bc,c,a); }
+        else if (z) { add(c,ca,b); add(ca,a,b); }
+        else add(a,b,c);
     }
 
     bool Convert(const Strip& strip, Bytes& to)
@@ -283,7 +338,8 @@ bool Build(Shape& s, const Model& m)
     memcpy(s.points.data(), m.positions, s.points.size()*sizeof(Point));
     memcpy(s.normals.data(), m.normals, s.normals.size()*sizeof(Normal));
     memcpy(s.uv.data(), m.texCoords, s.uv.size()*sizeof(UV));
-    Rounded rounded{s,std::vector<int>(s.points.size(),-1)};
+    Rounded rounded{s,std::vector<Surface>(s.points.size())};
+    const std::string_view name(m.name, std::find(m.name,m.name+sizeof m.name,'\0')-m.name);
     std::vector<std::vector<Strip>> batches;
     Layout layout;
     for (auto* b = m.batches; b; b = b->next) {
@@ -298,11 +354,13 @@ bool Build(Shape& s, const Model& m)
                 const Vertex v = strip.At(i);
                 if (v.point >= s.points.size() || v.normal >= s.normals.size()) return false;
                 for (unsigned j = 0; j < strip.tex; ++j) if (v.uv[j] >= s.uv.size()) return false;
-                int& n = rounded.smooth[v.point];
-                if (n == -1) {
-                    n = int(v.normal);
+                auto& surface = rounded.smooth[v.point];
+                if (surface.normal == -1) {
+                    surface = {int(v.normal),Feature(name,paint,s.points[v.point])};
                     if (cape) s.points[v.point] = FitCape(s.points[v.point]);
-                } else if (n != int(v.normal)) n = -2;
+                } else if (surface.normal != int(v.normal)) surface.normal = -2;
+                else if (surface.detail != Detail::None && surface.detail != Feature(name,paint,s.points[v.point]))
+                    surface.detail = Detail::None;  // leave the join to the inner mouth unchanged
             }
             strips.push_back(strip);
         }
@@ -319,6 +377,43 @@ bool Build(Shape& s, const Model& m)
 }
 
 std::unordered_map<unsigned,Shape> sShapes;
+
+// Matrix palette loads in a tooth's display list can also drive the
+// surrounding mouth. Save every non-drawing command in its original order.
+struct SkinState {
+    std::vector<Bytes> commands;
+    std::vector<HostBatch> batches;
+
+    bool Read(const Model& m, std::span<const gx_curve::MaterialCount> replaced)
+    {
+        Layout layout;
+        std::vector<unsigned> counts(replaced.size());
+        for (auto* b = m.batches; b; b = b->next) {
+            auto& state = commands.emplace_back();
+            const auto paint = Painting(*b);
+            const auto match = std::ranges::find(replaced,paint,&gx_curve::MaterialCount::paint);
+            const bool omit = match != replaced.end();
+            bool draws = false;
+            std::span<const U8> bytes{(const U8*)b+b->hostList,b->hostListSize};
+            while (!bytes.empty()) {
+                Strip strip;
+                if (!layout.Next(bytes,strip)) return false;
+                if (omit) state.insert(state.end(),strip.prefix.begin(),strip.prefix.end());
+                if (strip.count >= 3) draws = true;
+            }
+            if (omit) {
+                if (!draws) return false;
+                ++counts[match-replaced.begin()];
+            }
+            // A GX_NOP distinguishes an omitted draw from an untouched batch.
+            if (omit && state.empty()) state.push_back(0);
+            batches.push_back({omit ? state.data() : nullptr,unsigned(state.size())});
+        }
+        for (size_t i = 0; i < counts.size(); ++i) if (counts[i] != replaced[i].batches) return false;
+        return batches.size() == size_t(m.batchCount);
+    }
+};
+std::unordered_map<unsigned,SkinState> sStates;
 
 // The shadow only needs the coarse mesh. A shared point at a joint can
 // belong to two bones, and the game reuses the matrix slots between strips.
@@ -373,6 +468,44 @@ unsigned sFrame;
 size_t sCommands, sArrays;
 }
 
+// The two hanging panels have independent chains. Offset only the draw
+// matrices, before casting the shadow. The clasp and shoulders stay pinned.
+bool gx_curve::HasCape(const Model& m, int count)
+{
+    if (!sEnabled || count != 134 || m.positionCount != 5562 || m.batchCount != 65 ||
+        std::strncmp(m.name,"Tak",sizeof m.name) != 0 || !m.skeleton ||
+        m.skeleton->boneCount != count || !m.skeleton->defs) return false;
+    const auto* defs = m.skeleton->defs;
+    constexpr int chains[]{53,111};
+    for (int start : chains) {
+        char name[] = "robeb!1";
+        if (start == 111) name[4] = 'a';
+        for (int i = 0; i < 3; ++i, ++name[6])
+            if (std::strncmp(defs[start+i].name,name,sizeof name) != 0) return false;
+    }
+    return true;
+}
+
+void gx_curve::Cape(const Model& m, float* matrices, int count, float time)
+{
+    if (!HasCape(m,count)) return;
+    constexpr int chains[]{53,111};
+
+    // Project the upper spine's up axis onto the root's forward axis.
+    // Leaning into a run carries the hem back. Delay the ripple down each
+    // panel and let the outer corners catch it at slightly different times.
+    const float* spine = matrices + 5*12;
+    const float lean = std::clamp(spine[1]*matrices[2] + spine[5]*matrices[6] + spine[9]*matrices[10],0.f,1.f);
+    for (int start : chains) for (int i = 0; i < 3; ++i) {
+        float* bone = matrices + (start+i)*12;
+        const float weight = (i+1)*(i+1)/9.f;
+        const float phase = time*4.18879f - 0.62f*i + (start == 111 ? 0.35f : -0.35f);
+        const float sway = 0.009f*std::sin(phase);
+        const float lift = (0.009f + 0.023f*lean)*(1 + 0.55f*std::sin(2*phase));
+        for (int r : {0,4,8}) bone[r+3] += weight*(sway*bone[r] - lift*bone[r+2]);
+    }
+}
+
 void gx_curve::Shadow::Add(const Model& m, const float* matrices, const float* other, int count)
 {
     if (!sEnabled || !m.content || !m.positions || !(m.flags & kModelLit) || !(m.flags & kModelSkinned) ||
@@ -403,6 +536,18 @@ void gx_curve::Shadow::Add(const Model& m, const float* matrices, const float* o
     for (uint16_t i : skin.indices) indices.push_back(uint16_t(first+i));
 }
 
+const HostBatch* gx_curve::KeepState(const Model& m, std::span<const MaterialCount> replaced)
+{
+    if (!sEnabled || !m.content || replaced.empty()) return nullptr;
+    auto it = sStates.find(m.content);
+    if (it == sStates.end()) {
+        if (sStates.size() >= 32) return nullptr;
+        it = sStates.try_emplace(m.content).first;
+        if (!it->second.Read(m,replaced)) it->second = {};
+    }
+    return it->second.batches.empty() ? nullptr : it->second.batches.data();
+}
+
 void gx_curve::Begin(unsigned frame, bool enabled)
 {
     sEnabled = enabled;
@@ -416,6 +561,7 @@ void gx_curve::Clear()
 {
     sEnabled = false;
     sShapes.clear();
+    sStates.clear();
     sCasters.clear();
     sCommands = sArrays = sFrame = 0;
 }

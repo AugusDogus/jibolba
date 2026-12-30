@@ -178,9 +178,12 @@ void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skelet
         BETWEEN(Bones(&skeleton->bones->world.m[0][0], sizeof(Bone), skeleton->boneCount, &skeleton->defs->start.x, sizeof(BoneDef),
                       flags & kModelEnvironmentMap ? &gEnvironmentMatrix.m[0][0] : 0));
 #if __GNUC__ >= 3
-        if (skeleton->boneCount && gDrawnInstance)
+        if (skeleton->boneCount && gDrawnInstance) {
+            // The selected LOD can fade independently of the instance.
+            const float alpha = RenderState__BitsToFloat(RenderState__Get(kRenderState_KonstAlpha0));
             replaced = Gx__CastSkin(model, &positions[0].m[0][0], skeleton->boneCount,
-                                    -gModelToView.m[3][2], gDrawnInstance->alpha, fog);
+                                    -gModelToView.m[3][2], alpha, fog);
+        }
 #endif
         DCFlushRangeNoSync(positions, skeleton->boneCount * sizeof(GXMtx));
         DCFlushRange(normals, skeleton->boneCount * sizeof(GXNormalMtx));
@@ -253,7 +256,10 @@ void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skelet
         }
         gGfxContext->Load(batch->tev);
 #if __GNUC__ >= 3
-        if (batchNumber < replaced.first || batchNumber >= replaced.end) {
+        if (replaced.state && replaced.state[batchNumber].list) {
+            const HostBatch& state = replaced.state[batchNumber];
+            Gx__CallModelList(state.list, state.bytes, 0);
+        } else if (batchNumber < replaced.first || batchNumber >= replaced.end) {
             const HostBatch* lists = skin ? skin : banks;
             if (lists && lists[batchNumber].list) Gx__CallModelList(lists[batchNumber].list, lists[batchNumber].bytes, 0);
             else CALL_BATCH_LIST(batch, 0);

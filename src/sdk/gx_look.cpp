@@ -42,6 +42,7 @@ struct U {
   sun: vec4f,       // slope, strength and haze
   key: vec4f,       // tint and dream light
   time: f32, remaster: f32, air: u32, terrain: u32,
+  colonies: array<vec4f,12>,
   actors: vec4f,    // origin in camera-relative ray coordinates, inverse extent, texel size
 };
 @group(0) @binding(0) var<uniform> u: U;
@@ -233,6 +234,7 @@ struct Uniforms {
     float time, remaster;
     gx_scenery::Air::Kind air;
     uint32_t terrain;
+    gx_scenery::Air::Colonies colonies;
     gx_sun::Row actors;
 };
 constexpr unsigned kShadowSide = 1024;
@@ -251,7 +253,7 @@ struct View {
     gx_sun::Map map;
     gx_sun::Row window;
     gfx::Range waterPoints, waterIndices;
-    uint32_t waterCount, particles;
+    uint32_t waterCount, reflectionCount, particles;
     gfx::Range emitters;
     uint32_t lightCount;
     gfx::Range castPoints, castIndices;
@@ -493,13 +495,13 @@ const wgpu::TextureView& DepthOf(const View& v) { return v.depth ? v.depth : v.c
 const wgpu::TextureView& DepthBefore(const View& v) { return v.depth_before ? v.depth_before : v.colour; }
 
 void Water(const wgpu::RenderPassEncoder& pass, const View& v, const wgpu::Buffer& vertices, const wgpu::Buffer& indices,
-           const wgpu::RenderPipeline& pipeline, float sx, float sy)
+           const wgpu::RenderPipeline& pipeline, uint32_t count, float sx, float sy)
 {
     pass.SetViewport(v.left*sx, v.top*sy, (v.right-v.left)*sx, (v.bottom-v.top)*sy, 0, 1);
     pass.SetPipeline(pipeline);
     pass.SetVertexBuffer(0, vertices, v.waterPoints.offset, v.waterPoints.size);
     pass.SetIndexBuffer(indices, wgpu::IndexFormat::Uint16, v.waterIndices.offset, v.waterIndices.size);
-    pass.DrawIndexed(v.waterCount);
+    pass.DrawIndexed(count);
 }
 
 // Dynamic silhouettes share the direction of the static ray map but have
@@ -594,7 +596,7 @@ void Prepare(const gfx::EncoderTaskContext& c, const wgpu::CommandEncoder& comma
                 d.colorAttachments = &target;
                 auto p = commands.BeginRenderPass(&d);
                 p.SetBindGroup(0, Bind(c.device, c.uniformBuffer, v.uniforms[kDarken], v.colour, v.depth, DepthBefore(v), sMade.white, sMade.black));
-                Water(p, v, c.vertexBuffer, c.indexBuffer, sMade.traceWater, std::max(1u,v.width/2)/float(v.width), std::max(1u,v.height/2)/float(v.height));
+                Water(p, v, c.vertexBuffer, c.indexBuffer, sMade.traceWater, v.reflectionCount, std::max(1u,v.width/2)/float(v.width), std::max(1u,v.height/2)/float(v.height));
                 p.End();
             }
         } else {
@@ -634,7 +636,7 @@ void Draw(const gfx::DrawContext& c, const wgpu::RenderPassEncoder& pass, const 
     if (v.waterCount) {
         auto& water = sMade.water[c.layout.key];
         if (!water) water = NewDraw(c.device, c.layout, Layer::Water);
-        Water(pass, v, c.vertexBuffer, c.indexBuffer, water, 1, 1);
+        Water(pass, v, c.vertexBuffer, c.indexBuffer, water, v.waterCount, 1, 1);
     }
     if (v.lightCount || v.particles) pass.SetViewport(v.left, v.top, v.right-v.left, v.bottom-v.top, 0, 1);
     if (v.lightCount) {
@@ -773,7 +775,10 @@ void gx_look::SolidDrawn(const float* view, const float* p, const GxSceneFog& fo
         if (!water.strips.empty()) {
             v->waterPoints = gfx::push_verts((const uint8_t*)water.vertices.data(), water.vertices.size()*sizeof(water.vertices[0]), 4);
             v->waterIndices = gfx::push_indices((const uint8_t*)water.strips.data(), water.strips.size()*sizeof(uint16_t), 4);
-            if (v->waterPoints.size && v->waterIndices.size) v->waterCount = uint32_t(water.strips.size());
+            if (v->waterPoints.size && v->waterIndices.size) {
+                v->waterCount = uint32_t(water.strips.size());
+                v->reflectionCount = water.reflectionCount;
+            }
         }
         u.camera = halfway ? world.halfCamera : world.camera;
         u.light = world.light;
@@ -807,7 +812,13 @@ void gx_look::SolidDrawn(const float* view, const float* p, const GxSceneFog& fo
             if (v->emitters.size) v->lightCount = count;
         }
         u.air = world.air.kind;
+        u.colonies = world.air.colonies;
         if (!again) v->particles = world.air.count;
+        else if (world.air.kind == gx_scenery::Air::Fireflies) {
+            // The rosettes are drawn late. Only their occupied groups
+            // belong here. The free fireflies already drew with the sky.
+            for (const auto& host : u.colonies) if (host[3]) v->particles += 3;
+        }
         v->map = world.map;
         v->terrain = !again && v->map;
         u.terrain = v->terrain;

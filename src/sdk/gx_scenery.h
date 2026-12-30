@@ -41,6 +41,8 @@ struct Air {
     enum Kind : uint32_t { Still, Pollen, Fireflies, Snow, Embers, Starlight };
     Kind kind;
     uint32_t count;
+    using Colonies = std::array<gx_sun::Row, 12>;
+    Colonies colonies{};  // world position and phase at the host plant
 };
 struct World {
     Matrix camera{}, halfCamera{};
@@ -58,6 +60,7 @@ struct Water {
     };
     std::vector<Vertex> vertices;
     std::vector<uint16_t> strips;
+    uint32_t reflectionCount = 0;  // index count before adding the spray
     void ModelSurface(const Model& model, const float* m, float alpha);
     void Grid(const VertexBuffer& vertices, int width, int height, const float* m);
     void Smooth();
@@ -72,7 +75,7 @@ struct Batch {
 
 void Begin(int level, unsigned frame, const float* camera, const Matrix& halfCamera, const SceneNode* tree, unsigned scene);
 GxReplacement Place(const Model* model, const float* world, const Matrix* half, float alpha, bool fog);
-GxReplacement Cast(const Model* model, const float* matrices, const float* other, int count, float distance, float alpha, bool fog);
+GxReplacement Cast(const Model* model, float* matrices, float* other, int count, float distance, float alpha, bool fog);
 Batch Take(const float* projection);
 bool Finish();  // true for a world that gets the final colour pass
 void Clear();

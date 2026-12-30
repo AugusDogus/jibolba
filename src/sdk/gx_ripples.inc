@@ -5,12 +5,30 @@ struct Surface {
     @builtin(position) pos: vec4f,
     @location(0) world: vec4f,
     @location(1) normal: vec3f,
+    @location(2) across: f32,
 };
 @vertex fn water_vertex(@location(0) point: vec3f, @location(1) flow: vec4f) -> Surface {
-    let v = (u.camera * vec4f(point, 1)).xyz;
+    // Water::Smooth packs the painted width into the unused lower
+    // half of normal Y. Zero marks a camera-facing plume at a landing.
+    var normal = flow.xyz*2.0-1.0;
+    var across = -1.0;
+    var p = point;
+    if (flow.y == 0.0) {
+        let seed = seeds(point);
+        let size = 1.35+0.68*seed.y;
+        let corner = vec3f(normal.x,normal.z,0.0)*size;
+        // Lift the cloud from the pool and let it billow in front of
+        // the sheet. Rebuild the facing in each player's current view.
+        p += vec3f(0,0.47*size,0) + to_world(corner + vec3f(0,0,0.38));
+        across = seed.x;
+    } else if (flow.y < 0.5) {
+        across = (flow.y*255.0-1.0)/126.0;
+        normal.y = sqrt(max(0.0,1.0-dot(normal.xz,normal.xz)));
+    }
+    let v = (u.camera * vec4f(p, 1)).xyz;
     let z = -dot(u.proj.zw,vec2f(v.z,1.0));
     let xy = v.xy * u.proj.xy + u.shift*v.z;
-    return Surface(vec4f(xy,z+0.000003,-v.z),vec4f(point,flow.a),flow.xyz*2.0-1.0);
+    return Surface(vec4f(xy,z+0.000003,-v.z),vec4f(p,flow.a),normal,across);
 }
 
 // The late water can itself write depth and has a second surface just
@@ -118,6 +136,56 @@ fn blurred_hit(uv: vec2f) -> vec4f {
     return vec4f(hit.rgb/max(hit.a,0.001),hit.a/6.0);
 }
 
+// The wide translucent folds, split white ribbons and smaller tongues
+// move at different speeds. The artist's V axis turns with the lip.
+// River drops without that mapping use a world-space noise volume.
+fn cascade(p: vec3f, across: f32, base: vec3f, fine: f32) -> vec4f {
+    let fall = p.y+u.time*5.7;
+    var folds: vec2f;
+    var threads: vec2f;
+    if (across >= 0.0) {
+        let bend = waves(p.xz*0.24 + vec2f(0.0,fall*0.16));
+        let x = across*9.0 + bend.x*0.22 + dot(p.xz,vec2f(0.13,0.09));
+        folds = waves(vec2f(x,fall*0.26));
+        threads = waves(vec2f(x*3.7+0.42*folds.y,(p.y+u.time*8.3)*0.57));
+    } else {
+        let q = vec3f(p.x*1.8,fall*0.25,p.z*1.8);
+        folds = vec2f(cloud(q),cloud(q+5.3))*2.0-1.0;
+        threads = waves(vec2f(folds.y*3.2,(p.y+u.time*8.3)*0.57));
+    }
+    let vein = folds.x + 0.33*threads.x*fine;
+    let crest = smoothstep(0.16,0.44,vein);
+    let split = smoothstep(0.25,0.68,threads.y+0.46*folds.y)*fine;
+    let white = saturate(crest*(0.48+0.52*split)+0.32*split);
+    let blue = mix(base,vec3f(0.055,0.40,0.55),0.58);
+    let foam = mix(vec3f(0.50,0.91,0.93),vec3f(0.94,1.0,1.0),white);
+    return vec4f(mix(blue,foam,white),0.20+0.53*white);
+}
+
+// Rough, rising lobes behind a shorter burst of bright droplets. The
+// depth gap softens the intersection with rocks and the surface below.
+fn impact(in: Surface, distance: f32, fade: f32) -> vec4f {
+    let gap = distance_of(depth_at(vec2i(in.pos.xy)))-distance;
+    let visible = fade*smoothstep(0.0,0.34,gap)*smoothstep(1.0,3.6,distance);
+    let q = in.normal.xz;
+    let offset = in.across*27.0;
+    let drift = waves(q*2.7 + vec2f(offset,-u.time*0.76));
+    let curl = waves(q*6.0 + drift*0.62 + vec2f(offset,-u.time*1.45));
+    let body = q*vec2f(1.05,1.0) + vec2f(0,0.19) + drift*0.18 + curl*0.07;
+    let rim = 1.0-smoothstep(0.65,1.0,dot(q,q));
+    let mist = (1.0-smoothstep(0.03,0.88,dot(body,body)))*(0.32+0.13*curl.x);
+    let foam = (1.0-smoothstep(0.03,0.17,dot(body,body)))*0.31;
+    // Keep small droplets round. Thresholding the noise alone leaves
+    // square patches at the corners of its interpolation grid.
+    let cell = q*vec2f(17,14) + vec2f(offset,-u.time*5.6) + drift*0.57;
+    let jitter = seeds(vec3f(floor(cell),offset));
+    let dotPos = fract(cell) - (0.21 + 0.58*jitter.xy);
+    let fleck = 1.0-smoothstep(0.001,0.012+0.03*jitter.z,dot(dotPos,dotPos));
+    let spray = fleck*smoothstep(0.24,0.85,curl.y + jitter.z - 0.5)*smoothstep(-0.36,0.12,q.y);
+    let tint = mix(vec3f(0.58,0.86,0.91),vec3f(0.96,1.0,1.0),saturate(foam*3.0+spray));
+    return vec4f(tint,visible*rim*saturate(mist+foam+spray*0.28));
+}
+
 @fragment fn reflect_water(in: Surface) -> @location(0) vec4f {
     let p = in.world.xyz;
     let v = (u.camera*vec4f(p,1)).xyz;
@@ -128,11 +196,10 @@ fn blurred_hit(uv: vec2f) -> vec4f {
     let detail = 1.0-smoothstep(0.046,0.18,footprint);
     let fade = (1.0-smoothstep(30.0,72.0,-v.z)) * in.world.w;
     let clock = u.time;
+    if (in.normal.y < 0.0) { return impact(in,-v.z,fade*(1.0-fog_at(in.pos.z))); }
     if (abs(face.y) < 0.61) {
-        // Vertical sheets have streaks and spray, never a mirror.
-        let travel = vec3f(p.x*2.1,p.y*0.38+clock*1.84,p.z*2.1);
-        let streak = cloud(travel) * cloud(travel*vec3f(3.8,1.46,3.8));
-        return vec4f(0.69,0.96,1,0.27*fade*detail*smoothstep(0.22,0.61,streak));
+        let sheet = cascade(p,in.across,base,detail);
+        return vec4f(sheet.rgb,sheet.a*fade*(1.0-fog_at(in.pos.z)));
     }
     let swell = waves(p.xz*vec2f(0.73,1.1)+clock*vec2f(0.08,0.25));
     let q = p.xz+0.24*swell;

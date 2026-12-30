@@ -1,6 +1,10 @@
 #pragma once
-// Shared by the game and the renderer. A merged landscape can contain
-// several props. Only omit display lists in [first, end), never their state.
+// Omit a range of whole batches, or replace only selected skin batches
+// with their state commands. Null entries keep the original geometry.
 struct Model;
-struct GxReplacement { unsigned first, end; };
+struct HostBatch;
+struct GxReplacement {
+    unsigned first, end;
+    const HostBatch* state;
+};
 extern "C" GxReplacement Gx__PlaceModel(const Model* model, const float* world, float alpha, bool fog);

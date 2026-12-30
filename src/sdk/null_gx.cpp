@@ -62,7 +62,7 @@ void Gx__SetModelArray(int attr, const void* data, unsigned size, int stride, un
 void Gx__CallModelList(const void* list, unsigned size, unsigned content) { NULL_CALL(list, size, content); }
 const HostBatch* Gx__BindSkin(const Model*, float) { return 0; }
 const HostBatch* Gx__BindBanks(const Model*, const void*) { return 0; }
-GxReplacement Gx__CastSkin(const Model*, const float*, int, float, float, bool) { return {}; }
+GxReplacement Gx__CastSkin(const Model*, float*, int, float, float, bool) { return {}; }
 void Gx__BeginWorld(int, unsigned, const float*, const SceneNode*, unsigned) {}
 void Gx__WorldGone() {}
 void Gx__WaterGrid(const VertexBuffer*, int, int, const float*) {}

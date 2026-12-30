@@ -23,14 +23,37 @@ fn corner_of_quad(i: u32) -> vec2f {
     var intensity = 0.28 + 0.25*cos(beat*3.0);
     var velocity = vec3f(0.23,-0.072,0.12);
     var wind = vec3f(0.28*sin(beat*1.4),0.15*cos(beat*1.9),0.16*sin(beat));
-    // Air::Kind in gx_scenery.h. The fields have different sizes, motion
-    // and falloff, and the glints of the fireflies are out of phase.
+    let eye = to_world(-u.camera[3].xyz);
+    var rel: vec3f;
     if (u.air == 2u) {
-        radiance = mix(vec3f(0.48,1,0.51),vec3f(1,0.84,0.24),a.y);
-        intensity = 0.05 + 1.44*smoothstep(0.24,1.0,sin(beat*2.6));
-        velocity = vec3f(0.074,0.007,0.045);
-        wind *= 2.8;
-        size = 0.125 + 0.075*a.y;
+        // Three insects trade flashes over one plant. Elsewhere, loose
+        // groups circle fixed points in the marsh, including over water.
+        let group = id / 3u;
+        let member = f32(id % 3u);
+        let planted = group < 12u;
+        var host = vec4f(0);
+        if (planted) {
+            host = u.colonies[group];
+            if (host.w == 0.0) { return Mote(vec4f(0,0,-1,1),q,vec4f(0),0.0); }
+        }
+        let home = select(seeds(vec3f(f32(group),2.7,6.4)), seeds(host.xyz + host.w), planted);
+        let bug = seeds(home*37.41 + member*9.27);
+        let orbit = u.time*(0.81 + 0.74*bug.x) + 6.2831853*bug.y;
+        // A slow turn, a quick dart across the stem, then a hover.
+        let arc = orbit + 0.58*sin(orbit + 6.28*home.x);
+        let radius = (0.36 + 0.48*bug.z)*select(1.35,0.86,planted);
+        let offset = vec3f(radius*cos(arc), 0.51 + 0.29*sin(orbit*1.63) + 0.12*cos(arc*2.0),
+                           radius*sin(arc*2.0 + home.z*3.1));
+        let free = (fract(home + (offset-eye)/30.0 + 0.5) - 0.5)*30.0;
+        rel = select(free,host.xyz + offset - eye,planted);
+
+        // A quick call and a fainter echo. Phase comes from the host,
+        // never its slot in this view's list of nearby plants.
+        let call = u.time*(1.74 + 0.86*home.z) + 6.2831853*home.y - member*0.93 - 0.41*bug.x;
+        let flash = smoothstep(0.46,1.0,cos(call)) + 0.46*smoothstep(0.78,1.0,cos(call - 1.22));
+        intensity = (0.055 + 1.28*flash)*select(0.77,1.0,planted);
+        radiance = mix(vec3f(0.50,1,0.36),vec3f(1,0.83,0.21),0.67*home.x + 0.33*bug.y);
+        size = 0.135 + 0.046*bug.y + 0.032*flash;
     } else if (u.air == 3u) {
         radiance = mix(vec3f(0.61,0.78,1), vec3f(1),a.z);
         intensity = 0.57 + 0.28*sin(beat*2.3);
@@ -49,8 +72,9 @@ fn corner_of_quad(i: u32) -> vec2f {
         velocity = vec3f(0.09,0.097+0.13*a.x,-0.084);
         size = 0.059+0.045*a.y;
     }
-    let eye = to_world(-u.camera[3].xyz);
-    let rel = (fract(seed+(velocity*u.time + wind - eye)/26.0 + 0.5) - 0.5)*26.0;
+    if (u.air != 2u) {
+        rel = (fract(seed+(velocity*u.time + wind - eye)/26.0 + 0.5) - 0.5)*26.0;
+    }
     let v = (u.camera * vec4f(rel,0.0)).xyz;
     let d = length(rel);
     intensity *= smoothstep(1.25,3.2,d)*(1.0-smoothstep(8.0,12.95,d));
@@ -60,6 +84,7 @@ fn corner_of_quad(i: u32) -> vec2f {
     let xy = v.xy + q*size*scale;
     let z = -dot(u.proj.zw,vec2f(v.z,1.0));
     let clip = vec4f(xy*u.proj.xy+u.shift*v.z,z,-v.z);
+    if (u.air == 2u) { intensity *= 1.0 - fog_at(z / max(0.01,-v.z)); }
     return Mote(clip,q,vec4f(radiance,intensity/(scale*scale)),-v.z);
 }
 

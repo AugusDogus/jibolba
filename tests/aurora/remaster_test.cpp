@@ -1,5 +1,7 @@
 // Tiny GX fixtures for the optional art. No game data, window or GPU.
 #include "gx_curve.h"
+#include "gx_ground.h"
+#include "game/level.h"
 #include "gx_finish.h"
 #include "gx_main.h"
 #include "gx_paint.h"
@@ -430,6 +432,55 @@ void Rapids()
     two.indices[0] = 6;
     river.ModelSurface(m,world,1);
     Check(river.vertices.size() == 6 && river.strips.size() == 10, "roll back a partial river mesh");
+    strcpy(name,"fallswatera.tga");
+    Gx__Material(1,&bind,name);
+    float uv[][2]{{0,0},{0,1},{0.5f,0},{0.5f,1}};
+    m.texCoords = uv;
+    m.texCoordCount = 4;
+    two.indices[0] = 2;
+    two.indices[1] = 0;
+    colors[1][3] = 0;
+    two.indices[7] = two.indices[10] = 1;
+    for (int i = 0; i < 6; ++i) positions[i] = {float(i%2),float(4-2*(i/2)),0};
+    river = {};
+    river.ModelSurface(m,world,0.5f);
+    river.Smooth();
+    Check(river.vertices.size() == 14 && river.strips.size() == 20, "spray only at the two feet of the drop");
+    Check(river.vertices[0].surface[1] < river.vertices[1].surface[1] && river.vertices[4].surface[3] == 0,
+          "fall follows painted width and keeps its transparent hem");
+    for (int i = 6; i < 14; ++i) {
+        const auto& p = river.vertices[i];
+        Check(p.y == 0 && p.surface[1] == 0 && p.surface[3] == 128, "spray follows the fading instance at impact");
+    }
+    strcpy(name,"falls000_cv_atx.tga");
+    Gx__Material(1,&bind,name);
+    river = {};
+    river.ModelSurface(m,world,1);
+    river.Smooth();
+    // This animated veil never writes depth and loses its material name
+    // on the first image swap. Leave it to the original transparent draw.
+    Check(river.vertices.empty(),"no second overlay on the animated front layer");
+    strcpy(name,"rr2rvrwtrb.tga");
+    Gx__Material(1,&bind,name);
+    two.indices[7] = 0;
+    river = {};
+    river.ModelSurface(m,world,1);
+    river.Smooth();
+    Check(river.vertices.size() == 10 && river.vertices[6].x == 0, "only the painted whitecap throws spray");
+    strcpy(name,"fallswatera.tga");
+    Gx__Material(1,&bind,name);
+    Check(river.reflectionCount == 10,"spray stays out of the reflection trace");
+    positions[4].z = positions[5].z = 6;
+    river = {};
+    river.ModelSurface(m,world,1);
+    river.Smooth();
+    Check(river.vertices.size() == 6,"a continuing downhill slope is not a landing");
+    positions[4].z = positions[5].z = 0;
+    for (auto& p : positions) std::swap(p.y,p.z);
+    river = {};
+    river.ModelSurface(m,world,1);
+    river.Smooth();
+    Check(river.vertices.size() == 6 && river.strips.size() == 10, "flat river with the same paint has no spray");
     Gx__Material(1,&bind,nullptr);
 }
 
@@ -549,6 +600,238 @@ void Irises()
 
 // A lit skin. The two triangles share a curved edge across a UV seam.
 // Their outer vertical edges are straight. The other edges curve forward.
+void MoonPaint()
+{
+    gx_paint::Start(true);
+    openPicture = look.remaster = true;
+    std::array<U8,9> used{};
+    used[1] = 1;
+    TexBind& bind = binds[1];
+    bind = {};
+    std::array<char,256*256> image{};
+    std::array<char,512> palette{};
+    bind.image = image.data();
+    bind.imageSize = 32*32;
+    bind.width = bind.height = 32;
+    bind.gxFormat[0] = GX_TF_C8;
+    bind.flags = kTexBind_Palette;
+    bind.tlut = palette.data();
+    bind.tlutSize = palette.size();
+    bind.tlutFormat[0] = GX_TL_RGB5A3;
+    palette[0] = char(0x80);
+    auto paint = [&](const char* file) {
+        char name[32]{};
+        std::strncpy(name,file,sizeof name-1);
+        Gx__Material(1,&bind,name);
+        Gx__PaintTextures(Show,used.data());
+        return bind.picture;
+    };
+    Check(paint("MoonJuju\\Maps\\mj_iris.tga"),"regular iris still painted");
+    Check(!paint("in\\MoonJujuAdd\\Maps\\mj_iris.tga"),"black additive iris has no second catchlight");
+    palette[1] = 15;
+    const auto* glow = paint("in\\MoonJujuAdd\\Maps\\MJ_skin.TGA");
+    Check(glow && glow->width == 128,"additive skin enlarged");
+    const auto* p = static_cast<const U8*>(glow->pixels);
+    for (int i=0; i<128*128; ++i, p+=4)
+        Check(p[0] == 0 && p[1] == 0 && p[2] == 123 && p[3] == 255,"glow stays pure blue");
+
+    bind.width = bind.height = 256;
+    bind.imageSize = image.size();
+    palette[0] = char(0xca);
+    palette[1] = char(0x5a);
+    palette[2] = char(0xce);
+    palette[3] = char(0x9b);
+    // An eight-texel stripe in an otherwise flat patch of dye.
+    for (int y=0; y<64; ++y) std::fill_n(image.begin() + (y*32+12)*32,32,1);
+    const auto* dress = paint("Main\\MoonJuju\\Maps\\mj_dress.tga");
+    Check(dress && dress->width == 1024,"dress enlarged");
+    p = static_cast<const U8*>(dress->pixels)+4*512*1024;
+    Check(p[4*128+1] == 148 && p[4*388+1] > 165 && p[4*380+1] < 148,"swirl contrast leaves flat dye alone");
+    const auto* layer = paint("n\\MoonJujuAdd\\Maps\\mj_dress.tga");
+    Check(layer && layer != dress && static_cast<const U8*>(layer->pixels)[4*(512*1024+388)+1] == 165,
+          "the matching additive map receives no extra contrast");
+
+    bind = {};
+    bind.width = bind.height = 8;
+    bind.image = image.data();
+    bind.imageSize = 32;
+    bind.gxFormat[0] = GX_TF_CMPR;
+    bind.gxFormat[1] = GX_TF_I8;
+    bind.state = kTexBind_SecondImage;
+    std::fill_n(image.begin()+32,64,96);
+    const auto* lashes = paint("ain\\MoonJuju\\Maps\\mj_lashes.tga");
+    Check(lashes && lashes->mask != lashes->pixels && static_cast<const U8*>(lashes->mask)[0] == 96,
+          "lashes retain their own soft alpha");
+    Gx__Material(1,&bind,nullptr);
+    bind = {};
+    openPicture = look.remaster = false;
+    gx_paint::Forget();
+}
+
+void HeroCurves()
+{
+    // A quarter turn across a finger pad. The two triangles use different
+    // UVs and the far corner of each triangle follows a different joint.
+    std::array<std::array<float,3>,500> pos{};
+    pos[0] = {0.52f,0.59f,0}; pos[1] = {0.55f,0.59f,0};
+    pos[2] = {0.52f,0.59f,0.02f}; pos[3] = {0.55f,0.59f,-0.02f};
+    S8 normal[][3] = {{-45,45,0},{45,45,0}};
+    float uv[][2] = {{0,0},{1,0},{0,1},{1,1}};
+    struct Lists {
+        ModelBatch batch{};
+        U8 data[60] = {
+            8,0x50,0,0,0x1e,1, 8,0x60,0,0,0,3,
+            0x9b,0,3, 0,0,0,0,0,0,0, 0,0,1,0,1,0,1, 3,0,2,0,0,0,2,
+            0x9b,0,3, 0,0,1,0,1,0,3, 0,0,0,0,0,0,2, 6,0,3,0,1,0,1
+        };
+    } lists;
+    lists.batch.hostList = offsetof(Lists,data);
+    lists.batch.hostListSize = sizeof lists.data;
+    Material mat{};
+    mat.count = 1;
+    mat.stages[0].texture = 1;
+    lists.batch.material = &mat;
+    Model m{};
+    m.flags = kModelSkinned|kModelLit;
+    m.positions = pos.data(); m.positionCount = pos.size();
+    m.normals = normal; m.normalCount = std::size(normal);
+    m.texCoords = uv; m.texCoordCount = std::size(uv);
+    m.batches = &lists.batch; m.batchCount = 1;
+    TexBind bind{};
+    char skin[32] = "TK_Dragon_skin.tga", eye[32] = "LOC_eye.tga";
+    gx_curve::Begin(1,true);
+    Gx__Material(1,&bind,skin);
+    auto draw = [&] { ++m.content; return Gx__BindSkin(&m,2); };
+    Check(!draw(),"ordinary right angle stays sharp");
+    strcpy(m.name,"TakDragon");
+    const auto* result = draw();
+    Check(result && points == 501 && result->bytes == 18+4*21 &&
+          middle[1] > 0.592f && middle[1] <= 0.59251f,"bounded finger pad shared across the texture seam");
+    for (auto& n : normal) std::swap(n[1],n[2]);
+    Check(!draw(),"keep narrow gaps between the sides of fingers");
+    for (auto& n : normal) std::swap(n[1],n[2]);
+    lists.data[15] = lists.data[46] = 9;
+    Check(!draw(),"no pad across moving finger joints");
+    lists.data[15] = lists.data[46] = 0;
+    lists.data[50] = 1;
+    Check(!draw(),"preserve a split normal at a crease");
+    lists.data[50] = 0;
+    // A 60 degree chord on an eye of radius 40 mm.
+    strcpy(m.name,"Lok_prop");
+    Gx__Material(1,&bind,eye);
+    pos[0] = {-0.02f,0,0}; pos[1] = {0.02f,0,0};
+    normal[0][0] = -32; normal[1][0] = 32;
+    normal[0][1] = normal[1][1] = 55;
+    result = draw();
+    Check(result && points == 503 && result->bytes == 18+8*21 &&
+          std::abs(middle[1]-0.00536f) < 0.0001f,"two shared arc halves on the rotating eye");
+    strcpy(m.name,"TakDragon");
+    Gx__Material(1,&bind,skin);
+    pos[0] = {-0.02f,0.82f,0.14f}; pos[1] = {0.02f,0.82f,0.14f};
+    Check(draw() && points == 503 && middle[1] > 0.824f && middle[1] < 0.825f,
+          "second split on the brow keeps the skin profile");
+    pos[0][1] = pos[1][1] = 0.4f;
+    Check(draw() && points == 501,"torso keeps the ordinary single split");
+    Gx__Material(1,&bind,nullptr);
+    gx_curve::Clear();
+}
+
+void Costume()
+{
+    Model m{};
+    Skeleton skeleton{};
+    std::array<BoneDef,134> defs{};
+    strcpy(m.name,"Tak");
+    m.positionCount = 5562;
+    m.batchCount = 65;
+    m.skeleton = &skeleton;
+    skeleton.defs = defs.data();
+    skeleton.boneCount = defs.size();
+    std::array<float,134*12> bind{};
+    for (int i = 0; i < 134; ++i) bind[i*12] = bind[i*12+5] = bind[i*12+10] = 1;
+    for (int i = 0; i < 3; ++i) {
+        strcpy(defs[53+i].name,"robeb!1");
+        strcpy(defs[111+i].name,"robea!1");
+        defs[53+i].name[6] += i;
+        defs[111+i].name[6] += i;
+    }
+    auto pose = [&](float t) {
+        auto p = bind;
+        gx_curve::Cape(m,p.data(),134,t);
+        return p;
+    };
+    gx_curve::Begin(1,false);
+    Check(pose(1) == bind,"no cloth motion outside Remaster");
+    gx_curve::Begin(2,true);
+    const auto real = pose(1);
+    Check(real != pose(1-1.f/60) && real == pose(1),"cloth sampling independent of draw order");
+    for (int i = 0; i < 134; ++i) {
+        if ((i >= 53 && i <= 55) || (i >= 111 && i <= 113))
+            Check(real[i*12+11] < 0 && real[i*12+11] > -0.015f,"hanging panel clears the back");
+        else Check(!memcmp(&real[i*12],&bind[i*12],12*sizeof(float)),"only the six cloth matrices move");
+    }
+    defs[113].name[0] = 0;
+    Check(pose(1) == bind,"a different costume keeps the entire animation");
+    gx_curve::Clear();
+}
+
+void Enemies()
+{
+    using gx_props::Enemy;
+    const auto grunt = Enemy("GolumGrunt",1547,39,42);
+    const auto puffer = Enemy("NightmarePuffer",1176,21,33);
+    const auto angler = Enemy("NightmareAngler",1844,52,41);
+    Check(grunt.parts.size() == 2 && grunt.parts[1].bone == 17,"spear follows the weapon joint");
+    Check(puffer.parts.size() == 3 && puffer.parts[2].bone == 14,"puffer has two independent jaws");
+    Check(angler.parts.size() == 10 && angler.parts.back().bone == 51,"angler claws follow each foot");
+    Check(Enemy("NightmareAngler",1844,51,41).parts.empty() &&
+          Enemy("GolumGrunt",1547,39,41).parts.empty(),"reject different rigs");
+
+    struct List {
+        ModelBatch batch{};
+        U8 data[40] = {8,0x50,0,0,0x1e,1, 0x20,0,2,0xb0,0,
+                       0x9b,0,3, 0,0,0,0,0, 0,0,1,0,1, 0,0,2,0,2, 0x61,1,2,3,4};
+    } a,b,c;
+    for (auto* item : {&a,&b,&c}) {
+        item->batch.hostList = offsetof(List,data);
+        item->batch.hostListSize = 34;
+    }
+    a.batch.next = &b.batch;
+    b.batch.next = &c.batch;
+    c.batch.hostList += 11;
+    c.batch.hostListSize = 18;
+    Material teeth{};
+    teeth.count = 1;
+    teeth.stages[0].texture = 1;
+    a.batch.material = c.batch.material = &teeth;
+    Model m{};
+    m.batches = &a.batch;
+    m.batchCount = 3;
+    m.content = 1;
+    TexBind bind{};
+    char name[] = "Teeth.tga";
+    Gx__Material(1,&bind,name);
+    gx_curve::MaterialCount paint[]{{"teeth.tga",2}};
+    gx_curve::Begin(1,true);
+    const auto* state = gx_curve::KeepState(m,paint);
+    Check(state && state[0].bytes == 16 && !memcmp(state[0].list,a.data,11) &&
+          !memcmp(static_cast<const U8*>(state[0].list)+11,a.data+29,5),"retain palette loads and trailing state");
+    Check(!state[1].list && state[2].bytes == 1 && !*static_cast<const U8*>(state[2].list),
+          "draw the mouth and omit even teeth without state");
+    ++m.content;
+    c.batch.material = nullptr;
+    Check(!gx_curve::KeepState(m,paint),"leave an incomplete set of teeth alone");
+    ++m.content;
+    c.batch.material = &teeth;
+    --c.batch.hostListSize;
+    Check(!gx_curve::KeepState(m,paint),"reject a truncated skin strip");
+    ++m.content;
+    c.batch.hostListSize = 0;
+    Check(!gx_curve::KeepState(m,paint),"reject a missing strip even with the right material");
+    Gx__Material(1,&bind,nullptr);
+    gx_curve::Clear();
+}
+
 void Curves()
 {
     std::array<std::array<float,3>,500> pos{};
@@ -697,6 +980,104 @@ extern "C" void Gx__SetModelArray(int attr, const void* data, unsigned size, int
     if (points > 500) memcpy(middle.data(), (const U8*)data+500*stride, sizeof middle);
 }
 
+namespace gx_scenery {
+// Only reeds and irises can grow on the fixture bank.
+const Mesh* Find(std::string_view name)
+{
+    static constexpr Mesh reeds{"reeds",0,0,0,{-0.4f,-0.12f,-0.3f,0.8f,0.97f,0.6f}};
+    static constexpr Mesh iris{"iris",0,0,0,{-0.3f,-0.12f,-0.3f,0.6f,0.68f,0.5f}};
+    return name == "reeds" ? &reeds : name == "iris" ? &iris : nullptr;
+}
+}
+
+void Swamp()
+{
+    using namespace gx_scenery;
+    gx_geometry::Point points[150]{{-4,0,-4},{4,0,-4},{-4,0,-10},{4,0,-10}};
+    struct Strip {
+        ModelBatch b{};
+        U8 indices[4]{0,1,2,3};
+    } strip;
+    char texture[32] = "swampbank.tga";
+    TexBind bind{};
+    Gx__Material(1,&bind,texture);
+    Material mat{};
+    mat.count = 1;
+    mat.stages[0].texture = 1;
+    strip.b.material = &mat;
+    strip.b.hostVertices = offsetof(Strip,indices);
+    strip.b.hostCount = 4;
+    strip.b.hostFormat = 2;
+    strip.b.hostStride = 1;
+    Model m{};
+    m.flags = kModelColors;
+    m.content = 42;
+    m.positionCount = 12;
+    m.positions = points;
+    m.batchCount = 1;
+    m.batches = &strip.b;
+    Matrix world{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+    auto view = [&](float shift, Air::Kind weather) {
+        Batch batch{};
+        batch.world.air.kind = weather;
+        batch.world.camera = {1,0,0,0, 0,1,0,0, 0,0,1,0, shift,-2,0,1};
+        float proj[]{1,0,1,0};
+        gx_ground::Begin(LEVEL_ST1D3);
+        gx_ground::Collect(m,world.data());
+        gx_ground::Gather(batch,proj);
+        return batch;
+    };
+    const auto first = view(0,Air::Fireflies);
+    const auto second = view(0.1f,Air::Fireflies);
+    Check(!first.models.empty() && first.world.air.colonies[0][3] > 0,"reeds host fireflies");
+    for (const auto& host : first.world.air.colonies) {
+        if (!host[3]) continue;
+        const auto& others = second.world.air.colonies;
+        Check(std::find(others.begin(),others.end(),host) != others.end(),"same plant and phase in both views");
+        Check(std::any_of(first.models.begin(),first.models.end(),[&](const Placement& plant) {
+            const auto top = gx_geometry::Transform({0.5f,1,0.5f},plant.world.data());
+            return plant.wind > 0 && std::abs(top.x-host[0])+std::abs(top.y-host[1])+std::abs(top.z-host[2]) < 0.001f;
+        }),"group anchored to the top of a planted stem");
+    }
+    Check(view(0,Air::Pollen).world.air.colonies == Air::Colonies{},"no fireflies in pollen");
+    world[12] = 1;
+    const auto moved = view(0,Air::Fireflies);
+    Check(moved.models.empty() && moved.world.air.colonies == Air::Colonies{},"no stale group on a moving surface");
+    char cap[32] = "tv_mushroombig.tga";
+    Gx__Material(1,&bind,cap);
+    m.positionCount = 150;
+    m.box.hi.x = 4;
+    m.box.hi.y = 0;
+    m.box.hi.z = 5;
+    world = {0,0,-1,0, 0,1,0,0, 1,0,0,0, -1,0,-8,1};
+    const auto shelf = view(0,Air::Fireflies);
+    const auto& lip = shelf.world.air.colonies.front();
+    Check(shelf.models.empty() && lip[3] > 0 && std::abs(lip[0]-0.8f) < 0.001f &&
+          std::abs(lip[2]+5.52f) < 0.001f,"fireflies follow the rotated shelf without growing grass");
+    m.positionCount = 134;
+    Check(view(0,Air::Fireflies).world.air.colonies == Air::Colonies{},"different model with the same mushroom paint");
+    Mesh rosette{"dream_rosette"};
+    Batch dream{};
+    dream.world.air.kind = Air::Fireflies;
+    dream.world.camera = first.world.camera;
+    dream.models.push_back({&rosette,world,world});
+    world[12] += 0.5f;
+    dream.models.push_back({&rosette,world,world});
+    float proj[]{1,0,1,0};
+    gx_ground::Begin(LEVEL_D_FROGGER);
+    gx_ground::Gather(dream,proj);
+    Check(dream.world.air.colonies[0][3] > 0 && !dream.world.air.colonies[1][3],
+          "nearby dream rosettes share one group");
+    const auto ordered = dream.world.air.colonies;
+    std::reverse(dream.models.begin(),dream.models.end());
+    dream.world.air.colonies = {};
+    gx_ground::Begin(LEVEL_D_FROGGER);
+    gx_ground::Gather(dream,proj);
+    Check(dream.world.air.colonies == ordered,"same rosette when the draw order changes");
+    gx_ground::Clear();
+    Gx__Material(1,&bind,nullptr);
+}
+
 int main()
 {
     Textures();
@@ -706,8 +1087,13 @@ int main()
     Landscape();
     Banks();
     Rapids();
+    Swamp();
     Uploads();
     Irises();
+    MoonPaint();
+    HeroCurves();
+    Costume();
+    Enemies();
     Curves();
     std::puts("Remaster fixtures passed");
 }

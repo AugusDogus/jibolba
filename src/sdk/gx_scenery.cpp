@@ -223,12 +223,16 @@ GxReplacement Place(const Model* model, const float* world, const Matrix* half, 
     return {0, unsigned(model->batchCount)};
 }
 
-GxReplacement Cast(const Model* model, const float* matrices, const float* other, int count, float distance, float alpha, bool fog)
+GxReplacement Cast(const Model* model, float* matrices, float* other, int count, float distance, float alpha, bool fog)
 {
     auto& world = sBatch.world;
     if (world.level < 0 || !model || !matrices || count <= 0 || alpha <= 0) return {};
     const auto name = Name(model->name);
     const bool nearby = alpha >= 0.93f && distance > 0 && distance < 18;
+    if (name == "Tak") {
+        gx_curve::Cape(*model, matrices, count, world.time);
+        if (other) gx_curve::Cape(*model, other, count, world.time - 1.f/60);
+    }
     // The first bone locates Tak in view space. Only branches between
     // him and the camera should fade, even when the camera moves closer.
     if (nearby && name == "Tak") {
@@ -241,8 +245,17 @@ GxReplacement Cast(const Model* model, const float* matrices, const float* other
 
     // The shadow has a distance limit. The visible prop stays on its bones
     // as far as the game draws it. Never mix part of a rig with the old model.
-    if (count != 2 && count != 3 && count != 15) return {};
-    const auto rig = gx_props::Rig(name, Paint(*model), model->positionCount, count);
+    const auto enemy = gx_props::Enemy(name, model->positionCount, count, model->batchCount);
+    auto rig = enemy.parts;
+    GxReplacement replaced{};
+    if (!rig.empty()) {
+        replaced.state = gx_curve::KeepState(*model, enemy.materials);
+        if (!replaced.state) return {};
+    } else {
+        if (count != 2 && count != 3 && count != 15) return {};
+        rig = gx_props::Rig(name, Paint(*model), model->positionCount, count);
+        replaced.end = unsigned(model->batchCount);
+    }
     const auto first = sBatch.models.size();
     if (rig.empty() || first + rig.size() > 2048) return {};
     Matrix eye, halfEye;
@@ -259,7 +272,7 @@ GxReplacement Cast(const Model* model, const float* matrices, const float* other
         const auto color = gx_props::Lighting(mesh->name, world.level);
         sBatch.models.push_back({mesh, real, half, alpha, 0, color.glow, color.tint, Surface::Prop, fog});
     }
-    return {0, unsigned(model->batchCount)};
+    return replaced;
 }
 
 extern "C" const HostBatch* Gx__BindBanks(const Model* model, const void* colors)

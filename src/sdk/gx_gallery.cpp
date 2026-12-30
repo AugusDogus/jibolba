@@ -57,8 +57,33 @@ struct Painted {
         norm = vec3f(hinge * n.xy, n.z);
     }
     var w = axes * point + base.xyz;
-    let phase = dot(w.xz, vec2f(0.46, 0.73)) + scene.time * 1.9;
-    w.x += effect.y * p.y * p.y * (sin(phase) + 0.42 * sin(phase * 2.5 + w.y));
+    var rise = y.xyz;
+    if (effect.y > 0.0) {
+        // A gust travels across whole patches. The tall crowns lag behind
+        // the grass and the ends of individual leaves flutter in its wake.
+        let root = base.xyz + 0.5*(x.xyz + z.xyz);
+        let height = max(length(y.xyz), 0.001);
+        let up = y.xyz / height;
+        let crown = style == 1u;
+        let along = dot(root.xz, vec2f(0.88,0.475));
+        let crosswind = dot(root.xz, vec2f(-0.475,0.88));
+        let front = scene.time*1.07 - along*0.39 + 0.68*sin(crosswind*0.61 - scene.time*0.47);
+        let gust = smoothstep(-0.42,0.94,sin(front));
+        let sway = sin(scene.time*2.18 - along*0.67 - min(height,3.0)*0.44);
+        let flutter = sin(dot(w.xz, vec2f(3.7,-2.9)) - scene.time*6.1 + p.y*1.4);
+        let push = 0.33*sway + gust*(0.91 + 0.24*sway) + select(0.23,0.04,crown)*flutter;
+        let turn = 0.31*sin(front*1.61 + crosswind*0.57) + 0.12*flutter;
+        let wind = vec3f(0.88*push - 0.475*turn, 0.0, 0.475*push + 0.88*turn);
+        let flex = select(min(2.35, 1.0 + 0.86*height), 4.5, crown);
+        let bend = (wind - up*dot(up,wind)) * min(effect.y*flex, 0.16*height);
+        // Even the buried iris stem reaches 0.177 of its packed box.
+        // Bend only above the soil. Shorten the tip along the stem and
+        // tilt its normal with the tangent of the same curve.
+        let h = max(0.0, p.y - 0.18) / 0.82;
+        let drop = up * (0.65*dot(bend,bend)/height);
+        w += h*h*(bend - h*drop);
+        rise += (h/0.82)*(2.0*bend - 3.0*h*drop);
+    }
     let v = (scene.camera * vec4f(w, 1.0)).xyz;
     let d = dot(vec2f(v.z, 1.0), scene.proj.zw);
     let clip = vec4f(scene.proj.xy * v.xy + scene.shift * v.z, select(-v.z + d, -d, scene.reversed > 0), -v.z);
@@ -66,7 +91,7 @@ struct Painted {
     // Normals were measured before packing into the unit cube. Restore
     // that scale first, then use the inverse transpose of the fitted axes.
     let original = vec3f(y.w,z.w,base.w);
-    let cofactor = mat3x3f(cross(y.xyz,z.xyz),cross(z.xyz,x.xyz),cross(x.xyz,y.xyz));
+    let cofactor = mat3x3f(cross(rise,z.xyz),cross(z.xyz,x.xyz),cross(x.xyz,rise));
     let normal = normalize(cofactor * (norm * original)) * select(1.0,-1.0,dot(x.xyz,cofactor[0]) < 0.0);
     let tint = mix(effect.w, 1.0, n.w);
     // Keep the brushwork large enough to read on distant landmarks.

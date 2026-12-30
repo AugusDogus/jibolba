@@ -214,6 +214,30 @@ std::span<const Part> Rig(Name n, Name paint, int positions, int bones)
     return {};
 }
 
+// Keep the deforming skin, including the eyelids, jaw and tongue. Only
+// the separate rigid carvings move to the scenery pass.
+Attachments Enemy(Name name, int positions, int bones, int batches)
+{
+    using gx_curve::MaterialCount;
+    if (bones == 39 && positions == 1547 && batches == 42 && name == "GolumGrunt") {
+        static constexpr Part parts[] = {{5,"grunt_5"}, {17,"grunt_17"}};
+        static constexpr MaterialCount paint[] = {{"golumgruntteeth.tga",4}, {"golumgrunthorns.tga",2}, {"golumgruntspear.tga",1}};
+        return {parts,paint};
+    }
+    if (bones == 21 && positions == 1176 && batches == 33 && name == "NightmarePuffer") {
+        static constexpr Part parts[] = {{2,"puffer_2"}, {13,"puffer_13"}, {14,"puffer_14"}};
+        static constexpr MaterialCount paint[] = {{"thorns.tga",15}, {"teeth.tga",14}};
+        return {parts,paint};
+    }
+    if (bones == 52 && positions == 1844 && batches == 41 && name == "NightmareAngler") {
+        static constexpr Part parts[] = {{6,"angler_6"}, {15,"angler_15"}, {38,"angler_38"}, {39,"angler_39"},
+            {42,"angler_42"}, {43,"angler_43"}, {46,"angler_46"}, {47,"angler_47"}, {50,"angler_50"}, {51,"angler_51"}};
+        static constexpr MaterialCount paint[] = {{"nmangler_horn.tga",2}, {"nmangler_tooth.tga",14}, {"nmangler_claw.tga",24}};
+        return {parts,paint};
+    }
+    return {};
+}
+
 // GX stores the first three columns of the bone-to-camera matrix as rows.
 // Restore the artist's bind coordinates before rotating around the game's joint.
 gx_scenery::Matrix Mount(const gx_scenery::Mesh& mesh, const float* pose, const gx_scenery::Matrix& eye)

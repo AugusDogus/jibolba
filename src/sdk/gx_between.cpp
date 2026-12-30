@@ -255,7 +255,7 @@ enum class Next { kStands, kPlaced, kOnScreen } sNext;
 Matrix sHalfWorld;                  // of the thing that was placed last, with Next::kPlaced or for its bones
 uint64_t sThingKey;
 bool sThingMoves;
-struct { const float* array; uint32_t size; uint8_t stride; } sSet[kBetween_ArrayKinds];
+struct { float* array; uint32_t size; uint8_t stride; } sSet[kBetween_ArrayKinds];
 Matrix sHalfTexture;                // world to the texture of the present projector
 struct HalfQuad { const float* at; float corners[12]; };
 std::vector<HalfQuad> sHalfQuads;
@@ -700,11 +700,18 @@ void Gx__BeginWorld(int level, unsigned frame, const float* camera, const SceneN
     gx_scenery::Begin(level, frame, camera, Pose(sHalfView), tree, scene);
 }
 void Gx__WorldGone() { gx_scenery::Clear(); }
-GxReplacement Gx__CastSkin(const Model* model, const float* matrices, int count, float distance, float alpha, bool fog)
+GxReplacement Gx__CastSkin(const Model* model, float* matrices, int count, float distance, float alpha, bool fog)
 {
     if (!gx_main::CurrentLook().remaster) return {};
-    const auto& other = sSet[kBetween_BonePositions];
-    const float* half = gBetweenOn && sInView && other.size == count*48u ? other.array : nullptr;
+    auto& other = sSet[kBetween_BonePositions];
+    // Bones skips an unchanged pose. The hem can still move between
+    // pictures, so save an independent copy before Cast adjusts it.
+    if (gBetweenOn && sInView && !other.array && model && gx_curve::HasCape(*model,count)) {
+        float* copy = NewArray(count*12);
+        memcpy(copy, matrices, count*48u);
+        other = {copy, count*48u, 48};
+    }
+    float* half = gBetweenOn && sInView && other.size == count*48u ? other.array : nullptr;
     return gx_scenery::Cast(model, matrices, half, count, distance, alpha, fog);
 }
 GxReplacement Gx__PlaceModel(const Model* model, const float* world, float alpha, bool fog)

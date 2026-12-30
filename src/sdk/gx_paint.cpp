@@ -12,6 +12,7 @@
 #include <array>
 #include <atomic>
 #include <bit>
+#include <cmath>
 #include <condition_variable>
 #include <deque>
 #include <map>
@@ -23,8 +24,42 @@ namespace {
 using NameBuffer = std::array<char, 32>;
 std::array<NameBuffer, 3001> sNames;  // 30 blocks beginning at texture 1
 
+// The pale spirals differ most in green. Measure their contrast against
+// the same painting at 16x16, wide enough to average a stroke and its ground.
+// Shift all three channels together, by less than one RGB555 step. Fade the
+// adjustment into the smaller mips and keep the dark lacing out of it.
+void Swirls(gx_finish::Image& image)
+{
+    constexpr int field = 16;
+    size_t offset = 0;
+    for (int side = image.width; side > field; side /= 2) offset += 4*side*side;
+    if (image.width != image.height || offset + 4*field*field > image.pixels.size()) return;
+    auto green = [map = image.pixels.data()+offset](int x, int y) -> float {
+        return map[4*(field*std::clamp(y,0,field-1) + std::clamp(x,0,field-1)) + 1];
+    };
+    auto* p = image.pixels.data();
+    for (int side = image.width; side > field; side /= 2) {
+        const float scale = float(field)/side;
+        for (int y = 0; y < side; ++y) {
+            const float v = (y+0.5f)*scale-0.5f;
+            const int j = int(std::floor(v));
+            for (int x = 0; x < side; ++x, p += 4) {
+                const float u = (x+0.5f)*scale-0.5f;
+                const int i = int(std::floor(u));
+                const float a = std::lerp(green(i,j),green(i+1,j),u-i);
+                const float b = std::lerp(green(i,j+1),green(i+1,j+1),u-i);
+                const float delta = (p[1]-std::lerp(a,b,v-j))*0.48f*(1-scale);
+                const int limit = std::clamp((p[1]-100)/4,0,6);
+                const int shift = std::clamp(int(std::round(delta)),-limit,limit);
+                for (int c = 0; c < 3; ++c) p[c] = std::clamp(p[c]+shift,0,255);
+            }
+        }
+    }
+}
+
 struct Art {
     gx_finish::Source source;
+    bool swirls = false;
     bool requested = false;
     std::atomic<bool> ready = false;
     gx_finish::Image image;
@@ -33,6 +68,7 @@ struct Art {
     void Make()
     {
         image = gx_finish::Paint(source);
+        if (swirls) Swirls(image);
         picture = {image.width, image.height, image.levels, image.pixels.data(),
                    source.split ? image.mask.data() : image.pixels.data(), 0, source.surface != gx_finish::Surface::Gauge};
         ready = true;
@@ -109,9 +145,9 @@ constexpr size_t kLimit = 160u << 20;
 size_t sBytes;
 std::vector<std::shared_ptr<Art>> sCache;
 
-std::shared_ptr<Art> Reuse(gx_finish::Source src)
+std::shared_ptr<Art> Reuse(gx_finish::Source src, bool swirls)
 {
-    for (auto& entry : sCache) if (entry->source == src) return entry;
+    for (auto& entry : sCache) if (entry->swirls == swirls && entry->source == src) return entry;
     const size_t needed = src.Bytes();
     while (sBytes + needed > kLimit) {
         auto it = std::find_if(sCache.begin(), sCache.end(), [](auto& a) { return a.use_count() == 1; });
@@ -121,6 +157,7 @@ std::shared_ptr<Art> Reuse(gx_finish::Source src)
     }
     auto art = std::make_shared<Art>();
     art->source = std::move(src);
+    art->swirls = swirls;
     sCache.push_back(art);
     sBytes += needed;
     return art;
@@ -167,9 +204,18 @@ extern "C" void Gx__Material(int id, TexBind* bind, const char* name, bool gauge
     const auto file = path.substr(path.find_last_of("/\\") + 1);
     std::transform(file.begin(), file.end(), n.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? c + 'a' - 'A' : c; });
     const auto label = gx_paint::Name(id);
-    const auto kind = gauge ? gx_finish::Surface::Gauge : gx_finish::Classify(label);
+    using gx_finish::Surface;
+    // The interlude draws a second model additively. Its maps share their
+    // basenames with the diffuse set, but even a black iris emits light if
+    // we paint another catchlight on it. The exporter trims the path at left.
+    const bool glow = path.find("MoonJujuAdd\\Maps\\") != path.npos;
+    auto kind = gauge ? Surface::Gauge : gx_finish::Classify(label);
+    if (!gauge && glow) {
+        if (label == "mj_iris.tga") return;
+        if (label == "mj_skin.tga" || label == "mj_hair.tga") kind = Surface::Illustration;
+    } else if (!gauge && label == "mj_lashes.tga") kind = Surface::Painted;
     const int w = bind->width, h = bind->height;
-    if (kind == gx_finish::Surface::Plain || !bind->image || w < 8 || h < 8 || w > 512 || h > 512 ||
+    if (kind == Surface::Plain || !bind->image || w < 8 || h < 8 || w > 512 || h > 512 ||
         !std::has_single_bit(unsigned(w)) || !std::has_single_bit(unsigned(h))) return;
     using gx_finish::Format;
     const bool split = bind->state & kTexBind_SecondImage;
@@ -192,7 +238,9 @@ extern "C" void Gx__Material(int id, TexBind* bind, const char* name, bool gauge
     if (bind->imageSize <= 0 || bind->imageSize > 4*w*h) return;
     src.indices.assign(bind->image, bind->image + bind->imageSize);
     if (!src.Valid()) return;
-    if (auto art = Reuse(std::move(src))) sLive[id] = {std::move(art)};
+    const bool swirls = !glow && kind == Surface::Illustration && label == "mj_dress.tga" &&
+                        w == 256 && h == 256 && src.format == Format::C8 && !split;
+    if (auto art = Reuse(std::move(src),swirls)) sLive[id] = {std::move(art)};
 }
 
 extern "C" void Gx__PaintTextures(void (*show)(int, const HostPicture*), const U8* used)

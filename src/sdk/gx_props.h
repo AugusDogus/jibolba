@@ -14,5 +14,10 @@ struct Part {
     std::string_view mesh;
 };
 std::span<const Part> Rig(std::string_view name, std::string_view paint, int positions, int bones);
+struct Attachments {
+    std::span<const Part> parts;
+    std::span<const gx_curve::MaterialCount> materials;
+};
+Attachments Enemy(std::string_view name, int positions, int bones, int batches);
 gx_scenery::Matrix Mount(const gx_scenery::Mesh& mesh, const float* pose, const gx_scenery::Matrix& eye);
 }

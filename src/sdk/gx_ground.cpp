@@ -11,6 +11,7 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <tuple>
 #include <unordered_map>
 
 namespace gx_ground {
@@ -80,6 +81,7 @@ struct Ground {
 };
 std::unordered_map<unsigned, Ground> sGround;
 std::vector<const Ground*> sVisible;
+std::vector<Point> sHosts;
 int sLevel = -1;
 size_t sSeeds;
 constexpr size_t kMaxSeeds = 300000;
@@ -205,6 +207,17 @@ Matrix Flight(const Mesh& mesh, const Seed& s, float time, float size)
     return At(mesh, p, Unit({0.29f*std::cos(t), 1, 0.24f*std::sin(2*t)}), size, yaw);
 }
 
+// Pick the same host for each six-metre patch before view culling.
+const Seed& Host(const Patch& patch)
+{
+    const auto& seeds = patch.seeds;
+    const auto host = std::find_if(seeds.begin(), seeds.end(), [](const Seed& seed) {
+        const auto name = seed.mesh->name;
+        return name == "reeds" || name == "iris" || name == "bog_fungi" || name == "lily_bloom";
+    });
+    return host == seeds.end() ? seeds.front() : *host;
+}
+
 void Butterfly(Batch& batch, const Seed& seed, float distance)
 {
     if (seed.angle > 1.14f || distance < 1.4f || distance > 19 ||
@@ -221,6 +234,7 @@ void Butterfly(Batch& batch, const Seed& seed, float distance)
 void Clear()
 {
     sVisible.clear();
+    sHosts.clear();
     sGround.clear();
     sLevel = -1;
     sSeeds = 0;
@@ -229,6 +243,7 @@ void Clear()
 void Begin(int level)
 {
     sVisible.clear();
+    sHosts.clear();
     if (level != sLevel) {
         Clear();
         sLevel = level;
@@ -238,6 +253,16 @@ void Begin(int level)
 void Collect(const Model& m, const float* world)
 {
     if (!m.content || m.positionCount < 12 || !(m.flags & kModelColors)) return;
+    // The high shelves at the swamp entrance share their model but have
+    // different rotations and scales. Meet over the outer lip of each cap,
+    // clear of the middle of the landing. Never plant grass on the steps.
+    if (sLevel == LEVEL_ST1D3 && (m.positionCount == 150 || m.positionCount == 79) &&
+        m.batches && m.batches->material && m.batches->material->count &&
+        gx_paint::Name(m.batches->material->stages[0].texture) == "tv_mushroombig.tga") {
+        const auto& hi = m.box.hi;
+        sHosts.push_back(Transform({-0.62f*hi.x,hi.y,0.36f*hi.z},world));
+        return;
+    }
     // The dream islands are individually placed and scaled. Only use a
     // patch while the surface is at the exact transform it was planted on.
     const bool islands = sLevel == LEVEL_ST1N2 || sLevel == LEVEL_ST1N3 || sLevel == LEVEL_ST1N4 ||
@@ -265,7 +290,40 @@ void Gather(Batch& batch, const float* proj)
     sVisible.clear();
     std::sort(groups.begin(), groups.end(), [](Group a, Group b) { return a.distance < b.distance; });
     const size_t capacity = batch.models.size() + 2800;
+    auto& air = batch.world.air;
+    size_t colonies = 0;
+    auto gather = [&](Point p, float phase) {
+        const Point v = Transform(p,camera);
+        if (Dot(v,v) >= 15*15 || v.z > 2 || std::abs(proj[0]*v.x + proj[1]*v.z) > 3 - v.z ||
+            std::abs(proj[2]*v.y + proj[3]*v.z) > 4 - v.z) return;
+        air.colonies[colonies++] = {p.x,p.y,p.z,1 + phase};
+    };
+    if (air.kind == Air::Fireflies) {
+        // Frogger has clumps of dream rosettes. Use the same flower for
+        // each group even when the two views submit them in reverse order.
+        for (const Placement& model : batch.models) {
+            if (model.mesh->name == "dream_rosette" || model.mesh->name == "meadow_tuft")
+                sHosts.push_back(Transform({0.5f,1,0.5f},model.world.data()));
+        }
+        std::sort(sHosts.begin(), sHosts.end(), [](Point a, Point b) {
+            return std::tie(a.x,a.y,a.z) < std::tie(b.x,b.y,b.z);
+        });
+        for (Point p : sHosts) {
+            if (colonies == air.colonies.size()) break;
+            const auto near = [p](const gx_sun::Row& host) {
+                const Point delta = p - Point{host[0],host[1],host[2]};
+                return Dot(delta,delta) < 2*2;
+            };
+            if (std::none_of(air.colonies.begin(), air.colonies.begin()+colonies, near)) gather(p, 0);
+        }
+    }
+    sHosts.clear();
     for (const auto& group : groups) {
+        if (air.kind == Air::Fireflies && group.distance < 20*20 && colonies < air.colonies.size()) {
+            const Seed& seed = Host(*group.patch);
+            const float* b = seed.mesh->bounds;
+            gather(seed.p + seed.up * ((b[1] + b[4]) * seed.scale), seed.angle);
+        }
         for (const auto& seed : group.patch->seeds) {
             if (batch.models.size() >= capacity) return;
             const Point v = Transform(seed.p, camera);
