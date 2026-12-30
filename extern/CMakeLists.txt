@@ -65,6 +65,10 @@ add_compile_definitions(wgpuSurfaceGetCapabilities=Gx__SurfaceCapabilities)
 # And this one hands a picture to the screen. src/sdk/gx_main.cpp waits there for its time.
 add_compile_definitions(wgpuSurfacePresent=Gx__SurfacePresent)
 add_subdirectory(${aurora} aurora EXCLUDE_FROM_ALL SYSTEM)
+# Keep Dawn's resource checks and robust shader access in optimized builds.
+# Aurora's device setup otherwise explicitly disables both, including for
+# the port's custom passes. Leave its command reader and GX checks alone.
+set_property(SOURCE ${aurora}/lib/webgpu/gpu.cpp TARGET_DIRECTORY aurora_core APPEND PROPERTY COMPILE_OPTIONS -UNDEBUG)
 if(WIN32)
   jibolba_aurora_for_mingw()
 endif()

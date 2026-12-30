@@ -81,6 +81,7 @@ const Row kRows[] = {
     { "framerate", "60", [](const std::string& v) { return OneOf(v, "30|60"); }, "30 (original), 60: a picture in between is computed for every picture of the game" },
     { "lighting", "pixel", [](const std::string& v) { return OneOf(v, "original|pixel"); }, "original, pixel" },
     { "specular", "off", OnOff, "on, off: highlights (only with lighting = pixel)" },
+    { "remaster", "off", OnOff, "on, off: new scenery, textures and lighting" },
     { "occlusion", "0.6", Strength, "off, 0.1 to 1.0: darker corners" },
     { "bloom", "0.4", Strength, "off, 0.1 to 1.0: glow around bright places" },
     { "colour", "natural:0.6", Colour, "off, or natural, vivid, warm with a strength from 0.1 to 1.0" },

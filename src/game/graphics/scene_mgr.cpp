@@ -8,6 +8,9 @@
 #include "game/model.h"
 #include "game/scene.h"
 #include "game/simple.h"
+#if __GNUC__ >= 3
+#include "port/sdk.h"
+#endif
 
 static inline PartitionVolume* GetPartition(const Scene* scene, int i) { return (PartitionVolume*)dblGetItem((DatabaseTable*)scene->partitions, i); }
 
@@ -33,6 +36,9 @@ void SceneMgr__Initialize(int sceneCount, int nodeCount) {
 
 // Removes all scenes and nodes, and the slices except the reserved ones.
 void SceneMgr__Reset() {
+#if __GNUC__ >= 3
+    Gx__WorldGone();
+#endif
     Scene* scene;
     for (scene = gSceneMgr.used.head; scene; scene = scene->next) Scene__FreeOverlay(scene);
     SList__Init(&gSceneMgr.free, 0);
@@ -63,6 +69,9 @@ void SceneMgr__Reset() {
 
 // Shuts the manager down and frees its memory.
 void SceneMgr__Shutdown() {
+#if __GNUC__ >= 3
+    Gx__WorldGone();
+#endif
     for (Scene* scene = gSceneMgr.used.head; scene; scene = scene->next) Scene__FreeOverlay(scene);
     SceneMgr* mgr = &gSceneMgr;
     if (mgr->records) MemFree(mgr->records);

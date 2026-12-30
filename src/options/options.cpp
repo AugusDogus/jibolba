@@ -37,6 +37,7 @@ const Option kOptions[] = {
     { kLookPage, kBar, "bloom", "Glow", "More magic around bright things", "0.4" },
     { kLookPage, kChoice, "colour", "Colors", "Pick a mood", "natural:0.6", kColours },
     { kLookPage, kBar, "sharpening", "Sharpness", "Crisper lines", "0.3" },
+    { kLookPage, kSwitch, "remaster", "Remaster", "New scenery, textures and light", "off", kOnOff },
 
     { kControlsPage, kBar, "rumble", "Rumble Power", "How hard the controller shakes", "0.5" },
     { kControlsPage, kChoice, "keyboard", "Keyboard", "Who gets the keyboard?", "1", kPlayers },
@@ -76,7 +77,7 @@ enum { kCount = sizeof(kOptions) / sizeof(kOptions[0]) };
 
 // What the style "original" sets, keys and values. "Enhanced" is the default of each of them, "My Own" any other mixture.
 const Choice kOriginal[] = { { "resolution", "1" }, { "anisotropy", "0" }, { "lighting", "original" }, { "specular", "off" }, { "occlusion", "off" }, { "bloom", "off" },
-    { "colour", "off" }, { "sharpening", "off" }, {} };
+    { "colour", "off" }, { "sharpening", "off" }, { "remaster", "off" }, {} };
 
 struct State {
     std::string value, kept, initial, own;      // own: what it was in the last mixture that was "My Own"

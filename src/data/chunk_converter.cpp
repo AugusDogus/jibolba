@@ -190,12 +190,14 @@ public:
         strip = {};
     }
     // vertices: behind the command and their number
-    void Primitive(U32 command, const U8* vertices, U32 count, U32 size)
+    void Primitive(U32 command, const U8* vertices, U32 count, U32 size, U32 low)
     {
         bool isStrip = (command & 0xF8) == kStrip;
         if (isStrip && count < 3) return;       // nothing is drawn
         U32 stride = count ? size / count : 0;
         if (!isStrip || strip.command != command || strip.stride != stride || strip.count + 3 + count > 0xFFFF) {
+            ++runs;
+            format = low;
             strip.command = isStrip ? command : 0;
             strip.stride = stride;
             strip.count = count;
@@ -221,11 +223,21 @@ public:
         std::copy(bytes.begin(), bytes.end(), w.out.begin() + to);
         w.At<ModelBatch>(batch).hostList = to - batch;
         w.At<ModelBatch>(batch).hostListSize = bytes.size();
+        // Every rigid batch on the disc joins to one strip. Keep its layout for
+        // the scenery pass, so it need not decode the commands a second time.
+        if (runs == 1 && strip.command && !(format & 0x1ff) && ((format >> 9) & 3) >= 2) {
+            ModelBatch& b = w.At<ModelBatch>(batch);
+            b.hostVertices = b.hostList + strip.at + 3;
+            b.hostCount = strip.count;
+            b.hostStride = strip.stride;
+            b.hostFormat = format >> 9;
+        }
     }
 
 private:
     enum { kStrip = 0x98 };
     std::vector<U8> bytes;
+    U32 runs = 0, format = 0;
     struct { U32 command, stride, count, at; } strip = {};      // the last one, if another can follow. at: of its command
 };
 
@@ -262,7 +274,7 @@ public:
             commands = 0;
             U32 vertices = at, count = w.Half(at - 2);
             at = Vertices(at, count, end);
-            if (w.Good()) host.Primitive(command, w.in + vertices, count, at - vertices);
+            if (w.Good()) host.Primitive(command, w.in + vertices, count, at - vertices, low);
         }
         if (commands && w.Good()) host.Commands(w.in + commands, at - commands);
     }

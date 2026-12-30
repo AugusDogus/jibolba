@@ -29,6 +29,30 @@ void Replace(std::string& text, const std::string& from, const std::string& to)
 
 const char kBlock[] = "\n    {\n      var lighting = ", kBlockEnd[] = "\n    }";
 const char kSum[] = "lighting = lighting + (attn * diff * light.color);";
+
+// Scattered light after the texture stages. The coloured rim can catch
+// dark hair or cloth, where a multiplier on the vertex light would vanish.
+const char kRim[] = R"(
+    if (ubuf.lights[7].color.b > 0.0 && ubuf.lights[7].color.r > 0.0 && ubuf.proj[3].w == 0.0 &&
+        dot(in.lit_nrm,in.lit_nrm) > 0.0001) {
+        let n = normalize(in.lit_nrm);
+        let eye = normalize(-in.lit_pos);
+        let f = abs(dot(eye,n));
+        let edge = pow(saturate(1.0-f),2.5);
+        let light = normalize(vec3f(-0.68,0.84,0.45));
+        let sun = saturate(dot(n,light)*0.76+0.42);
+        let bounce = saturate(-n.y)*0.68+0.32;
+        let pig = saturate(prev.rgb);
+        let skin = smoothstep(0.052,0.24,pig.r-pig.b) * smoothstep(0.055,0.19,pig.g);
+        let scatter = vec3f(0.125,0.05,0.022) * skin * (0.66*bounce + sun*0.48);
+        let wrap = mix(vec3f(0.29,0.47,0.68),vec3f(1.0,0.78,0.55),sun);
+        let rim = wrap*(0.16+0.18*sun)*edge*saturate(0.72+n.y*0.62);
+        let soft = pow(saturate(dot(n,normalize(eye+light))),28.0)*mix(0.039,0.084,skin);
+        let fill = smoothstep(0.015,0.12,dot(pig,vec3f(0.25,0.6,0.15)));
+        let gain = (1.0-smoothstep(6.0,17.0,-in.lit_pos.z))*fill;
+        prev = vec4f(pig + (1.0-pig)*gain*(scatter+rim+soft),prev.a);
+    }
+)";
 }
 
 namespace gx_lighting {
@@ -52,6 +76,17 @@ Shader LightByPixel(std::string& text)
                     "\n            shine += attn * pow(max(dot(mv_nrm, normalize(ldir + normalize(-mv_pos))), 0.0), 32.0) * light.color.rgb;\n          }");
                 block = "\n    let alpha = rast" + n + ".a;\n    var shine = vec3f(0.0);" + block +
                     "\n    rast" + n + " = vec4f(min(rast" + n + ".rgb + 0.35 * shine, vec3f(1.0)), alpha);";
+                // A broad fill and a cool edge from above. They follow the
+                // animated surface normals and leave the material alpha alone.
+                block += "\n    if (ubuf.lights[7].color.b > 0.0) {"
+                    "\n        let view = normalize(-mv_pos);"
+                    "\n        let facing = abs(dot(view,mv_nrm));"
+                    "\n        let edge = pow(saturate(1.0-facing), 2.4) * saturate(0.66 + 0.6*mv_nrm.y - 0.28*mv_nrm.x);"
+                    "\n        let lit = rast" + n + ".rgb;"
+                    "\n        let fill = vec3f(0.16,0.115,0.11) * (0.62 + 0.38*facing);"
+                    "\n        let wrap = (1.0 - lit) * fill + vec3f(0.25,0.36,0.5)*edge;"
+                    "\n        rast" + n + " = vec4f(min(lit + wrap,vec3f(1)),alpha);"
+                    "\n    }";
             }
             pixel[i] += block;
         }
@@ -88,6 +123,11 @@ Shader LightByPixel(std::string& text)
         const std::string n = std::to_string(i);
         if (!pixel[i].empty() && !Insert(changed, ("\n    var rast" + n + " = in.cc" + n + ";").c_str(), fragment, pixel[i])) return kUnknown;
     }
+    size_t paint = changed.find("\n    prev = vec4f(mix(prev.rgb, ubuf.fog", fragment);
+    if (paint == std::string::npos) paint = changed.find("\n    var out: FragmentOutput;", fragment);
+    if (paint == std::string::npos) paint = changed.find("\n    return ", fragment);
+    if (paint == std::string::npos) return kUnknown;
+    changed.insert(paint,kRim);
     text.swap(changed);
     return kChanged;
 }
@@ -95,11 +135,11 @@ Shader LightByPixel(std::string& text)
 int Changed() { return sChanged; }
 int Unknown() { return sUnknown; }
 
-void Load(bool by_pixel, bool shine)
+void Load(bool by_pixel, bool shine, bool remaster)
 {
     GXLightObj light;
     memset(&light, 0, sizeof light);
-    GXInitLightColor(&light, GXColor{ u8(by_pixel ? 255 : 0), u8(shine ? 255 : 0), 0, 0 });
+    GXInitLightColor(&light, GXColor{ u8(by_pixel ? 255 : 0), u8(shine ? 255 : 0), u8(remaster ? 255 : 0), 0 });
     GXLoadLightObjImm(&light, GX_LIGHT7);
 }
 }

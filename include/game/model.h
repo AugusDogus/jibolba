@@ -163,6 +163,9 @@ struct ModelBatch {
     char unk_1A[6];
 #if __GNUC__ >= 3
     U32 hostList, hostListSize;     // the display list that the host draws, from the batch on (HostList in src/data/chunk_converter.cpp)
+    U32 hostVertices;               // first index in the joined strip, from the batch on. Zero if not one rigid strip
+    U16 hostCount;
+    U8 hostStride, hostFormat;      // bytes per vertex and the GX descriptors for position, normal and colour
 #endif
     U8 displayList[1];              // 0x20
 };

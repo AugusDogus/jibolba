@@ -4,6 +4,9 @@
 #include "game/path.h"
 #include "game/water.h"
 #include "game/inline/water_helpers.h"
+#if __GNUC__ >= 3
+#include "port/sdk.h"
+#endif
 
 // Texture matrices for the layers of a surface.
 struct LayerMatrices {
@@ -115,6 +118,9 @@ void WaterMesh::Draw(Instance* inst, Mtx44* mtx, float distance)
         rippleCount = ripplePool->ripples.Count();
     }
     if (flags & kWaterMesh_NoDraw) return;
+#if __GNUC__ >= 3
+    Gx__WaterGrid(vertices.buffer, xPoints, yPoints, &mtx->m[0][0]);
+#endif
     TextureSet__BeginDraw(textures, 0);
     Mtx44 unused;       // only takes stack space
     LayerMatrices matrices;

@@ -4,9 +4,14 @@
 #define PORT_SDK_H
 #include "port/types.h"
 #include "port/scene_fog.h"
+#include "port/scenery.h"
 
 struct DvdFileInfo;
 struct PadState;
+struct Model;
+struct SceneNode;
+struct VertexBuffer;
+class TexBind;
 struct _GXRenderModeObj;
 extern "C" {
 void ARInit(int* stack, int entries);
@@ -54,6 +59,18 @@ void Gx__SetArray(int attr, const void* data, unsigned size, int stride);
 // another number for each content, or 0. For the lists it also says which ones are drawn one after the other: those with the same number.
 void Gx__SetModelArray(int attr, const void* data, unsigned size, int stride, unsigned content);
 void Gx__CallModelList(const void* list, unsigned size, unsigned content);
+// A curved version of a nearby skinned model. On success its three vertex
+// arrays are bound and there is one list for each of the original batches.
+struct HostBatch { const void* list; unsigned bytes; };
+const HostBatch* Gx__BindSkin(const Model* model, float distance);
+// Rounded mountain sides. A null entry still uses the model's own list.
+const HostBatch* Gx__BindBanks(const Model* model, const void* colors);
+// Position matrices in GX order, after pose interpolation and before loading the arrays.
+void Gx__CastSkin(const Model* model, const float* matrices, int count, float distance, float alpha);
+// A perspective view, and its rigid models after culling, for the optional scenery.
+void Gx__BeginWorld(int level, unsigned frame, const float* camera, const SceneNode* tree, unsigned scene);
+void Gx__WorldGone();
+void Gx__WaterGrid(const VertexBuffer* vertices, int width, int height, const float* world);
 // Clears a rectangle of the picture, like GXCopyDisp with its last argument, but without a copy: the colour, the depth or both.
 void Gx__Clear(int left, int top, int width, int height, int color, int depth, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
 void GXEnd();
@@ -78,7 +95,11 @@ void TexBind__ImageChanged(int id);
 // Before the first command of a picture: another picture for a texture, 0: its own again. The game goes on with the size of its own. RGBA of 8 bits, the top row
 // first, each level behind the one before and half as wide and high. The structure and its pixels have to stay. `mask` has the alpha in all four channels, for
 // textures whose alpha is a second image. Nothing finer than `firstLevel` is shown.
-struct HostPicture { int width, height, levels; const void* pixels; const void* mask; float firstLevel; };
+struct HostPicture { int width, height, levels; const void* pixels; const void* mask; float firstLevel; bool material; };
+// A texture from the disc, or no longer one (name = 0). The host takes copies
+// for its worker. Only the game thread can replace the picture in a live bind.
+void Gx__Material(int id, TexBind* bind, const char* name, bool gauge = false);
+void Gx__PaintTextures(void (*show)(int, const HostPicture*), const U8* used);
 void TexBind__SetPicture(int id, const HostPicture* picture);
 void TexBind__LevelChanged(int id);             // firstLevel of its picture is another one
 // The dots of a texture with a palette of 256 colours and another one for the alpha, as RGBA of 8 bits from the top row on. 0: it is none of this size

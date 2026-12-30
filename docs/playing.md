@@ -89,11 +89,19 @@ X, B and Start held together start the game anew, as on the console (`E`, left c
 The game's *Options* menu, in the main menu and in the pause menu, has pages of its own for this port:
 
 - **Picture**: full screen, shape (4:3 to 21:9), resolution, 30 or 60 pictures a second, smooth edges, and *Main Menu*: *Ring* has the entries around the ring of stones, *List* has them one below the other, beside the wheel at the left edge and the game's logo. You see it when you are back in the main menu
-- **Look**: light, shadows, glow, colours, sharpness. *Original* looks like the console, *Enhanced* is the default
+- **Look** includes light, shadows, glow, colours, sharpness and *Remaster*. *Original* looks like the console. *Enhanced* is the default
 - **Controls**: rumble, whose the keyboard is, speed and direction of the mouse, keys and mouse buttons
 - **Game**: movies on or off, import a saved game, show where your saved games are
 
 They change only what you see and hear. The game takes the same course with every setting.
+
+### Remaster
+
+In *Options*, open *Look* and turn **Remaster** on. It adds new scenery, rounds nearby characters and mountain snowbanks, paints larger textures from your disc and changes the lighting, sky and water. Some textures sharpen over the first few seconds in a new place. You can keep playing while they do.
+
+This is a *My Own* look. Press `F9` to see *Original* and again to return. To keep the resolution and your other settings while comparing, use the *Remaster* switch itself. *Enhanced* and *Original* both turn it off.
+
+If the game runs slowly, try *Picture*, *Resolution*, *2x* or turn off *Smooth Edges*. Remaster needs no extra downloads or separate disc. See [how it works](remaster.md).
 
 The same settings and a few more, such as the graphics interface (`graphics`), are in the text file `settings.conf`, where each has a comment. The first start after 0.1.0 or 0.1.1 takes the old keys out of it, because they meant the buttons of a controller, and writes the new standard ones into it. That happens once, and all other settings stay. `jibolba --help` lists the options of the command line.
 

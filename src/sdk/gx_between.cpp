@@ -1,5 +1,6 @@
 #include "gx_between.h"
 #include "gx_look.h"
+#include "gx_scenery.h"
 #include "../include/port/between.h"        // by its place: the folder also has headers with names of Aurora
 #include <dolphin/gx.h>
 #include <math.h>
@@ -200,7 +201,14 @@ std::vector<uint8_t> sCommands, sData;
 std::vector<Change> sChanges;
 std::vector<std::unique_ptr<float[]>> sArrays;      // the commands point to them until both pictures are sent
 enum class Part { kSolid, kMoreSolid, kAll };
-struct Scene { uint32_t end; Part drawn; float view[4], projection[6]; GxSceneFog fog; };
+struct Scene {
+    uint32_t end;
+    Part drawn;
+    float view[4], projection[6];
+    GxSceneFog fog;
+    gx_scenery::Batch scenery;
+    bool remaster;
+};
 std::vector<Scene> sScenes;         // where in the commands the solid things of each scene and all of it are drawn, for the Look (gx_look.cpp)
 uint32_t sSkipFrom;
 bool sMoves, sJump;         // there was a camera or a quad in the last picture as well; a camera has jumped
@@ -680,26 +688,60 @@ void Between__EndSkip()
     sData.resize(sData.size() + size);          // 0 is a command that does nothing
 }
 
-static void KeepPlace(Part drawn, const float* view, const float* projection, const GxSceneFog& fog)
+static gx_scenery::Matrix Pose(const Matrix& matrix)
+{
+    gx_scenery::Matrix result;
+    for (int i = 0; i < 16; ++i) result[i] = float(matrix.m[i / 4][i % 4]);
+    return result;
+}
+void Gx__BeginWorld(int level, unsigned frame, const float* camera, const SceneNode* tree, unsigned scene)
+{
+    if (!gBetweenOn && !gx_main::PictureOpen()) return;
+    gx_scenery::Begin(level, frame, camera, Pose(sHalfView), tree, scene);
+}
+void Gx__WorldGone() { gx_scenery::Clear(); }
+void Gx__CastSkin(const Model* model, const float* matrices, int count, float distance, float alpha)
+{
+    if (!gx_main::CurrentLook().remaster || alpha < 0.93f || !(distance > 0 && distance < 18)) return;
+    const auto& other = sSet[kBetween_BonePositions];
+    const float* half = gBetweenOn && sInView && other.size == count*48u ? other.array : nullptr;
+    gx_scenery::Cast(model, matrices, half, count);
+}
+GxReplacement Gx__PlaceModel(const Model* model, const float* world, float alpha)
+{
+    if (!gx_main::CurrentLook().remaster) return {};
+    if (!gBetweenOn || !sInView || !sThingMoves) return gx_scenery::Place(model, world, nullptr, alpha);
+    const auto half = Pose(sHalfWorld);
+    return gx_scenery::Place(model, world, &half, alpha);
+}
+
+static void KeepPlace(Part drawn, const float* view, const float* projection, const GxSceneFog& fog, bool remaster = false)
 {
     GXFlush();
     Scene s;
     s.end = get_buffer_size();
     s.drawn = drawn;
     s.fog = fog;
+    s.remaster = remaster;
     memcpy(s.view, view, sizeof(s.view));
     memcpy(s.projection, projection, sizeof(s.projection));
-    sScenes.push_back(s);
+    if (drawn != Part::kAll) s.scenery = gx_scenery::Take(projection);
+    sScenes.push_back(std::move(s));
 }
 void Gx__SolidDrawn(const float* view, const float* projection, const GxSceneFog* fog, int again)
 {
     if (gBetweenOn) KeepPlace(again ? Part::kMoreSolid : Part::kSolid, view, projection, *fog);
-    else gx_look::SolidDrawn(view, projection, *fog, again);
+    else if (gx_main::PictureOpen()) {
+        const auto batch = gx_scenery::Take(projection);
+        gx_scenery::Draw(batch, false, view, projection, *fog);
+        gx_look::SolidDrawn(view, projection, *fog, again, batch, false);
+    }
 }
 void Gx__SceneDrawn(const float* view, const float* projection)
 {
-    if (gBetweenOn) KeepPlace(Part::kAll, view, projection, GxSceneFog());
-    else gx_look::SceneDrawn(view, projection);
+    const bool active = gx_scenery::Finish();
+    if (gBetweenOn) KeepPlace(Part::kAll, view, projection, GxSceneFog(), active);
+    else if (gx_main::PictureOpen()) gx_look::SceneDrawn(view, projection, active);
 }
 }
 
@@ -742,25 +784,30 @@ void Swap()
 {
     for (const Change& c : sChanges) for (uint32_t i = 0; i < c.size; i++) std::swap(sCommands[c.at + i], sData[c.data + i]);
 }
-void SendReal()
+static void Send(bool halfway)
 {
     uint32_t sent = 0;
     for (const Scene& s : sScenes) {
         gx_main::Commands(&sCommands[sent], s.end - sent);
         sent = s.end;
-        if (s.drawn == Part::kAll) gx_look::SceneDrawn(s.view, s.projection);
-        else gx_look::SolidDrawn(s.view, s.projection, s.fog, s.drawn == Part::kMoreSolid);
+        if (s.drawn == Part::kAll) gx_look::SceneDrawn(s.view, s.projection, s.remaster);
+        else {
+            gx_scenery::Draw(s.scenery, halfway, s.view, s.projection, s.fog);
+            gx_look::SolidDrawn(s.view, s.projection, s.fog, s.drawn == Part::kMoreSolid, s.scenery, halfway);
+        }
     }
     gx_main::Commands(sCommands.data() + sent, sCommands.size() - sent);
 }
+void SendReal() { Send(false); }
 void SendBetween()
 {
     Swap();
-    SendReal();
+    Send(true);
     Swap();
 }
 void Forget()
 {
+    sScenes.clear();
     sViews.Clear();
     sThings.Clear();
     sVertices.Clear();

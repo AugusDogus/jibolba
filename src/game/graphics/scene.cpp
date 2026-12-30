@@ -13,6 +13,7 @@
 
 #if __GNUC__ >= 3
 #include "port/sdk.h"
+#include "game/game_mgr.h"
 // Tells the host how far the view of a scene on the screen is drawn.
 enum Drawn { kDrawn_Solid, kDrawn_MoreSolid, kDrawn_All };
 static void SceneDrawn(const Scene* scene, Drawn what)
@@ -193,6 +194,10 @@ extern "C" void Scene__Render(Scene* scene, int keepCamera)
     RenderState__MarkAllDirty();
     RenderState__SetDefaults();
     Profiler__Start(PROFILE_RENDER_BUCKETS);
+#if __GNUC__ >= 3
+    Gx__BeginWorld(!keepCamera && scene->type == kSceneScreen && !gLoadingScreenOn && gGame ? gGame->setup.level : -1,
+                   gSceneMgr.frame, &gViewMatrix.m[0][0], scene->root, scene->handle);
+#endif
     Scene__RenderBucket(scene, kBucket_Presorted);
     Scene__RenderBucket(scene, kBucket_Normal);
     if (Scene__HasOverlay(scene) && !(Scene__GetOverlayFlags(scene) & kOverlay_UnderBucket)) Scene__RenderBucket(scene, kBucket_OverOverlay);

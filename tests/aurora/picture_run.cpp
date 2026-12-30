@@ -18,7 +18,7 @@
 //   --host-words            the messages about saved games and the disc image as the player's program has them (port/host_words.h)
 //   --measure R-R           prints what a picture costs from the first retrace to the second (measure.h, speed.sh)
 //   --look WORDS            the picture with the Look (gx_main.h), like full, or original,light,bloom=0.4: full or original, then what is different. Without it the console's
-//                           picture at the size of --size. light highlights anisotropy occlusion=N bloom=N sharpening=N natural=N vivid=N warm=N resolution=N msaa=N
+//                           picture at the size of --size. remaster light highlights anisotropy occlusion=N bloom=N sharpening=N natural=N vivid=N warm=N resolution=N msaa=N
 //   --change-look RETRACE WORDS     another Look from this retrace on (msaa stays)
 // place_run is the same with the logged units of the game (tests/scripts), for comparisons with the reference (places.py): state.tsv has all random numbers, and
 //   --old-memory N,N=P,...  what the console's memory held for these enemies after the warp (tests/scripts/old_memory.py)
@@ -224,6 +224,7 @@ void ReadLook(const std::string& words, gx_main::Look& l, unsigned& msaa)
         if (word == "full") { l = gx_main::Look(); msaa = 4; }
         else if (word == "original") { l = gx_main::OriginalLook(); l.resolution = 0; msaa = 1; }
         else if (word == "light") l.light_by_pixel = value;
+        else if (word == "remaster") l.remaster = value;
         else if (word == "highlights") l.highlights = value;
         else if (word == "anisotropy") l.anisotropy = equals < end ? value : 16;
         else if (word == "occlusion") l.occlusion = value;

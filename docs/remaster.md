@@ -1,0 +1,51 @@
+# Remaster
+
+Turn on **Options → Look → Remaster**, or pass `--set remaster=on` for one run. The default is off. Set `remaster = on` in `settings.conf` to keep it on. See [Playing](playing.md) for the controls and the location of the file.
+
+## What changes
+
+The game decides where an object is, when it appears and what the player can touch. Remaster changes how the host draws it. The disc, collision meshes, level scripts, random numbers, character poses and memory card stay with the game. The console build does not use the new renderer.
+
+- **Models.** The 79 Baku meshes include fruit, feathers, crystals, dream plants, butterflies, pines and lookout platforms. The host matches a model by its name, material and shape. It fits the new mesh to the local bounds and applies the game's transform. A merged mountain contains five lookouts. Their decks are identified by connected triangles so the rest of the mountain can keep its own materials. The new ground cover follows the slope and painted light. Its distribution is fixed in the level and independent of the game's random stream.
+- **Curves.** Nearby lit skins get cubic edges in their bind pose. An edge across a joint or a hard crease stays put. Gyre Mountain has a separate two-step subdivision of steep snow and rock faces. The camera and sunlight use the same new triangles. Open sector edges, paths and surfaces shared with the ice slide stay fixed. The original texture coordinates and baked colours are interpolated separately across seams.
+- **Textures.** The host unpacks selected maps, including images with separate alpha, and makes larger versions with the original palette and new material detail. Selected portraits, panoramas and gauges use the same local enlarger as the main menu logo. Textures have coverage-aware lower mip levels. Two workers paint in the background while playing. They see copies of the input bytes, never game pointers. The cache has a 160 MiB budget. Uploads follow demand in visible pictures so skipping ahead on a tape cannot queue an entire level in one frame.
+- **Lighting.** In daylight a WebGPU shader traces parallel sun rays against projected triangles, including off-screen cliffs and trees. A grid narrows the intersections. A 1536 by 1536 tile covers 96 metres and moves in steps with the camera. Foliage admits diffuse light. The game also casts nearby moving silhouettes from bone matrices. Horizon-based screen-space ambient occlusion, contact shadows, reflected light and atmospheric scattering use the view depth. The original painted shade limits the added daylight. *Deep Shadows* sets the occlusion strength.
+- **Water and air.** The game's water paths and meshes locate the ripples, caustics, foam and screen-space reflections. Adjacent stretches of river share surface normals so reflections follow the curve of a wave. The two layers of the rapids use the depth of the riverbed to keep their join clear of false shadows. A reflection can only show what the view contains. The dream sky, reflected stars, pollen, fireflies, sparks and snow follow the level and camera. The player's indicators and menus are drawn after the world passes.
+
+These are shader effects. They require no hardware ray-tracing extension. The depth effects use Aurora's reversed depth buffer. Full-scene path tracing and off-screen water reflections are outside this renderer. Split screen keeps separate cameras and depth regions. At 60 pictures a second the host also records scenery, poses and lights for the intermediate view.
+
+## Art tools
+
+Regular builds embed `assets/scenery.mesh` and `assets/brushes.tiles` with Python's standard library. These files contain the new art. The player's disc supplies the game's own maps at run time.
+
+The scripts in `tools/baku` create the models in Blender through Baku. Each uses `studio.js` to export indexed triangles, normals and vertex colours from the scene. Run them in fresh, dedicated sessions. **Each script clears its working scene.** A set produces the mesh exports, an editable Blender file and a studio render. Use the Baku 0.6.1 CLI as `ba` and run from the repository root.
+
+```sh
+set -eu
+art="$PWD/build/art"
+mkdir -p "$art"
+for script in tools/baku/*.js; do
+    setname=$(basename "$script" .js)
+    [ "$setname" != studio ] || continue
+    out="$art/$setname"
+    mkdir -p "$out"
+    (
+        session="jibolba-$setname-$$"
+        trap 'ba --session "$session" session.shutdown' EXIT
+        ba --session "$session" session.reset
+        params=$(python3 -c 'import json, sys; print(json.dumps({"out":sys.argv[1]}))' "$out")
+        ba --session "$session" script --root "$out" --module_paths "$PWD/tools/baku" --params "$params" - < "$script"
+    )
+done
+python3 tools/baku/pack.py pack "$art" "$art/scenery.mesh"
+```
+
+To repaint the twelve seamless material layers, install NumPy and Pillow in the art environment. Run `python3 tools/brushes.py paint build/art/brushes.tiles build/art/brushes.png`. Inspect the renders and preview before replacing the two files under `assets`. Keep extracted disc data and gameplay captures out of version control.
+
+## Checks
+
+With a configured Aurora build, `cmake --build build/native/opt -j4 --target remaster_test picture_run` builds both checks.
+
+- `build/native/opt/remaster_test` tests the texture formats, alpha filtering, upload pacing, terrain seams, subdivision, river crests, foam coverage and bone loads without a disc or graphics device.
+- `python3 tests/aurora/remaster.py` needs the disc and the ST1D1 reference tape. It checks the state log and exact frame bytes across both settings changes and 30 and 60 Hz. Pass a level name such as `ST2RAA` for just that case. See `tests/aurora/places.py` for `TAK2_ISO`, `REF` and `BUILD`.
+- `JOBS=1 python3 tests/aurora/look.py` checks the existing looks independently. For a manual comparison, run `picture_run` with the same tape, retrace, size and aspect using `--look full` and `--look full,remaster`. Start at the beginning to include the texture uploads.

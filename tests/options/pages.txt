@@ -243,26 +243,35 @@ press LEFT
 is sharpening off
 press RIGHT
 is sharpening 0.1
+press DOWN
+is remaster off
+press LEFT
+is remaster on
+press UP
 shot look_own
 press UP 6
 press LEFT          # Enhanced
 is style enhanced
 is occlusion 0.6
+is remaster off
 is colour natural:0.6
 is resolution window
 press RIGHT
 is style own
 is occlusion 0.2
+is remaster on
 is bloom 1.0
 is colour warm:0.6
 press UP
 press A             # Done
 wait 60
 kept occlusion 0.2
+kept remaster on
 kept bloom 1.0
 kept colour warm:0.6
 kept resolution 1
 set style enhanced  # as F9 does it
+kept remaster off
 is occlusion 0.6
 kept occlusion 0.6
 kept resolution window

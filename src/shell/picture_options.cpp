@@ -24,6 +24,7 @@ void PictureOptions__Start()
 {
     options::Provide("lighting", [](const char* v) { Change([&](Look& l) { l.light_by_pixel = !strcmp(v, "pixel"); }); });
     options::Provide("specular", [](const char* v) { Change([&](Look& l) { l.highlights = !strcmp(v, "on"); }); });
+    options::Provide("remaster", [](const char* v) { Change([&](Look& l) { l.remaster = !strcmp(v, "on"); }); });
     options::Provide("anisotropy", [](const char* v) { Change([&](Look& l) { l.anisotropy = atoi(v); }); });
     options::Provide("resolution", [](const char* v) { Change([&](Look& l) { l.resolution = atof(v); }); });      // "window" is 0
     options::Provide("occlusion", Strength<&Look::occlusion>);

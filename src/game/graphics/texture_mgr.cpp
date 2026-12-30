@@ -6,6 +6,10 @@
 #include "game/gfx.h"
 #include "game/gx.h"
 #include "game/texture.h"
+#if __GNUC__ >= 3
+#include "port/sdk.h"
+extern TexBindTable* gTexBinds;
+#endif
 
 // Order of the colours of a palette in the texture memory of the PlayStation 2: the second and the third eight of each 32 change
 // places. No code uses it.
@@ -474,6 +478,15 @@ U16 gfxTexCache__LoadTexture(TextureSet* set, int index, TextureDesc* desc, Text
         return gLastTexture;
     }
     gLastTexture = id;
+#if __GNUC__ >= 3
+    // The editor gave unrelated sprite sheets identical texture names. In
+    // inventoryicons_gcn the jar and the health gauges are images 11 to 17.
+    bool gauge = false;
+    if (set->partCount >= 18 && strstr(set->name, "fluff\\Inve")) {
+        for (int part = 11; part <= 17; ++part) if (set->parts[part].texture == index) gauge = true;
+    }
+    Gx__Material(id, gTexBinds->Find(id)->Get(id), desc->name, gauge);
+#endif
     if (desc->format & 0x800) TexBind__AddFlags(id, 4);
     if (desc->format & kFormat_Rotated) TexBind__AddFlags(id, kTexBind_Rotated);
     if (desc->format & 0x40) TexBind__AddFlags(id, 0x10);

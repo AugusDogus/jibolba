@@ -136,6 +136,13 @@ void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skelet
         return;
     }
     BETWEEN(Place(gDrawnInstance, &mtx->m[0][0]));
+#if __GNUC__ >= 3
+    // Still submit the material states and allocate exactly the same lists in the game heap.
+    GxReplacement replaced = {};
+    if (!(flags & kModelSkinned) && gDrawnInstance)
+        replaced = Gx__PlaceModel(model, &mtx->m[0][0], gDrawnInstance->alpha);
+    unsigned batchNumber = 0;
+#endif
     Profiler__Start(PROFILE_RENDER_IMMEDIATE);
     if ((flags & kModelLit) && !(gDrawnInstance->flags & kInstanceUnlit)) {
         if (LightingEnabled()) channel |= kChannel_Lit;
@@ -169,6 +176,10 @@ void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skelet
         }
         BETWEEN(Bones(&skeleton->bones->world.m[0][0], sizeof(Bone), skeleton->boneCount, &skeleton->defs->start.x, sizeof(BoneDef),
                       flags & kModelEnvironmentMap ? &gEnvironmentMatrix.m[0][0] : 0));
+#if __GNUC__ >= 3
+        if (skeleton->boneCount && gDrawnInstance)
+            Gx__CastSkin(model, &positions[0].m[0][0], skeleton->boneCount, -gModelToView.m[3][2], gDrawnInstance->alpha);
+#endif
         DCFlushRangeNoSync(positions, skeleton->boneCount * sizeof(GXMtx));
         DCFlushRange(normals, skeleton->boneCount * sizeof(GXNormalMtx));
         SET_ARRAY(GX_POS_MTX_ARRAY, positions, skeleton->boneCount * sizeof(GXMtx), sizeof(GXMtx));
@@ -193,6 +204,11 @@ void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skelet
             SET_ARRAY(GX_TEX_MTX_ARRAY, environment, sizeof(GXMtx), sizeof(GXMtx));
         }
     }
+#if __GNUC__ >= 3
+    const HostBatch* skin = flags & kModelSkinned ? Gx__BindSkin(model, -gModelToView.m[3][2]) : 0;
+    const HostBatch* banks = !(flags & kModelSkinned) && colors ? Gx__BindBanks(model, colors) : 0;
+    if (!skin && !banks) {
+#endif
     SET_MODEL_ARRAY(GX_VA_POS, model->positions, model->positionCount * sizeof(Vec3f), sizeof(Vec3f));
     SET_MODEL_ARRAY(GX_VA_NRM, model->normals, model->normalCount * 3, 3);
     SET_MODEL_ARRAY(GX_VA_TEX0, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
@@ -204,9 +220,10 @@ void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skelet
     SET_MODEL_ARRAY(GX_VA_TEX0 + 6, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
     SET_MODEL_ARRAY(GX_VA_TEX0 + 7, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
 #if __GNUC__ >= 3
+    }
     unsigned colorContent = 0;          // the colours of an instance can also be its own
     for (U32 i = 0; i < model->colorSetCount; i++) if (colors == model->colorSets[i]) colorContent = model->content;
-    Gx__SetModelArray(GX_VA_CLR0, colors, model->colorCount * (flags & kModelColors32 ? 4 : 2), flags & kModelColors32 ? 4 : 2, colorContent);
+    if (!banks) Gx__SetModelArray(GX_VA_CLR0, colors, model->colorCount * (flags & kModelColors32 ? 4 : 2), flags & kModelColors32 ? 4 : 2, colorContent);
 #else
     GXSetArray(GX_VA_CLR0, colors, flags & kModelColors32 ? 4 : 2);
 #endif
@@ -229,7 +246,16 @@ void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skelet
             unit = TexBind__Bind(stage->texture, unit, i);
         }
         gGfxContext->Load(batch->tev);
+#if __GNUC__ >= 3
+        if (batchNumber < replaced.first || batchNumber >= replaced.end) {
+            const HostBatch* lists = skin ? skin : banks;
+            if (lists && lists[batchNumber].list) Gx__CallModelList(lists[batchNumber].list, lists[batchNumber].bytes, 0);
+            else CALL_BATCH_LIST(batch, 0);
+        }
+        ++batchNumber;
+#else
         CALL_BATCH_LIST(batch, 0);
+#endif
         CountTriangles(batch);
     }
     if (gSceneMgr.current) gSceneMgr.current->stats.batches += model->batchCount;

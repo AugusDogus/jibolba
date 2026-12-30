@@ -13,6 +13,7 @@ struct Look {
     enum Colour { kNatural, kVivid, kWarm };
     bool light_by_pixel = true;         // smooth light on large triangles; false: at their corners, as on the console
     bool highlights = false;            // shining spots, only with light_by_pixel
+    bool remaster = false;              // original 3D scenery, detailed surfaces and light traced through the scene
     unsigned anisotropy = 16;           // sharp textures at flat angles: 2, 4, 8 or 16; 0: as the game asks. Aurora takes the value of the start for its
                                         // largest one, so another one later becomes that or the half of it, whichever is nearer
     float occlusion = 0.6f;             // darker corners. This and the next three: 0 (off) to 1, for the scene alone, not for what the game draws over it
@@ -70,6 +71,7 @@ const char* Backend();                  // "Vulkan", "Metal", "D3D12", ...
 std::string Card();                     // the name of the graphics card and the version of its driver
 
 bool BeginPicture();                    // false: Aurora takes no picture now (the window is hidden); send nothing and try again at the next retrace
+bool PictureOpen();                     // false while advancing an input tape without drawing
 void EndPicture();                      // hands the picture to the thread that draws
 bool EndPictureAt(long long due);        // the same; it is shown at this time of the steady clock in nanoseconds, or as soon as it is ready. false: at once
 void Blacken();                         // the present picture is shown black, whatever was drawn: the game has switched the video output off (VISetBlack)

@@ -1,4 +1,6 @@
 #include "gx_look.h"
+#include "gx_scenery.h"
+#include "gx_paint.h"
 #include "host_clock.h"
 #include "host_waits.h"
 #include <aurora/aurora.h>
@@ -28,7 +30,7 @@
 namespace aurora::gfx::render_worker { void enqueue_work(std::function<void()> work); }
 
 namespace {
-bool sRunning, sStarting, sStopping;
+bool sRunning, sStarting, sStopping, sPictureOpen;
 bool sPrompt;           // Settings::prompt
 std::thread::id sFirst;
 GXRenderModeObj* sNextMode;
@@ -270,6 +272,8 @@ bool Start(const Settings& s)
     read.afterSubmit = MapPicture;
     sReadTask = aurora::gfx::register_encoder_task_type(read);
     gx_look::Start();
+    if (s.look.remaster) gx_look::Remaster();
+    gx_paint::Start(s.headless);
     sLook = s.look;
     VISetFrameBufferScale(sLook.resolution);
     if (sPrompt) SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH);
@@ -296,9 +300,11 @@ void Stop()
     aurora::gfx::unregister_encoder_task_type(sTimer);
     aurora::gfx::unregister_encoder_task_type(sReadTask);
     gx_look::Forget();
+    gx_scenery::Forget();
+    gx_paint::Forget();
     sStopping = true;
     aurora_shutdown();
-    sRunning = sStopping = false;
+    sRunning = sStopping = sPictureOpen = false;
 }
 
 std::string Card()
@@ -332,8 +338,13 @@ Look OriginalLook()
     return l;
 }
 
-void SetLook(const Look& look) { sLook = look; }
+void SetLook(const Look& look)
+{
+    if (sRunning && look.remaster && !sLook.remaster) gx_look::Remaster();
+    sLook = look;
+}
 const Look& CurrentLook() { return sLook; }
+bool PictureOpen() { return sPictureOpen; }
 
 bool BeginPicture()
 {
@@ -346,17 +357,19 @@ bool BeginPicture()
         sDrawn.wait(lock, [] { return sDrawing < kMostPictures; });
     }
     if (!aurora_begin_frame()) return false;
+    sPictureOpen = true;
     constexpr uint32_t kList = 100;     // without a list everything is new, and the first pictures would have holes
     if (sPipelines == Settings::kWaitForList && !sLeavesOut && !aurora_get_stats()->queuedPipelines && aurora_get_stats()->createdPipelines > kList) {
         sLeavesOut = true;
         sOfList = aurora_get_stats()->createdPipelines;
     }
     AuroraSetDrawsBlocking(!sLeavesOut);
-    gx_lighting::Load(sLook.light_by_pixel, sLook.highlights);      // each time, because the game's GXInit takes it away
+    gx_lighting::Load(sLook.light_by_pixel, sLook.highlights, sLook.remaster);      // each time, because the game's GXInit takes it away
     return true;
 }
 void EndPicture()
 {
+    sPictureOpen = false;
     {
         DriverScope scope;
         aurora_end_frame();
@@ -366,10 +379,10 @@ void EndPicture()
     static bool said;
     const uint32_t room = 8 << 20, nearly = room / 8 * 7;
     const AuroraStats* s = aurora_get_stats();
-    if (said || (s->lastVertSize < nearly && s->lastIndexSize < nearly && s->lastStorageSize < nearly)) return;
+    if (said || (s->lastVertSize < nearly && s->lastIndexSize < nearly && s->lastStorageSize < nearly && s->lastUniformSize < nearly)) return;
     said = true;
-    fprintf(stderr, "gx_main: a picture has %u bytes of vertices, %u of indices and %u of arrays; there is room for %u each. The next larger one ends the program: see extern/picture_room.h\n",
-        s->lastVertSize, s->lastIndexSize, s->lastStorageSize, room);
+    fprintf(stderr, "gx_main: a picture has %u bytes of vertices, %u of indices, %u of uniforms and %u of arrays (limit %u each). A picture above the limit ends the program. See extern/picture_room.h\n",
+        s->lastVertSize, s->lastIndexSize, s->lastUniformSize, s->lastStorageSize, room);
 }
 bool EndPictureAt(long long due)
 {
@@ -397,6 +410,7 @@ void WaitUntilDrawn() { aurora::gfx::synchronize(); }
 
 bool EndPictureAndRead(Picture* out)
 {
+    sPictureOpen = false;
     aurora::gfx::ResolvedTargets now;       // one sample for each pixel; Aurora's own way to read pictures knows no more than one sample
     bool asked = aurora::gfx::resolve_pass({}, now) && now.color;
     if (asked) {

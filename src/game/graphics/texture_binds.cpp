@@ -35,6 +35,7 @@ static S32 unusedBindE;                        // no code uses it
 #if __GNUC__ >= 3
 #include "port/sdk.h"
 static U32 gTextureContents;
+static U8 gUsedLastPicture[kBlockCount * kBlockSize + 1];
 // Two numbers each: the second one is for the second image.
 #define NEW_CONTENT(bind) ((bind)->content = ++gTextureContents * 2)
 #else
@@ -169,6 +170,8 @@ void TexBind__Release(int id, int force)
     if (force == 0 && (bind->flags & kTexBind_Persistent)) return;
     if (bind->flags & kTexBind_Used) {
 #if __GNUC__ >= 3
+        gUsedLastPicture[id] = 0;
+        Gx__Material(id, bind, 0);
         if (bind->state & kTexBind_OwnsImage) Gx__ForgetCopy(bind->image);
 #endif
         if (bind->state & kTexBind_OwnsImage) gFrameMemory->Free(bind->image);
@@ -346,6 +349,9 @@ void TexBind__CreateFromPixels(unsigned short id, unsigned short width, unsigned
 int TexBind__SetImageData(int id, TextureDesc* desc)
 {
     TexBind* bind = GetTexBind(id);
+#if __GNUC__ >= 3
+    Gx__Material(id, bind, 0);       // animated images must keep following their frames
+#endif
     bind->image = desc->data;
     unsigned kind = desc->format & kFormat_KindMask;
     if (kind == kFormat_Palette || kind == kFormat_PaletteAlpha) bind->tlut = desc->tlut;
@@ -359,6 +365,7 @@ int TexBind__SetImageData(int id, TextureDesc* desc)
 void TexBind__ImageChanged(int id)
 {
     TexBind* bind = GetTexBind(id);
+    Gx__Material(id, bind, 0);
     bind->state |= kTexBind_Dirty;
     NEW_CONTENT(bind);
 }
@@ -493,12 +500,20 @@ void TexBind__Unlock(int locks)
 // too. Returns the unit after it.
 int TexBind__Bind(unsigned short id, int unit, int coord)
 {
+#if __GNUC__ >= 3
+    if (TextureMgr__IsReplaceOn() && id == TextureMgr__GetReplaceFrom()) id = TextureMgr__GetReplaceTo();
+    TexBind* bind = FindTexBind(gTexBinds, id);
+#else
     TexBind* bind = GetTexBind(id);
+#endif
     if (gTexBindLocks & kTexLock_Bind) {
         unit++;
         if (bind->state & kTexBind_SecondImage) unit++;
         return unit;
     }
+#if __GNUC__ >= 3
+    gUsedLastPicture[id] = 1;
+#endif
     if (gBoundTextures[unit] == bind && !(bind->state & kTexBind_Dirty) && bind->coords[unit] == coord) {
         return bind->state & kTexBind_SecondImage ? unit + 2 : unit + 1;
     }
@@ -612,7 +627,8 @@ static void WriteTexture(TexBind* bind, int unit, int second)
 {
     if (const HostPicture* p = bind->picture) {
         enum { kRgba8InRows = 0x46 };       // GX_TF_RGBA8_PC of Aurora
-        GDSetTexLookupMode(unit, bind->gxWrapS, bind->gxWrapT, GX_LIN_MIP_LIN, GX_LINEAR, p->firstLevel, (float)(p->levels - 1), 0.0f, 0, 1, 0);
+        GDSetTexLookupMode(unit, bind->gxWrapS, bind->gxWrapT, GX_LIN_MIP_LIN, GX_LINEAR, p->firstLevel, (float)(p->levels - 1),
+                           p->material ? -0.35f : 0.0f, 0, 1, p->material ? Gx__Anisotropy(0) : 0);
         Gd__LoadTexture(unit, second ? p->mask : p->pixels, p->width, p->height, kRgba8InRows, unit, p->levels > 1, bind->content + (second && p->mask != p->pixels));
         return;
     }
@@ -704,6 +720,8 @@ int TexBind__ReadDots(int id, int width, int height, unsigned char* dots)
 // The same for all textures, if the player has changed the anisotropy since the last picture.
 void TexBind__CheckAnisotropy()
 {
+    Gx__PaintTextures(TexBind__SetPicture, gUsedLastPicture);
+    memset(gUsedLastPicture, 0, sizeof gUsedLastPicture);
     static S32 last;
     int now = Gx__Anisotropy(0);
     if (now == last || !gTexBinds) return;

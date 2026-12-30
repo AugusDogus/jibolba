@@ -4,6 +4,22 @@ if(JIBOLBA_AURORA)
   # src/sdk/gx_*.cpp include Aurora's headers. Those have other declarations for the names of the console's libraries than the game, so no header of the game is here.
   file(GLOB aurora_sources CONFIGURE_DEPENDS src/sdk/gx_*.cpp)
   add_library(gx_main STATIC ${aurora_sources})
+  # The art is bundled, no Blender installation or additional data files at run time.
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  set(scenery ${CMAKE_BINARY_DIR}/gen/scenery.inc)
+  add_custom_command(OUTPUT ${scenery}
+    COMMAND ${Python3_EXECUTABLE} tools/baku/pack.py embed assets/scenery.mesh ${scenery}
+    DEPENDS tools/baku/pack.py assets/scenery.mesh WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} VERBATIM)
+  set(brushes ${CMAKE_BINARY_DIR}/gen/brushes.inc)
+  add_custom_command(OUTPUT ${brushes}
+    COMMAND ${Python3_EXECUTABLE} tools/brushes.py embed assets/brushes.tiles ${brushes}
+    DEPENDS tools/brushes.py assets/brushes.tiles WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} VERBATIM)
+  target_sources(gx_main PRIVATE ${scenery} ${brushes})
+  target_link_libraries(gx_main PRIVATE enlarger)
+  target_include_directories(gx_main PRIVATE ${CMAKE_BINARY_DIR}/gen)
+  # These files read the game's model and texture records, without Aurora's headers.
+  set_source_files_properties(src/sdk/gx_scenery.cpp src/sdk/gx_ground.cpp src/sdk/gx_lookout.cpp src/sdk/gx_paint.cpp src/sdk/gx_sun.cpp src/sdk/gx_water.cpp src/sdk/gx_curve.cpp src/sdk/gx_banks.cpp
+    PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/include)
   target_include_directories(gx_main PUBLIC ${CMAKE_SOURCE_DIR}/src)
   target_compile_options(gx_main PUBLIC -std=gnu++20 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fno-exceptions ${RTTI_FLAG} -w)
   set(AURORA_LIBRARIES aurora::gd aurora::gx aurora::vi aurora::os aurora::core)
@@ -35,5 +51,11 @@ if(JIBOLBA_AURORA)
   jibolba_picture_program(picture_run tests/aurora/picture_run.cpp ${input_sources})
   target_include_directories(picture_run PRIVATE src/sdk)
   jibolba_picture_program(options_run tests/options/options_run.cpp ${input_sources})
+  # Texture and mesh fixtures need neither a disc nor a graphics device.
+  add_executable(remaster_test EXCLUDE_FROM_ALL tests/aurora/remaster_test.cpp src/sdk/gx_finish.cpp src/sdk/gx_paint.cpp src/sdk/gx_curve.cpp src/sdk/gx_banks.cpp src/sdk/gx_water.cpp ${brushes})
+  target_include_directories(remaster_test PRIVATE src src/sdk include ${CMAKE_BINARY_DIR}/gen)
+  target_compile_options(remaster_test PRIVATE -std=gnu++20 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fno-exceptions ${RTTI_FLAG} -w)
+  target_link_libraries(remaster_test PRIVATE enlarger $<$<PLATFORM_ID:Linux>:pthread>)
+  target_link_options(remaster_test PRIVATE ${SANITIZE_FLAGS})
   include(src/shell/shell.cmake)
 endif()
