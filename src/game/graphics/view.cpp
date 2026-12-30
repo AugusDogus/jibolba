@@ -139,8 +139,9 @@ void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skelet
 #if __GNUC__ >= 3
     // Still submit the material states and allocate exactly the same lists in the game heap.
     GxReplacement replaced = {};
+    const bool fog = gDrawnInstance && !(gDrawnInstance->flags & kInstanceNoFog);
     if (!(flags & kModelSkinned) && gDrawnInstance)
-        replaced = Gx__PlaceModel(model, &mtx->m[0][0], gDrawnInstance->alpha);
+        replaced = Gx__PlaceModel(model, &mtx->m[0][0], gDrawnInstance->alpha, fog);
     unsigned batchNumber = 0;
 #endif
     Profiler__Start(PROFILE_RENDER_IMMEDIATE);
@@ -178,7 +179,8 @@ void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skelet
                       flags & kModelEnvironmentMap ? &gEnvironmentMatrix.m[0][0] : 0));
 #if __GNUC__ >= 3
         if (skeleton->boneCount && gDrawnInstance)
-            Gx__CastSkin(model, &positions[0].m[0][0], skeleton->boneCount, -gModelToView.m[3][2], gDrawnInstance->alpha);
+            replaced = Gx__CastSkin(model, &positions[0].m[0][0], skeleton->boneCount,
+                                    -gModelToView.m[3][2], gDrawnInstance->alpha, fog);
 #endif
         DCFlushRangeNoSync(positions, skeleton->boneCount * sizeof(GXMtx));
         DCFlushRange(normals, skeleton->boneCount * sizeof(GXNormalMtx));

@@ -6,6 +6,7 @@ import { Vector } from 'mathutils';
 const data = bpy.data;
 const context = bpy.context;
 const paint = 'Paint';
+const enamel = 'Luminous paint';
 
 export function start() {
     for (const ob of Array.from(data.objects)) data.objects.remove(ob, {do_unlink: true});
@@ -14,10 +15,10 @@ export function start() {
     }
 }
 
-function paintMaterial() {
-    const old = data.materials.get(paint);
+function paintMaterial(name = paint) {
+    const old = data.materials.get(name);
     if (old) return old;
-    const material = data.materials.new(paint);
+    const material = data.materials.new(name);
     material.use_nodes = true;
     const nodes = material.node_tree.nodes;
     const color = nodes.new('ShaderNodeVertexColor');
@@ -26,6 +27,10 @@ function paintMaterial() {
     shader.inputs.get('Roughness').default_value = 0.72;
     shader.inputs.get('Specular IOR Level').default_value = 0.24;
     material.node_tree.links.new(color.outputs.get('Color'), shader.inputs.get('Base Color'));
+    if (name === enamel) {
+        material.node_tree.links.new(color.outputs.get('Color'), shader.inputs.get('Emission Color'));
+        shader.inputs.get('Emission Strength').default_value = 0.65;
+    }
     return material;
 }
 
@@ -57,6 +62,13 @@ export function mesh(name, positions, faces, colors, smooth = true) {
     return object;
 }
 
+// Mark the eyes and puzzle symbols explicitly. Their light stays on the
+// painted surfaces, separate from collectible lights in the scene.
+export function luminous(object) {
+    object.active_material = paintMaterial(enamel);
+    return object;
+}
+
 // Read back Blender's own geometry, smoothing and colors, including the object transform.
 export function publish(id, objects) {
     if (!/^[a-z][a-z0-9_]*$/.test(id) || !objects.length) throw new Error('Invalid asset ' + id);
@@ -64,6 +76,7 @@ export function publish(id, objects) {
     const vertices = [], faces = [];
     for (const ob of objects) {
         const model = ob.data, world = ob.matrix_world;
+        const lit = ob.active_material.name === enamel;
         const normal = world.to_3x3().inverted().transposed();
         const seen = new Map();
         const colors = new Float32Array(4 * model.vertices.length);
@@ -79,7 +92,9 @@ export function publish(id, objects) {
                     const n = normal.matmul(f.use_smooth ? vertex.normal : f.normal).normalized();
                     const rgb = [0, 1, 2].map(c => Math.round(colors[i * 4 + c] * 255));
                     seen.set(key, vertices.length);
-                    vertices.push([p.x, p.z, -p.y, n.x, n.z, -n.y, ...rgb]);
+                    const v = [p.x, p.z, -p.y, n.x, n.z, -n.y, ...rgb];
+                    if (lit) v.push(1);
+                    vertices.push(v);
                 }
                 tri.push(seen.get(key));
             }

@@ -18,7 +18,7 @@ if(JIBOLBA_AURORA)
   target_link_libraries(gx_main PRIVATE enlarger)
   target_include_directories(gx_main PRIVATE ${CMAKE_BINARY_DIR}/gen)
   # These files read the game's model and texture records, without Aurora's headers.
-  set_source_files_properties(src/sdk/gx_scenery.cpp src/sdk/gx_ground.cpp src/sdk/gx_lookout.cpp src/sdk/gx_paint.cpp src/sdk/gx_sun.cpp src/sdk/gx_water.cpp src/sdk/gx_curve.cpp src/sdk/gx_banks.cpp
+  set_source_files_properties(src/sdk/gx_scenery.cpp src/sdk/gx_props.cpp src/sdk/gx_ground.cpp src/sdk/gx_lookout.cpp src/sdk/gx_paint.cpp src/sdk/gx_sun.cpp src/sdk/gx_water.cpp src/sdk/gx_curve.cpp src/sdk/gx_banks.cpp
     PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/include)
   target_include_directories(gx_main PUBLIC ${CMAKE_SOURCE_DIR}/src)
   target_compile_options(gx_main PUBLIC -std=gnu++20 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fno-exceptions ${RTTI_FLAG} -w)
@@ -52,7 +52,7 @@ if(JIBOLBA_AURORA)
   target_include_directories(picture_run PRIVATE src/sdk)
   jibolba_picture_program(options_run tests/options/options_run.cpp ${input_sources})
   # Texture and mesh fixtures need neither a disc nor a graphics device.
-  add_executable(remaster_test EXCLUDE_FROM_ALL tests/aurora/remaster_test.cpp src/sdk/gx_finish.cpp src/sdk/gx_paint.cpp src/sdk/gx_curve.cpp src/sdk/gx_banks.cpp src/sdk/gx_water.cpp ${brushes})
+  add_executable(remaster_test EXCLUDE_FROM_ALL tests/aurora/remaster_test.cpp src/sdk/gx_props.cpp src/sdk/gx_finish.cpp src/sdk/gx_paint.cpp src/sdk/gx_curve.cpp src/sdk/gx_banks.cpp src/sdk/gx_water.cpp ${brushes})
   target_include_directories(remaster_test PRIVATE src src/sdk include ${CMAKE_BINARY_DIR}/gen)
   target_compile_options(remaster_test PRIVATE -std=gnu++20 ${COMMON_FLAGS} ${BUILD_FLAGS} ${SANITIZE_FLAGS} -fno-exceptions ${RTTI_FLAG} -w)
   target_link_libraries(remaster_test PRIVATE enlarger $<$<PLATFORM_ID:Linux>:pthread>)

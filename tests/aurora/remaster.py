@@ -20,7 +20,10 @@ SCENES = {
     "ST1D1": (960, 540, "16:9", 4),
     "ST2RAA": (960, 720, "4:3", 4),
     "ST1N1": (1260, 540, "21:9", 1),
+    # The catapult and its wheels must also switch on their halfway poses.
+    "ST1N4": (960, 540, "16:9", 4),
     "D_KrashKourse": (960, 540, "16:9", 4),
+    "d_Pult": (960, 540, "16:9", 4),
     "ST2MJINT": (960, 540, "16:9", 1),
 }
 EARLY, SWITCH, LATE = 1750, 1900, 2700
@@ -71,7 +74,7 @@ def check(folder, level):
     for first, second, suffix in ((off, on, ""), (normal, smooth, "b")):
         file = f"f{LATE:05}{suffix}.ppm"
         a, b = (np.asarray(Image.open(d / file)) for d in (first, second))
-        views = 2 if level == "D_KrashKourse" else 1
+        views = 2 if level in ("D_KrashKourse", "d_Pult") else 1
         for i, change in enumerate(np.split(np.any(a != b, axis=2), views)):
             if change.mean() < 0.01:
                 raise SystemExit(f"{second.name} has no visible remaster in view {i+1}")

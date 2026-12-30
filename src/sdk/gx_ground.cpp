@@ -214,7 +214,7 @@ void Butterfly(Batch& batch, const Seed& seed, float distance)
     if (!mesh) return;
     const float size = std::clamp(std::min((distance-1.4f)/1.5f, (19-distance)/5), 0.f, 1.f);
     batch.models.push_back({mesh, Flight(*mesh, seed, batch.world.time, size),
-                            Flight(*mesh, seed, batch.world.time - 1.f/60, size), 1, 0, 0.64f, 1});
+                            Flight(*mesh, seed, batch.world.time - 1.f/60, size), 1, 0, 0.64f, 1, Surface::Butterfly});
 }
 }
 

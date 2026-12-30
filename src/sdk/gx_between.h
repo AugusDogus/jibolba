@@ -10,6 +10,7 @@ void Begin();
 bool End();
 void SendBetween();             // each into an open picture of gx_main, first this one if End said so
 void SendReal();
+bool InverseView(const float* camera, float* eye);  // row vectors, as for Between__Bones
 void Forget();                  // the game's next picture is a first one
 
 // For tests: the quads that the last picture had on the screen, in the game's picture and in the one before it. `window`: the outermost item that a quad lies on, or 0.

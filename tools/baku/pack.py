@@ -2,7 +2,8 @@
 
 Only the art tools use Baku. A normal build uses just Python's standard library.
 Each vertex is 16 bytes, ready for WebGPU (unorm16x4, snorm8x4, unorm8x4).
-The shader restores its local bounds from the instance transform.
+The fourth normal byte holds the optional luminous paint weight.
+The shader restores local bounds from the instance transform.
 """
 import argparse
 import json
@@ -33,8 +34,10 @@ def pack_one(path):
     vertices, faces = data["vertices"], data["faces"]
     if not 3 <= len(vertices) <= 65535 or not 1 <= len(faces) <= 65535:
         raise ValueError(f"{path} must have 3..65535 vertices and 1..65535 triangles")
-    if any(len(v) != 9 or not all(map(math.isfinite, v)) or not all(0 <= c <= 255 for c in v[6:]) for v in vertices):
-        raise ValueError(f"{path} needs finite position, normal and RGB triples")
+    if any(len(v) not in (9, 10) or not all(map(math.isfinite, v))
+           or not all(0 <= c <= 255 for c in v[6:9]) or (len(v) == 10 and not 0 <= v[9] <= 1)
+           for v in vertices):
+        raise ValueError(f"{path} needs finite position, normal and RGB triples and optional light in [0,1]")
     if any(len(f) != 3 or any(type(i) is not int or not 0 <= i < len(vertices) for i in f) for f in faces):
         raise ValueError(f"{path} has a bad triangle index")
     lo = [min(p) for p in list(zip(*vertices))[:3]]
@@ -46,7 +49,8 @@ def pack_one(path):
     for v in vertices:
         xyz = [round(65535 * (x - base) / span) for x, base, span in zip(v, lo, size)]
         normal = [round(127 * max(-1, min(1, x))) for x in v[3:6]]
-        out += VERTEX.pack(*xyz, 0, *normal, 0, *map(round, v[6:]), 255)
+        light = round(127 * v[9]) if len(v) == 10 else 0
+        out += VERTEX.pack(*xyz, 0, *normal, light, *map(round, v[6:9]), 255)
     for f in faces:
         out += struct.pack("<3H", *f)
     return out

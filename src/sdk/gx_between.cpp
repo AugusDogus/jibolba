@@ -700,19 +700,19 @@ void Gx__BeginWorld(int level, unsigned frame, const float* camera, const SceneN
     gx_scenery::Begin(level, frame, camera, Pose(sHalfView), tree, scene);
 }
 void Gx__WorldGone() { gx_scenery::Clear(); }
-void Gx__CastSkin(const Model* model, const float* matrices, int count, float distance, float alpha)
-{
-    if (!gx_main::CurrentLook().remaster || alpha < 0.93f || !(distance > 0 && distance < 18)) return;
-    const auto& other = sSet[kBetween_BonePositions];
-    const float* half = gBetweenOn && sInView && other.size == count*48u ? other.array : nullptr;
-    gx_scenery::Cast(model, matrices, half, count);
-}
-GxReplacement Gx__PlaceModel(const Model* model, const float* world, float alpha)
+GxReplacement Gx__CastSkin(const Model* model, const float* matrices, int count, float distance, float alpha, bool fog)
 {
     if (!gx_main::CurrentLook().remaster) return {};
-    if (!gBetweenOn || !sInView || !sThingMoves) return gx_scenery::Place(model, world, nullptr, alpha);
+    const auto& other = sSet[kBetween_BonePositions];
+    const float* half = gBetweenOn && sInView && other.size == count*48u ? other.array : nullptr;
+    return gx_scenery::Cast(model, matrices, half, count, distance, alpha, fog);
+}
+GxReplacement Gx__PlaceModel(const Model* model, const float* world, float alpha, bool fog)
+{
+    if (!gx_main::CurrentLook().remaster) return {};
+    if (!gBetweenOn || !sInView || !sThingMoves) return gx_scenery::Place(model, world, nullptr, alpha, fog);
     const auto half = Pose(sHalfWorld);
-    return gx_scenery::Place(model, world, &half, alpha);
+    return gx_scenery::Place(model, world, &half, alpha, fog);
 }
 
 static void KeepPlace(Part drawn, const float* view, const float* projection, const GxSceneFog& fog, bool remaster = false)
@@ -746,6 +746,15 @@ void Gx__SceneDrawn(const float* view, const float* projection)
 }
 
 namespace gx_between {
+
+bool InverseView(const float* camera, float* eye)
+{
+    Matrix inverse;
+    if (!Invert(Matrix::From(camera), &inverse)) return false;
+    const auto result = Pose(inverse);
+    memcpy(eye, result.data(), sizeof(result));
+    return true;
+}
 
 void Begin()
 {

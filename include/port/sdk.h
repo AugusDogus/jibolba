@@ -66,7 +66,8 @@ const HostBatch* Gx__BindSkin(const Model* model, float distance);
 // Rounded mountain sides. A null entry still uses the model's own list.
 const HostBatch* Gx__BindBanks(const Model* model, const void* colors);
 // Position matrices in GX order, after pose interpolation and before loading the arrays.
-void Gx__CastSkin(const Model* model, const float* matrices, int count, float distance, float alpha);
+// Records nearby shadows and any replacement attached to this skeleton.
+GxReplacement Gx__CastSkin(const Model* model, const float* matrices, int count, float distance, float alpha, bool fog);
 // A perspective view, and its rigid models after culling, for the optional scenery.
 void Gx__BeginWorld(int level, unsigned frame, const float* camera, const SceneNode* tree, unsigned scene);
 void Gx__WorldGone();

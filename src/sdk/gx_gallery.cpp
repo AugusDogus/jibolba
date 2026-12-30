@@ -34,15 +34,15 @@ struct Painted {
     @location(2) eye: vec3f,
     @location(3) glow: f32,
     @location(4) local: vec3f,
-    @location(5) @interpolate(flat) style: u32,
-    @location(6) weights: vec3f,
+    @location(5) @interpolate(flat) surface: u32,
+    @location(6) weights: vec4f,
 };
 @vertex fn place(@location(0) p: vec4f, @location(1) n: vec4f, @location(2) color: vec4f,
                  @location(3) x: vec4f, @location(4) y: vec4f, @location(5) z: vec4f,
                  @location(6) base: vec4f, @location(7) effect: vec4f) -> Painted {
     let axes = mat3x3f(x.xyz, y.xyz, z.xyz);
     // The unused bottom row of the affine transform carries the surface kind.
-    let style = u32(x.w);
+    let style = u32(x.w) & 7u;
     var point = p.xyz;
     var norm = n.xyz;
     if (style == 3u) {
@@ -68,31 +68,40 @@ struct Painted {
     let original = vec3f(y.w,z.w,base.w);
     let cofactor = mat3x3f(cross(y.xyz,z.xyz),cross(z.xyz,x.xyz),cross(x.xyz,y.xyz));
     let normal = normalize(cofactor * (norm * original)) * select(1.0,-1.0,dot(x.xyz,cofactor[0]) < 0.0);
-    return Painted(clip, vec4f(color.rgb * effect.w, effect.x), normal, v, effect.z, p.xyz * spans, style, n.xyz * n.xyz);
+    let tint = mix(effect.w, 1.0, n.w);
+    // Keep the brushwork large enough to read on distant landmarks.
+    let width = max(spans.x, max(spans.y, spans.z));
+    let scale = select(1.0, 12.0 / max(width,12.0), style >= 5u);
+    return Painted(clip, vec4f(color.rgb * tint, effect.x), normal, v, effect.z, p.xyz * spans * scale, u32(x.w), vec4f(n.xyz * n.xyz,n.w));
 }
-fn grain(in: Painted) -> vec3f {
+fn grain(in: Painted, style: u32) -> vec3f {
     let c = in.color.rgb;
     // Project the same brush layers as the terrain, with the grain running
     // along the trunk. The coordinates move with the object, even in wind.
-    let p = in.local * select(0.48, 1.14, in.style == 4u);
+    let p = in.local * select(0.48, 1.14, style >= 4u);
     let dx = dpdx(p);
     let dy = dpdy(p);
-    if (in.style == 0u || in.style == 3u) { return c; }
+    if (style == 0u || style == 3u) { return c; }
     let a = textureSampleGrad(relief, brush, p.yz, dx.yz, dy.yz);
     let b = textureSampleGrad(relief, brush, p.xz, dx.xz, dy.xz);
     let d = textureSampleGrad(relief, brush, p.yx, dx.yx, dy.yx);
-    let w = in.weights * in.weights;
+    let w = in.weights.xyz * in.weights.xyz;
     let h = (w.x*a + w.y*b + w.z*d) / max(0.001,w.x+w.y+w.z) - 0.5;
-    if (in.style == 4u) {
+    if (style == 4u) {
         // Dry brush marks on the stone, with a lighter touch on the facets.
         let gem = smoothstep(0.055,0.12,c.b-c.g);
         return c * (1.0 + h.g * mix(0.88,0.16,gem));
+    }
+    if (style >= 5u) {
+        // Weather the broad stone surfaces. Leave the enamel smooth.
+        let marks = select(0.57 * h.g, 1.84 * h.g + 0.53 * h.r, style == 6u);
+        return c * (1.0 + marks * (1.0 - in.weights.w));
     }
     let moss = smoothstep(0.015, 0.093, min(c.g-c.r, c.g-c.b));
     let snow = smoothstep(0.33,0.55,c.r);
     var value = mix(h.g*0.99, h.r*1.17, moss);
     var tint = vec3f(0.75,0.90,0.82);
-    if (in.style == 1u) {
+    if (style == 1u) {
         let bark = smoothstep(-0.025, 0.064, c.r - c.g);
         value = mix(mix(1.3*h.r, 1.72*h.b + 0.42*h.g, bark), 0.54*h.a, snow);
         tint = mix(vec3f(0.65,0.72,0.94), vec3f(1.0,0.97,1.14), snow);
@@ -100,11 +109,16 @@ fn grain(in: Painted) -> vec3f {
     return c * tint * (1.0 + value) + max(value,0.0) * vec3f(0.068,0.052,0.017);
 }
 @fragment fn paint(in: Painted) -> @location(0) vec4f {
-    let diffuse = grain(in);
-    // Flying rock fragments fade using screen coverage so their back
+    let style = in.surface & 7u;
+    let diffuse = grain(in, style);
+    // Flying fragments fade using screen coverage so their back
     // faces cannot block the scenery behind them as they disappear.
-    var cover = select(1.0, in.color.a, in.style == 4u);
-    if (in.style == 1u) {
+    var cover = select(1.0, in.color.a, style >= 4u);
+    // A loose splinter can pass right through the lens in a smash.
+    if (style >= 5u && cover < 1.0) {
+        cover *= smoothstep(0.24, 0.64, -in.eye.z);
+    }
+    if (style == 1u) {
         // A camera can swing through the crown during a jump. Open a
         // sight line through nearby needles, with the same coverage test
         // in every layer so that overlapping branches fade together.
@@ -127,13 +141,16 @@ fn grain(in: Painted) -> vec3f {
     let key = mix(scene.key.rgb,vec3f(1,0.85,0.53),in.glow * 0.70) * wrap * (0.35 + 0.13 * day);
     var c = diffuse * (sky + key + 0.19 * in.glow);
     c += (0.037 + 0.18 * in.glow) * vec3f(1,0.91,0.65) * (rim * wrap + wax);
+    // Luminous paint keeps the animal emblems and tower lenses legible
+    // in shadow. The tower is drawn without fog in the original scene.
+    c = mix(c, diffuse * 1.13, in.weights.w);
     let fog = scene.fog;
-    if (fog.x != fog.y && fog.z != fog.w) {
+    if ((in.surface & 8u) == 0u && fog.x != fog.y && fog.z != fog.w) {
         let d = select(1.0-in.position.z, in.position.z, scene.reversed > 0);
         let distance = fog.z * fog.w / (fog.z + d * (fog.w - fog.z));
         c = mix(c, scene.mist.rgb, saturate((distance - fog.x) / (fog.y - fog.x)));
     }
-    return vec4f(c, select(in.color.a, 1.0, in.style == 4u));
+    return vec4f(c, select(in.color.a, 1.0, style >= 4u));
 }
 )";
 
@@ -351,10 +368,9 @@ void Draw(const Batch& batch, bool halfway, const float* view, const float* p, c
     for (const auto& model : batch.models) {
         auto& group = groups[model.mesh - kMeshes];
         group.push_back({halfway ? model.half : model.world, model.alpha, model.wind, model.glow, model.tint});
-        const auto name = model.mesh->name;
         auto& matrix = group.back().transform;
-        matrix[3] = name.starts_with("pine") ? 1 : name.starts_with("boulder") ? 2 :
-                    name.starts_with("butterfly") ? 3 : name.starts_with("geode_") ? 4 : 0;
+        // Three low bits select brushwork. Bit 3 bypasses scene fog.
+        matrix[3] = float(unsigned(model.surface) | (model.fog ? 0u : 8u));
         for (int i = 0; i < 3; ++i) matrix[7+i*4] = model.mesh->bounds[3+i];
     }
     for (size_t i = 0; i < std::size(kMeshes); ++i) {

@@ -5,6 +5,7 @@
 #include "gx_paint.h"
 #include "gx_scenery.h"
 #include "gx_geode.h"
+#include "gx_props.h"
 #include "gx_slopes.h"
 #include "gx_banks.h"
 #include "game/gx.h"
@@ -50,6 +51,83 @@ void Geodes()
     Check(Geode("geodeP_pc8Shape", "geode_purple.tga", 5, LEVEL_ST1D2).empty(), "unknown fragment");
     Check(Geode("geode_blueShape", "geode_purple.tga", 73, LEVEL_ST2RAA).empty(), "mismatched geode paint");
     Check(Geode("ShardShape", "crystal_shard_purple.tga", 8, LEVEL_ST1D1).empty(), "loose drops stay original");
+}
+
+void Props()
+{
+    using namespace gx_props;
+    Check(Rigid("Brk_dream_bob15Shape","dreambob_bubble.tga",263) == "dream_bob", "Dream Bob");
+    Check(Rigid("polySurfaceShape234","dreambob_stem.tga",263) == "dream_bob", "Dream Bob alias");
+    Check(Rigid("polySurfaceShape234","other.tga",263).empty(), "shared Maya names need matching paint");
+    Check(Rigid("Brkdreampc-0Shape","dreambob_guts.tga",18).empty(), "reject a signed part index");
+    Check(Rigid("Brkdreampc0Shape","dreambob_guts.tga",18) == "dream_bob_0", "valid zero-based fragment");
+    Check(Rigid("Brkdreampc4Shape","dreambob_guts.tga",14) == "dream_bob_4", "broken bulb");
+    Check(Rigid("CageSmallAShape13","cagewooda.tga",36) == "cage_small_13", "small cage last stake");
+    Check(Rigid("CageLargeAShape2","cagerope.tga",18) == "cage_large_2", "large cage rope");
+    Check(Rigid("CageLargeAShape02","cagerope.tga",18).empty(), "unknown cage numbering");
+    Check(Rigid("CageLargeAShape14","cagerope.tga",18).empty(), "unknown cage debris");
+    Check(Rigid("WoodyDoorShape","wgatemask.tga",417) == "woody_door", "masked door");
+    Check(Rigid("Lrg_woodydoorShape","swampwood.tga",418).empty(), "keep the large arch");
+    Check(Rigid("faceShape","wgatemask.tga",174) == "woody_mask", "arena mask");
+    Check(Rigid("faceShape","other.tga",174).empty(), "leave other faces alone");
+    Check(Rigid("wooddoorAShape22","wgatewood.tga",36) == "woody_door_22", "door stake");
+    Check(Rigid("hw_gateAShape3","swampwood.tga",40).empty(), "gap in A gate numbering");
+    Check(Rigid("hw_gateBShape3","swampwood.tga",40) == "woody_gate_6", "B gate renumbered");
+    Check(Rigid("ThornBpiece12Shape","nightmare_thorns.tga",6) == "thorn_c_12", "thorn mesh letters differ");
+    Check(Rigid("ThornB_pc2Shape","nightmare_thorns.tga",6) == "thorn_c_10", "river thorn order");
+    Check(Rigid("TowerpieceShape8","nightmare_thrnbsh.tga",17) == "nightmare_thorn_8", "talon debris");
+    Check(Rigid("polySurfaceShape666","vertstone.tga",1050) == "nightmare_tower", "nightmare tower");
+    Check(Rigid("ShrineShape","shr_edge.tga",905) == "shrine", "shrine body");
+    Check(Rigid("ElephantGate_00Shape1","swampwoodcut.tga",1197) == "elephant_gate", "elephant gate posts");
+    Check(Rigid("eyesShape","shr_edge.tga",80).empty(), "separate shrine eyes");
+    Check(Rigid("SquirrelTotemShape","squirreltotemlogo.tga",1859) == "idol_squirrel", "mountain totem");
+    Check(Rigid("Projector105Shape","pt_wood01.tga",82) == "planet_projector_105", "projector strut");
+    Check(Rigid("GondolaPoleShape","jbpost.tga",168) == "planet_gondola_pole", "gondola support");
+    Check(Rigid("Curl_4Shape","swirl.tga",24) == "rift_curl_4", "curl shoulder");
+    Check(Rigid("eyeball_P_0Shape","nm_eyeball.tga",276) == "rift_eye_float", "floating eye");
+    Check(Rigid("Teeth2Shape462","tooth.tga",85) == "rift_tooth_side", "side teeth");
+    Check(Rigid("DreamRiftShape","swirl.tga",48).empty(), "keep the portal layers");
+    Check(Rigid("Tent_B_7Shape","tooth.tga",48).empty(), "keep tentacle teeth");
+    Check(Rigid("catbreakShape20","catapultskin.tga",117) == "catbreak_20", "catapult wheel");
+    Check(Rigid("catbreak20Shape","catapultskin.tga",117).empty(), "no guessed catapult aliases");
+    Check(Rigid("EXBarrelA7Shape","exbarrel.tga",14) == "powder_barrel_7", "alternate barrel stave");
+    Check(Rigid("EXBarrelA7Shape","tv_barkboards.tga",15) == "powder_barrel_7", "barrel stave");
+    Check(Rigid("catbreak9ShapeX","log.tga",18).empty(), "no extra suffix");
+    Check(Rigid("catbreak999999999999999999Shape","log.tga",18).empty(), "invalid index");
+    Check(Rigid("bola_headShape","bolahead_gray.tga",159) == "bola_head", "loose bola head");
+
+    const auto cat = Rig("Catapult","smallhorn.tga",1321,15);
+    Check(cat.size() == 11 && cat.front().bone == 2 && cat.back().bone == 14, "catapult moving parts");
+    Check(Rig("Catapult","smallhorn.tga",1321,14).empty(), "reject partial skeleton");
+    Check(Rig("Catapult","smallhorn.tga",1320,15).empty(), "reject unknown body");
+    Check(Rig("PropBolaHeads","tk_leather.tga",196,2).empty(), "cutscene arm stays");
+    const auto launched = Rig("Bolas","tk_leather.tga",196,2);
+    const auto cinematic = Rig("propBolas","tk_leather.tga",196,2);
+    Check(launched.size() == 1 && launched[0].mesh == "bolas" && launched[0].bone == 1, "launched bolas");
+    Check(cinematic.size() == 1 && cinematic[0].mesh == "prop_bolas" && cinematic[0].bone == 1, "cutscene orientation");
+    Check(Rig("Bolas","other.tga",196,2).empty(), "only the leather sling");
+    Check(Rig("EXBarrel_meshShape","tv_barkboards.tga",82,2).size() == 1, "barrel");
+    const auto hive = Rig("Beehive_meshShape","beehive02.tga",192,3);
+    Check(hive.size() == 2 && hive[0].bone == 1 && hive[1].bone == 2, "stalk and swinging nest");
+
+    for (const char* id : {"powder_barrel", "cage_large", "woody_gate", "woody_door", "dream_bob", "rift_curl"}) {
+        const auto whole = Lighting(id, LEVEL_ST1D1);
+        const auto piece = Lighting(std::string(id) + "_1", LEVEL_ST1D1);
+        Check(whole.tint == piece.tint && whole.glow == piece.glow, "fragments keep their parent's paint");
+        Check(piece.glow < 1, "breaking a prop does not create pickup lights");
+    }
+    Check(Lighting("woody_door", LEVEL_ST1D3).tint < Lighting("woody_door", LEVEL_ANMLTMPL).tint,
+          "masked door in the shade of Gloomleaf Swamp");
+    Check(Lighting("prop_bolas", LEVEL_DRMTWR).glow > Lighting("bolas", LEVEL_ST2RAB).glow,
+          "pale sling against the Dream Guardian sky");
+
+    // A GX pose and a rotated camera. Keep each mesh in its
+    // own bind coordinates, including its offset from the turning joint.
+    const gx_scenery::Mesh test{"joint",0,0,3,{-1,2,3, 2,4,5}};
+    const float pose[] = {0,-1,0,20, 1,0,0,8, 0,0,2,-12};
+    const gx_scenery::Matrix eye{0,0,-1,0, 0,1,0,0, 1,0,0,0, 7,3,2,1};
+    const auto m = Mount(test,pose,eye);
+    Check(m == gx_scenery::Matrix{0,2,0,0, 0,0,4,0, 10,0,0,0, 1,10,-16,1}, "packed mesh through bone and camera");
 }
 
 void PaintedDetails()
@@ -618,6 +696,7 @@ int main()
 {
     Textures();
     Geodes();
+    Props();
     PaintedDetails();
     Landscape();
     Banks();

@@ -23,10 +23,14 @@ struct Mesh {
 };
 const Mesh* Find(std::string_view name);
 
+// Matches the surface styles in gx_gallery's paint shader.
+enum class Surface : uint8_t { Standard, Pine, Boulder, Butterfly, Geode, Prop, WeatheredStone };
 struct Placement {
     const Mesh* mesh;
     Matrix world, half;
     float alpha, wind, glow, tint;
+    Surface surface = Surface::Standard;
+    bool fog = true;
 };
 struct Light {
     float x, y, z, radius;         // in camera space
@@ -67,8 +71,8 @@ struct Batch {
 };
 
 void Begin(int level, unsigned frame, const float* camera, const Matrix& halfCamera, const SceneNode* tree, unsigned scene);
-GxReplacement Place(const Model* model, const float* world, const Matrix* half, float alpha);
-void Cast(const Model* model, const float* matrices, const float* other, int count);
+GxReplacement Place(const Model* model, const float* world, const Matrix* half, float alpha, bool fog);
+GxReplacement Cast(const Model* model, const float* matrices, const float* other, int count, float distance, float alpha, bool fog);
 Batch Take(const float* projection);
 bool Finish();  // true for a world that gets the final colour pass
 void Clear();

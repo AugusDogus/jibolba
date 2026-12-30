@@ -6,6 +6,8 @@
 #include "gx_ground.h"
 #include "gx_geometry.h"
 #include "gx_geode.h"
+#include "gx_between.h"
+#include "gx_props.h"
 #include "gx_banks.h"
 #include "game/level.h"
 #include "game/texture.h"
@@ -38,12 +40,24 @@ std::string_view Name(const char (&name)[32])
     return {name, size_t(std::find(name, name + 32, '\0') - name)};
 }
 
-// A few artists' names were reused for different items. The material or size then distinguishes them.
-const Mesh* Replacement(const Model& m, const float* world)
+Surface Finish(std::string_view name, bool prop)
 {
-    const auto n = Name(m.name);
+    if (prop) return name == "nightmare_tower" ? Surface::WeatheredStone : Surface::Prop;
+    if (name.starts_with("pine")) return Surface::Pine;
+    if (name.starts_with("boulder")) return Surface::Boulder;
+    if (name.starts_with("geode_")) return Surface::Geode;
+    return Surface::Standard;
+}
+
+std::string_view Paint(const Model& m)
+{
     const Material* material = m.batches ? m.batches->material : nullptr;
-    const auto paint = material && material->count ? gx_paint::Name(material->stages[0].texture) : std::string_view{};
+    return material && material->count ? gx_paint::Name(material->stages[0].texture) : std::string_view{};
+}
+
+// A few artists' names were reused for different items. The material or size then distinguishes them.
+const Mesh* Replacement(const Model& m, const float* world, std::string_view n, std::string_view paint)
+{
     if (n == "feather5Shape") return Find("plume_ember");
     if (n == "FeatherBlueShape") return Find("plume_blue");
     if (n == "FeatherPurpleShape") return Find("plume_violet");
@@ -173,10 +187,16 @@ void Begin(int level, unsigned frame, const float* camera, const Matrix& halfCam
     sBatch.world.time = float(frame % 108000) / 30;
 }
 
-GxReplacement Place(const Model* model, const float* world, const Matrix* half, float alpha)
+GxReplacement Place(const Model* model, const float* world, const Matrix* half, float alpha, bool fog)
 {
     if (sBatch.world.level < 0 || !model) return {};
-    const Mesh* mesh = Replacement(*model, world);
+    const auto name = Name(model->name), paint = Paint(*model);
+    const Mesh* mesh = Replacement(*model, world, name, paint);
+    const bool prop = !mesh;
+    if (prop) {
+        const auto id = gx_props::Rigid(name, paint, model->positionCount);
+        if (!id.empty()) mesh = Find(id);
+    }
     if (!mesh) {
         if (alpha > 0 && model->flags & kModelTransparent) sBatch.water.ModelSurface(*model, world, alpha);
         if (alpha >= 0.99f) gx_ground::Collect(*model, world);
@@ -184,32 +204,59 @@ GxReplacement Place(const Model* model, const float* world, const Matrix* half, 
             return gx_ground::Lookouts(*model, world, sBatch);
         return {};
     }
-    if (sBatch.models.size() >= 2048 || alpha <= 0 || (alpha < 0.98f && !mesh->name.starts_with("geode_"))) return {};
+    if (sBatch.models.size() >= 2048 || alpha <= 0 || (alpha < 0.98f && !prop && !mesh->name.starts_with("geode_"))) return {};
     const Matrix real = Fit(*mesh, model->box, world);
     const bool plant = mesh->name.starts_with("jungle_") || mesh->name.starts_with("pine") ||
                        mesh->name == "meadow_tuft" || mesh->name == "alpine_flowers";
     const bool bright = mesh->name.starts_with("plume_") || mesh->name.starts_with("orb_") ||
                         mesh->name.starts_with("dinky_") || mesh->name.starts_with("dream_mana");
+    const auto surface = Finish(mesh->name, prop);
     const float shade = sBatch.world.level == LEVEL_ST1D3 ? 0.62f :
-                        mesh->name.starts_with("pine") || mesh->name.starts_with("boulder") ? 0.72f : 0.88f;
+                        surface == Surface::Pine || surface == Surface::Boulder ? 0.72f : 0.88f;
+    const auto color = prop ? gx_props::Lighting(mesh->name, sBatch.world.level) :
+                       gx_props::Paint{shade, mesh->name == "dream_rosette" ? 0.61f : 0.f};
     sBatch.models.push_back({mesh, real, half ? Fit(*mesh, model->box, half->data()) : real, alpha, plant ? 0.042f : 0.f,
-                             bright ? 1.f : mesh->name == "dream_rosette" ? 0.61f : 0.f, bright ? 1.f : shade});
+                             bright ? 1.f : color.glow, bright ? 1.f : color.tint, surface, !prop || fog});
     return {0, unsigned(model->batchCount)};
 }
 
-void Cast(const Model* model, const float* matrices, const float* other, int count)
+GxReplacement Cast(const Model* model, const float* matrices, const float* other, int count, float distance, float alpha, bool fog)
 {
     auto& world = sBatch.world;
-    if (world.level < 0) return;
+    if (world.level < 0 || !model || !matrices || count <= 0 || alpha <= 0) return {};
+    const auto name = Name(model->name);
+    const bool nearby = alpha >= 0.93f && distance > 0 && distance < 18;
     // The first bone locates Tak in view space. Only branches between
     // him and the camera should fade, even when the camera moves closer.
-    if (matrices && count > 0 && Name(model->name) == "Tak") {
+    if (nearby && name == "Tak") {
         const float depth = -matrices[11], halfDepth = other ? -other[11] : depth;
         if (depth > 0) world.playerDepth = std::min(world.playerDepth, depth);
         if (halfDepth > 0) world.halfPlayerDepth = std::min(world.halfPlayerDepth, halfDepth);
     }
-    if (world.light.sunlight > 0)
+    if (nearby && world.light.sunlight > 0)
         sBatch.shadow.Add(*model, matrices, other, count);
+
+    // The shadow has a distance limit. The visible prop stays on its bones
+    // as far as the game draws it. Never mix part of a rig with the old model.
+    if (count != 2 && count != 3 && count != 15) return {};
+    const auto rig = gx_props::Rig(name, Paint(*model), model->positionCount, count);
+    const auto first = sBatch.models.size();
+    if (rig.empty() || first + rig.size() > 2048) return {};
+    Matrix eye, halfEye;
+    if (!gx_between::InverseView(world.camera.data(), eye.data()) ||
+        (other && !gx_between::InverseView(world.halfCamera.data(), halfEye.data()))) return {};
+    for (auto part : rig) {
+        const Mesh* mesh = Find(part.mesh);
+        if (!mesh || part.bone >= unsigned(count)) {
+            sBatch.models.resize(first);
+            return {};
+        }
+        const Matrix real = gx_props::Mount(*mesh, matrices + part.bone*12, eye);
+        const Matrix half = other ? gx_props::Mount(*mesh, other + part.bone*12, halfEye) : real;
+        const auto color = gx_props::Lighting(mesh->name, world.level);
+        sBatch.models.push_back({mesh, real, half, alpha, 0, color.glow, color.tint, Surface::Prop, fog});
+    }
+    return {0, unsigned(model->batchCount)};
 }
 
 extern "C" const HostBatch* Gx__BindBanks(const Model* model, const void* colors)
