@@ -43,6 +43,26 @@ static void LeaveAvatars(const CActor* actor)
     }
 }
 
+// The path camera in ST1D3 still looks at the door for a few frames after it breaks.
+// Keep the last position for each view and each phase of the camera move. Both
+// references are read through Instance__GetPosition, even during a blend.
+static void LeavePathCameras(const Instance* instance)
+{
+    static Instance look[CWorld::kMaxPlayers], target[CWorld::kMaxPlayers];
+    if (!gWorld || !instance) return;
+    for (U32 i = 0; i < gWorld->numPlayers; ++i) {
+        PathCamera& camera = gWorld->pathCameras[i];
+        if (camera.look == instance) {
+            look[i].mtx.SetPos(instance->mtx.Pos());
+            camera.look = &look[i];
+        }
+        if (camera.target == instance) {
+            target[i].mtx.SetPos(instance->mtx.Pos());
+            camera.target = &target[i];
+        }
+    }
+}
+
 // Emitters that still follow a deleted actor keep its last place and speed. Scripts end theirs by the number in a variable, but a loaded game brings the number of another
 // session, and then nobody ends the emitter. The console reads the freed memory, in which those values stay for a while.
 static void LeaveEmitters(const CActor* actor)
@@ -65,6 +85,7 @@ CActor::~CActor()
     ParticleMgr__KeepValuesIn(this, this + 1);
     ParticleMgr__KeepValuesIn(ts, (ts_Actor*)ts + 1);
     LeaveAvatars(this);
+    LeavePathCameras(ts);
     LeaveEmitters(this);
 #endif
     if (chains) BoneChainSet__Destroy(chains, 3);

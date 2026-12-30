@@ -49,6 +49,11 @@ void Camera__PathCut(ts_Actor* ts, int thread) {
     int owned;
     char* pathName = ts_PopString(ts, thread, &owned);
     float blendTime = ts_PopFloat(ts, thread);
+#if __GNUC__ >= 3
+    // ST1D3 passes the broken door again when ending the cut. The return
+    // to the previous camera needs neither actor, only the blend time.
+    if (!on) lookActor = targetActor = 0;
+#endif
     if (lookActor) look = lookActor->ts;
     if (targetActor) target = targetActor->ts;
     CCameraMgr* mgr = gCameraMgr;
