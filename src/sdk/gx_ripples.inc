@@ -136,23 +136,13 @@ fn blurred_hit(uv: vec2f) -> vec4f {
     return vec4f(hit.rgb/max(hit.a,0.001),hit.a/6.0);
 }
 
-// The wide translucent folds, split white ribbons and smaller tongues
-// move at different speeds. The artist's V axis turns with the lip.
-// River drops without that mapping use a world-space noise volume.
+// Follow the painted width of a waterfall as it turns over the lip.
 fn cascade(p: vec3f, across: f32, base: vec3f, fine: f32) -> vec4f {
     let fall = p.y+u.time*5.7;
-    var folds: vec2f;
-    var threads: vec2f;
-    if (across >= 0.0) {
-        let bend = waves(p.xz*0.24 + vec2f(0.0,fall*0.16));
-        let x = across*9.0 + bend.x*0.22 + dot(p.xz,vec2f(0.13,0.09));
-        folds = waves(vec2f(x,fall*0.26));
-        threads = waves(vec2f(x*3.7+0.42*folds.y,(p.y+u.time*8.3)*0.57));
-    } else {
-        let q = vec3f(p.x*1.8,fall*0.25,p.z*1.8);
-        folds = vec2f(cloud(q),cloud(q+5.3))*2.0-1.0;
-        threads = waves(vec2f(folds.y*3.2,(p.y+u.time*8.3)*0.57));
-    }
+    let bend = waves(p.xz*0.24 + vec2f(0.0,fall*0.16));
+    let x = across*9.0 + bend.x*0.22 + dot(p.xz,vec2f(0.13,0.09));
+    let folds = waves(vec2f(x,fall*0.26));
+    let threads = waves(vec2f(x*3.7+0.42*folds.y,(p.y+u.time*8.3)*0.57));
     let vein = folds.x + 0.33*threads.x*fine;
     let crest = smoothstep(0.16,0.44,vein);
     let split = smoothstep(0.25,0.68,threads.y+0.46*folds.y)*fine;
@@ -198,8 +188,15 @@ fn impact(in: Surface, distance: f32, fade: f32) -> vec4f {
     let clock = u.time;
     if (in.normal.y < 0.0) { return impact(in,-v.z,fade*(1.0-fog_at(in.pos.z))); }
     if (abs(face.y) < 0.61) {
-        let sheet = cascade(p,in.across,base,detail);
-        return vec4f(sheet.rgb,sheet.a*fade*(1.0-fog_at(in.pos.z)));
+        // An isolated triangle on a rolling river can be just as steep.
+        // Reserve the opaque ribbons for mapped waterfall curtains.
+        if (in.across >= 0.0) {
+            let sheet = cascade(p,in.across,base,detail);
+            return vec4f(sheet.rgb,sheet.a*fade*(1.0-fog_at(in.pos.z)));
+        }
+        let travel = vec3f(p.x*2.1,p.y*0.38+clock*1.84,p.z*2.1);
+        let streak = cloud(travel) * cloud(travel*vec3f(3.8,1.46,3.8));
+        return vec4f(0.69,0.96,1,0.27*fade*detail*smoothstep(0.22,0.61,streak));
     }
     let swell = waves(p.xz*vec2f(0.73,1.1)+clock*vec2f(0.08,0.25));
     let q = p.xz+0.24*swell;
