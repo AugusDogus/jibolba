@@ -185,6 +185,9 @@ Paint Lighting(Name mesh, int level)
     if (mesh.starts_with("woody_gate")) return {0.57f, 0};
     if (mesh.starts_with("woody_door") || mesh == "woody_mask")
         return {level == LEVEL_ST1D3 ? 0.50f : 0.74f, 0};
+    // The last projector's pedestal is under the globe in a dark alcove.
+    if (mesh == "planet_projector_105" || mesh == "planet_projector_106" || mesh == "planet_projector_107")
+        return {0.39f, 0};
     if (mesh.starts_with("cage_") || mesh.starts_with("powder_barrel") || mesh.starts_with("hive_") ||
         mesh.starts_with("planet_projector") || mesh == "woody_barricade" || mesh == "shrine" || mesh == "elephant_gate")
         return {0.73f, 0};

@@ -118,6 +118,11 @@ void Props()
     }
     Check(Lighting("woody_door", LEVEL_ST1D3).tint < Lighting("woody_door", LEVEL_ANMLTMPL).tint,
           "masked door in the shade of Gloomleaf Swamp");
+    const auto dome = Lighting("planet_projector_106", LEVEL_PLNTRM1B);
+    Check(dome.tint < Lighting("planet_projector", LEVEL_PLNTRM1B).tint &&
+          dome.tint == Lighting("planet_projector_105", LEVEL_PLNTRM1B).tint &&
+          dome.tint == Lighting("planet_projector_107", LEVEL_PLNTRM1B).tint,
+          "all three fittings share the shadow under the Planetarium globe");
     Check(Lighting("prop_bolas", LEVEL_DRMTWR).glow > Lighting("bolas", LEVEL_ST2RAB).glow,
           "pale sling against the Dream Guardian sky");
 
