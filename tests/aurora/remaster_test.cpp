@@ -16,6 +16,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <span>
 
 namespace {
 using namespace gx_finish;
@@ -26,6 +28,53 @@ void Check(bool ok, const char* why)
     if (ok) return;
     std::fprintf(stderr,"remaster_test failed: %s\n",why);
     std::exit(1);
+}
+
+void PaintedDetails()
+{
+    // The painted designs should survive the upscale without a material overlay.
+    for (auto name : {"mj_dress.tga","tk_dragon_cape.tga","tk_cat_capeinside.tga","geode.tga",
+                      "geode_blue.tga","geode_purple_nightmare.tga","crystalspawnergreen.tga","crystal_shard_red.tga"}) {
+        Source plain{Classify(name),8,8,Format::C4,false};
+        plain.indices.resize(32);
+        plain.palette.resize(32);
+        plain.palette[0] = 0xb5;
+        plain.palette[1] = 0xad;
+        const Image image = Paint(plain);
+        Check(plain.surface != Surface::Plain && image.width == 32, name);
+        for (auto p = image.pixels.begin(); p != image.pixels.end(); p += 4)
+            Check(p[0] == 107 && p[1] == 107 && p[2] == 107 && p[3] == 255, name);
+    }
+
+    // A checkerboard on the cape represents an intermediate shade of the cloth.
+    Source cape{Classify("tkcape.tga"),8,8,Format::C4,false};
+    cape.palette.resize(32);
+    cape.palette[0] = 0xfc;
+    cape.palette[2] = 0x80;
+    cape.palette[3] = 0x1f;
+    for (int y = 0; y < 8; ++y)
+        cape.indices.insert(cape.indices.end(),4,y % 2 ? 0x01 : 0x10);
+    const Image cloth = Paint(cape);
+    Check(cloth.width == 32 && cloth.height == 32, "cape upscale");
+    for (int y = 8; y < 24; ++y) for (int x = 8; x < 24; ++x) {
+        const auto* p = cloth.pixels.data()+4*(y*32+x);
+        Check(std::abs(p[0]-128) <= 1 && p[1] == 0 && std::abs(p[2]-128) <= 1 && p[3] == 255, "cape dither");
+    }
+
+    // Keep the colour upgrade out of the separate alpha map on the veins.
+    Source vein{Classify("crystalspawneryellow.tga"),8,8,Format::C8,true};
+    vein.indices.resize(64);
+    std::fill_n(vein.indices.begin()+32,32,1);
+    vein.palette.resize(1024);
+    vein.palette[0] = 0xff;
+    vein.palette[1] = 0xe0;
+    vein.palette[512] = 193;
+    vein.palette[514] = 24;
+    const Image crystal = Paint(vein);
+    Check(vein.Enlarge() && crystal.mask.size() >= 4*32*32 && crystal.mask.front() == 193 && crystal.mask[4*31*32] == 24,
+          "separate crystal coverage");
+    vein.surface = Surface::Painted;
+    Check(crystal.mask == Paint(vein).mask,"crystal mask and all mip levels keep their coverage");
 }
 
 void Textures()
@@ -316,6 +365,7 @@ void Uploads()
 }
 
 std::array<float,3> middle;
+std::array<gx_geometry::Point,4> corners;
 unsigned points;
 
 void Irises()
@@ -428,6 +478,31 @@ void Curves()
         if (256*v[1]+v[2] == 501) seams |= 1 << v[6];
     }
     Check(seams == ((1<<6)|(1<<7)), "shared positions with independent interpolated UVs");
+    // The upper back of Tak's cape crosses his shoulder in the original
+    // animation. Move it just once across a UV seam, leaving the hem fixed.
+    char cape[32] = "TKCape.tga";
+    TexBind bind{};
+    Gx__Material(1,&bind,cape);
+    Material mat{};
+    mat.count = 1;
+    mat.stages[0].texture = 1;
+    commands.batch.material = &mat;
+    strcpy(m.name,"Tak");
+    auto capePos = pos;
+    for (auto& v : std::span(capePos).first(4)) { v[1] += 0.43f; v[2] = -0.07f; }
+    m.positions = capePos.data();
+    ++m.content;
+    Check(Gx__BindSkin(&m,2) && corners[0].z == capePos[0][2] && corners[1].z == capePos[1][2] &&
+          corners[2].z < -0.075f && corners[2].z >= -0.083f && corners[2].z == corners[3].z,
+          "shoulder clearance on the cape only");
+    Check(capePos[2][2] == -0.07f,"leave the game's positions alone");
+    const float shoulderZ = corners[2].z;
+    m.name[0] = 0;
+    ++m.content;
+    Check(Gx__BindSkin(&m,2) && corners[2].z == capePos[2][2],"leave other skins sharing the cape map alone");
+    m.positions = pos.data();
+    commands.batch.material = nullptr;
+    Gx__Material(1,&bind,nullptr);
     ++m.content;
     commands.bytes[15] = 3; // a different joint on the first point
     result = Gx__BindSkin(&m,2);
@@ -479,6 +554,18 @@ void Curves()
     casts.data[3] = 0x80;
     shadow.Add(m,both,half,2);
     Check(shadow.points.size() == 12,"malformed position load rejected");
+    casts.data[3] = 0xb0;
+    casts.batch.material = &mat;
+    Gx__Material(1,&bind,cape);
+    strcpy(m.name,"Tak");
+    m.positions = capePos.data();
+    ++m.content;
+    gx_curve::Shadow capeShadow;
+    capeShadow.Add(m,both,half,2);
+    Check(capeShadow.points.size() == 6 && capeShadow.half.size() == 6 &&
+          capeShadow.points[2][2] == shoulderZ && capeShadow.half[3][2] == shoulderZ,
+          "both shadow poses follow the cape");
+    Gx__Material(1,&bind,nullptr);
     gx_curve::Clear();
     Check(!Gx__BindSkin(&m,2),"world cleared");
 }
@@ -492,12 +579,14 @@ extern "C" void Gx__SetModelArray(int attr, const void* data, unsigned size, int
 {
     if (attr != GX_VA_POS) return;
     points = size / stride;
+    if (points >= 4) memcpy(corners.data(),data,sizeof corners);
     if (points > 500) memcpy(middle.data(), (const U8*)data+500*stride, sizeof middle);
 }
 
 int main()
 {
     Textures();
+    PaintedDetails();
     Landscape();
     Banks();
     Rapids();

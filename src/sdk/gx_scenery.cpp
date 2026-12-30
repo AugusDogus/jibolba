@@ -73,21 +73,6 @@ const Mesh* Replacement(const Model& m, const float* world)
     if (n == "mini_dream_manaShape") return Find("dream_mana_mini");
     if (n == "dinkypickup_goodShape") return Find("dinky_good");
     if (n == "dinkypickup_badShape") return Find("dinky_bad");
-    if (n == "ALCHMY_Crystal10Shape") return Find("amethyst");
-    if (m.positionCount == 73 && n == "geode_blueShape") return Find("geode_blue");
-    if (m.positionCount == 73 && n.starts_with("geode_purple")) return Find("geode_purple");
-    if (m.positionCount == 66 && n.find("_crystal_spnr") != n.npos) {
-        if (paint == "crystalspawnerred.tga") return Find("vein_red");
-        if (paint == "crystalspawneryellow.tga") return Find("vein_yellow");
-        if (paint == "crystalspawnergreen.tga") return Find("vein_green");
-    }
-    if (n == "ShardShape") {
-        if (paint == "crystal_shard_red.tga") return Find("shard_red");
-        if (paint == "crystal_shard_yellow.tga") return Find("shard_yellow");
-        if (paint == "crystal_shard_green.tga") return Find("shard_green");
-        if (paint == "crystal_shard_blue.tga") return Find("shard_blue");
-        if (paint == "crystal_shard_purple.tga" || paint == "crystala.tga") return Find("shard_purple");
-    }
     if (n == "brk_woody_tower7Shape" && m.positionCount == 333) return Find("lookout");
     if (n.starts_with("big_pine") && m.positionCount >= 800) {
         if (paint.find("_snw") == paint.npos) return Find("pine");
@@ -138,7 +123,7 @@ std::array<float,3> Tint(std::string_view id)
     if (id.ends_with("_blue") || id == "dinky_bad") return {0.09f,0.61f,1};
     if (id.ends_with("_green") || id == "dinky_good") return {0.38f,1,0.16f};
     if (id.ends_with("_red")) return {1,0.12f,0.055f};
-    if (id.ends_with("_violet") || id.ends_with("_purple") || id == "amethyst") return {0.72f,0.19f,1};
+    if (id.ends_with("_violet") || id.ends_with("_purple")) return {0.72f,0.19f,1};
     if (id == "plume_ember") return {1,0.47f,0.067f};
     return {1,0.78f,0.14f};
 }
@@ -160,7 +145,7 @@ unsigned Batch::Lights(bool halfway, std::span<Light> out) const
         const float height = std::sqrt(m[4]*m[4] + m[5]*m[5] + m[6]*m[6]);
         const float radius = std::clamp(0.59f + height,0.64f,2.1f);
         const auto name = model.mesh->name;
-        const float intensity = name.starts_with("plume_") ? 0.88f : name.starts_with("vein_") ? 0.54f : 1;
+        const float intensity = name.starts_with("plume_") ? 0.88f : 1;
         out[n++] = {p.x,p.y,p.z,radius,Tint(name),intensity*model.alpha};
     }
     return n;
@@ -201,9 +186,8 @@ GxReplacement Place(const Model* model, const float* world, const Matrix* half, 
     const Matrix real = Fit(*mesh, model->box, world);
     const bool plant = mesh->name.starts_with("jungle_") || mesh->name.starts_with("pine") ||
                        mesh->name == "meadow_tuft" || mesh->name == "alpine_flowers";
-    const bool bright = mesh->name.starts_with("plume_") || mesh->name.starts_with("shard_") || mesh->name.starts_with("orb_") ||
-                        mesh->name.starts_with("dinky_") || mesh->name.starts_with("dream_mana") || mesh->name.starts_with("vein_") ||
-                        mesh->name == "amethyst";
+    const bool bright = mesh->name.starts_with("plume_") || mesh->name.starts_with("orb_") ||
+                        mesh->name.starts_with("dinky_") || mesh->name.starts_with("dream_mana");
     const float shade = sBatch.world.level == LEVEL_ST1D3 ? 0.62f :
                         mesh->name.starts_with("pine") || mesh->name.starts_with("boulder") ? 0.72f : 0.88f;
     sBatch.models.push_back({mesh, real, half ? Fit(*mesh, model->box, half->data()) : real, alpha, plant ? 0.042f : 0.f,
@@ -213,7 +197,16 @@ GxReplacement Place(const Model* model, const float* world, const Matrix* half, 
 
 void Cast(const Model* model, const float* matrices, const float* other, int count)
 {
-    if (sBatch.world.level >= 0 && sBatch.world.light.sunlight > 0)
+    auto& world = sBatch.world;
+    if (world.level < 0) return;
+    // The first bone locates Tak in view space. Only branches between
+    // him and the camera should fade, even when the camera moves closer.
+    if (matrices && count > 0 && Name(model->name) == "Tak") {
+        const float depth = -matrices[11], halfDepth = other ? -other[11] : depth;
+        if (depth > 0) world.playerDepth = std::min(world.playerDepth, depth);
+        if (halfDepth > 0) world.halfPlayerDepth = std::min(world.halfPlayerDepth, halfDepth);
+    }
+    if (world.light.sunlight > 0)
         sBatch.shadow.Add(*model, matrices, other, count);
 }
 

@@ -34,7 +34,7 @@ Habitat Soil(std::string_view n)
         n == "alpground.tga" || n == "rockground[dirt].tga") return Habitat::Scree;
     if (n == "rr1rvrwtra.tga" || n == "swampmuck.tga" || n == "fallswatera.tga") return Habitat::Water;
     if (n == "darkblue_bobbles.tga" || n == "dream_ground.tga" || n == "poppies.tga") return Habitat::Dream;
-    if (n == "nightmarerocky.tga" || n == "nmtumorsquish.tga" || n == "geode_blue.tga") return Habitat::Rift;
+    if (n == "nightmarerocky.tga" || n == "nmtumorsquish.tga") return Habitat::Rift;
     return Habitat::None;
 }
 

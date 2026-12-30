@@ -25,6 +25,12 @@ Surface Classify(std::string_view n)
     if (n == "tk_eye.tga") return Surface::Eye;
     if (n == "mj_iris.tga") return Surface::Iris;
     if (n == "tk_skin.tga" || n == "mj_skin.tga") return Surface::Portrait;
+    // Preserve the painted swirls and costume emblems without a linen weave.
+    if (n == "tkcape.tga") return Surface::Cape;
+    if (n == "mj_dress.tga" || (n.starts_with("tk_") && n.ends_with("_cape.tga")) ||
+        n == "geode.tga" || n.starts_with("geode_") || n.starts_with("crystalspawner")) return Surface::Illustration;
+    if ((n.starts_with("tk_") && has("_cape")) || n == "crystala.tga" || n.starts_with("crystal_shard"))
+        return Surface::Painted;
     if (has("hairstrip") || has("hairbun") || has("_hair.") || has("_fur")) return Surface::Hair;
     if (has("rope") || has("lashing") || has("_wrap") || has("_cord.")) return Surface::Rope;
     if (has("_cape") || has("_dress") || has("cloth") || has("backpack") || has("fabric") || has("_band.") ||
@@ -73,9 +79,15 @@ int Source::Scale() const
     return surface == Surface::Painted || surface == Surface::Landscape || surface == Surface::Scales ? 2 : 4;
 }
 
+static bool Illustrated(Surface surface)
+{
+    return surface == Surface::Illustration || surface == Surface::Cape;
+}
+
 bool Source::Enlarge() const
 {
-    return surface == Surface::Gauge || surface == Surface::Landscape || (surface == Surface::Portrait && !split);
+    return surface == Surface::Gauge || surface == Surface::Landscape || Illustrated(surface) ||
+           (surface == Surface::Portrait && !split);
 }
 size_t Source::Bytes() const
 {
@@ -124,6 +136,24 @@ void Unpack(const Source& s, std::vector<Dot>& dots)
     }
 }
 
+// On the 16-colour cape, alternating indices encode intermediate shades.
+// Smooth each row and column before enlargement, with a 1:2:1 filter.
+void Undither(std::vector<Dot>& dots, int width, int height)
+{
+    auto smooth = [](Dot* line, int count, int step) {
+        Dot previous = *line;
+        for (int i = 0; i < count; ++i) {
+            Dot& center = line[i * step];
+            const Dot next = i+1 < count ? line[(i+1) * step] : center;
+            const Dot result = (previous + center*2.f + next) * 0.25f;
+            previous = center;
+            center = result;
+        }
+    };
+    for (int y = 0; y < height; ++y) smooth(dots.data() + y*width, width, 1);
+    for (int x = 0; x < width; ++x) smooth(dots.data() + x, height, width);
+}
+
 std::vector<Dot> Decode(const Source& s)
 {
     std::vector<Dot> dots(s.width * s.height);
@@ -161,6 +191,7 @@ std::vector<Dot> Decode(const Source& s)
         const int i = four ? (s.indices[offset + within/2] >> (x%2 ? 0 : 4)) & 15 : s.indices[offset + within];
         dots[y*s.width + x] = look[i];
     }
+    if (four && s.surface == Surface::Cape) Undither(dots, s.width, s.height);
     return dots;
 }
 
@@ -187,6 +218,17 @@ std::vector<Dot> Portrait(const Source& src, const std::vector<Dot>& pixels)
         out[y*width+x] = c * (1.f/(step*step));
     }
     return out;
+}
+
+// Keep the enlarged brush strokes within the colours of the four original
+// texels around them. This also keeps solid fills flat near a texture border.
+Dot LocalColours(Dot sample, Dot a, Dot b, Dot c, Dot d)
+{
+    auto keep = [&](float Dot::*channel) {
+        const auto [lo,hi] = std::minmax({a.*channel,b.*channel,c.*channel,d.*channel});
+        return std::clamp(sample.*channel,lo,hi);
+    };
+    return {keep(&Dot::r),keep(&Dot::g),keep(&Dot::b),sample.a};
 }
 
 // The green iris occupies a small part of a complete eye map. The violet
@@ -350,6 +392,12 @@ Image Paint(const Source& src)
                 const float strength = src.surface == Surface::Landscape ? 0.76f*Smooth(0,10,float(edge)) : 0.91f;
                 c = Mix(c, high[y*width+x], strength);
                 c.a = gauge ? alpha*0.22f + 0.78f*coverage[y*width+x].r : alpha;
+                if (Illustrated(src.surface)) {
+                    const int left = taps(x).first+1;
+                    const int x0 = bound(left,src.width), x1 = bound(left+1,src.width);
+                    const int y0 = bound(t.first+1,src.height)*src.width, y1 = bound(t.first+2,src.height)*src.width;
+                    c = LocalColours(c,dots[y0+x0],dots[y0+x1],dots[y1+x0],dots[y1+x1]);
+                }
             }
             if (src.surface == Surface::Eye || src.surface == Surface::Iris)
                 c = Iris(c,(x+0.5f)/width,(y+0.5f)/height,src.surface == Surface::Eye);

@@ -22,7 +22,7 @@ struct Scene {
     camera: mat4x4f,
     proj: vec4f,
     shift: vec2f, time: f32, reversed: f32,
-    fog: vec4f, mist: vec4f, sun: vec4f, key: vec4f,
+    fog: vec4f, mist: vec3f, playerDepth: f32, sun: vec4f, key: vec4f,
 };
 @group(0) @binding(0) var<uniform> scene: Scene;
 @group(0) @binding(1) var relief: texture_2d<f32>;
@@ -101,7 +101,7 @@ fn grain(in: Painted) -> vec3f {
         // sight line through nearby needles, with the same coverage test
         // in every layer so that overlapping branches fade together.
         let center = length(in.eye.xy*scene.proj.xy / max(0.01,-in.eye.z) - scene.shift);
-        let cover = max(smoothstep(0.24,0.62,center),smoothstep(3.9,6.3,-in.eye.z));
+        let cover = max(smoothstep(0.24,0.62,center),smoothstep(0.62*scene.playerDepth,scene.playerDepth,-in.eye.z));
         let noise = fract(52.9829189 * fract(dot(floor(in.position.xy),vec2f(0.06711056,0.00583715))));
         if (cover < 1.0 && cover <= noise) { discard; }
     }
@@ -129,7 +129,7 @@ fn grain(in: Painted) -> vec3f {
 
 struct Uniforms {
     Matrix camera;
-    float proj[4], shift[2], time, reversed, fog[4], mist[4];
+    float proj[4], shift[2], time, reversed, fog[4], mist[3], playerDepth;
     gx_sun::Light light;
 };
 struct Instance {
@@ -331,7 +331,8 @@ void Draw(const Batch& batch, bool halfway, const float* view, const float* p, c
     if (batch.models.empty()) return;
     const World& w = batch.world;
     const Uniforms u = {halfway ? w.halfCamera : w.camera, {p[0], p[2], p[4], p[5]}, {p[1],p[3]}, w.time - (halfway ? 1.f / 60 : 0),
-                        gfx::uses_reversed_z() ? 1.f : 0.f, {f.start, f.end, f.nearZ, f.farZ}, {f.color[0], f.color[1], f.color[2]}, w.light};
+                        gfx::uses_reversed_z() ? 1.f : 0.f, {f.start, f.end, f.nearZ, f.farZ}, {f.color[0], f.color[1], f.color[2]},
+                        halfway ? w.halfPlayerDepth : w.playerDepth, w.light};
     DrawCall call = {};
     call.uniforms = gfx::push_uniform((const uint8_t*)&u, sizeof u);
     if (!call.uniforms.size) return;

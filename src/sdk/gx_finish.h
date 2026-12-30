@@ -8,7 +8,7 @@
 namespace gx_finish {
 enum class Surface {
     Plain, Portrait, Gauge, Eye, Iris, Cloth, Hair, Painted, Grass, Stone, Wood, Earth, Snow,
-    Water, Leaves, Plume, Pearl, Scales, Rope, Landscape
+    Water, Leaves, Plume, Pearl, Scales, Rope, Landscape, Illustration, Cape
 };
 Surface Classify(std::string_view name);
 enum class Format { C4, C8, RGBA8, CMPR };

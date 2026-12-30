@@ -41,6 +41,7 @@ struct Air {
 struct World {
     Matrix camera{}, halfCamera{};
     float time = 0;
+    float playerDepth = 6.3f, halfPlayerDepth = 6.3f;
     int level = -1;
     gx_sun::Light light;
     gx_sun::Map map;

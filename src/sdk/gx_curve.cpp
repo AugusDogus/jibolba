@@ -10,7 +10,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <span>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -250,6 +252,27 @@ struct Rounded {
     }
 };
 
+std::string_view Painting(const ModelBatch& batch)
+{
+    const auto* material = batch.material;
+    return material && material->count ? gx_paint::Name(material->stages[0].texture) : std::string_view{};
+}
+
+bool IsCape(const Model& m, std::string_view paint)
+{
+    return paint == "tkcape.tga" && std::strncmp(m.name,"Tak",sizeof m.name) == 0;
+}
+
+// The shoulders can poke through the back of Tak's collar. Give the
+// fabric 12 mm of clearance, tapering to zero at the clasp and first fold.
+Point FitCape(Point p)
+{
+    const float collar = std::clamp((p.y - 0.49f) / 0.087f, 0.f, 1.f);
+    const float back = std::clamp((-p.z - 0.01f) / 0.045f, 0.f, 1.f);
+    p.z -= 0.012f * collar * back;
+    return p;
+}
+
 bool Build(Shape& s, const Model& m)
 {
     if (!m.positions || !m.normals || !m.texCoords || m.positionCount < 3 || m.positionCount > 8000 ||
@@ -265,6 +288,8 @@ bool Build(Shape& s, const Model& m)
     Layout layout;
     for (auto* b = m.batches; b; b = b->next) {
         auto& strips = batches.emplace_back();
+        const auto paint = Painting(*b);
+        const bool cape = IsCape(m,paint);
         std::span<const U8> bytes{(const U8*)b+b->hostList,b->hostListSize};
         while (!bytes.empty()) {
             Strip strip;
@@ -274,13 +299,14 @@ bool Build(Shape& s, const Model& m)
                 if (v.point >= s.points.size() || v.normal >= s.normals.size()) return false;
                 for (unsigned j = 0; j < strip.tex; ++j) if (v.uv[j] >= s.uv.size()) return false;
                 int& n = rounded.smooth[v.point];
-                if (n == -1) n = int(v.normal);
-                else if (n != int(v.normal)) n = -2;
+                if (n == -1) {
+                    n = int(v.normal);
+                    if (cape) s.points[v.point] = FitCape(s.points[v.point]);
+                } else if (n != int(v.normal)) n = -2;
             }
             strips.push_back(strip);
         }
-        if (b->material && b->material->count && gx_paint::Name(b->material->stages[0].texture) == "mj_iris.tga")
-            rounded.Iris(strips);
+        if (paint == "mj_iris.tga") rounded.Iris(strips);
     }
     for (const auto& strips : batches) {
         Bytes& to = s.commands.emplace_back();
@@ -294,7 +320,7 @@ bool Build(Shape& s, const Model& m)
 
 std::unordered_map<unsigned,Shape> sShapes;
 
-// The shadow only needs original positions. A shared point at a joint can
+// The shadow only needs the coarse mesh. A shared point at a joint can
 // belong to two bones, and the game reuses the matrix slots between strips.
 struct Caster {
     struct Joint { Point position; unsigned bone; };
@@ -309,6 +335,7 @@ struct Caster {
         slots.fill(0xffff);
         std::unordered_map<unsigned, uint16_t> placed;
         for (auto* b = m.batches; b; b = b->next) {
+            const bool cape = IsCape(m,Painting(*b));
             std::span<const U8> bytes{(const U8*)b + b->hostList, b->hostListSize};
             while (!bytes.empty()) {
                 Strip strip;
@@ -323,6 +350,7 @@ struct Caster {
                         if (joints.size() == 12000) return false;
                         Joint& j = joints.emplace_back();
                         memcpy(&j.position,(const U8*)m.positions+v.point*sizeof(Point),sizeof(Point));
+                        if (cape) j.position = FitCape(j.position);
                         j.bone = bone;
                         bones = std::max(bones, bone+1);
                     }
