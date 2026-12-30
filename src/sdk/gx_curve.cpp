@@ -3,7 +3,9 @@
 // animation. No midpoint may straddle a joint or pull apart a hard crease.
 #include "gx_curve.h"
 #include "gx_geometry.h"
+#include "gx_paint.h"
 #include "game/gx.h"
+#include "game/texture.h"
 #include "port/sdk.h"
 #include <algorithm>
 #include <array>
@@ -124,16 +126,58 @@ struct Rounded {
     std::unordered_map<unsigned,Middle> edges;
     std::unordered_map<unsigned,unsigned> coords;
 
-    unsigned HalfUV(unsigned a, unsigned b)
+    unsigned HalfUV(unsigned a, unsigned b, UV center = {}, float scale = 0.5f)
     {
         if (a == b) return a;
         if (a > b) std::swap(a,b);
         const auto [at,created] = coords.emplace((a<<16)|b, shape.uv.size());
         if (created) {
-            const UV x = shape.uv[a], y = shape.uv[b];
-            shape.uv.push_back({(x[0]+y[0])*0.5f,(x[1]+y[1])*0.5f});
+            UV mid;
+            for (int i : {0,1}) mid[i] = center[i]+(shape.uv[a][i]+shape.uv[b][i]-2*center[i])*scale;
+            shape.uv.push_back(mid);
         }
         return at->second;
+    }
+
+    // The iris is an annulus with two octagonal rims. The normals curve
+    // out of the eye, so a cubic along those normals leaves the octagons
+    // intact. Fit both circles in their own plane before converting batches.
+    // The neighbouring whites and pupil share positions but have other UVs.
+    void Iris(const std::vector<Strip>& strips)
+    {
+        std::vector<Vertex> rings[2];
+        for (const Strip& strip : strips) {
+            if (strip.count && strip.tex != 1) return;
+            for (unsigned i = 0; i < strip.count; ++i) {
+                const Vertex v = strip.At(i);
+                const auto [u,w] = shape.uv[v.uv[0]];
+                auto& ring = rings[std::hypot(u-0.5f,w-0.5f) > 0.3f];
+                if (std::none_of(ring.begin(),ring.end(),[&](Vertex p){ return p.point == v.point; })) ring.push_back(v);
+                if (ring.size() > 8) return;
+            }
+        }
+        if (rings[0].size() != 8 || rings[1].size() != 8) return;
+        for (const auto& ring : rings) {
+            Point center{};
+            UV origin{};
+            for (const Vertex v : ring) {
+                center = center+shape.points[v.point]*0.125f;
+                for (int i : {0,1}) origin[i] += shape.uv[v.uv[0]][i]*0.125f;
+            }
+            for (const Vertex a : ring) for (const Vertex b : ring) {
+                if (a.point >= b.point || a.bone != b.bone) continue;
+                const auto p = shape.points[a.point]-center, q = shape.points[b.point]-center;
+                // Only neighbours, separated by 45 degrees, form an arc.
+                if (!(std::abs(Dot(Unit(p),Unit(q))-0.707107f) < 0.01f)) continue;
+                const float scale = std::sqrt((Dot(p,p)+Dot(q,q))*0.5f/Dot(p+q,p+q));
+                const Middle mid{unsigned(shape.points.size()),unsigned(shape.normals.size())};
+                if (!edges.emplace((a.point<<16)|b.point,mid).second) continue;
+                shape.points.push_back(center+(p+q)*scale);
+                const auto normal = Direction(shape.normals[a.normal])+Direction(shape.normals[b.normal]);
+                shape.normals.push_back(Quantize(Unit(normal)));
+                HalfUV(a.uv[0],b.uv[0],origin,scale);
+            }
+        }
     }
 
     // Midpoint on a cubic edge with tangents taken from the two normal
@@ -235,6 +279,8 @@ bool Build(Shape& s, const Model& m)
             }
             strips.push_back(strip);
         }
+        if (b->material && b->material->count && gx_paint::Name(b->material->stages[0].texture) == "mj_iris.tga")
+            rounded.Iris(strips);
     }
     for (const auto& strips : batches) {
         Bytes& to = s.commands.emplace_back();

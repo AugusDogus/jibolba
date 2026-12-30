@@ -318,6 +318,71 @@ void Uploads()
 std::array<float,3> middle;
 unsigned points;
 
+void Irises()
+{
+    // Two concentric octagons with flat normals. The white of the eye
+    // uses another texture on the opposite side of one outer edge.
+    std::array<gx_geometry::Point,500> pos{};
+    std::array<std::array<float,2>,18> uv{};
+    S8 normal[][3] = {{0,0,64}};
+    struct Strip {
+        ModelBatch batch{};
+        U8 data[15+18*7] = {8,0x50,0,0,0x1e,1, 8,0x60,0,0,0,3, 0x9b,0,0};
+        void Add(unsigned point, unsigned tex)
+        {
+            U8* v = data+15+7*data[14]++;
+            v[2] = U8(point);
+            v[6] = U8(tex);
+            batch.hostList = offsetof(Strip,data);
+            batch.hostListSize = 15+7*data[14];
+        }
+    } iris, white;
+    for (unsigned i = 0; i <= 8; ++i) for (unsigned j : {0,1}) {
+        const unsigned id = i%8+8*j;
+        const float angle = float(i%8)*0.78539816f, radius = j ? 0.5f : 0.16f;
+        const float x = radius*std::cos(angle), y = radius*std::sin(angle);
+        pos[id] = {x*0.04f,y*0.04f,0};
+        uv[id] = {x+0.5f,y+0.5f};
+        iris.Add(id,id);
+    }
+    pos[16] = {0.04f,0.01f,0};
+    white.Add(9,16); white.Add(8,17); white.Add(16,0);
+    TexBind bind{};
+    Material mat{};
+    mat.count = 1;
+    mat.stages[0].texture = 1;
+    iris.batch.material = &mat;
+    iris.batch.next = &white.batch;
+    Model m{};
+    m.flags = kModelSkinned|kModelLit;
+    m.content = 1;
+    m.positions = pos.data(); m.positionCount = pos.size();
+    m.normals = normal; m.normalCount = 1;
+    m.texCoords = uv.data(); m.texCoordCount = uv.size();
+    m.batches = &iris.batch; m.batchCount = 2;
+    gx_curve::Begin(1,true);
+    Check(!Gx__BindSkin(&m,1), "ordinary planar rims stay flat");
+    char name[32] = "mj_iris.tga";
+    Gx__Material(1,&bind,name);
+    ++m.content;
+    const auto* result = Gx__BindSkin(&m,1);
+    Check(result && points == 516, "one point on each pupil and iris arc");
+    Check(result[0].bytes == 15+32*21 && result[1].bytes == 15+2*21, "both sides of the iris are rounded");
+    const auto* rim = static_cast<const U8*>(result[0].list)+15;
+    const auto* other = static_cast<const U8*>(result[1].list)+15;
+    unsigned shared = 0;
+    for (int i = 0; i < 6; ++i) {
+        const auto id = gx_geometry::Index(other+7*i+1,3);
+        if (id < 500) continue;
+        for (int k = 0; k < 96; ++k) if (id == gx_geometry::Index(rim+7*k+1,3)) ++shared;
+    }
+    Check(shared == 4, "same new position on both sides of the seam");
+    const float r = std::hypot(middle[0],middle[1]);
+    Check(std::abs(r-0.0064f)<1.e-6f || std::abs(r-0.02f)<1.e-6f, "midpoint lies on a circle");
+    Gx__Material(1,&bind,nullptr);
+    gx_curve::Clear();
+}
+
 // A lit skin. The two triangles share a curved edge across a UV seam.
 // Their outer vertical edges are straight. The other edges curve forward.
 void Curves()
@@ -437,6 +502,7 @@ int main()
     Banks();
     Rapids();
     Uploads();
+    Irises();
     Curves();
     std::puts("Remaster fixtures passed");
 }
