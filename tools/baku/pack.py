@@ -2,7 +2,8 @@
 
 Only the art tools use Baku. A normal build uses just Python's standard library.
 Each vertex is 16 bytes, ready for WebGPU (unorm16x4, snorm8x4, unorm8x4).
-The fourth normal byte holds the optional luminous paint weight.
+The fourth normal byte holds the optional luminous paint weight. Carved
+wood uses position.w for two 8-bit grain coordinates and color.a for strength.
 The shader restores local bounds from the instance transform.
 """
 import argparse
@@ -40,17 +41,26 @@ def pack_one(path):
         raise ValueError(f"{path} needs finite position, normal and RGB triples and optional light in [0,1]")
     if any(len(f) != 3 or any(type(i) is not int or not 0 <= i < len(vertices) for i in f) for f in faces):
         raise ValueError(f"{path} has a bad triangle index")
+    grain = data.get("grain")
+    if "grain" in data and (not isinstance(grain, list) or len(grain) != len(vertices) or
+                            any(not isinstance(row, list) or len(row) != 3 or
+                                not all(type(x) in (float, int) and 0 <= x <= 1 for x in row) for row in grain)):
+        raise ValueError(f"{path} needs a grain UV and strength in [0,1] for each vertex")
     lo = [min(p) for p in list(zip(*vertices))[:3]]
     size = [max(p) - x for p, x in zip(zip(*vertices), lo)]
     if min(size) <= 0 or max(size) > 1000:
         raise ValueError(f"{path} has invalid bounds {lo}, {size}")
     out = bytearray(RECORD.pack(identifier(path.stem), len(vertices), len(faces)))
     out += BOUNDS.pack(*lo, *size)
-    for v in vertices:
+    for i, v in enumerate(vertices):
         xyz = [round(65535 * (x - base) / span) for x, base, span in zip(v, lo, size)]
         normal = [round(127 * max(-1, min(1, x))) for x in v[3:6]]
         light = round(127 * v[9]) if len(v) == 10 else 0
-        out += VERTEX.pack(*xyz, 0, *normal, light, *map(round, v[6:9]), 255)
+        uv, strength = 0, 255
+        if grain is not None:
+            u, vcoord, strength = (round(x * 255) for x in grain[i])
+            uv = u | (vcoord << 8)
+        out += VERTEX.pack(*xyz, uv, *normal, light, *map(round, v[6:9]), strength)
     for f in faces:
         out += struct.pack("<3H", *f)
     return out

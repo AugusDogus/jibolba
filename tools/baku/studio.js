@@ -73,10 +73,13 @@ export function luminous(object) {
 export function publish(id, objects) {
     if (!/^[a-z][a-z0-9_]*$/.test(id) || !objects.length) throw new Error('Invalid asset ' + id);
     context.view_layer.update();
-    const vertices = [], faces = [];
+    const vertices = [], faces = [], grain = [];
     for (const ob of objects) {
         const model = ob.data, world = ob.matrix_world;
         const lit = ob.active_material.name === enamel;
+        const wood = model.attributes.get('Grain');
+        const strokes = new Float32Array(wood ? model.vertices.length * 3 : 0);
+        if (wood) wood.data.foreach_get('vector', strokes);
         const normal = world.to_3x3().inverted().transposed();
         const seen = new Map();
         const colors = new Float32Array(4 * model.vertices.length);
@@ -94,6 +97,7 @@ export function publish(id, objects) {
                     seen.set(key, vertices.length);
                     const v = [p.x, p.z, -p.y, n.x, n.z, -n.y, ...rgb];
                     if (lit) v.push(1);
+                    if (wood) grain.push(Array.from(strokes.subarray(3*i, 3*i+3)));
                     vertices.push(v);
                 }
                 tri.push(seen.get(key));
@@ -101,7 +105,8 @@ export function publish(id, objects) {
             faces.push(tri);
         }
     }
-    fs.write(id + '.json', JSON.stringify({vertices, faces}));
+    if (grain.length && grain.length !== vertices.length) throw new Error('Incomplete grain map for ' + id);
+    fs.write(id + '.json', JSON.stringify(grain.length ? {vertices, faces, grain} : {vertices, faces}));
     return {vertices: vertices.length, faces: faces.length};
 }
 

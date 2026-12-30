@@ -72,7 +72,14 @@ struct Painted {
     // Keep the brushwork large enough to read on distant landmarks.
     let width = max(spans.x, max(spans.y, spans.z));
     let scale = select(1.0, 12.0 / max(width,12.0), style >= 5u);
-    return Painted(clip, vec4f(color.rgb * tint, effect.x), normal, v, effect.z, p.xyz * spans * scale, u32(x.w), vec4f(n.xyz * n.xyz,n.w));
+    var local = p.xyz * spans * scale;
+    if (style == 7u) {
+        // Baku mapped the entire carving before the door was split. Reuse
+        // its coordinates even when a splinter has its own pivot and scale.
+        let uv = u32(round(p.w * 65535.0));
+        local = vec3f(vec2f(f32(uv & 255u), f32(uv >> 8u)) / 255.0, color.a);
+    }
+    return Painted(clip, vec4f(color.rgb * tint, effect.x), normal, v, effect.z, local, u32(x.w), vec4f(n.xyz * n.xyz,n.w));
 }
 fn grain(in: Painted, style: u32) -> vec3f {
     let c = in.color.rgb;
@@ -82,6 +89,16 @@ fn grain(in: Painted, style: u32) -> vec3f {
     let dx = dpdx(p);
     let dy = dpdy(p);
     if (style == 0u || style == 3u) { return c; }
+    if (style == 7u) {
+        // Long washes of bark and fine, broken fibres. Use the same
+        // filtered brush tile as the pines so detail fades with distance.
+        let span = vec2f(2.25, 2.04);
+        let cuts = textureSampleGrad(relief, brush, p.xy * span, dx.xy * span * 1.22, dy.xy * span * 1.22) - 0.5;
+        let fine = textureSampleGrad(relief, brush, p.xy * 4.6, dx.xy * 5.9, dy.xy * 5.9).b - 0.5;
+        let marks = clamp(0.83 * cuts.b + 0.28 * fine + 0.45 * cuts.g, -0.38, 0.32);
+        let wood = c * (vec3f(0.79,0.755,0.73) + marks) + vec3f(0.033,0.022,0.009) * max(0.0, marks);
+        return mix(c, wood, in.local.z);
+    }
     let a = textureSampleGrad(relief, brush, p.yz, dx.yz, dy.yz);
     let b = textureSampleGrad(relief, brush, p.xz, dx.xz, dy.xz);
     let d = textureSampleGrad(relief, brush, p.yx, dx.yx, dy.yx);

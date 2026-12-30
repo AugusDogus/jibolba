@@ -8,7 +8,7 @@ const { PI, sin, cos, abs, max, min } = Math;
 const rgb = c => [c >> 16, (c >> 8) & 255, c & 255];
 const mix = (p, q, t) => p.map((v, i) => v + (q[i]-v)*t);
 const mean = row => row[0].map((_, i) => row.reduce((s, p) => s + p[i], 0)/row.length);
-const pieces = Array.from({length: 26}, () => ({points: [], faces: [], paint: []}));
+const pieces = Array.from({length: 26}, () => ({points: [], faces: [], paint: [], eyes: new Set()}));
 
 // A row winds counterclockwise when seen from the last cap. The caps close
 // every individual splinter, even the faces normally hidden inside a joint.
@@ -137,6 +137,7 @@ for (const [id,a,b] of [[8,0,6],[7,6,12],[5,12,15],[2,15,18],[4,18,24]]) {
 for (const sign of [-1,1]) {
     const left = sign < 0, id = left ? 4 : 8;
     const side = pts => pts.map(([x,y,...rest]) => [sign*x,y,...rest]);
+    const startEye = pieces[id].points.length;
     const red = [0x2c0d1c, 0x780a20, 0xbf0c14, 0xf00d12, 0xff3921, 0xff6441, 0xff886b].map(rgb);
     const socket = side([[-1,4],[12,10],[39,12],[57,11],[50,-3],[36,-20],
                          [21,-26],[9,-25],[-1,-17]]);
@@ -149,6 +150,7 @@ for (const sign of [-1,1]) {
     const tilt = left ? 1.5 : -1.5;
     stroke(id, side([[-0.3,-3,4,9,1],[18,6+tilt,4.8,9,1],[36,11,5,6,1],[58,11,3,5,1]]),
            [red[1],coal,coal,soot,bark,oak,coal,red[0]]);
+    for (let i = startEye; i < pieces[id].points.length; ++i) pieces[id].eyes.add(i);
     const flank = left ? 2 : 7;
     // A dry ochre brushstroke curls back beneath each temple.
     stroke(flank, side([[32,-58,1,1],[44,-34,6.5,3],[58,-20,6,4],[65,-3,3,3],[62,10,1,2]]),
@@ -346,15 +348,73 @@ function fit(indices, lo, hi) {
 const whole = ids.concat(23,24,25);
 const place = fit(whole, [-2.33312, -1.99087, -0.40601], [2.30962, 1.99087, 0.80318]);
 const arena = fit(mask, [-0.97599, 0.59327, -0.07248], [0.94475, 2.52219, 0.35571]);
+// Map the whole carving before fitting it to either doorway. Across the
+// stakes the grain bends around the bark. On the gilded face it runs down
+// the mask. A splinter keeps the exact same coordinates after a break.
+function grainMap(id, [x,y,z], index) {
+    if (mask.includes(id)) {
+        if (pieces[id].eyes.has(index)) return [0,0,0];
+        const isTooth = id === 1 || (id >= 9 && id <= 13);
+        const strength = isTooth ? 0.39 : id === 6 ? 0.76 : 0.59;
+        return [0.5 + (y + 0.52*z)/450, 0.5 + (x + 0.23*z)/365, strength];
+    }
+    // Each spearhead and its stock share a bend and a cut through the grain.
+    const post = [15,20,22].includes(id) ? id-1 : id;
+    const tilt = 0.115*sin(1.71*post);
+    return [0.5 + (x + 0.6*z)/530, 0.5 + (y + 0.35*z + tilt*x + 18*cos(post))/526, 1];
+}
 function build(i, transform, label) {
     const {points, faces, paint} = pieces[i];
-    return mesh(label + ' ' + i + ' • ' + names[i], points.map(transform), faces, paint);
+    const object = mesh(label + ' ' + i + ' • ' + names[i], points.map(transform), faces, paint);
+    const grain = object.data.attributes.new('Grain', 'FLOAT_VECTOR', 'POINT');
+    const values = new Float32Array(points.flatMap((p,j) => grainMap(i,p,j)));
+    grain.data.foreach_set('vector',values);
+    return object;
 }
 const gate = whole.map(i => build(i, place, 'Door'));
 const face = mask.map(i => build(i, arena, 'Arena'));
 const doorStats = publish('woody_door', gate);
 for (let i = 0; i < ids.length; ++i) publish('woody_door_' + ids[i], [gate[i]]);
 const maskStats = publish('woody_mask', face);
+
+// Approximate the game's bark brush in the editable studio with Blender's
+// wave texture. It follows the exported directions and leaves the eyes clear.
+function previewWood(parts) {
+    const wood = parts[0].active_material.copy();
+    wood.name = 'Painted wood';
+    const {nodes, links} = wood.node_tree;
+    const shader = nodes.get('Principled BSDF');
+    const paint = Array.from(nodes).find(node => node.bl_idname === 'ShaderNodeVertexColor');
+    paint.location = [-620, 170];
+    const map = nodes.new('ShaderNodeAttribute');
+    map.attribute_name = 'Grain';
+    map.location = [-1290, 20];
+    const split = nodes.new('ShaderNodeSeparateXYZ');
+    split.location = [-1020, 230];
+    links.new(map.outputs.get('Vector'), split.inputs.get('Vector'));
+    const wave = nodes.new('ShaderNodeTexWave');
+    wave.location = [-1020, 0];
+    wave.bands_direction = 'Y';
+    wave.inputs.get('Scale').default_value = 16.1;
+    wave.inputs.get('Distortion').default_value = 10.3;
+    wave.inputs.get('Detail Scale').default_value = 1.5;
+    links.new(map.outputs.get('Vector'), wave.inputs.get('Vector'));
+    const ink = nodes.new('ShaderNodeMath');
+    ink.location = [-620, -100];
+    ink.operation = 'MULTIPLY_ADD';
+    ink.inputs[1].default_value = 0.52;
+    ink.inputs[2].default_value = 0.48;
+    links.new(wave.outputs.get('Fac'), ink.inputs[0]);
+    const wash = nodes.new('ShaderNodeMixRGB');
+    wash.location = [-350, 120];
+    wash.blend_type = 'MULTIPLY';
+    links.new(split.outputs.get('Z'), wash.inputs[0]);
+    links.new(paint.outputs.get('Color'), wash.inputs[1]);
+    links.new(ink.outputs[0], wash.inputs[2]);
+    links.new(wash.outputs[0], shader.inputs.get('Base Color'));
+    for (const part of parts) part.active_material = wood;
+}
+previewWood(gate.concat(face));
 
 // Independent groups in the editable studio view.
 function arrange(name, parts, position, yaw, tilt = 0) {

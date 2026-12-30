@@ -42,7 +42,10 @@ std::string_view Name(const char (&name)[32])
 
 Surface Finish(std::string_view name, bool prop)
 {
-    if (prop) return name == "nightmare_tower" ? Surface::WeatheredStone : Surface::Prop;
+    if (prop) {
+        if (name == "woody_mask" || name.starts_with("woody_door")) return Surface::CarvedWood;
+        return name == "nightmare_tower" ? Surface::WeatheredStone : Surface::Prop;
+    }
     if (name.starts_with("pine")) return Surface::Pine;
     if (name.starts_with("boulder")) return Surface::Boulder;
     if (name.starts_with("geode_")) return Surface::Geode;

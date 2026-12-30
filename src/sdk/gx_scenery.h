@@ -24,7 +24,7 @@ struct Mesh {
 const Mesh* Find(std::string_view name);
 
 // Matches the surface styles in gx_gallery's paint shader.
-enum class Surface : uint8_t { Standard, Pine, Boulder, Butterfly, Geode, Prop, WeatheredStone };
+enum class Surface : uint8_t { Standard, Pine, Boulder, Butterfly, Geode, Prop, WeatheredStone, CarvedWood };
 struct Placement {
     const Mesh* mesh;
     Matrix world, half;
