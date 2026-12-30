@@ -61,19 +61,28 @@ void PaintedDetails()
         Check(std::abs(p[0]-128) <= 1 && p[1] == 0 && std::abs(p[2]-128) <= 1 && p[3] == 255, "cape dither");
     }
 
-    // Keep the colour upgrade out of the separate alpha map on the veins.
+    // The highlight on a crystal facet is a gradient across a tiny map.
+    // A linear ramp in green should stay smooth, even across the alpha edge.
     Source vein{Classify("crystalspawneryellow.tga"),8,8,Format::C8,true};
     vein.indices.resize(64);
-    std::fill_n(vein.indices.begin()+32,32,1);
     vein.palette.resize(1024);
-    vein.palette[0] = 0xff;
-    vein.palette[1] = 0xe0;
-    vein.palette[512] = 193;
-    vein.palette[514] = 24;
+    for (int i = 0; i < 64; ++i) {
+        vein.indices[i] = i;
+        vein.palette[2*i] = 0xf8 | (i%8);
+        vein.palette[2*i+1] = 0x60;
+        vein.palette[512+2*i] = i < 32 ? 193 : 24;
+    }
     const Image crystal = Paint(vein);
-    Check(vein.Enlarge() && crystal.mask.size() >= 4*32*32 && crystal.mask.front() == 193 && crystal.mask[4*31*32] == 24,
+    Check(crystal.width == 32 && crystal.height == 32 && crystal.mask.size() >= 4*32*32 &&
+          crystal.mask.front() == 193 && crystal.mask[4*31*32] == 24,
           "separate crystal coverage");
-    vein.surface = Surface::Painted;
+    for (int y = 0; y < 32; ++y) for (int x = 8; x < 24; ++x) {
+        const auto* p = crystal.pixels.data()+4*(y*32+x);
+        const int delta = p[1] - (p-4)[1];
+        Check(p[0] == 255 && p[2] == 0 && p[3] == 255 && std::abs(delta-8) <= 1,
+              "smooth crystal highlights");
+    }
+    vein.surface = Surface::Illustration;
     Check(crystal.mask == Paint(vein).mask,"crystal mask and all mip levels keep their coverage");
 }
 

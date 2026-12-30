@@ -28,9 +28,10 @@ Surface Classify(std::string_view n)
     // Preserve the painted swirls and costume emblems without a linen weave.
     if (n == "tkcape.tga") return Surface::Cape;
     if (n == "mj_dress.tga" || (n.starts_with("tk_") && n.ends_with("_cape.tga")) ||
-        n == "geode.tga" || n.starts_with("geode_") || n.starts_with("crystalspawner")) return Surface::Illustration;
-    if ((n.starts_with("tk_") && has("_cape")) || n == "crystala.tga" || n.starts_with("crystal_shard"))
-        return Surface::Painted;
+        n == "geode.tga" || n.starts_with("geode_")) return Surface::Illustration;
+    // Cubic filtering keeps the long painted gradients on crystal facets smooth.
+    if ((n.starts_with("tk_") && has("_cape")) || n.starts_with("crystalspawner") ||
+        n == "crystala.tga" || n.starts_with("crystal_shard")) return Surface::Painted;
     if (has("hairstrip") || has("hairbun") || has("_hair.") || has("_fur")) return Surface::Hair;
     if (has("rope") || has("lashing") || has("_wrap") || has("_cord.")) return Surface::Rope;
     if (has("_cape") || has("_dress") || has("cloth") || has("backpack") || has("fabric") || has("_band.") ||
