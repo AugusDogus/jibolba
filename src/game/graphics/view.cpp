@@ -221,6 +221,10 @@ void Model__DrawBatches(Model* model, Mtx44* mtx, void* colors, Skeleton* skelet
     SET_MODEL_ARRAY(GX_VA_TEX0 + 7, model->texCoords, model->texCoordCount * sizeof(Vec2f), sizeof(Vec2f));
 #if __GNUC__ >= 3
     }
+    // A few spawned fragments (rift curls and Planetarium sludge) have
+    // several palettes but no instance selection. GX on the host needs a
+    // readable array for the indexed colours. Keep explicit selections.
+    if (!colors && model->colorSetCount > 1) colors = model->colorSets[0];
     unsigned colorContent = 0;          // the colours of an instance can also be its own
     for (U32 i = 0; i < model->colorSetCount; i++) if (colors == model->colorSets[i]) colorContent = model->content;
     if (!banks) Gx__SetModelArray(GX_VA_CLR0, colors, model->colorCount * (flags & kModelColors32 ? 4 : 2), flags & kModelColors32 ? 4 : 2, colorContent);
