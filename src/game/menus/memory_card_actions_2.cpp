@@ -72,7 +72,7 @@ void MemoryCardMenu::Update() {
     int clicked = 0;
     if (list != &games.games) clicked = MenuPointer__Poll(list, 0);
     else if (MenuPointer__Begin(list, 0)) {
-        if (MenuPointer__Choose(list, 0.0f)) clicked = kGadgetSelect;
+        if (MenuPointer__Choose(list)) clicked = kGadgetSelect;
         else clicked = MenuPointer__PressHints(&games.hints);
     }
     if (clicked == kGadgetBack) {

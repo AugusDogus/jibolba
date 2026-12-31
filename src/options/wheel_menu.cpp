@@ -70,7 +70,7 @@ struct WheelMenu : MainMenu {
     virtual void OnRight() { if (!isWheel) MainMenu::OnRight(); }
     virtual void OnShow();
     virtual void OnHide();
-    virtual void OnItemSelected() { if (!isWheel) MainMenu::OnItemSelected(); }
+    virtual void OnItemSelected() { if (isWheel) PlaceEntries(&list); else MainMenu::OnItemSelected(); }
     virtual void OnItemDeselected() { if (!isWheel) MainMenu::OnItemDeselected(); }
 
     void Open();
@@ -414,6 +414,8 @@ int MainMenuWheel__IsOpen() { return sMenu && sMenu->isWheel; }
 int MainMenuWheel__IsAt(const MainMenuItem* item, F32 x, F32 y)
 {
     const int entry = sMenu->list.GetItemIndex((MainMenuItem*)item);
-    return MainMenuWheel__IsAtStone(entry, item == sMenu->list.selected, x - LeftEdge(), y);
+    // The lit picture already sticks out further. Its position compensates for that while it moves.
+    const float shift = item->icon.props.pos.x - sMenu->places.entries[entry].stone.left - LeftEdge() + (item == sMenu->list.selected ? sMenu->places.push : 0.0f);
+    return MainMenuWheel__IsAtStone(entry, shift, x - LeftEdge(), y);
 }
 }

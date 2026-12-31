@@ -16,6 +16,7 @@
 //   shape N           the picture is N times as wide as it is high
 //   hold ON           the button stays down after the click: on, off
 //   selected LABEL    this entry is selected in the menu that is open
+//   hover LABEL       also checks that the pointer is inside its visible bar, behind the text
 //   character N       the first player of a Dinky Game has this one, by its row in gDinkyCharacters
 //   ingredients N     so many of each of the three for the potions
 //   warp              the menu of a shrine
@@ -60,6 +61,7 @@
 #include "port/main_menu_logo.h"
 #include "port/main_menu_ring.h"
 #include "port/main_menu_wheel.h"
+#include "port/menu_pointer.h"
 #include "port/mouse_look.h"
 #include "port/options.h"
 #include "probe/unit_order.h"
@@ -164,20 +166,36 @@ std::string ShownPage()
     return found.empty() ? "none" : found;
 }
 
+MenuList* OpenList()
+{
+    if (MenuList* list = options::OpenList()) return list;
+    for (MemoryCardMenu* menu = gMemoryCardMenus; menu; menu = menu->nextMenu) {
+        if (menu->confirmList.IsOpen()) return &menu->confirmList;
+        if (menu->games.IsOpen()) return &menu->games.games;
+        if (menu->errorList.IsOpen()) return &menu->errorList;
+    }
+    if (!gWorld || !gWorld->hud) return nullptr;
+    PauseMenu& hud = *gWorld->hud;
+    if (hud.audioOptions.IsOpen()) return &hud.audioOptions.list;
+    if (hud.optionsList.IsOpen()) return &hud.optionsList;
+    if (hud.pauseList.IsOpen()) return &hud.pauseList;
+    return nullptr;
+}
+
+bool OverHighlight()
+{
+    MenuList* list = OpenList();
+    if (!list || !list->selected) return false;
+    MenuItem& bar = list->highlight;
+    float x, y;
+    return bar.sprites.count && bar.GetAccumulatedLayer() < list->selected->text.GetAccumulatedLayer() && MenuPointer__Find(&bar, &x, &y)
+        && x >= 0 && x < bar.GetWidth() && y >= 0 && y < bar.GetHeight();
+}
+
 std::string Selected()
 {
-    const auto of = [](MenuList& list) { return std::string(list.selected ? list.selected->text.text.GetString() : ""); };
-    if (options::OpenPanel()) return options::SelectedLabel();
-    for (MemoryCardMenu* menu = gMemoryCardMenus; menu; menu = menu->nextMenu) {
-        if (menu->confirmList.IsOpen()) return of(menu->confirmList);
-        if (menu->games.IsOpen()) return of(menu->games.games);
-        if (menu->errorList.IsOpen()) return of(menu->errorList);
-    }
+    if (MenuList* list = OpenList()) return list->selected ? list->selected->text.text.GetString() : "";
     if (!gWorld || !gWorld->hud) return "";
-    PauseMenu& hud = *gWorld->hud;
-    if (hud.audioOptions.IsOpen()) return of(hud.audioOptions.list);
-    if (hud.optionsList.IsOpen()) return of(hud.optionsList);
-    if (hud.pauseList.IsOpen()) return of(hud.pauseList);
     if (gWorld->mainMenu && gWorld->mainMenu->IsVisible() && gWorld->mainMenu->list.GetSelected()) return gWorld->mainMenu->list.GetSelected()->label.text.GetString();
     return "";
 }
@@ -211,6 +229,7 @@ std::string TakeAction()
 float Outside()
 {
     MenuPanel* panel = options::OpenPanel();
+    if (!panel && gWorld && gWorld->hud && gWorld->hud->audioOptions.IsOpen()) panel = &gWorld->hud->audioOptions;
     if (!panel) return 0;
     WindowFrame& frame = panel->frame;
     const float width = GetScreenWidthF(), height = GetScreenHeightF();
@@ -343,6 +362,7 @@ void RunScript()
         else if (c.name == "shape") { Gfx__SetPictureShape((float)atof(c.a.c_str())); sWait = 4; }
         else if (c.name == "hold") sHoldsButton = c.a == "on";
         else if (c.name == "selected") Check(c, Selected());
+        else if (c.name == "hover") Check(c, OverHighlight() ? Selected() : "outside the highlight");
         else if (c.name == "character") Check(c, std::to_string(gGame->dinkyTemple->characters[0]));
         else if (c.name == "text") Check(c, FindText(WithSpaces(c.b)) ? "on" : "off");
         else if (c.name == "press" && button != kButtons.end()) { sButton = button->second; sPresses = c.b.empty() ? 1 : atoi(c.b.c_str()); }

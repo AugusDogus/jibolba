@@ -3,7 +3,10 @@
 #ifndef PORT_OPTIONS_H
 #define PORT_OPTIONS_H
 #if __GNUC__ >= 3
+struct AudioOptionsMenu;
 extern "C" {
+int OptionsMenu__HasPages();        // the player's menus, with a row for the pointer
+void OptionsMenu__PlaceSound(AudioOptionsMenu* menu, int players);
 int OptionsMenu__Open();            // "Options" was chosen; 0: there are no pages, open the screen with sound and rumble
 int OptionsMenu__Return();          // that screen has closed; 0: go back to where "Options" was chosen
 void OptionsMenu__Delete();         // the menus of the level go away

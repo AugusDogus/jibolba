@@ -30,7 +30,7 @@ int MainMenuWheel__IsReady();                   // they do. Until then nothing o
 void MainMenuWheel__GetPlaces(WheelPlaces* places);     // for the pictures that are shown, or are to be
 int MainMenuWheel__IsShown();                   // they are to show them, so nobody else may use them
 void* MainMenuWheel__LogoTextures();
-int MainMenuWheel__IsAtStone(int entry, int isLit, F32 x, F32 y);      // from the left edge of the picture
+int MainMenuWheel__IsAtStone(int entry, F32 shift, F32 x, F32 y);      // from the left edge of the picture
 
 // ---- wheel_menu.cpp ----
 MainMenu* MainMenuWheel__New();                 // a main menu that can be both

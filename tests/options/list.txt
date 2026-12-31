@@ -120,6 +120,18 @@ selected New_Adventure
 point 205 101
 selected New_Adventure
 shot shape_16_9
+point 271 190       # through the broken end of a stone the player sees the jungle
+selected New_Adventure
+point 268 222       # the lower part is solid
+selected Dinky_Games
+point 254 327       # the next broken end slopes the other way
+selected Dinky_Games
+point 254 295
+selected Options
+point 190 349
+selected Options
+point 190 379
+selected Quit_Game
 shape 2.3333
 wait 60
 point -110 101

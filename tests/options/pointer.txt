@@ -136,9 +136,35 @@ wait 30
 page menu
 point Look
 selected Look
+click Look
+wait 60
+page look
+point Fine_Lighting
+point 369 166           # top of the On switch in the next row
+hover Highlights
+click
+is specular on
+is lighting pixel
+point Deep_Shadows
+point 369 184           # the same switch from below
+hover Highlights
+point 457 175           # Off in the same row
+click
+is specular off
+click Done
+wait 60
+page menu
 click Controls
 wait 60
 page controls
+point Rumble_Power
+is rumble 0.5
+hold on
+click 380 74            # a drag that starts on the title cannot pull the selected bar
+point 405 100
+hold off
+wait 4
+is rumble 0.5
 click 480 125           # a step of the bar
 wait 4
 selected Rumble_Power
@@ -188,9 +214,11 @@ page sound
 click 463 152           # "Mono"
 wait 4
 selected Audio_Setting
+hover Audio_Setting
 shot sound
 point Music_Volume
 selected Music_Volume
+hover Music_Volume
 click Done
 wait 60
 page menu
@@ -203,6 +231,7 @@ selected Game_1
 point Game_3
 wait 4
 selected Game_3
+hover Game_3
 text on No_game_file_to_load.
 shot load
 click Back
@@ -221,6 +250,7 @@ wait 30
 page pause
 point Save_Game
 selected Save_Game
+hover Save_Game
 shot pause
 click Controls
 wait 60
@@ -235,6 +265,7 @@ text on Main_Menu?
 selected No
 point Yes
 selected Yes
+hover Yes
 click 60 60
 wait 30
 selected Yes

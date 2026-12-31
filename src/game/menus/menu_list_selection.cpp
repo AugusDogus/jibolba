@@ -2,6 +2,9 @@
 // the visible entries and the highlight of the selected one.
 #include "game/functions.h"
 #include "game/menu.h"
+#include "port/between.h"
+#include "port/options.h"
+#include "port/menu_pointer.h"
 
 const int kListIcons = 2;       // icons of a MenuListEntry
 
@@ -188,9 +191,15 @@ void MenuList::ShowHighlight(int on)
         highlight.SetPivot(0.5f, 0.5f);
         highlight.SetSize(16.0f, 16.0f);
         highlight.SetPos(0.0f, 0.0f);
-        highlight.SetLayer(-140);
-        highlight.SetCornerOffset(1, 0.0f, highlight.props.height * 0.5f);
-        highlight.SetCornerOffset(2, 0.0f, highlight.props.height * -0.5f);
+#if __GNUC__ >= 3
+        if (OptionsMenu__HasPages()) highlight.SetLayer(-40);        // sibling of the label, one level less in GetAccumulatedLayer
+        else
+#endif
+        {
+            highlight.SetLayer(-140);
+            highlight.SetCornerOffset(1, 0.0f, highlight.props.height * 0.5f);
+            highlight.SetCornerOffset(2, 0.0f, highlight.props.height * -0.5f);
+        }
         highlight.SetCornerColor(0, 0.306f, 0.486f, 0.627f, 0.8f);
         highlight.SetCornerColor(1, 0.306f, 0.486f, 0.627f, 0.8f);
         highlight.SetCornerColor(2, 0.129f, 0.231f, 0.424f, 0.8f);
@@ -326,6 +335,13 @@ void MenuList::UpdateSprites()
                 entry->text.SetWrapWidth(entryWrapWidth);
                 entry->text.SetMaxSize(width, 0.0f);
                 entry->text.SetPos(width * entryPivot + x, y);
+#if __GNUC__ >= 3
+                if (entry->centerLabel) {
+                    entry->text.SetPivot(0.5f, 0.5f);
+                    entry->text.SetMaxSize(props.width - kMenuRowInset * 2.0f, 0.0f);
+                    entry->text.SetPos(props.width * 0.5f, y);
+                }
+#endif
 
                 // The icons are squares in a row, left of the text.
                 if (entry->icons[0].props.textures) {
@@ -351,23 +367,33 @@ void MenuList::UpdateSprites()
                     entry->text.GetTextBounds(&bounds);
                     if (*(S32*)&selectedColor.a && entry->text.anims && !entry->text.anims->color.a.IsRunning())
                         entry->text.SetColor(selectedColor.r, selectedColor.g, selectedColor.b, selectedColor.a);
-                    entry->text.AddChild(&highlight);
-                    if (showHighlight) {
-                        float barWidth = width - 12.0f;
-                        if (columnCount > 1) {
-                            highlight.SetPos(x, 0.0f);
-                            highlight.SetSize(columnWidth, bounds.height * 0.55f);
-                        } else {
-                            highlight.SetPos(x, 0.0f);
-                            highlight.SetSize(barWidth, bounds.height * 0.55f);
+#if __GNUC__ >= 3
+                    if (OptionsMenu__HasPages() && columnCount == 1 && showHighlight) {
+                        // Stay on the frame while the text grows, with room for icons and the value beside the label.
+                        if (highlight.parent != &frame) frame.AddChild(&highlight);
+                        highlight.SetPos(props.width * 0.5f, y + entry->text.props.offset.y);
+                        highlight.SetSize(props.width - kMenuRowInset * 2.0f, rowHeight);
+                    } else
+#endif
+                    {
+                        entry->text.AddChild(&highlight);
+                        if (showHighlight) {
+                            float barWidth = width - 12.0f;
+                            if (columnCount > 1) {
+                                highlight.SetPos(x, 0.0f);
+                                highlight.SetSize(columnWidth, bounds.height * 0.55f);
+                            } else {
+                                highlight.SetPos(x, 0.0f);
+                                highlight.SetSize(barWidth, bounds.height * 0.55f);
+                            }
+                            float edge = -(x + 12.0f + left + right) * 0.5f;
+                            highlight.SetCornerOffset(0, edge, highlight.props.height * -0.28f);
+                            highlight.SetCornerOffset(1, 0.0f, highlight.props.height * -0.28f);
+                            highlight.SetCornerOffset(2, 0.0f, highlight.props.height * 0.28f);
+                            highlight.SetCornerOffset(3, edge, highlight.props.height * 0.28f);
+                            for (int k = 0; k < kListIcons; k++)
+                                if (entry->icons[k].props.textures) highlight.Move(-entry->icons[k].props.width, 0.0f);
                         }
-                        float edge = -(x + 12.0f + left + right) * 0.5f;
-                        highlight.SetCornerOffset(0, edge, highlight.props.height * -0.28f);
-                        highlight.SetCornerOffset(1, 0.0f, highlight.props.height * -0.28f);
-                        highlight.SetCornerOffset(2, 0.0f, highlight.props.height * 0.28f);
-                        highlight.SetCornerOffset(3, edge, highlight.props.height * 0.28f);
-                        for (int k = 0; k < kListIcons; k++)
-                            if (entry->icons[k].props.textures) highlight.Move(-entry->icons[k].props.width, 0.0f);
                     }
                 }
                 y = nextY + entryGap;
@@ -387,6 +413,7 @@ void MenuList::UpdateSprites()
 void MenuList::SelectionChanged()
 {
     if (previous != selected) {
+        BETWEEN(ItemGone(&highlight));         // the picture in between must not put it halfway into another row
         if (previous) {
             OnItemDeselected();
             AfterItemDeselected();

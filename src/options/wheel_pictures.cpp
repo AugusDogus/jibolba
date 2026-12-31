@@ -19,7 +19,8 @@ constexpr int kColumns = 300;                           // of the painting, as f
 
 // The three stones of the console have a shape each, and what is stone in their pictures. No two neighbours in the list have the same shape and colour.
 enum Colour { kBlue, kPurple, kRed };
-const struct { float left, right, top, bottom; } kStone[3] = { { 19, 236, 1, 61 }, { 38, 217, 1, 60 }, { 21, 220, 10, 50 } };
+struct Stone { float left, right, top, bottom; };
+const Stone kStone[3] = { { 19, 236, 1, 61 }, { 38, 217, 1, 60 }, { 21, 220, 10, 50 } };
 const struct { Colour shape, colour; } kLook[kEntries] = { { kRed, kBlue }, { kBlue, kBlue }, { kPurple, kPurple }, { kRed, kPurple }, { kBlue, kRed }, { kPurple, kRed } };
 
 // 0 for a picture of 4:3, 1 for one of 16:9 and wider ones
@@ -278,27 +279,42 @@ Image MakeStone(const Console& console, const Ramp (&ramps)[3][2], int entry, bo
     return stone;
 }
 
+// From the painted stone on the screen back to the original dots, for drawing and for the pointer.
+// The broken end keeps its proportions. The dark part under the wheel stretches as far as it needs to.
+struct StoneMap {
+    const Stone& stone;
+    float high, scale, joint, far, first, right, left;
+
+    StoneMap(int entry, int width, float shift) : stone(kStone[kLook[entry].shape])
+    {
+        const Place middle = MiddleOfWheel(width);
+        const float length = Length(entry, width);
+        high = kStoneSize / (stone.bottom - stone.top);
+        scale = length / (stone.right - stone.left);
+        joint = stone.left + (stone.right - stone.left) * 0.42f;
+        far = StoneArea(entry, width).left;
+        first = middle.y + RowAt(entry) - (stone.bottom + stone.top) * 0.5f * high;
+        right = middle.x + Edge(entry) - 22 + length + shift;
+        left = right - (stone.right - joint) * scale;
+    }
+
+    float X(float x) const { return x >= left ? stone.right - (right - x) / scale : stone.left + 6 + (joint - stone.left - 6) * std::clamp((x - far) / (left - far), 0.0f, 1.0f); }
+    float Y(float y) const { return (y - first) / high; }
+};
+
 Picture MakeEntry(const Image (&images)[2], int entry, int width)
 {
     const Area area = StoneArea(entry, width);
     const Place middle = MiddleOfWheel(width);
-    const auto& stone = kStone[kLook[entry].shape];
-    const float length = Length(entry, width), scale = length / (stone.right - stone.left), high = kStoneSize / (stone.bottom - stone.top);
-    const float joint = stone.left + (stone.right - stone.left) * 0.42f;        // what is behind it keeps its proportions, the dark part before it is as long as it has to be
-    const float far = area.left, first = middle.y + RowAt(entry) - (stone.bottom + stone.top) * 0.5f * high;
     Canvas both({ area.left, 0, area.width, 2 * area.height });
     for (int lit = 0; lit < 2; lit++) {
         const Canvas one(area);
-        const float right = middle.x + Edge(entry) - 22 + length + kPush * lit, left = right - (stone.right - joint) * scale;
-        const std::vector<Dot> dots = Sampled(images[lit], one.width, one.height,
-            [&](int i) {
-                const float x = one.X(i);
-                return x >= left ? stone.right - (right - x) / scale : stone.left + 6 + (joint - stone.left - 6) * std::clamp((x - far) / (left - far), 0.0f, 1.0f);
-            }, [&](int j) { return (one.Y(j) - first) / high; });
+        const StoneMap map(entry, width, kPush * lit);
+        const std::vector<Dot> dots = Sampled(images[lit], one.width, one.height, [&](int i) { return map.X(one.X(i)); }, [&](int j) { return map.Y(one.Y(j)); });
         Mask covers({ 0, 0, one.width, one.height });
         for (int j = 0; j < one.height; j++) for (int i = 0; i < one.width; i++) {
             const float across = (one.X(i) - middle.x) / 152, down = (one.Y(j) - middle.y) / 128;
-            const float y = (one.Y(j) - first) / high;
+            const float y = map.Y(one.Y(j));
             // It ends under the band of the frame, and does not show in the eye.
             covers.Row(j)[i] = y < 0 || y > kStoneHeight ? 0 : std::clamp((sqrtf(across * across + down * down) - 1) * 60, 0.0f, 1.0f);
         }
@@ -340,11 +356,14 @@ float AngleTo(int entry, int width)
     return std::clamp(atan2f(RowAt(entry), Edge(entry) + 5) * (180 / 3.14159265f) * (0.7f + 0.3f * wide), -most, most);
 }
 
-bool IsAtStone(int entry, bool lit, float x, float y, int width)
+bool IsAtStone(const Console& console, int entry, float shift, float x, float y, int width)
 {
     const Place middle = MiddleOfWheel(width);
-    if (fabsf(y - middle.y - RowAt(entry)) > kStoneSize / 2 + 1 || x > middle.x + Edge(entry) - 22 + Length(entry, width) + kPush * lit) return false;
-    if (x < StoneArea(entry, width).left) return false;
+    if (fabsf(y - middle.y - RowAt(entry)) > kStoneSize / 2 + 1) return false;
+    const StoneMap map(entry, width, shift);
+    if (x < map.far || x > map.right) return false;
+    const int u = int(map.X(x)), v = int(map.Y(y));
+    if (u < 0 || u >= kStoneWidth || v < 0 || v >= kStoneHeight || console.stones[kLook[entry].shape][0][v * kStoneWidth + u].a < 0.35f) return false;
     const Point dot = { kEye.x - (x - middle.x) / kAcross, kEye.y + (y - middle.y) / kDown };
     if (IsInside(kFrame, std::size(kFrame), dot.x, dot.y)) return false;
     const float across = (x - middle.x) / 152, down = (y - middle.y) / 128;

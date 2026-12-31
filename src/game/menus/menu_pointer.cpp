@@ -24,7 +24,6 @@ extern "C" int MenuInput__IsEnabled();
 namespace {
 const int kOpens = 400;                 // milliseconds. A second click right behind the first one was meant for the menu before
 const float kNear = 5.0f;               // around a button
-const float kKeeps = 6.0f;              // an entry stays lit until the pointer is that far in the next one
 const float kSamePlace = 3.0f;          // a hand that clicks moves the mouse a little
 const int kSeen = 200;                  // milliseconds. Who clicks so soon behind a change that he has not made himself has not seen it, and nobody knows which one he means
 
@@ -182,7 +181,7 @@ void MenuPointer__OnPicture()
     sFollowedFor += gTime.delta;
     sHasMoved = (p.did & PadPoint::kMoved) != 0;
     sHasClicked = (p.did & PadPoint::kClicked) != 0;
-    if (!(p.did & PadPoint::kHeld) || sHasClicked) sIsPress = !p.isBeside;
+    if (!(p.did & PadPoint::kHeld) || sHasClicked) sIsPress = 0;        // only a click taken by the menu can start a drag
     if (p.did) {
         const F32 x = p.x * (1.0f / 16), y = p.y * (1.0f / 16);
         sIsNear = fabsf(x - sX) <= kSamePlace && fabsf(y - sY) <= kSamePlace;
@@ -204,6 +203,7 @@ int MenuPointer__Begin(const void* window, int player)
         sWindow = window;
         sBegunFor = 0;
         moved = 0;
+        sIsPress = 0;
         sOwned = 0;
     }
     if (sBegunIn != sPicture) sBegunFor += gTime.delta;
@@ -231,18 +231,16 @@ const void* MenuPointer__Weigh(const void* lit, const void* under, int follows, 
     *takes = 0;
     if (!under) return lit;
     const int isOwned = lit && lit == sOwned;
-    const void* entry = under;
     if (sHasClicked) {
         MenuPointer__TakeClick();
         const int rests = sIsNear || !sHasMoved;
-        if (isOwned && rests) entry = lit;
-        *takes = rests ? entry == lit && (!isOwned || sFollowedFor >= kSeen) : 1;
+        *takes = rests ? under == lit && (!isOwned || sFollowedFor >= kSeen) : 1;
         sIsPress = *takes;
     } else if (sHasMoved) sFollowedFor = kSeen;         // he sees what he does
     else if (!isOwned || !follows || !sIsUsed) return lit;
     else if (under != lit) sFollowedFor = 0;
-    sOwned = *takes ? 0 : entry;        // what comes behind a click can be another page of the same window
-    return entry;
+    sOwned = *takes ? 0 : under;        // what comes behind a click can be another page of the same window
+    return under;
 }
 
 int MenuPointer__Place(F32* x, F32* y)
@@ -283,18 +281,24 @@ int MenuPointer__Choose(MenuList* list, float right)
 {
     F32 x, y;
     if ((MenuPointer__Holds() && !sHasClicked) || !MenuPointer__Find(&list->frame, &x, &y)) return 0;       // while a bar is pulled no other row is meant
-    const float margin = right == 0.0f ? 12.0f : 0.0f;
+    const float margin = right == 0.0f ? kMenuRowInset : 0.0f;
     if (right == 0.0f) right = list->frame.props.width;
-    if (x < margin || x > right - margin) return 0;
+    if (x < margin || x >= right - margin) return 0;
     MenuListEntry* under = 0;
     MenuListEntry* entry;
     for (entry = (MenuListEntry*)list->entries.GetFirstChild(); entry; entry = (MenuListEntry*)entry->GetNext()) {
         const MenuItem& text = entry->text;
         if (text.props.treeColor.a == 0.0f) continue;                           // there is no room for it now
         const float away = y - text.props.pos.y - text.props.offset.y, half = 0.5f * list->entryHeight;
-        if (away >= -half && away < half) under = under ? under : entry;
-        else if (entry != list->selected || away < -half - kKeeps || away >= half + kKeeps) continue;
-        if (entry == list->selected) under = entry;
+        if (away >= -half && away < half) {
+            under = entry;
+            break;
+        }
+    }
+    // When the panel rocks past a still pointer, wait for it to cross the seam. A move or click always uses the exact row.
+    if (!sHasMoved && !sHasClicked && under && list->selected && under != list->selected) {
+        const MenuItem& lit = list->selected->text;
+        if (fabsf(y - lit.props.pos.y - lit.props.offset.y) < 0.6f * list->entryHeight) under = list->selected;
     }
     const int hasRoom = list->scrollBar.props.treeColor.a == 0.0f;              // a list that scrolls would run away under the pointer
     const int hasMoved = sHasMoved || sHasClicked;
@@ -308,8 +312,6 @@ int MenuPointer__Choose(MenuList* list, float right)
         list->SelectionChanged();
         if (hasMoved) Sfx__Play2D("menu_down", 1.0f, 0, 0.0f);
     }
-    // On the console the bar of the list of saved games is never seen: it was set up before there was a font. Without it one hardly sees which game is meant.
-    if (hasMoved && list->showHighlight && !list->highlight.props.textures) list->ShowHighlight(1);
     return takes;
 }
 
@@ -340,7 +342,7 @@ int MenuPointer__PressHints(ButtonHintBar* hints)
 int MenuPointer__Poll(MenuList* list, int player)
 {
     if (!list->IsOpen() || !MenuPointer__Begin(list, player)) return 0;
-    if (MenuPointer__Choose(list, 0.0f)) return kGadgetSelect;
+    if (MenuPointer__Choose(list)) return kGadgetSelect;
     return MenuPointer__PressHints(&list->hints);
 }
 
@@ -361,7 +363,7 @@ int MenuPointer__PollAlchemy(AlchemyCardMenu* menu, int player)
     const int isUp = MenuPointer__IsAt(&menu->upArrow), isDown = MenuPointer__IsAt(&menu->downArrow);
     if (isUp || isDown) {
         int step = MenuPointer__TakeClick();
-        if (step) held = 500;
+        if (step) { sIsPress = 1; held = 500; }
         else if (MenuPointer__Holds() && (held -= gTime.delta) <= 0) {
             step = 1;
             held = 60;

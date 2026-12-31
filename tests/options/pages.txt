@@ -97,6 +97,7 @@ press A
 wait 60
 page sound
 shot sound
+inside 360
 press DOWN 6
 press A             # Done
 wait 60

@@ -21,6 +21,9 @@ struct PadPoint {
     U8 isBeside;            // the place is outside the picture, in a black bar of the window, where nothing is to be pointed at
 };
 
+// Space inside each side of the list, shared by the blue bar and the mouse.
+const float kMenuRowInset = 12.0f;
+
 extern "C" {
 // From sdk/pad.cpp: what has come together since the game took over the controllers the last time. Of a click and what came behind it the click counts.
 extern PadPoint gPadPoint;
@@ -42,8 +45,9 @@ int MenuPointer__IsAt(MenuItem* item);
 // For a menu with entries of its own: which one is to be lit now, of the one that is lit and the one under the pointer (or 0). *takes: it was clicked at. follows: also while the
 // pointer rests, because the menu moves.
 const void* MenuPointer__Weigh(const void* lit, const void* under, int follows, int* takes);
-// Selects the entry that the pointer has moved to, or that was clicked at; the latter gives 1. right: how far the rows reach from the left side of the list, 0: over its whole width.
-int MenuPointer__Choose(MenuList* list, float right);
+// Selects the entry that the pointer has moved to, or that was clicked at; the latter gives 1.
+// On the original sound panel the controls extend the list to right. Other lists include the controls in their width.
+int MenuPointer__Choose(MenuList* list, float right = 0.0f);
 int MenuPointer__Press(MenuItem* icon, TextItem* label);        // whether there was a click at this button; its label is lit while the pointer is there
 // The buttons at the foot of a window, but for the two that move the selection and choose. The result is the console's button (GadgetImage) that was clicked at, or 0.
 int MenuPointer__PressHint(ButtonHint* hint);

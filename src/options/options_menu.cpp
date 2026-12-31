@@ -1,5 +1,5 @@
 // The Options menu: a page with the entries that lead to the others, and one page for each group of settings (option_table.h). Drawn like the game's own
-// screen with sound and rumble (audio_options_menu_2.cpp), which is one of the pages and is left as it is.
+// screen with sound and rumble (audio_options_menu_2.cpp), which is one of the pages.
 #include "port/game_new.h"      // first: the menus lie in the game's heap
 #include "game/functions.h"
 #include "game/engine.h"
@@ -40,8 +40,23 @@ void Calm(UiAnimator& animator, float rest)
     for (UiKeyframe* key = animator.keys; key; key = key->next) key->value = rest + (key->value - rest) * kHighMovement;
 }
 
+void FitTallPage(MenuPanel& panel)
+{
+    if (panel.GetHeight() != kHigh) return;
+    Calm(panel.frame.anims->rotation, 0.0f);
+    Calm(panel.frame.anims->scale.x, 1.0f);
+    Calm(panel.frame.anims->scale.y, 1.0f);
+}
+
 struct Colour { float r, g, b; };
-const Colour kNormal = { 0.87f, 0.66f, 0.24f }, kSelected = { 0.643f, 0.651f, 0.929f };
+const Colour kNormal = { 0.87f, 0.66f, 0.24f }, kSelected = { 1.0f, 0.95f, 0.79f };
+
+void StyleRows(MenuList& list)
+{
+    list.SetSelectedColor(kSelected.r, kSelected.g, kSelected.b, 1.0f);
+    list.SetSelectedScale(1.05f, 1.05f);
+    list.ShowHighlight(1);
+}
 
 const char* const kPageNames[kPageCount] = { "Options", "Picture", "Look", "Controls", "Game", "Quit Game", "Action Keys", "Walking Keys", "Camera Keys", "" };
 
@@ -138,8 +153,6 @@ void OptionsMenu::Show(Page p, int select)
     list.SetEntryShadow(1, 0xFF, 2, 2);
     list.SetEntryPivot(isList ? 0.5f : 1.0f);
     list.SetEntryColor(kNormal.r, kNormal.g, kNormal.b, 1.0f);
-    list.SetSelectedColor(kSelected.r, kSelected.g, kSelected.b, 1.0f);
-    list.SetSelectedScale(1.1f, 1.1f);
     rowCount = 0;
     if (page == kMenuPage) {
         list.AddItem("Sound and Rumble", kSoundEntry);
@@ -151,6 +164,7 @@ void OptionsMenu::Show(Page p, int select)
         for (int i = 0; i < Count() && rowCount < kMaxRows; i++) {
             if (At(i).page != page || !IsProvided(i)) continue;
             list.AddItem(At(i).label, kFirstOption + i);
+            if (At(i).kind == kAction || At(i).kind == kLink) list.FindItem(kFirstOption + i)->centerLabel = true;
             if (At(i).kind == kKey) {           // the picture that the hints of the game show for it
                 list.SetItemIcons(kFirstOption + i, textures, kGadgetA, -1);
                 list.FindItem(kFirstOption + i)->icons[0].buttonUse = kKeyOfRow + rowCount;
@@ -161,6 +175,10 @@ void OptionsMenu::Show(Page p, int select)
         else list.AddItem("Default", kDefaults);
     }
     if (page != kQuitPage && !isNote) list.AddItem("Done", kDone);
+    if (!isList) {
+        list.FindItem(kDefaults)->centerLabel = true;
+        list.FindItem(kDone)->centerLabel = true;
+    }
 
     const int entries = list.entries.GetChildCount();
     const float above = kTitleHeight + (isNote ? kNoteHeight : 0.0f);
@@ -172,12 +190,13 @@ void OptionsMenu::Show(Page p, int select)
     SetSize(width, height);
     SetScreenPos(0.5f, 0.5f);
 
-    const float listWidth = isList ? width * 0.8f : 250.0f;
+    // Include the controls in the row. Only the text stops just short of the middle.
+    const float listWidth = isList ? width * 0.8f : width - 48.0f;
     list.SetEntryStyle(rowHeight, -4.0f, 0.0f);
     list.SetSize(listWidth, listHeight + 10.0f);        // with its margins and a little for the rounding
-    list.SetMargins(4.0f, 4.0f, 4.0f, 4.0f);
-    list.SetPos(isList ? width * 0.5f : listWidth * 0.5f + 14.0f, listTop + listHeight * 0.5f);
-    list.ShowHighlight(isList);
+    list.SetMargins(16.0f, isList ? 16.0f : listWidth * 0.5f + 4.0f, 4.0f, 4.0f);
+    list.SetPos(width * 0.5f, listTop + listHeight * 0.5f);
+    StyleRows(list);
 
     banner.Init(textures, kGadgetAudioTitle, 0, 1, 1);
     banner.SetScale(0.8f, 0.8f);
@@ -215,7 +234,7 @@ void OptionsMenu::Show(Page p, int select)
     hints.SetHintOffset(1, middle - 65.0f, 3.0f);
     hints.SetHintOffset(2, middle + (isList ? 62.0f : 75.0f), 3.0f);
 
-    valuesLeft = listWidth + 32.0f;
+    valuesLeft = width * 0.5f + 18.0f;
     PlaceValues(valuesLeft, listTop, rowHeight);
     if (page == kQuitPage) select = kRefuse;
     if (select) list.SelectItem(select);
@@ -224,11 +243,7 @@ void OptionsMenu::Show(Page p, int select)
     frame.SetLayer(kFrameLayer);
     Open(0.75f, 0);
     SetIdleAnimation(1);
-    if (height == kHigh) {
-        Calm(frame.anims->rotation, 0.0f);
-        Calm(frame.anims->scale.x, 1.0f);
-        Calm(frame.anims->scale.y, 1.0f);
-    }
+    FitTallPage(*this);
 }
 
 void Place(MenuItem& item, void* textures, int image, float x, float y)
@@ -393,8 +408,7 @@ void OptionsMenu::PollPointer(int player)
         OnCancel();
         return;
     }
-    const float listLeft = list.props.pos.x - list.props.width * 0.5f;
-    const bool isClick = MenuPointer__Choose(&list, rowCount && page != kQuitPage ? valuesLeft + kValueWidth - listLeft : 0.0f);
+    const bool isClick = MenuPointer__Choose(&list);
     if (isClick) StopListening();
     for (int n = 0; n < rowCount; n++) if (list.GetSelectedId() == kFirstOption + rows[n] && PointAtValue(n, isClick)) return;
     if (isClick) OnSelect();
@@ -417,7 +431,7 @@ bool OptionsMenu::PointAtValue(int n, bool isClick)
     }
     case kChoice: {
         const float arrow = v.less.GetWidth() * v.less.props.scale.x + 6.0f;
-        if (!isClick || (x >= arrow && x <= kValueWidth - arrow) || x < 0.0f) return false;
+        if (!isClick || (x >= arrow && x <= kValueWidth - arrow) || x < 0.0f || x > kValueWidth) return false;
         Change(x < arrow ? -1 : 1, false);
         return true;
     }
@@ -546,7 +560,7 @@ static OptionsMenu* OpenMenu()
 }
 MenuPanel* options::OpenPanel() { return OpenMenu(); }
 int options::OpenPage() { return OpenMenu() ? OpenMenu()->page : -1; }
-const char* options::SelectedLabel() { return OpenMenu() && OpenMenu()->list.selected ? OpenMenu()->list.selected->text.text.GetString() : ""; }
+MenuList* options::OpenList() { return OpenMenu() ? &OpenMenu()->list : 0; }
 
 static void MakeMenus()
 {
@@ -569,6 +583,40 @@ int OptionsMenu__Open()
     sMenus->current ^= 1;
     sMenus->menus[sMenus->current].Show(kMenuPage, 0);
     return 1;
+}
+
+int OptionsMenu__HasPages() { return PagesShown(); }
+
+// Sound and Rumble has one row per player. Give the list the width of the controls and centre each one on its label.
+// LayoutBars sets the offsets again whenever a volume changes, so keep the alignment in the position.
+void OptionsMenu__PlaceSound(AudioOptionsMenu* menu, int players)
+{
+    if (players == 2) menu->SetHeight(kHigh);
+    FitTallPage(*menu);
+    MenuList& list = menu->list;
+    const float top = menu->frame.title.lineHeight;
+    list.SetSize(menu->GetWidth() - 24.0f, menu->GetHeight() - top - menu->marginBottom);
+    list.SetMargins(32.0f, list.GetWidth() * 0.5f + 8.0f, 4.0f, 4.0f);
+    list.SetPos(menu->GetWidth() * 0.5f, top + list.GetHeight() * 0.5f);
+    StyleRows(list);
+
+    const float first = list.props.pos.y - (list.entries.GetChildCount() - 1) * 0.5f * list.entryHeight;
+    const auto align = [&](MenuItem& item, int row) {
+        item.SetPivot(0.0f, 0.5f);
+        item.SetPos(0.0f, first + row * list.entryHeight - item.props.offset.y);
+    };
+    align(menu->stereo, 0);
+    align(menu->mono, 0);
+    for (int i = 0; i < AudioOptionsMenu::kBars; i++) {
+        align(menu->soundOn[i], 1);
+        align(menu->soundOff[i], 1);
+        align(menu->musicOn[i], 2);
+        align(menu->musicOff[i], 2);
+    }
+    for (int j = 0; j < players; j++) {
+        align(menu->rumbleBoxes[j], 3 + j);
+        align(menu->rumbleLabels[j], 3 + j);
+    }
 }
 
 int OptionsMenu__CanQuit() { return PagesShown() && HasSettings(kQuitPage); }

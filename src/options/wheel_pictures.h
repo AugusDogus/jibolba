@@ -36,5 +36,5 @@ Area StoneArea(int entry, int width);                   // of one half of Pictur
 Place TextPlace(int entry, int width);                  // where the text begins, and its middle, while the entry is not lit
 Area LogoArea(int width);
 float AngleTo(int entry, int width);                    // from the middle of the wheel to the entry as the crystal shows it, clockwise from the right, in degrees
-bool IsAtStone(int entry, bool lit, float x, float y, int width);
+bool IsAtStone(const Console& console, int entry, float shift, float x, float y, int width);
 }

@@ -3,6 +3,7 @@
 #include "options.h"
 
 struct MenuPanel;
+struct MenuList;
 
 namespace options {
 // kMenuPage: the entries that lead to the others up to kQuitPage, the question before leaving. The three behind it are opened from kControlsPage; kNotePage has what an
@@ -56,7 +57,7 @@ void Forget();
 void Act(int i);
 bool PagesShown();
 int OpenPage();             // the page that is open now, -1: none
-const char* SelectedLabel();        // of the entry that is selected on it; "": no page is open
+MenuList* OpenList();       // the rows of this page, 0: none
 MenuPanel* OpenPanel();     // the window of this page, 0: none
 
 struct Note { std::string title, text; };

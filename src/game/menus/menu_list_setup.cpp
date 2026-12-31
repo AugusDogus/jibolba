@@ -3,6 +3,9 @@
 #include "game/menu.h"
 
 MenuListEntry::MenuListEntry(int id) {
+#if __GNUC__ >= 3
+    centerLabel = false;
+#endif
     SetId(id);
     for (int i = 0; i < 2; i++) text.AddChild(&icons[i]);
 }

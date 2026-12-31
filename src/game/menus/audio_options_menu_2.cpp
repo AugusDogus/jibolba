@@ -161,6 +161,13 @@ void AudioOptionsMenu::Setup() {
     gSound->music.cycle = 0;
     Open(0.75f, 0);
     SetIdleAnimation(1);
+#if __GNUC__ >= 3
+    if (OptionsMenu__HasPages()) {
+        list.FindItem(kDefaults)->centerLabel = true;
+        list.FindItem(kDone)->centerLabel = true;
+        OptionsMenu__PlaceSound(this, players);
+    }
+#endif
 }
 
 // Places the two volume bars. Every step has a lit and an unlit image, and the one that fits the volume is shown.
@@ -229,7 +236,7 @@ static void PollPointer(AudioOptionsMenu* menu, int player) {
         menu->OnCancel();
         return;
     }
-    const int isClick = MenuPointer__Choose(&menu->list, menu->GetWidth() - 48.0f);
+    const int isClick = MenuPointer__Choose(&menu->list, OptionsMenu__HasPages() ? 0.0f : menu->GetWidth() - 48.0f);
     const int id = menu->list.GetSelectedId();
     if (id == kSoundVolume) SetVolume(menu, &menu->soundVolume, FindStep(menu->soundOn, menu->soundOff), isClick);
     if (id == kMusicVolume) SetVolume(menu, &menu->musicVolume, FindStep(menu->musicOn, menu->musicOff), isClick);

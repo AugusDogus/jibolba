@@ -129,8 +129,8 @@ void MainMenuWheel__GetPlaces(WheelPlaces* places)
     }
 }
 
-int MainMenuWheel__IsAtStone(int entry, int isLit, F32 x, F32 y)
+int MainMenuWheel__IsAtStone(int entry, F32 shift, F32 x, F32 y)
 {
-    return wheel::IsAtStone(entry, isLit, x, y, PICTURE_WIDTH);     // not from the pictures: when a thread has made them must not decide what a click does
+    return wheel::IsAtStone(Maker().Source(), entry, shift, x, y, PICTURE_WIDTH);     // not from the pictures: when a thread has made them must not decide what a click does
 }
 }

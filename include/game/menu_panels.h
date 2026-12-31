@@ -186,6 +186,9 @@ struct MenuListEntry : EzNode {
     S32 id;                                 // 0x014
     TextItem text;                          // 0x018
     MenuItem icons[2];                      // 0x204, left of the text
+#if __GNUC__ >= 3
+    bool centerLabel;                       // an action on a page of settings has no value beside it
+#endif
     // vtable 0x80386770
 
     MenuListEntry(int id);                              // 0x802CE21C

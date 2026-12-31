@@ -36,6 +36,7 @@ public:
     }
     bool IsAttached() const { return isAttached_; }
     bool IsUsed() const { return !textures_.empty(); }
+    const Console& Source() const { return *console_; }
 
     // Begins to make them for the present shape, if there are none and nothing else is being made.
     void Begin()

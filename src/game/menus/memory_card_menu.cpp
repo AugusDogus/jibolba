@@ -4,6 +4,7 @@
 #include "game/save.h"
 #include "game/world.h"
 #include "port/host_words.h"
+#include "port/options.h"
 
 extern "C" {
 S32 gCardJustFormatted = 0;
@@ -40,6 +41,9 @@ void PickGameMenu::Setup(int withNewGame, int) {
     hints.SetLabelStyles(28.0f, -4.0f, 0.0f);
 
     games.Reset();
+#if __GNUC__ >= 3
+    if (OptionsMenu__HasPages()) games.ShowHighlight(1);     // the font was not there when the list was made
+#endif
     games.SetMargins(16.0f, 16.0f, 16.0f, 16.0f);
     games.SetPos(props.width * 0.2f, props.height * 0.58f);
     games.SetSize(props.width * 0.3f, props.height * 0.7f);
