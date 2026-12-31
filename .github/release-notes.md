@@ -1,6 +1,17 @@
-**Jibolba 0.2.0 adds an optional Remaster for *Tak 2: The Staff of Dreams*.** Turn it on under **Options → Look → Remaster**. Press `F9` to see the original look and again to switch back.
+**Jibolba 0.2.1 fixes mouse selection in the menus.** The fixes apply to both the original look and Remaster.
 
-[Download the original vs. Remaster video](@DOWNLOAD@/Jibolba-Original-vs-Remaster.mp4) (2:25, 1080p, 441 MB). The same gameplay runs in Jibolba’s original look at 480p and in Remaster at 1080p.
+- The highlight now spans the label and its controls. Moving between neighboring rows selects the row under the cursor.
+- On the main menu, the clickable area follows the broken edges of the stone buttons.
+- The sound panel stays on screen as it rocks. Dragging from a heading leaves sliders alone.
+- The save screen highlights the first slot as soon as it opens.
+
+Turn on Remaster under **Options → Look → Remaster**. Press `F9` to compare it with the original look.
+
+Watch the same gameplay in Jibolba’s original look at 480p and in Remaster at 1080p (2:25).
+
+https://github.com/user-attachments/assets/fcbe25d7-b0bc-4f00-8af2-88f364d84167
+
+[Download the full-quality video (1080p, 441 MB)](https://github.com/AugusDogus/jibolba/releases/download/v0.2.0/Jibolba-Original-vs-Remaster.mp4)
 
 **You need your own disc image of the USA GameCube version (`G2FE78`)** in `.iso` or `.rvz` format. The desktop packages contain no game data or music.
 
