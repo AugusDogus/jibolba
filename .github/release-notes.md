@@ -1,6 +1,8 @@
-*Tak 2: The Staff of Dreams* as a program of your own computer: 60 pictures a second, wide screen, high resolutions and better light, or the look of 2004.
+**Jibolba 0.2.0 adds an optional Remaster for *Tak 2: The Staff of Dreams*.** Turn it on under **Options → Look → Remaster**. Press `F9` to see the original look and again to switch back.
 
-**You need your own disc image of the USA version for the GameCube (`G2FE78`)**, as an `.iso` or `.rvz`. The game is not included, and none of its models, textures, sounds or movies.
+[Download the original vs. Remaster video](@DOWNLOAD@/Jibolba-Original-vs-Remaster.mp4) (2:25, 1080p, 441 MB). The same gameplay runs in Jibolba’s original look at 480p and in Remaster at 1080p.
+
+**You need your own disc image of the USA GameCube version (`G2FE78`)** in `.iso` or `.rvz` format. The desktop packages contain no game data or music.
 
 | System | File | Start |
 |---|---|---|
@@ -8,21 +10,13 @@
 | macOS 13 or newer | [Jibolba-macos-universal.zip](@DOWNLOAD@/Jibolba-macos-universal.zip) | Unpack it, move `Jibolba.app` to *Applications* and open it. It is not notarized by Apple, so macOS refuses at first: *System Settings*, *Privacy & Security*, *Open Anyway* ([older versions](@SOURCE@/docs/playing.md#macos-asks-before-the-first-start)) |
 | Linux on x86-64 | [Jibolba-linux-x86_64.AppImage](@DOWNLOAD@/Jibolba-linux-x86_64.AppImage) | `chmod +x Jibolba-linux-x86_64.AppImage`, then start it. With `--add-to-menu` it puts itself into your launcher. It needs glibc 2.28 (2018) and a driver for Vulkan |
 
-## New in 0.1.3
+## What changes in Remaster
 
-- **A main menu with room for six entries**: *Quit Game* has a place of its own at the ring, no longer below the others. It is made from the game's own stones.
-- **Another main menu to choose**: *Options*, *Picture*, *Main Menu*, *List* puts the entries one below the other, with the game's logo beside them.
-- **A sharp logo** on the title screen and in that menu. The program makes it from the one on your disc. `F9` shows the old one.
-- **Menus stay in one piece at 60 pictures a second**: a window that spins open takes its frame and all its letters along.
-- **Fewer short stops** in the second, fourth and fifth level, where something is seen for the first time.
+- Break open a geode to see the crystals set into its stone shell. Smash a carved door and the wood grain follows the flying pieces.
+- Look for rounder mountain ridges, wind in the trees and reflections in the rapids. Sunlight filters through branches and casts shadows across the ground.
+- Characters have smoother outlines. Jibolba adds detail to the painted textures from your disc as you play.
 
-**If you have not played 0.1.2**, this is new as well:
-
-- **Keyboard and mouse as in other games**, also in every menu. Nearly every key can be changed.
-- **Hints show your own keys and buttons.** The first level says how to walk and look around.
-- **Smoother** pictures and sound while other programs are busy.
-- **A pause menu in a better order**, and *Quit Game*, also with `Escape` on the title screen.
-- **A log that says how a session went.** Send it along with a report.
+Remaster is off by default. It works with your existing saves and needs no extra downloads or special ray-tracing hardware. If it runs slowly, try *Options → Picture → Resolution → 2x*. [How Remaster works](@SOURCE@/docs/remaster.md)
 
 Keys that you had changed yourself in 0.1.0 or 0.1.1 are replaced by the new ones, once, at the first start. Change them again under *Options*, *Controls*. Your saved games and all other settings stay as they are.
 
@@ -49,4 +43,4 @@ Picture, look, keys and the speed of the mouse are in the game's own *Options* m
 
 By hand, only the first four levels and the beginning of the fifth have been played, with keyboard and mouse on Linux. Automatic tests have played the rest, but nobody has gone from beginning to end, and 14 of the later levels and the Dinky games have only been played with random input. It has not been played on a real Windows computer, with a disc image on Apple silicon, or with real controllers. Save often, and [report](@ISSUES@) what breaks.
 
-[SHA256SUMS](@DOWNLOAD@/SHA256SUMS) has the checksums of the three files. The source is in this tag, with its [licence](@SOURCE@/LICENSE) and [those of the parts of others](@SOURCE@/THIRD_PARTY.md); each package has them too.
+[SHA256SUMS](@DOWNLOAD@/SHA256SUMS) lists the checksums for the three desktop packages. Each includes the [licence](@SOURCE@/LICENSE) and [third-party notices](@SOURCE@/THIRD_PARTY.md).

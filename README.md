@@ -15,6 +15,10 @@ A native port of *Tak 2: The Staff of Dreams* (GameCube, 2004), compiled from th
 
 It has 60 pictures a second, wide screen, high resolutions, better light, keyboard and mouse or controllers, all of it in the game's own Options menu, or the look of 2004 at the press of a key.
 
+Turn on **Options → Look → Remaster** for [new scenery, smoother characters, ray-traced sunlight and water reflections](docs/remaster.md). Press `F9` to compare with the original look.
+
+[Download the original vs. Remaster video](https://github.com/AugusDogus/jibolba/releases/download/v0.2.0/Jibolba-Original-vs-Remaster.mp4) (2:25, 1080p, 441 MB).
+
 > [!IMPORTANT]
 > The game itself is not included, and none of its models, textures, sounds or movies. You need your own disc image of the USA version (`G2FE78`), as an `.iso` or `.rvz`.
 
