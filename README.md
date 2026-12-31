@@ -17,10 +17,14 @@ It has 60 pictures a second, wide screen, high resolutions, better light, keyboa
 
 Turn on **Options → Look → Remaster** for [new scenery, smoother characters, ray-traced sunlight and water reflections](docs/remaster.md). Press `F9` to compare with the original look.
 
-[Download the original vs. Remaster video](https://github.com/AugusDogus/jibolba/releases/download/v0.2.0/Jibolba-Original-vs-Remaster.mp4) (2:25, 1080p, 441 MB).
-
 > [!IMPORTANT]
 > The game itself is not included, and none of its models, textures, sounds or movies. You need your own disc image of the USA version (`G2FE78`), as an `.iso` or `.rvz`.
+
+## Original vs. Remaster
+
+https://github.com/user-attachments/assets/fcbe25d7-b0bc-4f00-8af2-88f364d84167
+
+The same gameplay at 480p and 1080p (2:25). [Download the full-quality video (441 MB)](https://github.com/AugusDogus/jibolba/releases/download/v0.2.0/Jibolba-Original-vs-Remaster.mp4)
 
 ## Download
 
